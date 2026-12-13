@@ -363,6 +363,23 @@ def JT_kit_run_fix() -> None:
     Assertion(result.converged and not result.diagnostics, "fixpoint")
 
 
+def JT_kit_run_fix_unsafe() -> None:
+    """
+        `run_fix(unsafe=True)` applies the unsafe fixes too (API revision 1); without it they are left out.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: str = "/* a.c -- x.  */\n\n#include <stdio.h>\n\nint counter;\n"
+    rule: tuple[str, ...] = ("jccs:gnu/global_scope/variable_comments",)
+    Assertion.eq(run_fix({"a.c": source}, only=rule).files["a.c"], source, "unsafe fix applied by default")
+    result: FixResult = run_fix({"a.c": source}, only=rule, unsafe=True)
+    Assertion.eq(result.files["a.c"], source.replace("int counter;", "/* Describe what counter holds.  */\nint counter;"), "unsafe fix not applied")
+    Assertion.eq([fix.applicability.value for fix in result.applied], ["unsafe"], "applicability")
+
+
 def JT_kit_run_fix_addons() -> None:
     """
         `run_fix` applies the safe fixes of an addon (the sample keyword fixer) to the files of its language, verified

@@ -10,7 +10,7 @@ from sources.analysis.unit import CUnit, build_unit
 from sources.enums import Layer, NodeKind, TokenKind
 from sources.languages.c.frontend import CFrontend, CVerifier
 from sources.languages.frontend import LanguageFrontend, LanguageIndex, TextUnit, Unit, Vocabulary
-from sources.languages.make.frontend import MakeFrontend
+from sources.languages.make.frontend import MakeFrontend, MakeVerifier
 from sources.languages.registry import VANILLA_LANGUAGES
 from sources.languages.view import INDEXES_MEMO_KEY, ContextView
 from tests.JT.helpers import suite_exit_code
@@ -157,7 +157,7 @@ def JT_c_frontend_matches_build_unit() -> None:
 def JT_make_frontend_text_unit() -> None:
     """
         Make gives a `TextUnit` (the file, no token, no tree) and keeps the neutral defaults: empty hints, no facts,
-        an empty index, an empty dependency digest and no verifier.
+        an empty index and an empty dependency digest; its verifier is `MakeVerifier` (plan 28, C11).
 
         Returns
         ----------
@@ -171,7 +171,7 @@ def JT_make_frontend_text_unit() -> None:
     Assertion.eq((tuple(unit.tokens), unit.tree), ((), None), "no token, no tree")
     Assertion(isinstance(unit, Unit), "TextUnit is not a Unit")
     Assertion.eq((dict(make.hints([makefile], {})), make.facts(unit), make.link({}, {}), make.dependency_digest("Makefile", None)), ({}, None, LanguageIndex(), ""), "defaults")
-    Assertion(make.verifier() is None, "Make has a verifier")
+    Assertion(isinstance(make.verifier(), MakeVerifier), "Make has no verifier")
 
 
 # ---------------------------------------------------------------------------

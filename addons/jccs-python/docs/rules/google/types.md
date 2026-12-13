@@ -26,9 +26,9 @@ Annotations document the interface and let type checkers find errors early.
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `annotations` | `info`   | `heuristic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `annotations` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -74,9 +74,9 @@ Implicit Optional is deprecated by type checkers and hides that the value may be
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `optional` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `optional` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

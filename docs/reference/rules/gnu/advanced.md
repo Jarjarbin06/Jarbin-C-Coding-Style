@@ -588,10 +588,10 @@ starts with a program or file name, so it is not a new sentence and needs no fin
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `final_period` | `info`   | `heuristic` | `none` |
-| `format`       | `info`   | `manual`    | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `final_period` | `info`   | `heuristic` | `unsafe` |
+| `format`       | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 
@@ -815,9 +815,9 @@ function wrongly, while the system header always matches the linked library.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `own_declaration` | `major`  | `automatic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `own_declaration` | `major`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -924,9 +924,9 @@ look right everywhere and translations can still use the quotes of their locale.
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `grave_accent` | `info`   | `heuristic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `grave_accent` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

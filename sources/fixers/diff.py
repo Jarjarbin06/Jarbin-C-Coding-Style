@@ -1,7 +1,29 @@
 import difflib
+import re
 from collections.abc import Iterable
 
 from sources.constants import FIX_CONTEXT_LINES, NO_NEWLINE_MARKER
+
+# One line of a source file with its end of line: `\n`, `\r\n` or `\r` only (`str.splitlines` also breaks at form
+# feeds, vertical tabs and Unicode separators, which are characters of the line in source code).
+LINE_PATTERN: re.Pattern[str] = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
+
+
+def file_lines(text: str) -> list[str]:
+    """
+        Lines of a source text, ends of line kept, split at `\n`, `\r\n` and `\r` only.
+
+        Parameters
+        ----------
+        text : str
+            Text of the file.
+
+        Returns
+        ----------
+        list[str]
+            The lines; joined they give the text back.
+    """
+    return LINE_PATTERN.findall(text)
 
 
 def _lines(content: bytes) -> list[str]:
@@ -18,7 +40,7 @@ def _lines(content: bytes) -> list[str]:
         list[str]
             The lines.
     """
-    return content.decode("utf-8", "surrogateescape").splitlines(keepends=True)
+    return file_lines(content.decode("utf-8", "surrogateescape"))
 
 
 def unified_diff(path: str, before: bytes, after: bytes) -> str:

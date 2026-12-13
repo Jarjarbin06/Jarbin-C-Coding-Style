@@ -67,7 +67,7 @@ def JT_catalog_selectors() -> None:
     )
     epitech: int = sum(1 for rule in BUILTIN.rules.values() if rule.ruleset == "epitech")
     make: int = sum(1 for rule in BUILTIN.rules.values() if rule.ruleset == "make")
-    Assertion.eq(make, 2, "make set rules")
+    Assertion.eq(make, 3, "make set rules")
     Assertion.eq(len(BUILTIN.resolve("*")), epitech + make, "wildcard selects the default sets only")
     Assertion.eq(len(BUILTIN.resolve("jccs:epitech/*")), epitech, "set selector")
     linux: tuple[SelectedRule, ...] = tuple(SelectedRule(rule_id) for rule_id in sorted(rule.id for rule in BUILTIN.rules.values() if rule.ruleset == "linux"))

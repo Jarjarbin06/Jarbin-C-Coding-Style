@@ -275,6 +275,10 @@ def JT_code_statements_parentheses() -> None:
                  "for (i, j) in (pairs):\n    pass\nfor i, j in pairs:\n    pass\ndef g():\n    return (1, 2)\ndef h():\n    return ((x))\n")
     Assertion.eq(_run("statements", text, aspect="redundant_parens"), [("a.py", 1, 4, None), ("a.py", 10, 11, None), ("a.py", 12, 5, None),
                                                                        ("a.py", 12, 15, None), ("a.py", 19, 13, None)], "parentheses")
+    grouped: str = ("if not (a or b):\n    pass\nwhile not (a == b):\n    pass\nif not (a if b else c):\n    pass\nif not (lambda: a):\n    pass\n"
+                    "if not (x := f()):\n    pass\nif not (a.b):\n    pass\nif not (f(x)) and not (a and b):\n    pass\n")
+    Assertion.eq(_run("statements", grouped, aspect="redundant_parens"), [("a.py", 11, 8, None), ("a.py", 13, 8, None)],
+                 "operand of not that binds looser kept")
 
 
 def JT_code_imports_layout() -> None:

@@ -253,9 +253,9 @@ should say what a thing is for.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `hungarian` | `info`   | `heuristic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `hungarian` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 
@@ -359,10 +359,10 @@ one and can collide with one.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `macros`     | `minor`  | `automatic` | `none` |
-| `non_macros` | `minor`  | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `macros`     | `minor`  | `automatic` | `unsafe` |
+| `non_macros` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -410,17 +410,17 @@ makes a name tell what it is.
 
 Checks:
 
-| Check                 | Severity | Detection   | Fix    |
-|-----------------------|----------|-------------|--------|
-| `functions`           | `minor`  | `automatic` | `none` |
-| `methods`             | `minor`  | `automatic` | `none` |
-| `variables`           | `minor`  | `automatic` | `none` |
-| `constants`           | `minor`  | `automatic` | `none` |
-| `parameters`          | `minor`  | `automatic` | `none` |
-| `data_members`        | `minor`  | `automatic` | `none` |
-| `enumerators`         | `minor`  | `automatic` | `none` |
-| `namespaces`          | `minor`  | `automatic` | `none` |
-| `template_parameters` | `minor`  | `automatic` | `none` |
+| Check                 | Severity | Detection   | Fix      |
+|-----------------------|----------|-------------|----------|
+| `functions`           | `minor`  | `automatic` | `unsafe` |
+| `methods`             | `minor`  | `automatic` | `unsafe` |
+| `variables`           | `minor`  | `automatic` | `unsafe` |
+| `constants`           | `minor`  | `automatic` | `unsafe` |
+| `parameters`          | `minor`  | `automatic` | `unsafe` |
+| `data_members`        | `minor`  | `automatic` | `unsafe` |
+| `enumerators`         | `minor`  | `automatic` | `unsafe` |
+| `namespaces`          | `minor`  | `automatic` | `unsafe` |
+| `template_parameters` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -498,14 +498,14 @@ them.
 | Detection     | `automatic`                                    |
 | Applies to    | `cpp:header`, `cpp:source`                     |
 | Guide section | NL.11                                          |
-| Safe fix      | No                                             |
+| Safe fix      | Yes                                            |
 | Since         | 2.0.0                                          |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `digits` | `info`   | `automatic` | `none` |
+| `digits` | `info`   | `automatic` | `safe` |
 
 Arguments:
 
@@ -769,14 +769,14 @@ It is easy to overlook a statement when there are others on the same line, and a
 | Detection     | `automatic`                                         |
 | Applies to    | `cpp:header`, `cpp:source`                          |
 | Guide section | NL.20                                               |
-| Safe fix      | No                                                  |
+| Safe fix      | Yes                                                 |
 | Since         | 2.0.0                                               |
 
 Checks:
 
 | Check        | Severity | Detection   | Fix    |
 |--------------|----------|-------------|--------|
-| `statements` | `minor`  | `automatic` | `none` |
+| `statements` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -824,9 +824,9 @@ One name per declaration gives each name its own line and comment, and avoids `i
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `names` | `minor`  | `automatic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `names` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -1052,11 +1052,11 @@ Functions and variables are not capitalized, so the case of a name says what it 
 
 Checks:
 
-| Check                 | Severity | Detection   | Fix    |
-|-----------------------|----------|-------------|--------|
-| `types`               | `minor`  | `automatic` | `none` |
-| `concepts`            | `minor`  | `automatic` | `none` |
-| `template_parameters` | `minor`  | `automatic` | `none` |
+| Check                 | Severity | Detection   | Fix      |
+|-----------------------|----------|-------------|----------|
+| `types`               | `minor`  | `automatic` | `unsafe` |
+| `concepts`            | `minor`  | `automatic` | `unsafe` |
+| `template_parameters` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 

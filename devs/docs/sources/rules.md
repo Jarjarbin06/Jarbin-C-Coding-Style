@@ -4,7 +4,7 @@ Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md,
          devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md, devs/plans/21-extension-registries.md,
          devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-13
 
 Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
 run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
@@ -40,7 +40,7 @@ Dependencies today:
 | `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers                     |
 | `rulesets.py`    | `Ruleset`, `StandardInfo`, `RulesetRegistry`, `RulesetSelection`, `parse_ruleset_values`                |
 | `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`                    |
-| `loader.py`      | `RuleFileReader` (schema 2 to 4 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`          |
+| `loader.py`      | `RuleFileReader` (schema 2 to 5 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`          |
 | `catalog.py`     | `RuleCatalog` (load, ID/code lookup, selector resolution), `rule_in_scope`, `matches_keyword`           |
 | `template.py`    | `render_rule_skeleton` (skeleton: `sources/constants.py:RULE_SKELETON`) (used by `jccs rule --create`)  |
 | `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`                    |
@@ -82,13 +82,15 @@ engine/plan.py:build_plan
 
 ### 4.1 Rule file schema
 
-The loader reads the schemas of `sources/constants.py:SUPPORTED_RULE_SCHEMAS` (`2`, `3` and `4`); new files are
-written with `RULE_SCHEMA_VERSION` (`4`). Schema 3 adds `[rule] advice`; schema 4 adds `[rule] rulesets`,
-`language` and `requires` and the `[standard]` section (REG-09). `RULE_KEY_SCHEMAS` (`advice` 3, `rulesets`,
-`language`, `requires` 4) and `RULE_SECTION_SCHEMAS` map them to the first schema that accepts them, and the loader
-refuses them in an older file (`The key 'advice' needs schema 3.`, hint `Set 'schema = 4'.`). Any other
-schema value is refused with the list of readable schemas. Every built-in rule file is schema 4
-(`JT_RULES_JCCS_Rationales` requires the current schema). Sections:
+The loader reads the schemas of `sources/constants.py:SUPPORTED_RULE_SCHEMAS` (`2` to `5`); new files are written
+with `RULE_SCHEMA_VERSION` (`5`). Schema 3 adds `[rule] advice`; schema 4 adds `[rule] rulesets`, `language` and
+`requires` and the `[standard]` section (REG-09); schema 5 (3.4.0) adds the check keys `where.field.<name>` and
+`where.min_lines`. `RULE_KEY_SCHEMAS` (`advice` 3, `rulesets`, `language`, `requires` 4), `RULE_SECTION_SCHEMAS` and
+`WHERE_KEY_SCHEMAS` (`field` and `min_lines` 5, checked by `_read_selection` against `RuleFileReader.schema`) map them
+to the first schema that accepts them, and the loader refuses them in an older file (`The key 'advice' needs schema
+3.`, hint `Set 'schema = 5'.`). Any other schema value is refused with the list of readable schemas. Every built-in
+rule file is schema 5 (`JT_RULES_JCCS_Rationales` requires the current schema); addon rules may stay at an older
+schema. Sections:
 
 | Section                      | Content                                                                                                             |
 |------------------------------|---------------------------------------------------------------------------------------------------------------------|
@@ -160,8 +162,10 @@ them through, so `kind = <addon>:<name>`, `fix.kind = <addon>:<fixer>`, an addon
 - a primitive that does not accept the rule's language (`Primitive.accepts_language`, section 5), or whose
   `required_layer(check)` the frontend of the language does not provide (`Language make provides TEXT only;
   jccs:<kind> needs SYNTAX.`);
-- a `target` the primitive does not accept on the language (`accepted_targets`), a `where.*` key it does not accept,
-  an unknown message placeholder (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and
+- a `target` the primitive does not accept on the language (`accepted_targets`), an unknown `where.*` key
+  (`sources/constants.py:WHERE_KEYS`, where `field` stands for every `where.field.<name>`) or one the primitive does
+  not accept (`where_keys`), a `where.field.<name>` whose name is not an identifier (`WHERE_FIELD_NAME_PATTERN`), a
+  `where.min_lines` that is not a positive integer, an unknown message placeholder (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and
   the arguments);
 - on a language other than C, a node kind, token kind or context its frontend vocabulary does not know, in a target,
   `where.node`, `where.context`, `where.not_context` or a parameter of `vocabulary_parameters`, and for every language
@@ -171,7 +175,8 @@ them through, so `kind = <addon>:<name>`, `fix.kind = <addon>:<fixer>`, an addon
   fixer does not accept the rule's language (`Fixer jccs:fix_spacing does not support language make.`, REG-11:
   `RuleFileReader.fixer_languages`, from `sources/constants.py:VANILLA_FIXER_LANGUAGES` or
   `AddonSet.fixer_languages`);
-- `fix = safe` in a rule of a language whose frontend has no `Verifier` (Make, plan 20 LANG-09);
+- `fix = safe` in a rule of a language whose frontend has no `Verifier` (plan 20 LANG-09; Make has `MakeVerifier`
+  since plan 28 C11);
 - a `stable` rule without at least one good and one bad example.
 
 ### 4.4 Rulesets and identity
@@ -391,32 +396,36 @@ helpers of `sources/rules/primitives/generic.py` (§5.4), and the gap and line h
 
 Primitives added with the `linux` and `gnu` sets (plan 22 §10):
 
-| `kind`                 | Layer   | Checks                                                      | Main parameters                 | File              |
-|------------------------|---------|-------------------------------------------------------------|---------------------------------|-------------------|
-| `asm_template`         | tokens  | Inline assembly templates: one instruction per string, size | `aspect`, `max`                 | `constructs.py`   |
-| `block_comment`        | tokens  | Layout of multi-line block comments                         | `parts`                         | `constructs.py`   |
-| `bool_value`           | syntax  | Values given to boolean objects, boolean fields             | `aspect`, `type_names`          | `constructs.py`   |
-| `brace_usage`          | syntax  | Braces around control statement bodies (needed, unneeded)   | `aspect`                        | `constructs.py`   |
-| `column_one`           | syntax  | Tokens in column one, or not, around definitions            | `items`                         | `columns.py`      |
-| `conditional_block`    | syntax  | Conditional directives in functions, `#endif` comments      | `aspect`, `max_lines`           | `preprocessor.py` |
-| `conditional_comments` | tokens  | Comments of `#else` and `#endif`, their sense               | `mode`, `short_lines`           | `comments.py`     |
-| `export_placement`     | syntax  | Export macro calls right after their function               | `macros`                        | `constructs.py`   |
-| `freed_block_use`      | syntax  | Reads of a block after it is freed (heuristic)              | `functions`                     | `results.py`      |
-| `header_comment`       | syntax  | Header comment first, naming the file                       | `mode`                          | `comments.py`     |
-| `macro_shape`          | tokens  | Shape of macro bodies                                       | `aspect`                        | `preprocessor.py` |
-| `pointer_integer_cast` | syntax  | Casts of a pointer to an integer type                       | `allowed`                       | `casts.py`        |
-| `preceding_comment`    | syntax  | Items that need a comment of their own before them          | `items`                         | `comments.py`     |
-| `prototype_form`       | syntax  | Form of prototypes: `extern`, parameter names               | `aspect`                        | `constructs.py`   |
-| `result_checked`       | syntax  | Results of named functions that are never checked           | `functions`                     | `results.py`      |
-| `sentence_start`       | tokens  | Comment sentences starting with a lower-case word           | -                               | `comments.py`     |
-| `shadowing`            | project | Locals and parameters that shadow a global                  | -                               | `scopes.py`       |
-| `specifier_body`       | syntax  | Body size of functions with a specifier                     | `specifier`, `max`              | `constructs.py`   |
-| `split_string`         | syntax  | String literals broken across lines                         | -                               | `constructs.py`   |
-| `static_written`       | syntax  | Initialised static variables written later                  | -                               | `scopes.py`       |
-| `tab_indentation`      | syntax  | Tab indentation: spaces, levels, depth                      | `mode`, `tab_width`, `max`      | `tabs.py`         |
-| `token_gap`            | syntax  | Whitespace on each side of chosen tokens or operators       | `values`, `node`, `before`, ... | `constructs.py`   |
-| `token_regex`          | syntax  | Regex inside comment, string, char or whitespace tokens     | `kinds`, `pattern`              | `comments.py`     |
-| `typedef_kind`         | syntax  | Typedefs of the given kinds                                 | `kinds`                         | `constructs.py`   |
+| `kind`                 | Layer   | Checks                                                      | Main parameters                    | File              |
+|------------------------|---------|-------------------------------------------------------------|------------------------------------|-------------------|
+| `asm_template`         | tokens  | Inline assembly templates: one instruction per string, size | `aspect`, `max`                    | `constructs.py`   |
+| `block_comment`        | tokens  | Layout of multi-line block comments                         | `parts`                            | `constructs.py`   |
+| `bool_value`           | syntax  | Values given to boolean objects, boolean fields             | `aspect`, `type_names`             | `constructs.py`   |
+| `brace_usage`          | syntax  | Braces around control statement bodies (needed, unneeded)   | `aspect`                           | `constructs.py`   |
+| `column_one`           | syntax  | Tokens in column one, or not, around definitions            | `items`                            | `columns.py`      |
+| `conditional_block`    | syntax  | Conditional directives in functions, `#endif` comments      | `aspect`, `max_lines`              | `preprocessor.py` |
+| `conditional_comments` | tokens  | Comments of `#else` and `#endif`, their sense               | `mode`, `short_lines`              | `comments.py`     |
+| `export_placement`     | syntax  | Export macro calls right after their function               | `macros`                           | `constructs.py`   |
+| `freed_block_use`      | syntax  | Reads of a block after it is freed (heuristic)              | `functions`                        | `results.py`      |
+| `header_comment`       | syntax  | Header comment first, naming the file                       | `mode`                             | `comments.py`     |
+| `macro_shape`          | tokens  | Shape of macro bodies                                       | `aspect`                           | `preprocessor.py` |
+| `pointer_integer_cast` | syntax  | Casts of a pointer to an integer type                       | `allowed`                          | `casts.py`        |
+| `preceding_comment`    | syntax  | Items that need a comment of their own before them          | `items`, `opener`, `export_macros` | `comments.py`     |
+| `prototype_form`       | syntax  | Form of prototypes: `extern`, parameter names               | `aspect`                           | `constructs.py`   |
+| `result_checked`       | syntax  | Results of named functions that are never checked           | `functions`                        | `results.py`      |
+| `sentence_start`       | tokens  | Comment sentences starting with a lower-case word           | -                                  | `comments.py`     |
+| `shadowing`            | project | Locals and parameters that shadow a global                  | -                                  | `scopes.py`       |
+| `specifier_body`       | syntax  | Body size of functions with a specifier                     | `specifier`, `max`                 | `constructs.py`   |
+| `split_string`         | syntax  | String literals broken across lines                         | -                                  | `constructs.py`   |
+| `static_written`       | syntax  | Initialised static variables written later                  | -                                  | `scopes.py`       |
+| `tab_indentation`      | syntax  | Tab indentation: spaces, levels, depth                      | `mode`, `tab_width`, `max`         | `tabs.py`         |
+| `token_gap`            | syntax  | Whitespace on each side of chosen tokens or operators       | `values`, `node`, `before`, ...    | `constructs.py`   |
+| `token_regex`          | syntax  | Regex inside comment, string, char or whitespace tokens     | `kinds`, `pattern`                 | `comments.py`     |
+| `typedef_kind`         | syntax  | Typedefs of the given kinds                                 | `kinds`                            | `constructs.py`   |
+
+`preceding_comment` with the `exported_function` items checks the function definitions named by a file-scope call of
+a macro matching `export_macros` (`constructs.py:export_calls`, shared with `export_placement`); with `opener`, the
+preceding comment must start with it (`/**` for the kernel-doc of CLINUX-F6 `exported`).
 
 The complete parameter list of a primitive is its `parameters` class variable; `jccs rule --show <rule>` prints
 the parameters a rule uses. `node_forbid` patterns and spacing classes are specified in plan 03 §7.4-7.5.
@@ -490,11 +499,29 @@ The hooks of `Primitive` that make it work, read by `sources/rules/loader.py:Rul
 `generic.py` holds what they share: `expand_nodes` and `expand_tokens` (a name to the kinds of the language through
 `Vocabulary.node_kinds_of` / `token_kinds_of`), `walk_nodes` (source order, with ancestors), `nodes_of_kinds` (the
 nodes of some kinds of a unit's tree, from one walk per unit grouped by kind), `node_name` (`name` attribute, `name`
-or `name_token` field), `name_token`, `token_contexts`, `node_contexts` (ancestor kinds that the vocabulary lists as
-contexts), `node_selected` (`where.*` on a generic node) and `node_finding`.
+or `name_token` field), `name_token`, `node_text` (source text from the offset of the first token to the end of the
+last), `node_label` (the name, else the text of the `binding` / `pattern` / `target` field node or of the node, on one
+line and cut at `LABEL_MAX_LENGTH`, else `<anonymous>`: the `{name}` of `manual_review`), `token_contexts`,
+`node_contexts` (ancestor kinds that the vocabulary lists as contexts, plus the positional contexts of
+`unit.node_contexts(node)` when the unit has that method), `node_selected` (`where.*` on a generic node) and
+`node_finding`.
 
 `nodes_of_kinds` keeps its walk in the unit's `memo` dict when the unit has one (it dies with the unit), else in one
-slot of `ProjectContext._memo` that holds the last tree walked (plan 26, SPEED-01). `manual_review` reads it.
+slot of `ProjectContext._memo` that holds the last tree walked (plan 26, SPEED-01). `manual_review`, `node_forbid`,
+`node_metric` (its items) and `naming` (`_generic_identifiers`) read it; `node_metric` walks the subtree of an item
+for its `count:<kind>` and `named_parameters` measures.
+
+`node_selected(run, unit, vocabulary, node, ancestors)` applies, in order: `where.node`, `where.name`,
+`where.storage`, `where.field.<name>` (`Selection.fields_match`: `definition.py:field_text` writes the field as
+`none`, `true` / `false`, an enum value, a token text or `str`), `where.min_lines` (`Selection.lines_match`), then the
+contexts, computed only when `where.context` or `where.not_context` is set (`Selection.filters_contexts`).
+`CheckRun.node_selected` applies the same field and line filters to C nodes. The three generic node primitives
+(`manual_review`, `node_forbid`, `node_metric`) accept `field` and `min_lines` in `where_keys`.
+
+LIMIT: `where.field.<name>` names are not checked against the language (fields are free per language); a misspelt
+field matches `none` only.
+LIMIT: rule file keys are lowercase (`sources/configs/ini.py:KEY_PATTERN`), so a field whose name has a capital
+letter cannot be selected.
 
 LIMIT: the project slot keeps one tree; a run that interleaves files check by check walks each tree again (same
 result, no gain).
@@ -516,7 +543,7 @@ maintained in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
 - Word lists are shared through `sources/rules/data/` and referenced with `file:../../../data/<file>`.
 - Word lists of one category live in its `data/` folder and are referenced with `file:data/<file>`; today
   `gnu/advanced/data/` (`gnu_extensions.txt`, `system_functions.txt`).
-- Every built-in rule file is schema 4 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
+- Every built-in rule file is schema 5 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
 - Every example of every built-in rule runs in `JT_ENGINE_JCCS_Examples` and in `jccs test`
   (`selftest/rules/...`), including the fix verification of `sources/engine/examples.py:_fix_problems`.
 
@@ -559,7 +586,8 @@ INVARIANT: primitives never build diagnostics; they yield `Finding` objects
 INVARIANT: every built-in rule example passes, findings and fixes (`JT_ENGINE_JCCS_Examples`).
 INVARIANT: every built-in rule has a rationale and an advice that pass the authoring rules of plan 15 §11
 (`JT_RULES_JCCS_Rationales`).
-INVARIANT: `advice` is refused in a schema 2 file (`JT_RULES_JCCS_Loader:JT_loader_rule_schemas`).
+INVARIANT: `advice` is refused in a schema 2 file, `where.field.<name>` and `where.min_lines` in a file older than
+schema 5 (`JT_RULES_JCCS_Loader:JT_loader_rule_schemas`).
 LIMIT:     `kind = python` and `kind = plugin` are reserved and refused (`RESERVED_KINDS`); no Python entry points.
 LIMIT:     `extensions/language_extensions` has no code: its code is its ID.
 INVARIANT: `applies_to` and `where.file_kind` name kinds of the rule's language, `other` or `any`
@@ -573,6 +601,9 @@ the vocabulary of its frontend, and the C virtual fields of `node_forbid` are re
 (`JT_RULES_JCCS_PrimitiveLanguages:JT_primitive_languages_vocabulary_refused`).
 INVARIANT: a `fix.kind` whose fixer does not accept the rule's language is refused at load
 (`JT_FIXERS_JCCS_Registry:JT_fixer_languages_refused`).
+INVARIANT: an unknown `where.*` key, a malformed `where.field.<name>` or `where.min_lines`, and a context the
+vocabulary does not list are refused at load
+(`JT_RULES_JCCS_PrimitiveLanguages:JT_primitive_languages_where_filters_refused`).
 INVARIANT: the generic primitives run on an addon language with a tree through the generic protocols only
 (`JT_LANG_JCCS_Mixed:JT_mixed_demo_contracts`, the examples of `tests/JT/LANG/demo_addon/`).
 LIMIT:     a `measure` of `node_metric` given by an `@argument` is checked against the vocabulary at load with the

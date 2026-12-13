@@ -149,9 +149,9 @@ invariant to protect, which class states.
 
 Checks:
 
-| Check               | Severity | Detection   | Fix    |
-|---------------------|----------|-------------|--------|
-| `non_public_member` | `minor`  | `automatic` | `none` |
+| Check               | Severity | Detection   | Fix      |
+|---------------------|----------|-------------|----------|
+| `non_public_member` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -369,9 +369,9 @@ A protected non-virtual destructor forbids that deletion instead.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `destructor` | `major`  | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `destructor` | `major`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -433,9 +433,9 @@ that only sets constants repeats what the compiler can generate.
 
 Checks:
 
-| Check            | Severity | Detection   | Fix    |
-|------------------|----------|-------------|--------|
-| `constants_only` | `info`   | `automatic` | `none` |
+| Check            | Severity | Detection   | Fix      |
+|------------------|----------|-------------|----------|
+| `constants_only` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -486,9 +486,9 @@ conversions are rarely wanted and hide bugs in overload resolution.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `implicit` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `implicit` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -537,9 +537,9 @@ order that does not happen, and an initialiser that reads a later member reads i
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `order` | `major`  | `automatic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `order` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -611,9 +611,9 @@ default member initialiser makes every constructor safe at once.
 
 Checks:
 
-| Check           | Severity | Detection   | Fix    |
-|-----------------|----------|-------------|--------|
-| `uninitialized` | `info`   | `heuristic` | `none` |
+| Check           | Severity | Detection   | Fix      |
+|-----------------|----------|-------------|----------|
+| `uninitialized` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -669,9 +669,9 @@ assigned at all, and the initialiser list says plainly what each member starts a
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `assignment` | `info`   | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `assignment` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -724,10 +724,10 @@ when the base changes.
 
 Checks:
 
-| Check              | Severity | Detection   | Fix    |
-|--------------------|----------|-------------|--------|
-| `specifiers`       | `minor`  | `automatic` | `none` |
-| `missing_override` | `minor`  | `heuristic` | `none` |
+| Check              | Severity | Detection   | Fix      |
+|--------------------|----------|-------------|----------|
+| `specifiers`       | `minor`  | `automatic` | `unsafe` |
+| `missing_override` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

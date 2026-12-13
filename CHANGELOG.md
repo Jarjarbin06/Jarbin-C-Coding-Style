@@ -5,6 +5,227 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ## [Unreleased]
 
+### Added
+
+- Addon file kinds can claim multi-dot extensions such as `*.d.ts`: the glob matches the end of the file name, in
+  any case (before, only the last suffix was compared, so such a claim never matched). Between two kinds of one
+  language, the most specific pattern wins a tie (`*.d.ts` beats `*.ts`), whatever the order of the kinds; the
+  rules between languages are unchanged. Groundwork for the official TypeScript addon (plan 27).
+- `where.field.<name> = <value>[, <value>...]` selects the nodes of `manual_review`, `node_forbid` and `node_metric`
+  by a field of the node: `true` / `false` for a boolean, `none` for a missing field, strings as written; several
+  values accept any of them. `where.min_lines = <n>` keeps the nodes that span at least `n` lines. Both work on C and
+  on addon languages; a malformed key or value is refused when the rule loads.
+- Positional contexts for addon languages: a unit may give the contexts of a node through an optional
+  `node_contexts(node)` method (such as `condition` or `type_annotation`, which no node kind names), and
+  `where.context` / `where.not_context` of the generic primitives use them. Before, such a context selected nothing.
+  The addon API surface is unchanged.
+- Documentation templates for the C rulesets, as unsafe fixes (`jccs check --fix --unsafe-fixes`, preview with
+  `--diff`): `CGNU-F3` inserts a function comment (what it does, each argument in upper case, the return value),
+  `CGNU-G3` a file header (file name and purpose), `CGNU-G6` a comment on each static or global variable, `CGNU-G7`
+  the condition of `#else` and `#endif` with its sense (`#endif /* not FOO */`), and `CLINUX-F6` a kernel-doc comment
+  (`name() -`, `@argument:`, `Return:`). The parts the code decides are filled in, "Describe ..." placeholders stand
+  for the prose; a template is refused when it would change anything but comments, and the fixed file gets no new
+  finding from the ruleset.
+- `C-G1` header template, an unsafe fix of the `epitech` (C) and `make` (Makefile) rulesets: inserts the standard
+  Epitech header (current year, name of the project root holding `.JCCS/`, "Describe the purpose of <file>.") or
+  repairs an `EPITECH PROJECT` comment, keeping its year, name and description. `jccs_api`: `FixContext.root` and
+  `Fixer.proves_comments_only` (a fixer proving comment-only edits may fix a language without a verifier).
+- `CLINUX-F6` check `exported`: an exported function (`EXPORT_SYMBOL*`) needs a kernel-doc comment (`/**`) before it;
+  `preceding_comment` gains the items `exported_function` and the parameters `opener` and `export_macros`.
+- The official addons (Python, C++, TypeScript) insert a documentation template for their rules that require
+  documentation, as unsafe fixes in the form of each ruleset's guide (see the CHANGELOG of each addon).
+- `jccs_api.testing.run_fix(..., unsafe=True)` applies the unsafe fixes too, like `--unsafe-fixes` (`API_REVISION`
+  1: addons that use it declare `api=(1, 1)`).
+- `--fix` checks every rule of the ruleset on a fixed file: a fix that gives another rule a new finding that no fix of
+  the run clears is rejected (`jccs/fix-rejected`, `rule <id> gets a new finding`). A `C-L6` blank line after the
+  declarations of a 20-line function no longer creates a `C-F4` finding; a new finding that another fix clears (a
+  JSDoc made multi-line, then re-indented) is fixed in the next pass. A rejected batch is retried by halves, which
+  keeps the cost low (about 20 % more time on 1000 files with only accepted fixes).
+- Fix proofs (`jccs_api` revision 1): a fixer names the proofs of its edits (`Fixer.proofs`, `Fixer.proof`), checked on
+  each fix alone before it is proposed; the C verifier accepts a safe fix under its named proof (`comment_layout_only`).
+  `Fixer.proves_comments_only` keeps working and stands for the `comments_only` proof.
+- Unsafe fallback of a safe check (`Fixer.fallback`, `Fixer.fallback_proof`): applied only with `--unsafe-fixes`,
+  reported as an unsafe fix.
+- Indentation of the ruleset for fixers: `FixContext.indent` (`jccs_api.fixers.IndentStyle`, from the indentation
+  rule: unit, tabs, GNU brace levels) and `FixContext.insert_line`.
+- Project view for fixers (`jccs_api` revision 1): `FixContext.project` (`jccs_api.fixers.FixProject`) gives a fixer
+  the files, units and cross-file indexes of the project, the `[addon:<name>]` settings and the frontend hints the
+  check used, `analyse` to analyse a text like the check did, and for C `is_used_outside`, `uses`, `callers`,
+  `definitions` (positions as `NameUse`), `resolve_include` and `macro_names`. It is built once per pass and shared.
+- Name-case converter for every language (`jccs_api.naming`, revision 1): `split_name` and `split_words` cut a name
+  into words (separators, case changes, known acronyms, digits), `convert_case` writes it in `snake_case`,
+  `upper_snake`, `upper_camel`, `lower_camel`, `k_camel`, `capitalized` or `cap_words` (`loadHTTPURL` gives
+  `loadHttpUrl`), adds a required prefix or suffix (`_t`, `Error`) and returns `None` rather than guess or write a
+  reserved name (`_X`, `__x`).
+- Safe fixes for more layout checks, at the indentation of each ruleset (4 spaces for `epitech`, a tab for `linux`, 2
+  spaces with braces one level in for `gnu`): `C-L1` and `CLINUX-L2` put a second statement, or the statement of an
+  `if`, `while`, `for`, `switch` or `else`, on its own line (`split_statements`); the `level` review items of `C-L2`,
+  `CGNU-L2` and `CLINUX-L1` re-indent a statement line to its expected level (`reindent_line`); `CLINUX-L1` `spaces`
+  indents with tabs (`indent_with_tabs`); `CLINUX-L4` removes the spaces inside parentheses and around `.` and `->`
+  (`close_token_gap`); `CGNU-L3` and `CLINUX-L3` move braces (`place_braces`, now with GNU braces on their own line);
+  `CGNU-F2`, `CGNU-V2` and `CGNU-L1` put function names and braces in column one and indent a `{`, `(` or `[` found
+  there (`column_one`). A case the fix cannot handle (a comment in the way, a `case` label, a continuation line) is
+  left alone, and a split that makes a function too long is rejected.
+- Unsafe fixes that change C tokens (`jccs check --fix --unsafe-fixes`), each proven on its own edit before it is
+  proposed: `C-F6` writes `void` in an empty parameter list (`void_parameter_list`); `C-L5`, `CGNU-L7` and
+  `CLINUX-L5` split `int *a, b = 2;` into one declaration per line (`split_declaration`); `CLINUX-C2` removes the
+  braces around a single simple statement and adds them to every branch or loop body that needs them, and `CGNU-C1`
+  braces an if-else nested in another if (`fix_braces`); `CLINUX-F5` removes `extern` from a prototype
+  (`prototype_form`); `CLINUX-A1` `cast` removes the cast of a kernel allocator (`kernel_alloc`); `CLINUX-H1`
+  `constant_parentheses` wraps a macro body in parentheses (`macro_body`). Comment fixes: `CLINUX-H2` `endif_comment`
+  notes the condition after a long `#endif`, `CGNU-G7` `sense` rewrites a comment that states the condition in the
+  wrong sense (`comment_conditional`), and `CGNU-G5` puts two spaces after a sentence and a capital letter at its
+  start (`comment_sentences`). A case the fix cannot prove (a comment in the way, a macro call, a type in a macro
+  body, an abbreviation) is left alone. New C proofs in `sources/fixers/verify.py`: `inserted_tokens_only`,
+  `removed_tokens_only`, `same_declarations`, `same_tree_modulo_braces`, `wrapped_macro_body`.
+- Include guard, an unsafe fix of `C-H2` and of `#pragma once` (`language_extensions`): a header without a guard gets
+  `#ifndef MY_LIST_H_`, `#define MY_LIST_H_` after its leading comments and `#endif /* !MY_LIST_H_ */` at its end,
+  its directives indented one more level (`C-G3`); `#pragma once` is replaced by the guard
+  (`insert_include_guard`). Refused: a partial guard, CRLF line endings, a guard name the file, a macro or another
+  file of the project already holds. Proof: `added_directives_only`.
+- Renames within one file, an unsafe fix of `C-F2`, `C-V1`, `CGNU-V8` and `CLINUX-V2` (`rename_identifier`): a name
+  in the wrong case is renamed at its declaration and at every use in its file (`countItems` to `count_items`, a
+  typedef `age` to `age_t`, a constant macro to upper case), for parameters, locals, labels, macro parameters, fields
+  and the names of a `.c` file that no other file can see (`static`, or in the file of `main`). A name another file
+  uses or declares, a name in a string, given to a stringifying macro or built by `##`, and a new name that already
+  exists are refused. Proof: `consistent_rename`.
+- Renames across files (`rename_identifier`, a multi-file fix): a function, global variable, typedef, tag, field,
+  macro or enumerator that a header or another file uses is renamed in every file of the project at once
+  (`getValue` to `get_value` in the header, its definition and its callers). Only in a program (a file defines
+  `main`); refused for a library symbol the project only declares, a function or variable defined twice or `static`
+  somewhere, a field declared twice, a local of the same name in another file, a new name another file holds, and a
+  name that a Makefile, a C++ file or a source file the check does not read (excluded, ignored by git) mentions.
+  Proof: `consistent_rename` in each file.
+- `C-A1` `add_const` also writes `const` in the prototypes of the function in other files (a header), as one
+  multi-file fix; a prototype of another type, a definition in another file and a `static` function declared
+  elsewhere are refused.
+- `C-F6` (`void_parameter_list`) and `CLINUX-C2` (`fix_braces`) now see the macros of every file of the project
+  (`FixContext.project`): a declarator named by a macro of a header, or a call of a lower-case macro of a header, is
+  left alone.
+- Safe fixes for more line and layout checks: `C-G6` `backslash_end` and `C-H3` `single_line` join a line ended by a
+  backslash to the next one (`#define ADD(a, b) a + b`; `join_continued_lines`, proven by the new `splice_only`
+  proof, which keeps a joined `#define F\` then `(x)` function-like); `CGNU-L5` breaks an expression before an
+  operator instead of after it (`break_before_operator`); `CGNU-C1` `else_if` joins `else` and `if` on one line and
+  moves the nested statement one level left (`join_else_if`). A backslash inside a string or a comment, a splice
+  inside a token, a comment in the way and a joined line past the column limit are left alone.
+- Make fix verifier (`MakeVerifier`): Makefiles are compared by their logical lines, recipes and comments, so Make
+  rules may have safe fixes. New rule `C-G6` of the `make` ruleset (`carriage_return`, safe fix
+  `normalize_line_endings`): a Makefile with CRLF line endings is converted, and with `--unsafe-fixes` gets its `C-G1`
+  header in the next pass (before, it never got one).
+- Unsafe comment fixes: `CLINUX-F6` `multi_line` rewrites a long comment in the kernel layout (`/*`, ` * text`, ` */`;
+  `reflow_block_comment`); `CLINUX-G4` deletes an editor modeline, its line or its whole comment
+  (`remove_modeline`); `CGNU-G3` `file_name` writes `name.c -- ` at the start of the header comment or replaces a
+  wrong file name (`header_file_name`); `CLINUX-F6` `exported` turns a `/* */` comment before an exported function
+  into its kernel-doc comment (`/** name() - <its text> */`); `CGNU-G7` and `CLINUX-H2` comment the `#else` and
+  `#endif` of an `#elif` chain with the condition of its last branch. ASCII art, a modeline sharing its line with
+  other text and a line past the column limit are left alone.
+- `C-L4`, `CLINUX-L3` `closing`: with `--unsafe-fixes`, a `}` followed by a `//` comment and its `else` on the next line
+  is joined to the `else`, the comment moved after the keyword (`} else { // c`), as the unsafe fallback of
+  `place_braces`.
+- Safe fix of `language_extensions` `escape_e`: `\e` in a string or a character constant becomes `\x1B`, or `\033`
+  before a hex digit (`replace_escape_e`), proven by the new `same_literal_values` proof (every literal keeps its
+  decoded values).
+- Unsafe fixes that change or move C code, each proven on its own edit: `C-A4` writes `static` before a symbol no
+  other file uses (`add_static`); `C-A1` writes `const` in a read-only pointer parameter, `char const *text`, in the
+  definition and the prototypes of the file (`add_const`); `C-L1` `assignment_in_condition` and `CGNU-C2` move
+  `x = f()` out of an `if` condition, before the `if` (`hoist_condition_assignment`); `C-L5` `beginning_of_function`
+  moves a declaration to the top of the body, its initializer left as an assignment (`hoist_declaration`);
+  `CLINUX-L2` `comma_statements` splits `a = 1, b = 2;` into statements (`split_comma_statement`); `CLINUX-F5`
+  `parameter_names` names the parameters of a prototype as its definition does (`prototype_form`); `CLINUX-A1`
+  `structure_name` writes `sizeof(*p)` (`kernel_alloc`); `CLINUX-A2` `array_size` writes `ARRAY_SIZE(a)`
+  (`kernel_macros`); `CLINUX-V5` `integer_value` writes `true` and `false` (`bool_literals`); `CLINUX-G3` moves
+  `EXPORT_SYMBOL(name);` under its function (`move_export`); `CLINUX-H1` `parameter_parentheses` wraps the uses of a
+  macro parameter and `multiple_statements` wraps the statements of a macro in `do { ... } while (0)` (`macro_body`).
+  A case the fix cannot prove is left alone: a symbol another file sees, a function used as a pointer, an assignment
+  after `&&`, a `const` or shadowed declaration, a pointer instead of an array, a macro used in an expression. New C
+  proofs in `sources/fixers/verify.py`: `replaced_tokens_only`, `token_permutation`, `parenthesized_parameters`,
+  `do_while_body`; statement mover `sources/fixers/statements.py:move_lines`.
+- Multi-file fixes (`jccs_api` revision 1): a fixer edits another file of the project by giving the edit its
+  `path` (`Edit(start, end, text, path)`). The fix is checked file by file (each file passes its proof, its
+  verifier and the check of the whole ruleset, rules of project scope counted with every edited file replaced) and
+  applied whole or not at all; `--diff` shows every file, `--fix -i` and the fix session of `jccs ui` ask it once as
+  one unit, and the fix journal restores all its files. A file that fails rejects the fix
+  (`jccs/fix-rejected`, `in <file>: ...`).
+- `jccs check --rollback` restores the files of a multi-file fix all or none: when one of them was edited since the
+  fix, the others are kept too (`kept with <file>, edited by the same fix`), and a failed write puts back the files
+  of the fix already restored. The fix journal manifest records the files of each such fix (`groups`, schema version
+  2); journals of version 1 are still read, each file restored alone.
+- After `--fix`, the summary `Fixed: N fix(es) in M file(s)` counts every file a fix changed, the other files of a
+  multi-file fix included (before, only the file of its finding). A run goes on past 5 passes, up to 20, while each
+  pass applies a multi-file fix, so that the renames of many names of one header finish in one run.
+- Safe fix of `CGNU-G2`: a form feed that shares its line goes alone on its line, and a form feed inside a function
+  body is removed (`place_form_feed`).
+- Unsafe fixes that rewrite or move C statements, declarations and comments, each proven on its own edit: `C-C2`
+  `unused_value` writes a ternary statement as an `if` / `else`, leaving out a literal arm (`ternary_to_if`); `C-L1`
+  `logic_statement` writes `ok && run();` as `if (ok)` then `run();` (`logic_to_if`); `C-L1` and `CLINUX-L2`
+  `several_assignments` split `a = b = 0;` into `b = 0;` then `a = b;` for names of one type (`split_assignments`);
+  `CGNU-G8` and `CGNU-L6` move a function or extern declaration before the first function definition
+  (`move_declaration_up`); `CGNU-V6` declares a structure tag apart from its variables or typedef
+  (`split_record_declaration`); `C-F8` moves a comment of a function body above the function
+  (`move_body_comment`). Nested ternaries, chains of operators, names of different types, a comment on a moved
+  declaration, a type declared between, anonymous structures and commented-out code are left alone. The statement
+  mover `move_lines` gains `indent` and `suffix`, and `token_permutation` accepts stream proofs (`comment_layout_only`).
+- Unsafe fixes that rewrite C tokens, each proven on its own edit: `CLINUX-A1` `array` writes
+  `kzalloc_objs(*p, n, g)` for `kzalloc(n * sizeof(*p), g)` (`kernel_alloc`); `CLINUX-V5` `double_negation` removes
+  the `!!` of a value given to a `bool` (`bool_literals`); `language_extensions` `keyword` writes the standard keyword
+  for `__inline__`, `__restrict`, `__const`, `__signed__`, `__volatile__` and `__alignof__` of a type
+  (`standard_keyword`); `CGNU-H1` writes an integer constant macro as an enum constant (`define_to_enum`); `CGNU-V3`
+  writes the implicit `int` (`explicit_int`); `CGNU-A10` and `CGNU-A16` remove the final period of a message and
+  replace its grave accent (`gnu_message_text`); `CGNU-A14` replaces the own declaration of a system function with
+  the include of its header (`include_instead_of_declaration`); `CLINUX-A3` `warn_on_once` writes `WARN_ON_ONCE` and
+  `WARN_ONCE` (`warn_once`); `CLINUX-F1` `split_string` joins a string broken across lines (`join_string`);
+  `CLINUX-G5` writes an assembly template one instruction per string (`split_asm_template`). New proofs
+  `alias_tokens` and `same_concatenated_literals` (the concatenated value of adjacent literals, optionally with the
+  assembly line layout). `CLINUX-A2` `sizeof_field` stays without a fix: the C parser does not read a type name as a
+  macro argument.
+
+### Changed
+
+- `make install` and `make update` also install the official addons of the checkout (`jccs-cpp`, `jccs-python`,
+  `jccs-typescript`) into `.venv/`, in editable mode; new target `make install-addons`. The sample addon is not
+  installed.
+
+- Rule file schema 5: `jccs rule --create` writes `schema = 5`, and the built-in rules use it. The check keys
+  `where.field.<name>` and `where.min_lines` need schema 5 (`The key 'where.min_lines' needs schema 5.`); files in
+  schemas 2 to 4 load unchanged. A rule file in schema 5 does not load on **JCCS** 3.3 or older.
+- `manual_review` on an addon language names an unnamed node by its source text, on one line and cut at 40
+  characters (`{a, b}` for `const {a, b} = x`), instead of `<anonymous>`.
+- Faster checks of addon languages: `node_forbid`, `node_metric` and `naming` share the walk of each syntax tree with
+  `manual_review`, and `project_view` no longer runs a slow protocol check on every call (about 20 % less time on a
+  1000-file TypeScript project).
+- A heuristic review item whose check declares a fix is fixed like a finding, with its applicability (`--fix` for a
+  safe fix, `--unsafe-fixes` for an unsafe one), and counted in the `Fixed:` line; before, review items were never
+  fixed. Manual review items have no fix.
+- Two fixes inserting different text at the same place conflict: the second one waits for the next pass instead of
+  being glued to the first.
+- `C-L4`: a brace fix that a comment blocks is no longer applied in part (a `}` moved to its own line while a `//`
+  comment kept its `else` on the next line); the brace stays as it is.
+
+### Fixed
+
+- `jccs ui`: the run panel no longer fails with "No nodes match '#run-title'" when a check of a git ref or a field
+  event finishes while the panel opens or closes.
+- `--diff`, `check --interactive` and the fix session of `jccs ui` split lines at ends of line only: a form feed no
+  longer breaks a hunk.
+- `C-L2` `tabulation`: a tab in the body of a block comment is now replaced by spaces (the fix was always rejected);
+  a tab in the continuation line of a string is still left alone.
+- `C-L2` and `C-L4` fixes indent with the `indent_unit` of the rule (a tab goes to the next stop of the unit, a moved
+  body is one unit deeper) instead of a fixed 4 columns, so `C-L2` `unit` no longer reports their result.
+- `--fix --unsafe-fixes` verified the safe fixes of a file only as strictly as the unsafe ones (no new parse error)
+  when the file also had an unsafe fix, so a wrong safe fix could change the tokens of the program. The safe fixes of
+  such a file now still have to keep the same program; one that does not is rejected (`jccs/fix-rejected`) and the
+  other fixes of the file are applied.
+- Fixes in a `.h` file that the project maps to another language (`[files] *.h = cpp:header`, `[jccs] languages`)
+  were always rejected (`0 finding(s) before, 0 after`): the verification now analyses the file with the `[files]`
+  entries and checked languages of the project.
+- `--fix --interactive --unsafe-fixes` checked new findings as if only safe fixes ran: a fix whose new finding an
+  unsafe fix of the run clears was rejected.
+- Fixes of checks that read other files of the project (C++ `CPPCORE-SF12` include form, `CPPCORE-SF5` own header,
+  `CPPGOOGLE-H5`, TypeScript `TSGOOGLE-S7` path aliases and `TSGOOGLE-K10` through a namespace import) were always
+  rejected (`0 finding(s) before, 0 after`), because the verification saw the fixed file alone. These checks are
+  now counted on the whole project with only the fixed file replaced, in that file and in the files that depend on
+  it, so a fix that moves a finding to another file is rejected too.
+
 ## [3.3.0] - 2026-12-12
 
 Addon API: 1.0

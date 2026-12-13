@@ -50,9 +50,9 @@ Select this ruleset for one run with `jccs check --ruleset linux`, or for the pr
 | [`CLINUX-F6`](functions.md#clinux-f6-comments) | Comments | `minor` | `automatic` | No |
 | [`CLINUX-F7`](functions.md#clinux-f7-inline-functions) | Inline functions | `minor` | `heuristic` | No |
 | [`CLINUX-F8`](functions.md#clinux-f8-return-values-and-names) | Return values and names | `major` | `manual` | No |
-| [`CLINUX-L1`](layout.md#clinux-l1-indentation) | Indentation | `major` | `automatic` | No |
-| [`CLINUX-L2`](layout.md#clinux-l2-code-line-content) | Code line content | `major` | `automatic` | No |
-| [`CLINUX-L3`](layout.md#clinux-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | No |
+| [`CLINUX-L1`](layout.md#clinux-l1-indentation) | Indentation | `major` | `automatic` | Yes |
+| [`CLINUX-L2`](layout.md#clinux-l2-code-line-content) | Code line content | `major` | `automatic` | Yes |
+| [`CLINUX-L3`](layout.md#clinux-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | Yes |
 | [`CLINUX-L4`](layout.md#clinux-l4-spaces) | Spaces | `major` | `automatic` | Yes |
 | [`CLINUX-L5`](layout.md#clinux-l5-variable-declarations) | Variable declarations | `major` | `automatic` | No |
 | [`CLINUX-V1`](variables-and-types.md#clinux-v1-pointers) | Pointers | `minor` | `automatic` | Yes |

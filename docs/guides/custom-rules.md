@@ -41,7 +41,7 @@ share rules between projects.
 
 2. Open the file. Every field of the rule format is present, with a comment, and the values already make a valid rule:
    one check that forbids the word `TODO` in the code, one good and one bad example. The rule starts in `preview`
-   status, so it does not run yet. Since 3.0.0 the file uses schema 4; files in schemas 2 and 3 still load.
+   status, so it does not run yet. Since 3.4.0 the file uses schema 5; files in schemas 2 to 4 still load.
 
 3. Edit the rule. Give it a title, a summary, a rationale and an advice in `[rule]`, then adapt the argument and the
    check:
@@ -235,7 +235,7 @@ The file sets `language = make` and `applies_to = make`, and its examples are Ma
 
 ```ini
 [rule]
-schema = 4
+schema = 5
 id = build/no_todo
 language = make
 ...

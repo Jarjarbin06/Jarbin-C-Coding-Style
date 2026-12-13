@@ -11,7 +11,7 @@ from sources.constants import FIX_REJECTED_CODE, JOURNAL_RETENTION, NO_NEWLINE_M
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
-from sources.fixers.diff import unified_diff
+from sources.fixers.diff import file_lines, unified_diff
 from sources.fixers.journal import JournalFile, create_journal, list_journals
 from sources.fixers.writer import replace_file
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import HEADER, _project
@@ -103,6 +103,42 @@ def JT_fix_rollback() -> None:
         Assertion(code == 4 and "Available journals" in err, "unknown journal accepted")
 
 
+def JT_fix_rollback_multi_file() -> None:
+    """
+        A rename of a header name across files (plan 28, V-54) is one multi-file fix: `--fix --unsafe-fixes` renames
+        it in every file and the summary counts every file it changed, the journal records the files as one group
+        (manifest version 2), and `--rollback` restores them all or none: one file edited since keeps the others (exit
+        4).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {
+        "include/tools.h": HEADER + "#ifndef TOOLS_H_\n    #define TOOLS_H_\n\nint getValue(void);\n\n#endif /* !TOOLS_H_ */\n",
+        "src/tools.c": HEADER + "#include \"../include/tools.h\"\n\nint getValue(void)\n{\n    return 1;\n}\n",
+        "src/main.c": HEADER + "#include \"../include/tools.h\"\n\nint main(void)\n{\n    return getValue();\n}\n",
+    }
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, files)
+        code, out, _ = run_main(["check", "--no-log", "--fix", "--unsafe-fixes"], root)
+        renamed: dict[str, str] = {path: (root / path).read_text(encoding="utf-8") for path in files}
+        Assertion(code == 0 and renamed == {path: text.replace("getValue", "get_value") for path, text in files.items()}, f"rename not applied in every file: {out}")
+        Assertion("in 3 file(s)" in out, f"files of the multi-file fix not counted: {out}")
+        journal: str = list_journals(root / ".JCCS")[-1]
+        manifest = json.loads((root / ".JCCS/fix-journal" / journal / "manifest.json").read_text(encoding="utf-8"))
+        Assertion.eq((manifest["schema_version"], manifest["groups"]), (2, [sorted(files)]), "manifest groups")
+        (root / "src/main.c").write_text(renamed["src/main.c"] + "/* edited */\n", encoding="utf-8")
+        code, out, _ = run_main(["check", "--no-log", "--rollback", "latest"], root)
+        Assertion(code == 4 and "kept src/main.c (modified since the fix)" in out and "kept src/tools.c (kept with src/main.c, edited by the same fix)" in out, f"group not kept: {out}")
+        Assertion((root / "include/tools.h").read_text(encoding="utf-8") == renamed["include/tools.h"], "header restored without the edited file")
+        (root / "src/main.c").write_text(renamed["src/main.c"], encoding="utf-8")
+        code, out, _ = run_main(["check", "--no-log", "--rollback", "latest"], root)
+        Assertion(code == 0 and "3 restored" in out, f"group not restored: {out}")
+        Assertion({path: (root / path).read_text(encoding="utf-8") for path in files} == files, "original contents not back")
+
+
 def JT_fix_usage() -> None:
     """
         Flag combinations refused with exit 2 (K7 and the fixing flags).
@@ -128,7 +164,7 @@ def JT_fix_usage() -> None:
 
 def JT_fix_building_blocks() -> None:
     """
-        Diff format, concurrent-modification guard, journal retention, fix-rejected never counted.
+        Diff format (lines split at ends of line only, not at form feeds), concurrent-modification guard, journal retention, fix-rejected never counted.
 
         Returns
         ----------
@@ -137,6 +173,9 @@ def JT_fix_building_blocks() -> None:
     """
     Assertion.eq(unified_diff("a.c", b"x\n", b"x\n"), "", "diff of equal contents")
     Assertion(unified_diff("a.c", b"x", b"x\n").endswith("-x\n" + NO_NEWLINE_MARKER + "+x\n"), "missing final newline not marked")
+    feed: str = unified_diff("a.c", b"/* a */\n\f int x;\nint y;\n", b"/* a */\n\f\nint x;\nint y;\n")
+    Assertion(NO_NEWLINE_MARKER not in feed and "-\f int x;\n" in feed and "+\f\n" in feed, f"form feed split a diff line: {feed!r}")
+    Assertion.eq(file_lines("a\fb\r\nc\rd\ne"), ["a\fb\r\n", "c\r", "d\n", "e"], "lines split only at ends of line")
     with tempfile.TemporaryDirectory() as directory:
         path: Path = Path(directory) / "a.c"
         path.write_bytes(b"new on disk\n")

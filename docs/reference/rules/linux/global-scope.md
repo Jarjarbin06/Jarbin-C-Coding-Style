@@ -144,9 +144,9 @@ are easy to miss and drift away from the functions they publish.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `export` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `export` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -201,11 +201,11 @@ indentation or mode settings that the coding style already defines.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `emacs_mode`      | `major`  | `automatic` | `none` |
-| `emacs_variables` | `major`  | `automatic` | `none` |
-| `vim_modeline`    | `major`  | `automatic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `emacs_mode`      | `major`  | `automatic` | `unsafe` |
+| `emacs_variables` | `major`  | `automatic` | `unsafe` |
+| `vim_modeline`    | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -248,10 +248,10 @@ instruction per string and line keeps the template readable, and the escapes ind
 
 Checks:
 
-| Check                        | Severity | Detection   | Fix    |
-|------------------------------|----------|-------------|--------|
-| `gratuitous`                 | `info`   | `heuristic` | `none` |
-| `one_instruction_per_string` | `major`  | `automatic` | `none` |
+| Check                        | Severity | Detection   | Fix      |
+|------------------------------|----------|-------------|----------|
+| `gratuitous`                 | `info`   | `heuristic` | `none`   |
+| `one_instruction_per_string` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

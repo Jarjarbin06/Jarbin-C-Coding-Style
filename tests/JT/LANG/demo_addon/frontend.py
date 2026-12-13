@@ -4,7 +4,9 @@
     generic token verifier of `jccs_api`.
 
     One statement per line: `fn name(a, b)` opens a function, `while <condition>` opens a loop, `end` closes the
-    innermost block, `call name` calls a function; `#` starts a comment, strings are between double quotes. A file
+    innermost block, `call name` calls a function; `#` starts a comment, strings are between double quotes. A
+    statement has the fields `unknown_call` (bool) and `verb` (its first word); the unit gives the positional context
+    `in_loop` to the nodes inside a loop (`DemoUnit.node_contexts`), a context no node kind names. A file
     that contains the word `CRASH` makes `analyse` raise, and one that contains `HINTSBUG` makes `hints` raise, to test
     `jccs/analysis-error`.
 """
@@ -43,12 +45,15 @@ CRASH_WORD: str = "CRASH"
 # Word that makes the `hints` pre-pass raise (a deliberate frontend bug that hits every file of the language).
 HINTS_CRASH_WORD: str = "HINTSBUG"
 
+# Positional context of the nodes inside a `while` loop, given by `DemoUnit.node_contexts` (no node kind names it).
+LOOP_CONTEXT: str = "in_loop"
+
 # The vocabulary: common kinds of JCCS aliased to demo kinds.
 VOCABULARY: Vocabulary = Vocabulary(
     token_kinds=frozenset(kind for kind, _ in TOKEN_PATTERNS),
     trivia_kinds=TRIVIA_KINDS,
     node_kinds=frozenset({"file", "function", "param", "while_loop", "statement", "error"}),
-    contexts=frozenset({"comment", "string", "function"}),
+    contexts=frozenset({"comment", "string", "function", LOOP_CONTEXT}),
     aliases=MappingProxyType({
         "function_definition": frozenset({"function"}),
         "parameter": frozenset({"param"}),
@@ -243,6 +248,23 @@ class DemoUnit:
     tokens: tuple[DemoToken, ...]
     tree: DemoNode
 
+    def node_contexts(self, node: DemoNode) -> frozenset[str]:
+        """
+            Positional contexts of a node (the optional unit method of the frontend contract): LOOP_CONTEXT when a
+            `while_loop` encloses it.
+
+            Parameters
+            ----------
+            node : DemoNode
+                A node of this unit.
+
+            Returns
+            ----------
+            frozenset[str]
+                The contexts.
+        """
+        return frozenset({LOOP_CONTEXT}) if node.nearest("while_loop") is not None else frozenset()
+
 
 def tokenize(text: str) -> tuple[DemoToken, ...]:
     """
@@ -367,7 +389,7 @@ def parse(tokens: Sequence[DemoToken], keyword: str, functions: frozenset[str]) 
             stack.append(_attach(stack[-1], DemoNode("while_loop", line[0], line[-1])))
         else:
             called: str | None = line[1].text if head == "call" and len(line) > 1 else None
-            _attach(stack[-1], DemoNode("statement", line[0], line[-1], fields={"unknown_call": called is not None and called not in functions}))
+            _attach(stack[-1], DemoNode("statement", line[0], line[-1], fields={"unknown_call": called is not None and called not in functions, "verb": head}))
     for block in stack[1:]:
         _attach(block, DemoNode("error", block.last, block.last))
     return root

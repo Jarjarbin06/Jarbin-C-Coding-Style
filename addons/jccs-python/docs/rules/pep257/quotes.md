@@ -60,14 +60,14 @@ keeps every backslash as written.
 | Detection     | `automatic`                            |
 | Applies to    | `python:source`                        |
 | Guide section | What is a Docstring?                   |
-| Safe fix      | No                                     |
+| Safe fix      | Yes                                    |
 | Since         | 2.0.0                                  |
 
 Checks:
 
 | Check | Severity | Detection   | Fix    |
 |-------|----------|-------------|--------|
-| `raw` | `minor`  | `automatic` | `none` |
+| `raw` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 

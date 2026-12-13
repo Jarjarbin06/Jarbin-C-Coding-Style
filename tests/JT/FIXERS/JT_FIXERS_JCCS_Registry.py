@@ -11,6 +11,11 @@ from sources.errors.config import RuleDefinitionError
 from sources.fixers.base import Fixer
 from sources.fixers.names import FIXER_NAME_REGISTRY, VANILLA_FIXER_NAMES, vanilla_fixer_names
 from sources.fixers.registry import FIXERS
+from sources.languages.c.frontend import CFrontend
+from sources.languages.frontend import Verifier
+from sources.languages.kinds import VANILLA_KINDS, KindRegistry
+from sources.languages.make.frontend import MakeFrontend
+from sources.languages.registry import LanguageRegistry
 from sources.registries.registry import Entry, Registry
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import RuleFileReader, load_rule_text
@@ -97,25 +102,64 @@ def JT_fixer_qualified_fix_kind() -> None:
     Assertion.eq(rule.checks[0].fix_kind, "demo:strip", "addon fixer not stored qualified")
 
 
+class _NoVerifierMake(MakeFrontend):
+    """
+        Make frontend without its verifier, as before plan 28 C11: a language whose safe fixes nobody can prove.
+        (MakeFrontend)
+    """
+
+    def verifier(self) -> Verifier | None:
+        """
+            No verifier.
+
+            Returns
+            ----------
+            Verifier | None
+                None.
+        """
+        return None
+
+
+def _load_without_verifier(fix: str) -> RuleDefinition:
+    """
+        Load FIX_RULE for Make with the languages of `_NoVerifierMake`.
+
+        Parameters
+        ----------
+        fix : str
+            `fix` value.
+
+        Returns
+        ----------
+        RuleDefinition
+            The rule.
+    """
+    languages: LanguageRegistry = LanguageRegistry((CFrontend(), _NoVerifierMake()), KindRegistry(VANILLA_KINDS))
+    text: str = FIX_RULE.format(kind="strip_trailing_whitespace", fix=fix, extra="language = make\n")
+    return RuleFileReader(Path("team/trailing.ini"), text, "team/trailing.ini", languages=languages).read("team", "trailing", False, language="make")
+
+
 def JT_fixer_safe_needs_verifier() -> None:
     """
-        `fix = safe` needs a verifier for the language of the rule: refused for Make, accepted for C (LANG-09).
+        `fix = safe` needs a verifier for the language of the rule (LANG-09): refused for a language without one,
+        accepted for C and for Make (`MakeVerifier`, plan 28 C11).
 
         Returns
         ----------
         None
             Nothing.
     """
-    error: RuleDefinitionError | None = expect_error(RuleDefinitionError, _load, "strip_trailing_whitespace", "safe", "language = make\n", message="safe fix accepted for make")
+    error: RuleDefinitionError | None = expect_error(RuleDefinitionError, _load_without_verifier, "safe", message="safe fix accepted without a verifier")
     Assertion(error is not None and "language make has no fix verifier" in error.message, f"invalid message: {error}")
-    Assertion.eq(_load("strip_trailing_whitespace", "unsafe", "language = make\n").checks[0].fix.value, "unsafe", "unsafe fix refused for make")
+    Assertion.eq(_load_without_verifier("unsafe").checks[0].fix.value, "unsafe", "unsafe fix refused without a verifier")
+    Assertion.eq(_load("strip_trailing_whitespace", "safe", "language = make\n").checks[0].fix.value, "safe", "safe fix refused for make")
     Assertion.eq(_load("strip_trailing_whitespace", "safe", "language = c\n").checks[0].fix.value, "safe", "safe fix refused for c")
 
 
 def JT_fixer_languages_declared() -> None:
     """
         Every vanilla fixer declares its languages (REG-11), equal to VANILLA_FIXER_LANGUAGES that the loader reads:
-        the text fixers fix every language, the layout fixers C only. The base `Fixer` declares none.
+        the text fixers fix every language, the layout and comment template fixers C only. The base `Fixer` declares none.
 
         Returns
         ----------
@@ -124,7 +168,16 @@ def JT_fixer_languages_declared() -> None:
     """
     Assertion.eq({kind: fixer.languages for kind, fixer in FIXERS.items()}, dict(VANILLA_FIXER_LANGUAGES), "languages")
     Assertion.eq({kind for kind, languages in VANILLA_FIXER_LANGUAGES.items() if languages == ("c",)},
-                 {"indent_directive", "fix_spacing", "place_braces", "separate_functions", "blank_after_declarations"}, "C-only fixers")
+                 {"indent_directive", "fix_spacing", "place_braces", "separate_functions", "blank_after_declarations", "insert_function_comment",
+                  "insert_variable_comment", "insert_file_header", "comment_conditional", "insert_kernel_doc", "split_statements", "reindent_line",
+                  "indent_with_tabs", "close_token_gap", "column_one", "void_parameter_list", "split_declaration", "fix_braces", "prototype_form",
+                  "kernel_alloc", "macro_body", "comment_sentences", "insert_include_guard", "rename_identifier", "break_before_operator",
+                  "join_else_if", "join_continued_lines", "reflow_block_comment", "remove_modeline", "header_file_name",
+                  "replace_escape_e", "bool_literals", "split_comma_statement", "kernel_macros", "add_static", "add_const", "move_export",
+                  "hoist_condition_assignment", "hoist_declaration",
+                  "place_form_feed", "ternary_to_if", "logic_to_if", "split_assignments", "move_declaration_up", "split_record_declaration",
+                  "move_body_comment", "standard_keyword", "define_to_enum", "explicit_int", "gnu_message_text",
+                  "include_instead_of_declaration", "warn_once", "join_string", "split_asm_template"}, "C-only fixers")
     Assertion.eq(Fixer.languages, (), "default languages")
 
 

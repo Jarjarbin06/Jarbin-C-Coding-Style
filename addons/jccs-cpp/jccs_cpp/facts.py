@@ -1,10 +1,11 @@
 """
     Per-file facts of the C++ frontend and the cross-file index built from them (plan 24, section 5.7). Facts are JSON
-    data without positions (classes, functions, namespaces, includes, macros, guard, names), cached by content and
-    hints; `build_index` links them: classes by qualified and simple name, member functions defined out of class
-    linked to their class, include graph with the resolution of the plan, files by stem, and a digest of each file's
-    facts for `dependency_digest`.
+    data without positions (classes, functions, namespaces, includes, macros, guard, names, identifier spellings),
+    cached by content and hints; `build_index` links them: classes by qualified and simple name, member functions
+    defined out of class linked to their class, include graph with the resolution of the plan, files by stem, and a
+    digest of each file's facts for `dependency_digest`.
 """
+import dataclasses
 import hashlib
 import json
 import posixpath
@@ -20,7 +21,7 @@ from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 
 
-__all__ = ["CppFacts", "build_facts", "build_index", "guard_of", "paths_by_name", "resolve_include", "transitive_includes"]
+__all__ = ["CppFacts", "build_facts", "build_index", "guard_of", "paths_by_name", "resolve_include", "scope_prefix", "transitive_includes"]
 
 
 # Node kinds that open a named scope in a qualified name.
@@ -50,6 +51,9 @@ class CppFacts:
             Include guard: style (`pragma_once`, `guard`, `none`) and macro.
         names : dict[str, list[str]]
             Type and template names of the file (its hints).
+        references : list[str] | None
+            Every identifier spelling of the file, directive lines included, sorted (plan 28, CPP3: a rename asks
+            whether another file names a spelling); None when unknown (facts of an older analysis).
     """
 
     classes: list[dict[str, Any]] = field(default_factory=list)
@@ -59,6 +63,7 @@ class CppFacts:
     macros: list[dict[str, Any]] = field(default_factory=list)
     guard: dict[str, str] = field(default_factory=lambda: {"style": "none", "macro": ""})
     names: dict[str, list[str]] = field(default_factory=lambda: {"types": [], "templates": []})
+    references: list[str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """
@@ -71,7 +76,7 @@ class CppFacts:
         """
         return json.loads(json.dumps({
             "classes": self.classes, "functions": self.functions, "namespaces": self.namespaces, "includes": self.includes,
-            "macros": self.macros, "guard": self.guard, "names": self.names,
+            "macros": self.macros, "guard": self.guard, "names": self.names, "references": self.references,
         }))
 
     @classmethod
@@ -92,7 +97,7 @@ class CppFacts:
         copy: dict[str, Any] = json.loads(json.dumps(dict(data)))
         return cls(classes=copy.get("classes", []), functions=copy.get("functions", []), namespaces=copy.get("namespaces", []),
                    includes=copy.get("includes", []), macros=copy.get("macros", []), guard=copy.get("guard", {"style": "none", "macro": ""}),
-                   names=copy.get("names", {"types": [], "templates": []}))
+                   names=copy.get("names", {"types": [], "templates": []}), references=copy.get("references"))
 
     def names_defined(self) -> frozenset[str]:
         """
@@ -126,17 +131,20 @@ class CppFacts:
 
     def digest(self) -> str:
         """
-            SHA-256 of the facts, for the dependency digests of the files that depend on this one.
+            SHA-256 of the facts, for the dependency digests of the files that depend on this one. The identifier
+            spellings (`references`) are left out: the findings of a file do not depend on the names its headers use.
 
             Returns
             ----------
             str
                 The hex digest.
         """
-        return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True).encode("utf-8")).hexdigest()
+        data: dict[str, Any] = self.to_dict()
+        data.pop("references", None)
+        return hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _scope_prefix(node: CppNode) -> str:
+def scope_prefix(node: CppNode) -> str:
     """
         Qualified prefix of a node: the names of its enclosing namespaces and classes (`a::b::C::`).
 
@@ -244,7 +252,7 @@ def _class_facts(node: CppNode) -> dict[str, Any]:
                     "initializer": declarator.fields.get("initializer") is not None, "access": access,
                 })
     name: str = str(node.fields.get("name", ""))
-    qualified: str = _scope_prefix(node) + str(node.fields.get("qualified_name") or name)
+    qualified: str = scope_prefix(node) + str(node.fields.get("qualified_name") or name)
     return {"name": name, "qualified_name": qualified, "key": key, "template": _templated(node), "final": bool(node.fields.get("final")),
             "bases": bases, "methods": methods, "data_members": members}
 
@@ -318,13 +326,13 @@ def build_facts(tree: CppNode, tokens: tuple[CppToken, ...]) -> CppFacts:
             facts.classes.append(_class_facts(node))
         elif kind in FUNCTION_DECLARATION_KINDS and node.nearest("class_definition", "lambda") is None:
             facts.functions.append({
-                "name": str(node.fields.get("name", "")), "qualified_name": _scope_prefix(node) + str(node.fields.get("qualified_name", "")),
+                "name": str(node.fields.get("name", "")), "qualified_name": scope_prefix(node) + str(node.fields.get("qualified_name", "")),
                 "defined": kind == "function_definition", "member_of": str(node.fields.get("member_of", "")),
                 "role": str(node.fields.get("role", "free")), "inline": bool(node.fields.get("inline")),
                 "static": bool(node.fields.get("static")), "template": _templated(node),
             })
         elif kind == "namespace_definition":
-            facts.namespaces.append({"name": _scope_prefix(node) + str(node.fields.get("name", "")), "unnamed": bool(node.fields.get("unnamed")),
+            facts.namespaces.append({"name": scope_prefix(node) + str(node.fields.get("name", "")), "unnamed": bool(node.fields.get("unnamed")),
                                      "inline": bool(node.fields.get("inline"))})
         elif kind == "include":
             facts.includes.append({"target": str(node.fields["target"]), "angled": bool(node.fields["angled"]), "order": len(facts.includes)})
@@ -340,7 +348,7 @@ def build_facts(tree: CppNode, tokens: tuple[CppToken, ...]) -> CppFacts:
     names = collect_names(tokens)
     facts.names["types"] = sorted(names.types)
     facts.names["templates"] = sorted(names.templates)
-    return facts
+    return dataclasses.replace(facts, references=sorted({token.text for token in tokens if token.kind == "identifier"}))
 
 
 def resolve_include(including: str, target: str, paths: frozenset[str], by_name: dict[str, tuple[str, ...]] | None = None) -> str | None:

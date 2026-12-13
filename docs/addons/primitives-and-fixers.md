@@ -15,6 +15,9 @@ files, and fixers, which turn a finding into edits and are named by `fix.kind =`
 - [Return findings](#return-findings)
 - [Take parameters](#take-parameters)
 - [Write a fixer](#write-a-fixer)
+- [Read the project from a fixer](#read-the-project-from-a-fixer)
+- [Edit several files](#edit-several-files)
+- [Convert the case of a name](#convert-the-case-of-a-name)
 - [Qualified names](#qualified-names)
 - [When a primitive or fixer fails](#when-a-primitive-or-fixer-fails)
 - [See also](#see-also)
@@ -103,7 +106,12 @@ Mixed.smp:1:1: info [SMP-N1:meaning] Does the name of Mixed.smp say what the fil
   ```
 
 - With a syntax tree, a node gives its name through a `name` attribute, or a `name` or `name_token` field (a string
-  or a token). `where.context` on a node matches the kinds of its ancestors that the vocabulary lists in `contexts`.
+  or a token). A `manual_review` question shows an unnamed node by its source text, such as `{a, b}` for
+  `const {a, b} = x`, cut at 40 characters.
+- `where.context` on a node matches the kinds of its ancestors that the vocabulary lists in `contexts`, and the
+  contexts the unit gives (see [Positional contexts](frontend.md#positional-contexts)).
+- Since 3.4.0, `manual_review`, `node_forbid` and `node_metric` also select nodes by a field
+  (`where.field.<name>`) and by size (`where.min_lines`): see [`where.*` keys](../reference/rule-file-format.md#checkid).
 - The other built-in primitives (`spacing`, `indentation`, `brace_placement`...) read C only.
 
 ## Write a primitive
@@ -251,16 +259,23 @@ class LowercaseKeyword(Fixer):
         return ()
 ```
 
-| Member        | Meaning                                                                                   |
-|---------------|-------------------------------------------------------------------------------------------|
-| `kind`        | Bare snake_case name; rule files write `fix.kind = <addon>:<kind>`                        |
-| `description` | What the fix does, shown in reports and diffs                                             |
-| `languages`   | Languages it fixes (`("*",)`: every language); empty: the languages of the addon          |
-| `propose`     | Returns the edits that resolve `context.diagnostic`; an empty tuple when it cannot fix it |
+| Member           | Meaning                                                                                    |
+|------------------|--------------------------------------------------------------------------------------------|
+| `kind`           | Bare snake_case name; rule files write `fix.kind = <addon>:<kind>`                         |
+| `description`    | What the fix does, shown in reports and diffs                                              |
+| `languages`      | Languages it fixes (`("*",)`: every language); empty: the languages of the addon           |
+| `propose`        | Returns the edits that resolve `context.diagnostic`; an empty tuple when it cannot fix it  |
+| `proofs`         | Names of the proofs its edits pass; with `proof`, each fix is checked alone first          |
+| `proof`          | `proof(context, after)`: whether the text `after` one fix passes the fixer's own proof     |
+| `fallback`       | Unsafe edits for a `fix = safe` check when `propose` finds no safe edit (`--unsafe-fixes`) |
+| `fallback_proof` | `fallback_proof(context, after)`: the proof of a fallback; `False` by default              |
 
 The `FixContext` holds the `source` file, the `diagnostic` (its `location` gives `line` and `column`), and the
-`parameters` of the check. Its `unit` is the C unit, `None` for the files of an addon language: analyse
-`context.source.text` again, as the sample does with `tokenize`.
+`parameters` of the check. Its `unit` is the C unit, `None` for the files of an addon language: get the unit with
+`context.project.unit()`, or analyse `context.source.text` again, as the sample does with `tokenize`. `context.indent`
+gives the indentation of the ruleset (`IndentStyle`: `step` is one level, `indentation(level, base)` the whitespace of a
+line), and `context.insert_line(number, text, level)` inserts a line at a level with the end of line of the file. They
+come from the indentation rule of the vanilla C rulesets; for an addon language they hold the default of 4 spaces.
 
 An `Edit(start, end, replacement)` replaces the characters from `start` to `end` of the decoded text; `start == end`
 inserts. A fixer never writes a file:
@@ -269,7 +284,11 @@ inserts. A fixer never writes a file:
   the frontend on the result. A fix the verifier refuses is not written.
 - The fixes are applied in passes until nothing changes. A fix must be idempotent: once applied, the next pass
   proposes nothing for the same place.
-- The rule declares whether its fix is `safe` or `unsafe`; the fixer does not.
+- The rule declares whether its fix is `safe` or `unsafe`; the fixer does not, except for its `fallback`, which is
+  always unsafe and applied only with `--unsafe-fixes`.
+- A fix that declares a proof is proposed only when the proof holds; an unsafe fix whose proof fails is never shown.
+- A fix must not give any rule of the ruleset a new finding that no fix of the run can clear; such a fix is reported
+  as `jccs/fix-rejected`.
 - A check whose `fix.kind` names a fixer that does not fix the language of the rule is refused when the rule loads:
 
   ```text
@@ -280,6 +299,103 @@ inserts. A fixer never writes a file:
 - The text fixers of **JCCS** (`strip_trailing_whitespace`, `ensure_final_newline`...) fix every language; the layout
   fixers (`fix_spacing`, `place_braces`...) fix C only. A safe fix of an addon language is written only when the
   frontend has a [verifier](frontend.md#verify-the-fixes).
+
+## Read the project from a fixer
+
+`context.project` is a read-only `FixProject` bound to the file being fixed. It gives the fixer the same project, the
+same settings and the same frontend hints as the check that reported the diagnostic:
+
+| Member                        | Returns                                                                                     |
+|-------------------------------|---------------------------------------------------------------------------------------------|
+| `path`                        | The file being fixed                                                                        |
+| `files(language, kinds)`      | Files of the project, as `ProjectView.files`                                                |
+| `unit(path)`                  | The unit of a file as the check analysed it; without `path`, the file being fixed           |
+| `index(language)`             | The cross-file index of a language; without `language`, that of the file                    |
+| `settings(addon)`             | Typed values of `[addon:<name>]`; without `addon`, the section of the addon of the language |
+| `hints(language)`             | What the `hints` pre-pass of the frontend returned for the run                              |
+| `analyse(source)`             | A new unit of a `SourceFile`, by the frontend of its language with those settings and hints |
+| `is_used_outside(name)`       | Whether another C file uses the name                                                        |
+| `uses(name)`, `callers(name)` | Each C use or call of the name, as `NameUse(path, line, column, offset, function)`          |
+| `definitions(name)`           | Each C function or file-scope variable definition of the name, as `NameUse`                 |
+| `resolve_include(target)`     | The project file a quoted `#include` target refers to, or `None`                            |
+| `macro_names()`               | Names of the macros of the C files                                                          |
+
+A fixer that re-analyses a candidate text analyses it like the check did:
+
+```python
+def propose(self, context: FixContext) -> tuple[Edit, ...]:
+    unit: Any = context.project.analyse(context.source)
+    if unit is None:
+        unit = SampleFrontend().analyse(context.source, {})
+    limit: int = statement_limit(context.project.settings())
+    ...
+```
+
+Every answer is computed once per run and shared by the fixes. The C members read the C files only: for an addon
+language, read `index()` and the units.
+
+> [!NOTE]
+> A `FixContext` you build yourself in a unit test has an empty project: `unit`, `index` and `analyse` return `None`,
+> the other members return empty values. Fall back on your own frontend, as above.
+
+## Edit several files
+
+A fix may edit other files of the project, for example to rename a name in every file that uses it. Give each edit
+of another file its `path`, the project path of that file, with offsets in the text of that file:
+
+```python
+def propose(self, context: FixContext) -> tuple[Edit, ...]:
+    edits: list[Edit] = [Edit(start, end, new_name)]
+    for source in context.project.files(context.source.language):
+        if source.path != context.source.path:
+            edits.extend(Edit(offset, offset + len(old_name), new_name, source.path) for offset in uses_in(source, old_name))
+    return tuple(edits)
+```
+
+- An edit without `path` (or with the path of the file being fixed) edits the file of the diagnostic. A fix needs at
+  least one such edit, and every other path must be a text file of the project; otherwise the fix is dropped.
+- `proof` is called once per file, with a `FixContext` of that file and the text of that file after the edits. The
+  fix is proposed only when every file passes.
+- **JCCS** verifies each file like a fixed file: the [verifier](frontend.md#verify-the-fixes) of its language, and no
+  new finding of the ruleset, counted on the project with every edited file replaced. One failing file rejects the
+  whole fix.
+- The fix is one unit everywhere: one question in `jccs check --fix -i`, one hunk per file in `--diff`, one fix
+  journal restored by `jccs check --rollback`.
+
+## Convert the case of a name
+
+`jccs_api.naming` converts a name between naming styles, the same way for every language. `convert_case(name, style)`
+returns the name in the style, or `None` when it cannot convert it without guessing:
+
+| Style         | `loadHTTPURL` gives |
+|---------------|---------------------|
+| `snake_case`  | `load_http_url`     |
+| `upper_snake` | `LOAD_HTTP_URL`     |
+| `upper_camel` | `LoadHttpUrl`       |
+| `lower_camel` | `loadHttpUrl`       |
+| `k_camel`     | `kLoadHttpUrl`      |
+| `capitalized` | `LoadHTTPURL`       |
+| `cap_words`   | `LoadHTTPURL`       |
+
+- **Words:** `split_name` and `split_words` cut a name at `_`, `$` and case changes. Digits stay with the word before
+  them (`utf8Decoder` gives `utf8`, `Decoder`), and a run of known acronyms is cut (`KNOWN_ACRONYMS`, or your own set
+  with `acronyms=`).
+- **Affixes:** leading and trailing `_` and `$` are kept (`_private_thing` gives `_privateThing` in `lower_camel`);
+  `keep_affixes=False` drops them. `prefix=` and `suffix=` add a required part once (`suffix="_t"`, `suffix="Error"`).
+- **Refusals:** `None` for a name that is not an ASCII identifier, a result that would not split back into the same
+  words (`x86_64` in `lower_camel`), and a reserved form (`_Foo`, `__foo`) unless you pass `allow_reserved=True`, as
+  Python private names need.
+
+```python
+from jccs_api.naming import convert_case
+
+convert_case("loadHTTPURL", "lower_camel")              # 'loadHttpUrl'
+convert_case("my_type", "snake_case", suffix="_t")      # 'my_type_t'
+convert_case("x86_64", "lower_camel")                   # None
+```
+
+`convert_case` does not know the keywords of your language nor the names already in use: check both before you
+propose the rename.
 
 ## Qualified names
 

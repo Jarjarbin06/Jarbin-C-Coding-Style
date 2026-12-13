@@ -154,6 +154,9 @@ class FixRecord:
             Line of the diagnostic before fixing.
         applicability : str
             `safe`, or `unsafe` for a fix applied with `--unsafe-fixes`.
+        paths : tuple[str, ...]
+            Every file the fix changed, `path` first (more than one for a multi-file fix, plan 28 C6; empty: `path`
+            only).
     """
 
     path: str
@@ -163,6 +166,19 @@ class FixRecord:
     kind: str
     line: int
     applicability: str = "safe"
+    paths: tuple[str, ...] = ()
+
+    @property
+    def files(self) -> tuple[str, ...]:
+        """
+            Every file the fix changed.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                `paths`, or `path` alone when it is empty.
+        """
+        return self.paths or (self.path,)
 
 
 @dataclass(frozen=True, slots=True)

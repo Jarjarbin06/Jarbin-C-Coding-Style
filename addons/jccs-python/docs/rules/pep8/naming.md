@@ -92,9 +92,9 @@ Readers tell classes from functions and variables by the case of their names.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `cap_words` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `cap_words` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -135,9 +135,9 @@ Lowercase function names are what every Python reader expects; mixedCase is only
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `lowercase` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `lowercase` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -185,9 +185,9 @@ Arguments follow the naming of variables, so callers using keywords read the sam
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `lowercase` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `lowercase` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -230,9 +230,9 @@ The conventional name tells at once that the method receives the class, not an i
 
 Checks:
 
-| Check | Severity | Detection   | Fix    |
-|-------|----------|-------------|--------|
-| `cls` | `minor`  | `automatic` | `none` |
+| Check | Severity | Detection   | Fix      |
+|-------|----------|-------------|----------|
+| `cls` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -279,9 +279,9 @@ The conventional name tells at once that the method receives the instance.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `self` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `self` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -330,9 +330,9 @@ Lowercase local names are what every Python reader expects.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `lowercase` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `lowercase` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -423,9 +423,9 @@ Short CapWords names read as types in annotations and do not collide with variab
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `cap_words` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `cap_words` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -466,9 +466,9 @@ mixedCase is only allowed where it is already the prevailing style; new code use
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `mixed_case` | `info`   | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `mixed_case` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 
@@ -512,9 +512,9 @@ mixedCase is only allowed where it is already the prevailing style; new code use
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `mixed_case` | `info`   | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `mixed_case` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 
@@ -556,9 +556,9 @@ The suffix tells at once that a name is an error raised by the code.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `suffix` | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `suffix` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -599,9 +599,9 @@ Capital letters tell readers that a name is not meant to change.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `upper_case` | `info`   | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `upper_case` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

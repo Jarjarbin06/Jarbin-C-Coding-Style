@@ -82,13 +82,13 @@ name only adds noise that can become wrong.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `mixed_case`      | `minor`  | `automatic` | `none` |
-| `enum_labels`     | `major`  | `automatic` | `none` |
-| `constant_macros` | `major`  | `automatic` | `none` |
-| `inclusive_terms` | `info`   | `heuristic` | `none` |
-| `plain_names`     | `info`   | `manual`    | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `mixed_case`      | `minor`  | `automatic` | `unsafe` |
+| `enum_labels`     | `major`  | `automatic` | `unsafe` |
+| `constant_macros` | `major`  | `automatic` | `unsafe` |
+| `inclusive_terms` | `info`   | `heuristic` | `none`   |
+| `plain_names`     | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 
@@ -238,11 +238,11 @@ and alignment of bool vary between architectures, which matters in structures la
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `integer_value`   | `minor`  | `automatic` | `none` |
-| `double_negation` | `minor`  | `automatic` | `none` |
-| `field`           | `info`   | `heuristic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `integer_value`   | `minor`  | `automatic` | `unsafe` |
+| `double_negation` | `minor`  | `automatic` | `unsafe` |
+| `field`           | `info`   | `heuristic` | `none`   |
 
 Code that follows the rule:
 

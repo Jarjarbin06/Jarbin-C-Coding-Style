@@ -37,9 +37,9 @@ learns what the item does without reading its code.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -76,9 +76,9 @@ learns what the item does without reading its code.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -126,9 +126,9 @@ learns what the item does without reading its code.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -185,9 +185,9 @@ learns what the item does without reading its code.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -237,9 +237,9 @@ learns what the item does without reading its code.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -276,9 +276,9 @@ learns what the item does without reading its code.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

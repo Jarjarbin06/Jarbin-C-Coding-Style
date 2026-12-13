@@ -2720,7 +2720,8 @@ class Parser:
     def _starts_declaration(self) -> bool:
         """
             Whether the statement here is a declaration: it starts with a declaration keyword, a known type, two
-            adjacent names, or a name, pointer operators, a name and `=`, `;`, `,`, `{` or `[`.
+            adjacent names, or a name, pointer operators, a name and `=`, `;`, `,`, `{` or `[`. An alternative token
+            (`and`, `bitand`) after a name is an operator, never a pointer operator: `a and b` is an expression.
 
             Returns
             ----------
@@ -2741,7 +2742,7 @@ class Parser:
         following: CppToken = self.significant[end]
         if following.kind == "identifier" or (following.kind == "keyword" and following.value in CV_QUALIFIERS):
             return True
-        if following.value in ("*", "&", "&&"):
+        if following.value in ("*", "&", "&&") and following.text == following.value:
             if self._is_type_name(last) or templated:
                 return True
             position: int = end
@@ -2770,7 +2771,7 @@ class Parser:
         open_paren: CppToken = self._expect("(")
         self._deeper()
         init: CppNode | None = None
-        condition: CppNode = self._condition_part()
+        condition: CppNode = self._condition_part(allow_init)
         if allow_init and self._value() == ";":
             first: CppToken = self._advance()
             if condition.kind not in ("variable_declaration",):
@@ -2783,10 +2784,17 @@ class Parser:
         self._depth -= 1
         return init, condition, open_paren, close_paren
 
-    def _condition_part(self) -> CppNode:
+    def _condition_part(self, init_statement: bool = False) -> CppNode:
         """
             A condition: an expression, or a declaration with an initialiser (`auto x = f()`), or a full simple
-            declaration used as an init-statement (it stops before its `;`).
+            declaration used as an init-statement (it stops before its `;`). A condition declaration that starts with a
+            name has one declarator and an `=` or `{}` initialiser, so `a * b` and `a & b` there are expressions.
+
+            Parameters
+            ----------
+            init_statement : bool
+                Whether the part may be an init-statement (the first part of `if` and `switch`): a declaration
+                followed by `;` then needs no initialiser.
 
             Returns
             ----------
@@ -2808,6 +2816,9 @@ class Parser:
                         break
                 if self._value() not in (";", ")"):
                     raise ParseFailure("bad condition declaration")
+                if (first.kind != "keyword" and not (init_statement and self._value() == ";")
+                        and not self._condition_declarator(declarators)):
+                    raise ParseFailure("a condition declaration needs one declarator with an initialiser")
                 return CppNode("variable_declaration", first, self._last, [*specifiers.children, *declarators], type=specifiers.type_text,
                                specifiers=frozenset(specifiers.words), scope="block", names=tuple(node.fields["name"] for node in declarators),
                                name=declarators[0].fields["name"], known_type=specifiers.known, condition=True)
@@ -2816,6 +2827,26 @@ class Parser:
             except ParseFailure:
                 self._reset(mark)
         return self._expression()
+
+    @staticmethod
+    def _condition_declarator(declarators: list[CppNode]) -> bool:
+        """
+            Whether the declarators of a declaration make a condition: one declarator with an `=` or `{}` initialiser.
+
+            Parameters
+            ----------
+            declarators : list[CppNode]
+                The `declarator` nodes.
+
+            Returns
+            ----------
+            bool
+                True for a condition declaration.
+        """
+        if len(declarators) != 1:
+            return False
+        initializer: CppNode | None = declarators[0].fields.get("initializer")
+        return initializer is not None and initializer.fields.get("style") in ("=", "{}")
 
     def _if(self) -> CppNode:
         """

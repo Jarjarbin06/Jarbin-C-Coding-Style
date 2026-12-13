@@ -86,9 +86,9 @@ Consistent case tells classes from functions and variables at a glance.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `cap_words` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `cap_words` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -129,9 +129,9 @@ Consistent case tells functions from classes at a glance.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `snake_case` | `minor`  | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `snake_case` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -180,12 +180,12 @@ Consistent case tells variables from classes and constants at a glance.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `argument` | `minor`  | `automatic` | `none` |
-| `local`    | `minor`  | `automatic` | `none` |
-| `global`   | `minor`  | `automatic` | `none` |
-| `class`    | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `argument` | `minor`  | `automatic` | `unsafe` |
+| `local`    | `minor`  | `automatic` | `unsafe` |
+| `global`   | `minor`  | `automatic` | `unsafe` |
+| `class`    | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -245,9 +245,9 @@ Capital letters tell readers that a name is not meant to change.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `caps` | `info`   | `heuristic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `caps` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -385,9 +385,9 @@ Name mangling impacts readability and testability, and the name is not really pr
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `mangled` | `info`   | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `mangled` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

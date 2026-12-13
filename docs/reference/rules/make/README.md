@@ -5,7 +5,8 @@
 [Documentation](../../../README.md) › Reference › [Rules](../README.md) › Makefile rules of the Epitech C Coding Style
 
 Every rule of the Makefile rules of the **Epitech C Coding Style** ruleset (`jccs:make`), grouped by category. The rules
-of the **Epitech C Coding Style** that apply to Makefiles: the standard header and the 80-column limit.
+of the **Epitech C Coding Style** that apply to Makefiles: the standard header, Unix line endings and the 80-column
+limit.
 
 ## Ruleset
 
@@ -16,7 +17,7 @@ of the **Epitech C Coding Style** that apply to Makefiles: the standard header a
 | Guide       | **Epitech C Coding Style** (8) |
 | Code prefix | `C-`                           |
 | Default     | Yes                            |
-| Rules       | 2                              |
+| Rules       | 3                              |
 
 Select this ruleset for one run with `jccs check --ruleset make`, or for the project with `[rulesets] make = make` in
 `.JCCS/jccs.ini`. It is the default ruleset of its language.
@@ -31,6 +32,7 @@ Select this ruleset for one run with `jccs check --ruleset make`, or for the pro
 | Code                                          | Rule              | Severity | Detection   | Safe fix |
 |-----------------------------------------------|-------------------|----------|-------------|----------|
 | [`C-G1`](global-scope.md#c-g1-file-header)    | File header       | `minor`  | `automatic` | No       |
+| [`C-G6`](global-scope.md#c-g6-line-endings)   | Line endings      | `minor`  | `automatic` | Yes      |
 | [`C-F3`](functions.md#c-f3-number-of-columns) | Number of columns | `major`  | `automatic` | No       |
 
 ## Severity and detection

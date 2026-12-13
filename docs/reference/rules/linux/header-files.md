@@ -32,16 +32,16 @@ these traps, and parentheses and a do-while block make each expansion behave as 
 
 Checks:
 
-| Check                   | Severity | Detection   | Fix    |
-|-------------------------|----------|-------------|--------|
-| `related_constants`     | `info`   | `manual`    | `none` |
-| `function_like`         | `info`   | `heuristic` | `none` |
-| `multiple_statements`   | `minor`  | `automatic` | `none` |
-| `unused_parameter`      | `minor`  | `automatic` | `none` |
-| `void_cast`             | `minor`  | `automatic` | `none` |
-| `control_flow`          | `major`  | `automatic` | `none` |
-| `constant_parentheses`  | `major`  | `automatic` | `none` |
-| `parameter_parentheses` | `info`   | `heuristic` | `none` |
+| Check                   | Severity | Detection   | Fix      |
+|-------------------------|----------|-------------|----------|
+| `related_constants`     | `info`   | `manual`    | `none`   |
+| `function_like`         | `info`   | `heuristic` | `none`   |
+| `multiple_statements`   | `minor`  | `automatic` | `unsafe` |
+| `unused_parameter`      | `minor`  | `automatic` | `none`   |
+| `void_cast`             | `minor`  | `automatic` | `none`   |
+| `control_flow`          | `major`  | `automatic` | `none`   |
+| `constant_parentheses`  | `major`  | `automatic` | `unsafe` |
+| `parameter_parentheses` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -95,11 +95,11 @@ block it closes.
 
 Checks:
 
-| Check           | Severity | Detection   | Fix    |
-|-----------------|----------|-------------|--------|
-| `in_source`     | `info`   | `heuristic` | `none` |
-| `in_function`   | `info`   | `heuristic` | `none` |
-| `endif_comment` | `info`   | `heuristic` | `none` |
+| Check           | Severity | Detection   | Fix      |
+|-----------------|----------|-------------|----------|
+| `in_source`     | `info`   | `heuristic` | `none`   |
+| `in_function`   | `info`   | `heuristic` | `none`   |
+| `endif_comment` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 

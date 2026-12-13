@@ -32,15 +32,15 @@ aligning case labels with their switch avoids indenting every case body twice.
 | Detection     | `automatic`                                             |
 | Applies to    | `c`, `h`                                                |
 | Guide section | 1) Indentation                                          |
-| Safe fix      | No                                                      |
+| Safe fix      | Yes                                                     |
 | Since         | 2.0.0                                                   |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `spaces` | `major`  | `automatic` | `none` |
-| `level`  | `info`   | `heuristic` | `none` |
+| `spaces` | `major`  | `automatic` | `safe` |
+| `level`  | `info`   | `heuristic` | `safe` |
 
 Arguments:
 
@@ -106,18 +106,18 @@ hide statements inside one line, and tricky expressions hide bugs.
 | Detection     | `automatic`                                                   |
 | Applies to    | `c`, `h`                                                      |
 | Guide section | 1) Indentation                                                |
-| Safe fix      | No                                                            |
+| Safe fix      | Yes                                                           |
 | Since         | 2.0.0                                                         |
 
 Checks:
 
-| Check                     | Severity | Detection   | Fix    |
-|---------------------------|----------|-------------|--------|
-| `several_statements`      | `major`  | `automatic` | `none` |
-| `condition_and_statement` | `major`  | `automatic` | `none` |
-| `comma_statements`        | `major`  | `automatic` | `none` |
-| `several_assignments`     | `major`  | `automatic` | `none` |
-| `tricky_expressions`      | `info`   | `manual`    | `none` |
+| Check                     | Severity | Detection   | Fix      |
+|---------------------------|----------|-------------|----------|
+| `several_statements`      | `major`  | `automatic` | `safe`   |
+| `condition_and_statement` | `major`  | `automatic` | `safe`   |
+| `comma_statements`        | `major`  | `automatic` | `unsafe` |
+| `several_assignments`     | `major`  | `automatic` | `unsafe` |
+| `tricky_expressions`      | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 
@@ -172,15 +172,15 @@ nested.
 | Detection     | `automatic`                                                |
 | Applies to    | `c`, `h`                                                   |
 | Guide section | 3) Placing Braces and Spaces                               |
-| Safe fix      | No                                                         |
+| Safe fix      | Yes                                                        |
 | Since         | 2.0.0                                                      |
 
 Checks:
 
 | Check     | Severity | Detection   | Fix    |
 |-----------|----------|-------------|--------|
-| `opening` | `minor`  | `automatic` | `none` |
-| `closing` | `minor`  | `automatic` | `none` |
+| `opening` | `minor`  | `automatic` | `safe` |
+| `closing` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -258,11 +258,11 @@ Checks:
 |----------------------------|----------|-------------|--------|
 | `keyword`                  | `major`  | `automatic` | `safe` |
 | `function_bracket`         | `major`  | `automatic` | `safe` |
-| `inside_open_parenthesis`  | `major`  | `automatic` | `none` |
-| `inside_close_parenthesis` | `major`  | `automatic` | `none` |
+| `inside_open_parenthesis`  | `major`  | `automatic` | `safe` |
+| `inside_close_parenthesis` | `major`  | `automatic` | `safe` |
 | `binary_operator`          | `major`  | `automatic` | `safe` |
 | `unary_operator`           | `major`  | `automatic` | `safe` |
-| `member_operator`          | `major`  | `automatic` | `none` |
+| `member_operator`          | `major`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -325,9 +325,9 @@ each change to the data show as its own line in patches.
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `one_per_line` | `major`  | `automatic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `one_per_line` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

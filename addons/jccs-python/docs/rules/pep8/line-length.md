@@ -110,14 +110,14 @@ PEP 8 permits the other convention in existing code, so this is a suggestion.
 | Detection     | `heuristic`                                                           |
 | Applies to    | `python:source`, `python:stub`                                        |
 | Guide section | Code Lay-out > Should a Line Break Before or After a Binary Operator? |
-| Safe fix      | No                                                                    |
+| Safe fix      | Yes                                                                   |
 | Since         | 2.0.0                                                                 |
 
 Checks:
 
 | Check   | Severity | Detection   | Fix    |
 |---------|----------|-------------|--------|
-| `break` | `info`   | `heuristic` | `none` |
+| `break` | `info`   | `heuristic` | `safe` |
 
 Code that follows the rule:
 

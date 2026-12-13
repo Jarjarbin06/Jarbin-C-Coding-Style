@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
@@ -26,9 +26,11 @@ class CVerifier(Verifier):
         (Verifier)
     """
 
-    def same_program(self, before: Any, after: Any) -> str | None:
+    def same_program(self, before: Any, after: Any, proofs: Iterable[str] = ()) -> str | None:
         """
-            Whether a fix changed nothing but layout, and kept the syntax healthy.
+            Whether a fix changed nothing but layout, and kept the syntax healthy. The named stream proofs of the fixes
+            (plan 28, C2: `comment_layout_only` for "safe with proof" fixes) are accepted besides `whitespace_only`;
+            an unknown name accepts nothing more.
 
             Parameters
             ----------
@@ -36,14 +38,17 @@ class CVerifier(Verifier):
                 CUnit before the fix.
             after : Any
                 CUnit after the fix.
+            proofs : Iterable[str]
+                Names of the stream proofs of the fixes (`sources/fixers/verify.py:STREAM_PROOFS`).
 
             Returns
             ----------
             str | None
                 None when accepted, else the reason.
         """
-        if not whitespace_only(before, after):
-            return "the fix would change more than whitespace"
+        names: frozenset[str] = frozenset(proofs)
+        if not whitespace_only(before, after, names):
+            return "the fix would change more than whitespace" if not names else f"the fix would change more than whitespace and {', '.join(sorted(names))} allow"
         return syntax_health(before, after)
 
     def structure(self, before: Any, after: Any) -> str | None:

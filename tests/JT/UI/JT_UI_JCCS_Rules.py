@@ -555,7 +555,9 @@ def JT_rules_tree_groups_package_ruleset_category() -> None:
         Assertion.eq(facts["project"], ["project:team"], "custom rules: no set level")
         labels: list[str] = facts["labels"]
         Assertion("selected" in labels[0] and "not selected" not in labels[0] and "not selected" in labels[2], f"set labels: {labels}")
-        Assertion(labels[1].split()[1] == "make" and "Makefile" in labels[1] and "C- (2)  selected" in labels[1], f"make set label: {labels[1]}")
+        from sources.rules.catalog import RuleCatalog
+        make_rules: int = sum(1 for rule in RuleCatalog.load().rules.values() if rule.ruleset == "make")
+        Assertion(labels[1].split()[1] == "make" and "Makefile" in labels[1] and f"C- ({make_rules})  selected" in labels[1], f"make set label: {labels[1]}")
         Assertion.eq(facts["gnu"], ("not selected", False, False), "rule of a set that is not selected")
         Assertion.eq(facts["epitech"], "on", "rule of the selected set")
         Assertion.eq(facts["changes"], [(GNU_LINE_LENGTH, "enabled", "true")], "Space adds the rule alone")

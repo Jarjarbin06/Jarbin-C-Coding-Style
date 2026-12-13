@@ -36,9 +36,9 @@ Formatting with + is hard to read and needs explicit str() conversions.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `plus` | `minor`  | `heuristic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `plus` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -110,14 +110,14 @@ Google 3.10: be consistent with your choice of string quote character within a f
 | Detection     | `heuristic`                               |
 | Applies to    | `python:source`, `python:stub`            |
 | Guide section | 3.10 Strings                              |
-| Safe fix      | No                                        |
+| Safe fix      | Yes                                       |
 | Since         | 2.0.0                                     |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `quotes` | `info`   | `heuristic` | `none` |
+| `quotes` | `info`   | `heuristic` | `safe` |
 
 Code that follows the rule:
 
@@ -198,9 +198,9 @@ that are not output.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `pattern` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `pattern` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

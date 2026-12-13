@@ -3,9 +3,9 @@
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/jccs.ini
   Search (rule --search)        all categories      ▼  status: all         ▼  origin: all         ▼  state: all          ▼
-  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                 125 rules
+  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                 126 rules
             Code▲   Title                           Sev    Det  Status     Origin  Fix  Hit
-▾ [-] jccs  package (125)  0 hits                                                                  │
+▾ [-] jccs  package (126)  0 hits                                                                  │
 ├ ▾ [x] epitech  Epitech C Coding Style  C- (42)  selected  0 hits                                 │
 │ ├ ▾ [x] files_organization  C-O (4)  0 hits                                                      │
 │ │ ├ ▸ [x] C-O1    Contents of the repository      major  auto stable     builtin         0       │
@@ -31,9 +31,9 @@
 │ │ ├ ▸ [x] C-F5    Number of parameters            major  auto stable     builtin         0       │
 │ │ ├   [x] C-F6    Functions without parameters    major  auto stable     builtin         0       │
 │ │ ├   [x] C-F7    Structures as parameters        major  auto stable     builtin         0       │
-│ │ └   [x] C-F8    Comments inside a function      minor  auto stable     builtin         0     ▂▂│
+│ │ └   [x] C-F8    Comments inside a function      minor  auto stable     builtin         0     ▆▆│
 │ ├ ▾ [x] layout_inside_a_function_scope  C-L (6)  0 hits                                          │
-│ │ ├ ▸ [x] C-L1    Code line content               major  auto stable     builtin         0       │
+│ │ ├ ▸ [x] C-L1    Code line content               major  auto stable     builtin safe    0       │
 │ │ ├ ▸ [x] C-L2    Indentation                     minor  auto stable     builtin safe    0       │
 │ │ ├ ▸ [x] C-L3    Spaces                          minor  auto stable     builtin safe    0       │
 │ │ ├ ▸ [x] C-L4    Curly brackets                  minor  auto stable     builtin safe    0       │

@@ -98,15 +98,15 @@ and one mixed with code is easy to miss.
 | Detection     | `automatic`                        |
 | Applies to    | `c`, `h`                           |
 | Guide section | 5.1 Formatting Your Source Code    |
-| Safe fix      | No                                 |
+| Safe fix      | Yes                                |
 | Since         | 2.0.0                              |
 
 Checks:
 
 | Check             | Severity | Detection   | Fix    |
 |-------------------|----------|-------------|--------|
-| `alone_on_line`   | `minor`  | `automatic` | `none` |
-| `inside_function` | `minor`  | `automatic` | `none` |
+| `alone_on_line`   | `minor`  | `automatic` | `safe` |
+| `inside_function` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -139,12 +139,12 @@ elsewhere, and in the file of main it says what the program does.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `missing`         | `minor`  | `automatic` | `none` |
-| `file_name`       | `minor`  | `automatic` | `none` |
-| `file_purpose`    | `info`   | `manual`    | `none` |
-| `program_purpose` | `info`   | `manual`    | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `missing`         | `minor`  | `automatic` | `unsafe` |
+| `file_name`       | `minor`  | `automatic` | `unsafe` |
+| `file_purpose`    | `info`   | `manual`    | `none`   |
+| `program_purpose` | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 
@@ -238,11 +238,11 @@ prose, while changing the case of an identifier would name something else.
 
 Checks:
 
-| Check                | Severity | Detection   | Fix    |
-|----------------------|----------|-------------|--------|
-| `two_spaces`         | `info`   | `heuristic` | `none` |
-| `capital_letter`     | `info`   | `heuristic` | `none` |
-| `complete_sentences` | `info`   | `manual`    | `none` |
+| Check                | Severity | Detection   | Fix      |
+|----------------------|----------|-------------|----------|
+| `two_spaces`         | `info`   | `heuristic` | `unsafe` |
+| `capital_letter`     | `info`   | `heuristic` | `unsafe` |
+| `complete_sentences` | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 
@@ -288,9 +288,9 @@ definition, where readers look for it.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -349,11 +349,11 @@ which condition flips or ends, and its sense tells when the code runs.
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `endif` | `minor`  | `automatic` | `none` |
-| `else`  | `minor`  | `automatic` | `none` |
-| `sense` | `info`   | `heuristic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `endif` | `minor`  | `automatic` | `unsafe` |
+| `else`  | `minor`  | `automatic` | `unsafe` |
+| `sense` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 
@@ -428,9 +428,9 @@ to miss and to leave out of date.
 
 Checks:
 
-| Check              | Severity | Detection   | Fix    |
-|--------------------|----------|-------------|--------|
-| `after_definition` | `minor`  | `automatic` | `none` |
+| Check              | Severity | Detection   | Fix      |
+|--------------------|----------|-------------|----------|
+| `after_definition` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

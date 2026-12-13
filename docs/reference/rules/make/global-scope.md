@@ -27,9 +27,9 @@ description without searching, and tools can check it automatically.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `makefile_header` | `minor`  | `automatic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `makefile_header` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -55,6 +55,55 @@ Code that breaks rule `C-G1`:
 ```
 
 Expected findings: line 1 (`makefile_header`).
+
+## C-G6 Line endings
+
+Line endings are in UNIX style (\n); \r is not used anywhere in Makefiles.
+
+Mixed line endings make diffs, editors and shell tools disagree about where a line ends. A carriage return left in a
+recipe or a variable value ends up in the commands that make runs.
+
+| Property          | Value                                 |
+|-------------------|---------------------------------------|
+| ID                | `jccs:make/global_scope/line_endings` |
+| Code              | `C-G6`                                |
+| Severity          | `minor`                               |
+| Detection         | `automatic`                           |
+| Applies to        | `make`                                |
+| Epitech reference | `C-G6` (version 8)                    |
+| Safe fix          | Yes                                   |
+| Since             | 2.0.0                                 |
+
+Checks:
+
+| Check             | Severity | Detection   | Fix    |
+|-------------------|----------|-------------|--------|
+| `carriage_return` | `minor`  | `automatic` | `safe` |
+
+Code that follows the rule:
+
+```text
+##
+## EPITECH PROJECT, 2026
+## my_project
+## File description:
+## Builds the program.
+##
+
+all:
+	cc main.c
+```
+
+Code that breaks rule `C-G6`:
+
+This file ends its lines with CRLF (`\r\n`), not shown below:
+
+```text
+all:
+	cc main.c
+```
+
+Expected findings: line 1 (`carriage_return`).
 
 ## See also
 

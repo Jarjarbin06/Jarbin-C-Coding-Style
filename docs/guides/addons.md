@@ -37,15 +37,20 @@ project enables it: an addon that is installed but not enabled is never imported
 The **JCCS** repository holds the official addons, each in its own `addons/jccs-<name>/` folder, with its own
 version and README:
 
-| Addon    | Distribution  | Languages | Rulesets                                                     | Presets                                                           |
-|----------|---------------|-----------|--------------------------------------------------------------|-------------------------------------------------------------------|
-| `cpp`    | `jccs-cpp`    | `cpp`     | `core` (C++ Core Guidelines, default), `google` (Google C++) | `cpp:core`, `cpp:google`                                          |
-| `python` | `jccs-python` | `python`  | `pep8` (PEP 8, default), `google` (Google Python), `pep257`  | `python:pep8`, `python:google`, `python:pep257`, `python:relaxed` |
+| Addon        | Distribution      | Languages    | Rulesets                                                                 | Presets                                                           |
+|--------------|-------------------|--------------|--------------------------------------------------------------------------|-------------------------------------------------------------------|
+| `cpp`        | `jccs-cpp`        | `cpp`        | `core` (C++ Core Guidelines, default), `google` (Google C++)             | `cpp:core`, `cpp:google`                                          |
+| `python`     | `jccs-python`     | `python`     | `pep8` (PEP 8, default), `google` (Google Python), `pep257`              | `python:pep8`, `python:google`, `python:pep257`, `python:relaxed` |
+| `typescript` | `jccs-typescript` | `typescript` | `google` (Google TypeScript, default), `core` (TypeScript team guidance) | `typescript:google`, `typescript:core`                            |
 
 - **`cpp`:** C++ sources and headers, with a pure-**Python** frontend. Read the
   [jccs-cpp README](../../addons/jccs-cpp/README.md) for its rulesets, presets and settings.
 - **`python`:** **Python** sources and stubs, on the standard `tokenize` and `ast` modules. Read the
   [jccs-python README](../../addons/jccs-python/README.md) for its rulesets, presets and settings.
+- **`typescript`:** **TypeScript** sources, declaration files and TSX, with a pure-**Python** frontend: no
+  **Node.js**, no `tsc`. Install it with `pipx inject jarbin-c-coding-style jccs-typescript` (other install methods
+  below). Read the [jccs-typescript README](../../addons/jccs-typescript/README.md) for its rulesets, presets and
+  settings.
 
 ## Install an addon
 

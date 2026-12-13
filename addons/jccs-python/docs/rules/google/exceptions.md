@@ -183,9 +183,9 @@ Consistent names tell errors apart from other classes, and the module name is al
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `definition` | `minor`  | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `definition` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

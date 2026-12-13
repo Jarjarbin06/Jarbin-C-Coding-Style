@@ -813,7 +813,8 @@ def JT_fixes_fix_all() -> None:
 
 def JT_fixes_fix_all_nothing() -> None:
     """
-        ui/10 E56: `f` without safe fix gives an information toast.
+        ui/10 E56: `f` without safe fix gives an information toast (every diagnostic with a fix is left out: the C-G7
+        finding and the C-L2 `level` review item of the label, whose check declares `reindent_line`).
 
         Returns
         ----------
@@ -828,7 +829,7 @@ def JT_fixes_fix_all_nothing() -> None:
             await wait_for(pilot, lambda: app.session.report is not None)
             await wait_idle(app, pilot)
             report: Any = app.session.analysed
-            app.session.analysed = SimpleNamespace(result=SimpleNamespace(diagnostics=[item for item in report.result.diagnostics if item.code != "C-G7"]))
+            app.session.analysed = SimpleNamespace(result=SimpleNamespace(diagnostics=[item for item in report.result.diagnostics if not item.fix_kind]))
             actions.fix_all(app)
             await pilot.pause()
             return notice_texts(app)

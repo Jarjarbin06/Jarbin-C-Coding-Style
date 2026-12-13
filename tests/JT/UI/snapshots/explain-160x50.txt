@@ -12,7 +12,7 @@
      REVIEW  C-O║ Why                                                                                                                          ║
      REVIEW  C-F║   Jumps with goto break the top-down reading of a function and quickly lead to tangled control flow.                         ║
      REVIEW  C-F║   Loops, early returns and helper functions express the same logic in a form that is easier to                               ║
-     REVIEW  C-L║   follow and to review.                                                                                                      ║
+     REVIEW  C-L║   follow and to review.                                                                                                      ║e
      REVIEW  C-O║                                                                                                                              ║
      REVIEW  C-O║ Rule                                                                                                                         ║
      REVIEW  C-F║   Using the goto keyword is forbidden.                                                                                       ║

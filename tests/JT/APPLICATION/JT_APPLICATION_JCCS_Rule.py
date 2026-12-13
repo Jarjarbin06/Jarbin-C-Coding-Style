@@ -170,15 +170,15 @@ def JT_rule_list_rulesets() -> None:
         rows: dict[str, str] = _rows(out, "jccs:")
         Assertion(code == 0 and out.splitlines()[0].split() == ["RULESET", "LANGUAGE", "PREFIX", "RULES", "STATE"], "invalid --list-rulesets header")
         Assertion.eq(set(rows), {"jccs:epitech", "jccs:gnu", "jccs:linux", "jccs:make"}, "invalid --list-rulesets sets")
-        Assertion.eq(rows["jccs:make"].split()[1:], ["make", "C-", "2", "selected,", "default"], "invalid make row")
-        counts: dict[str, str] = {name: str(sum(1 for rule in RuleCatalog.load().rules.values() if rule.ruleset == name)) for name in ("linux", "gnu")}
+        counts: dict[str, str] = {name: str(sum(1 for rule in RuleCatalog.load().rules.values() if rule.ruleset == name)) for name in ("linux", "gnu", "make")}
+        Assertion.eq(rows["jccs:make"].split()[1:], ["make", "C-", counts["make"], "selected,", "default"], "invalid make row")
         Assertion(rows["jccs:epitech"].endswith("selected, default") and rows["jccs:linux"].split()[1:] == ["c", "CLINUX-", counts["linux"], "-"] and rows["jccs:gnu"].split()[1:] == ["c", "CGNU-", counts["gnu"], "-"], "invalid --list-rulesets rows")
         Assertion("Linux kernel coding style: " in out, "set summary missing")
         code, out, _ = run_main(["rule", "--list-rulesets", "--json"], root)
         document = json.loads(out)
         sets: dict[str, dict] = {item["id"]: item for item in document["rulesets"]}
         Assertion(code == 0 and document["schema_version"] == 1 and list(sets) == ["jccs:epitech", "jccs:gnu", "jccs:linux", "jccs:make"], "invalid --list-rulesets --json")
-        Assertion.eq({key: (item["language"], item["code_prefix"], item["default"], item["selected"], item["rules"]) for key, item in sets.items() if key != "jccs:epitech"}, {"jccs:gnu": ("c", "CGNU-", False, False, int(counts["gnu"])), "jccs:linux": ("c", "CLINUX-", False, False, int(counts["linux"])), "jccs:make": ("make", "C-", True, True, 2)}, "invalid set entries")
+        Assertion.eq({key: (item["language"], item["code_prefix"], item["default"], item["selected"], item["rules"]) for key, item in sets.items() if key != "jccs:epitech"}, {"jccs:gnu": ("c", "CGNU-", False, False, int(counts["gnu"])), "jccs:linux": ("c", "CLINUX-", False, False, int(counts["linux"])), "jccs:make": ("make", "C-", True, True, int(counts["make"]))}, "invalid set entries")
         epitech_rules: int = len([item for item in json.loads(run_main(["rule", "--list", "--json"], root)[1])["rules"] if item["ruleset"] == "epitech"])
         Assertion.eq((sets["jccs:epitech"]["default"], sets["jccs:epitech"]["selected"], sets["jccs:epitech"]["rules"]), (True, True, epitech_rules), "invalid epitech entry")
         selected = {item["id"]: item["selected"] for item in json.loads(run_main(["rule", "--list-rulesets", "--json", "--ruleset", "linux"], root)[1])["rulesets"]}
@@ -285,7 +285,7 @@ def JT_rule_custom_lifecycle() -> None:
 
 def JT_rule_create_language() -> None:
     """
-        `rule --create --language make` writes a schema 4 Make rule (`language = make`, `applies_to = make`, Makefile
+        `rule --create --language make` writes a schema 5 Make rule (`language = make`, `applies_to = make`, Makefile
         examples) that validates, runs on Makefiles and is reset in its language; without `--language` the key stays
         empty (a C rule). An unknown language and `--language` without `--create` exit 2.
 
@@ -302,7 +302,7 @@ def JT_rule_create_language() -> None:
         Assertion.eq((code, out.strip()), (0, str(target)), "--create --language make failed")
         text: str = target.read_text(encoding="utf-8")
         Assertion.eq(text, render_rule_skeleton("build", "no_todo", "make"), "file differs from the skeleton")
-        Assertion("\nschema = 4\n" in text and "\nlanguage = make\n" in text and "\napplies_to = make\n" in text and "[example:bad_1:file:Makefile]" in text, "invalid Make skeleton")
+        Assertion("\nschema = 5\n" in text and "\nlanguage = make\n" in text and "\napplies_to = make\n" in text and "[example:bad_1:file:Makefile]" in text, "invalid Make skeleton")
         Assertion("--create build no_todo --language make`" in text, "command not recorded in the header")
         rule: RuleDefinition = load_rule_text(text, "build", "no_todo")
         Assertion.eq((rule.language, rule.applies_to, rule.status.value, len(rule.examples)), ("make", frozenset({"make"}), "preview", 2), "invalid Make rule")

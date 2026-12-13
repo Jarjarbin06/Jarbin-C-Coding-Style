@@ -94,11 +94,11 @@ to change once its body is braced.
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `unnecessary`  | `major`  | `automatic` | `none` |
-| `all_branches` | `major`  | `automatic` | `none` |
-| `loop_body`    | `major`  | `automatic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `unnecessary`  | `major`  | `automatic` | `unsafe` |
+| `all_branches` | `major`  | `automatic` | `unsafe` |
+| `loop_body`    | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

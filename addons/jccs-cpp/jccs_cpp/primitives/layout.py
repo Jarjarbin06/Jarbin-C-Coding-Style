@@ -41,13 +41,21 @@ __all__ = [
     "blank_line_issues",
     "brace_placement_issues",
     "brace_usage_issues",
+    "comment_anchor",
+    "comment_candidates",
+    "comment_style_of",
+    "counted_comments",
+    "declaration_start",
     "declarator_issues",
     "directive_issues",
+    "has_preceding_comment",
     "indentation_issues",
     "issues_at",
+    "longest_digit_run",
     "merged",
     "namespace_comment_issues",
     "spacing_issues",
+    "statements_by_line",
 ]
 
 
@@ -1981,6 +1989,31 @@ class DeclaratorLayout(Primitive):
 # cpp:statements_per_line
 # ---------------------------------------------------------------------------
 
+def statements_by_line(block: CppNode) -> dict[int, list[CppNode]]:
+    """
+        Statements of a block that count for `cpp:statements_per_line`, by the line they start on: labels (`case`,
+        `default`, goto labels), empty statements, comments, directives and error nodes do not count.
+
+        Parameters
+        ----------
+        block : CppNode
+            A `block` node.
+
+        Returns
+        ----------
+        dict[int, list[CppNode]]
+            The statements of each line, in source order.
+    """
+    by_line: dict[int, list[CppNode]] = {}
+    for item in block.children:
+        if item.kind in DIRECTIVE_NODE_KINDS or item.kind in ("comment", "error", "label") or item.kind in SWITCH_LABEL_KINDS:
+            continue
+        if item.kind == "expression_statement" and item.fields.get("empty"):
+            continue
+        by_line.setdefault(item.line, []).append(item)
+    return by_line
+
+
 class StatementsPerLine(Primitive):
     """
         At most `max` statements of a block on one line; a statement after a `case`, `default` or goto label on its
@@ -2020,15 +2053,8 @@ class StatementsPerLine(Primitive):
             for block in walk_valid(unit.tree):
                 if block.kind != "block":
                     continue
-                by_line: dict[int, int] = {}
-                for item in block.children:
-                    if item.kind in DIRECTIVE_NODE_KINDS or item.kind in ("comment", "error", "label") or item.kind in SWITCH_LABEL_KINDS:
-                        continue
-                    if item.kind == "expression_statement" and item.fields.get("empty"):
-                        continue
-                    count: int = by_line.get(item.line, 0) + 1
-                    by_line[item.line] = count
-                    if count > limit:
+                for items in statements_by_line(block).values():
+                    for count, item in enumerate(items[limit:], limit + 1):
                         yield Finding(path, item.line, item.column, item.end_line, item.end_column, value=count, limit=limit, node_key=id(item))
 
 
@@ -2363,7 +2389,7 @@ class DirectiveLayout(Primitive):
 # cpp:literal_form
 # ---------------------------------------------------------------------------
 
-def _longest_digit_run(text: str) -> int:
+def longest_digit_run(text: str) -> int:
     """
         Longest run of digits without separator in a number literal (prefix, exponent and suffix excluded).
 
@@ -2467,7 +2493,7 @@ class LiteralForm(Primitive):
             for token in unit.tokens:
                 if token.kind != "number":
                     continue
-                if limit and _longest_digit_run(token.text) > limit:
+                if limit and longest_digit_run(token.text) > limit:
                     yield Finding(path, token.line, token.column, token.end_line, token.end_column, name=token.text, value=token.text,
                                   limit=limit, data={"problem": f"use digit separators (') in runs of more than {limit} digits"})
                 if parameters["float_radix_point"] == "require" and _is_decimal_float(token.text):
@@ -2501,6 +2527,51 @@ def _inline_comment(unit: CppUnit, token: CppToken) -> bool:
     while index < len(unit.tokens) and unit.tokens[index].kind == "whitespace":
         index += 1
     return index < len(unit.tokens) and unit.tokens[index].kind not in ("newline", "comment") and unit.tokens[index].line == token.end_line
+
+
+def counted_comments(unit: CppUnit) -> list[tuple[CppToken, str]]:
+    """
+        Comments `cpp:comment_style` counts, with their style (`line` or `block`): every comment but the inline block
+        comments followed by code on their line.
+
+        Parameters
+        ----------
+        unit : CppUnit
+            The unit.
+
+        Returns
+        ----------
+        list[tuple[CppToken, str]]
+            (comment, style), in source order.
+    """
+    return [(token, "line" if token.text.startswith("//") else "block") for token in unit.tokens
+            if token.kind == "comment" and not (token.text.startswith("/*") and _inline_comment(unit, token))]
+
+
+def comment_style_of(unit: CppUnit, style: str = "consistent") -> str:
+    """
+        Comment style a file must use: `style` itself, or with `consistent` the style most counted comments use (the
+        style of the first one on a tie, `line` when the file has none).
+
+        Parameters
+        ----------
+        unit : CppUnit
+            The unit.
+        style : str
+            `consistent`, `line` or `block`.
+
+        Returns
+        ----------
+        str
+            `line` or `block`.
+    """
+    if style != "consistent":
+        return style
+    comments: list[tuple[CppToken, str]] = counted_comments(unit)
+    if not comments:
+        return "line"
+    counts: Counter[str] = Counter(kind for _, kind in comments)
+    return comments[0][1] if counts["line"] == counts["block"] else max(counts, key=lambda kind: counts[kind])
 
 
 class CommentStyle(Primitive):
@@ -2540,14 +2611,10 @@ class CommentStyle(Primitive):
         """
         style: str = str(merged(self.parameters, run.parameters)["style"])
         for path, unit in cpp_units(run):
-            comments: list[tuple[CppToken, str]] = [(token, "line" if token.text.startswith("//") else "block") for token in unit.tokens
-                                                    if token.kind == "comment" and not (token.text.startswith("/*") and _inline_comment(unit, token))]
+            comments: list[tuple[CppToken, str]] = counted_comments(unit)
             if not comments:
                 continue
-            wanted: str = style
-            if style == "consistent":
-                counts: Counter[str] = Counter(kind for _, kind in comments)
-                wanted = comments[0][1] if counts["line"] == counts["block"] else max(counts, key=lambda kind: counts[kind])
+            wanted: str = comment_style_of(unit, style)
             label: str = "//" if wanted == "line" else "/* */"
             for token, kind in comments:
                 if kind != wanted:
@@ -2648,9 +2715,10 @@ class CommentRegex(Primitive):
 # cpp:preceding_comment
 # ---------------------------------------------------------------------------
 
-def _outermost(node: CppNode) -> CppNode:
+def declaration_start(node: CppNode) -> CppNode:
     """
-        The node a declaration starts with: its template declaration when it has one.
+        The node a declaration starts with: its template declarations when it has some, and the `extern "C"` without
+        braces in front of it.
 
         Parameters
         ----------
@@ -2662,12 +2730,13 @@ def _outermost(node: CppNode) -> CppNode:
         CppNode
             The node.
     """
-    while node.parent is not None and node.parent.kind == "template_declaration":
+    while node.parent is not None and (node.parent.kind == "template_declaration"
+                                       or (node.parent.kind == "linkage_specification" and not node.parent.fields.get("braced"))):
         node = node.parent
     return node
 
 
-def _has_comment(unit: CppUnit, node: CppNode, trailing: bool) -> bool:
+def has_preceding_comment(unit: CppUnit, node: CppNode, trailing: bool) -> bool:
     """
         Whether a comment ends on the line before a node (no blank line between), or, with `trailing`, follows it on
         its last line.
@@ -2686,7 +2755,7 @@ def _has_comment(unit: CppUnit, node: CppNode, trailing: bool) -> bool:
         bool
             True when the node is commented.
     """
-    start: CppNode = _outermost(node)
+    start: CppNode = declaration_start(node)
     if start.first is None:
         return True
     newlines, before = _blank_run(unit, start.first.index - 1, -1)
@@ -2733,6 +2802,71 @@ def _accessor(node: CppNode, members: frozenset[str]) -> bool:
     return statement.kind == "expression_statement" and expression is not None and expression.kind == "binary" and expression.fields.get("operator") == "="
 
 
+def comment_candidates(unit: CppUnit, target: str, parameters: Mapping[str, Any]) -> Iterator[CppNode]:
+    """
+        Nodes that need a comment for a target of `cpp:preceding_comment` (commented or not).
+
+        Parameters
+        ----------
+        unit : CppUnit
+            The unit.
+        target : str
+            The target.
+        parameters : Mapping[str, Any]
+            Parameters of the check (`skip_overrides`, `skip_accessors`).
+
+        Returns
+        ----------
+        Iterator[CppNode]
+            The nodes.
+    """
+    for node in walk_valid(unit.tree):
+        if target == "class_definition":
+            if node.kind == "class_definition" and node.name and node.nearest("function_definition", "lambda") is None:
+                yield node
+        elif target == "variable_declaration":
+            if node.kind == "variable_declaration" and node.fields.get("scope") in ("file", "namespace"):
+                yield node
+        elif node.kind in ("function_declaration", "function_definition"):
+            if node.kind == "function_definition" and "::" in str(node.fields.get("qualified_name", "")):
+                continue
+            if node.fields.get("friend") or node.fields.get("default") or node.fields.get("delete") or node.nearest("function_definition", "lambda"):
+                continue
+            if parameters["skip_overrides"] and (node.fields.get("override") or node.fields.get("final")):
+                continue
+            owner: CppNode | None = node.parent if node.parent is not None and node.parent.kind == "class_definition" else None
+            if owner is None and node.parent is not None and node.parent.kind == "template_declaration" and node.parent.parent is not None:
+                owner = node.parent.parent if node.parent.parent.kind == "class_definition" else None
+            if parameters["skip_accessors"] and owner is not None:
+                members: frozenset[str] = frozenset(name for child in owner.children if child.kind == "field_declaration"
+                                                    for name in child.fields.get("names", ()))
+                if _accessor(node, members):
+                    continue
+            yield node
+
+
+def comment_anchor(node: CppNode) -> CppToken | None:
+    """
+        Token a `cpp:preceding_comment` finding points at: the name of the item (of its first declarator for a
+        variable), else its first token.
+
+        Parameters
+        ----------
+        node : CppNode
+            The item.
+
+        Returns
+        ----------
+        CppToken | None
+            The token.
+    """
+    name_token: Any = node.fields.get("name_token")
+    declarators: list[CppNode] = [child for child in node.children if child.kind == "declarator"]
+    if not isinstance(name_token, CppToken) and declarators:
+        name_token = declarators[0].fields.get("name_token")
+    return name_token if isinstance(name_token, CppToken) else node.first
+
+
 class PrecedingComment(Primitive):
     """
         A comment right before every function declaration (in-class definitions included; overrides and accessors may
@@ -2759,48 +2893,6 @@ class PrecedingComment(Primitive):
     data_keys = frozenset({"item"})
     default_message = "{code}: {item} '{name}' has no comment before it"
 
-    def _candidates(self, unit: CppUnit, target: str, parameters: Mapping[str, Any]) -> Iterator[CppNode]:
-        """
-            Nodes that need a comment.
-
-            Parameters
-            ----------
-            unit : CppUnit
-                The unit.
-            target : str
-                The target.
-            parameters : Mapping[str, Any]
-                Parameters of the check.
-
-            Returns
-            ----------
-            Iterator[CppNode]
-                The nodes.
-        """
-        for node in walk_valid(unit.tree):
-            if target == "class_definition":
-                if node.kind == "class_definition" and node.name and node.nearest("function_definition", "lambda") is None:
-                    yield node
-            elif target == "variable_declaration":
-                if node.kind == "variable_declaration" and node.fields.get("scope") in ("file", "namespace"):
-                    yield node
-            elif node.kind in ("function_declaration", "function_definition"):
-                if node.kind == "function_definition" and "::" in str(node.fields.get("qualified_name", "")):
-                    continue
-                if node.fields.get("friend") or node.fields.get("default") or node.fields.get("delete") or node.nearest("function_definition", "lambda"):
-                    continue
-                if parameters["skip_overrides"] and (node.fields.get("override") or node.fields.get("final")):
-                    continue
-                owner: CppNode | None = node.parent if node.parent is not None and node.parent.kind == "class_definition" else None
-                if owner is None and node.parent is not None and node.parent.kind == "template_declaration" and node.parent.parent is not None:
-                    owner = node.parent.parent if node.parent.parent.kind == "class_definition" else None
-                if parameters["skip_accessors"] and owner is not None:
-                    members: frozenset[str] = frozenset(name for child in owner.children if child.kind == "field_declaration"
-                                                        for name in child.fields.get("names", ()))
-                    if _accessor(node, members):
-                        continue
-                yield node
-
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
             Report every item without a preceding comment.
@@ -2818,14 +2910,10 @@ class PrecedingComment(Primitive):
         parameters: dict[str, Any] = merged(self.parameters, run.parameters)
         target: str = str(run.selection.target or COMMENT_TARGETS[0])
         for path, unit in cpp_units(run):
-            for node in self._candidates(unit, target, parameters):
-                if _has_comment(unit, node, target == "variable_declaration") or not run.selection.name_matches(node.name):
+            for node in comment_candidates(unit, target, parameters):
+                if has_preceding_comment(unit, node, target == "variable_declaration") or not run.selection.name_matches(node.name):
                     continue
-                name_token: Any = node.fields.get("name_token")
-                declarators: list[CppNode] = [child for child in node.children if child.kind == "declarator"]
-                if not isinstance(name_token, CppToken) and declarators:
-                    name_token = declarators[0].fields.get("name_token")
-                anchor: Any = name_token if isinstance(name_token, CppToken) else node.first
+                anchor: Any = comment_anchor(node)
                 yield Finding(path, anchor.line, anchor.column, name=node.name, value=target, node_key=id(node), data={"item": TARGET_LABELS[target]})
 
 

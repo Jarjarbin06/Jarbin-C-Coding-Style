@@ -732,7 +732,9 @@ class RunPanel(JccsModal):
             None
                 Nothing.
         """
-        if not self.is_mounted:
+        if not self.is_mounted or not self.query("#run-title"):
+            # A job callback or a field event can arrive while the panel composes its children or removes them on
+            # close: there is nothing to redraw then.
             return
         config: ConfigValues = self._config()
         differing: list[str] = self.draft.differing(config)

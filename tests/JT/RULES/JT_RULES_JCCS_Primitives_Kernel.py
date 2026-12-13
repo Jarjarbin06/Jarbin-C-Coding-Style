@@ -266,6 +266,28 @@ def JT_split_string_and_export() -> None:
     Assertion.eq(found, ["a.c:16:1"], "invalid export results")
 
 
+def JT_exported_kernel_doc() -> None:
+    """
+        `preceding_comment` with the `exported_function` items reports the exported functions only, and with
+        `opener` it wants a comment starting with it (kernel-doc `/**`); `exported_function` needs `export_macros`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: bytes = (
+        b"/**\n * a() - Do a.\n */\nint a(void)\n{\n\treturn 0;\n}\nEXPORT_SYMBOL(a);\n\n"
+        b"/* Do b. */\nint b(void)\n{\n\treturn 0;\n}\nEXPORT_SYMBOL_GPL(b);\n\n"
+        b"int c(void)\n{\n\treturn 0;\n}\nEXPORT_SYMBOL(c);\n\n"
+        b"int d(void)\n{\n\treturn 0;\n}\n"
+    )
+    checks: str = "[check:x]\nkind = preceding_comment\nitems = exported_function\nexport_macros = EXPORT_SYMBOL\\w*\n"
+    Assertion.eq(_keys(checks + "opener = /**\n", {"a.c": source}), ["a.c:11:1", "a.c:17:1"], "invalid kernel-doc results")
+    Assertion.eq(_keys(checks, {"a.c": source}), ["a.c:17:1"], "any comment not accepted without opener")
+    expect_error(RuleDefinitionError, _keys, "[check:x]\nkind = preceding_comment\nitems = exported_function\n", {"a.c": source})
+
+
 def JT_specifier_body() -> None:
     """
         `specifier_body` counts lines of code (not blank or comment lines) of functions with the specifier only.

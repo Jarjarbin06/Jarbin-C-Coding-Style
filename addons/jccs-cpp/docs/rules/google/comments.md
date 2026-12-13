@@ -38,9 +38,9 @@ One comment syntax per file keeps the comments easy to spot and to edit.
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `style` | `info`   | `automatic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `style` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -170,9 +170,9 @@ The declaration in the header is what users of the function read; the comment is
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `comment` | `info`   | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `comment` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -224,9 +224,9 @@ The comment of a class tells the reader its purpose and its usage before they re
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `comment` | `info`   | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `comment` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -269,9 +269,9 @@ A global variable can be used from anywhere; its comment is the only place that 
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `comment` | `info`   | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `comment` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

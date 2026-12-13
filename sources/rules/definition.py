@@ -1,9 +1,10 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
-from sources.constants import PACKAGE_SEPARATOR
+from sources.constants import PACKAGE_SEPARATOR, WHERE_FIELD_NONE
 from sources.enums import (
     BananaSupport,
     CodeContext,
@@ -44,6 +45,33 @@ class EpitechInfo:
     manual_part: str = ""
 
 
+def field_text(value: Any) -> str:
+    """
+        A node field written as the text a `where.field.<name>` value is compared with: `none` for None (or a missing
+        field), `true` / `false` for a boolean, the value of an enumeration member, the text of a token, else `str`.
+
+        Parameters
+        ----------
+        value : Any
+            The field value.
+
+        Returns
+        ----------
+        str
+            The text.
+    """
+    if value is None:
+        return WHERE_FIELD_NONE
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, Enum):
+        return str(value.value)
+    if isinstance(value, str):
+        return value
+    text: Any = getattr(value, "text", None)
+    return text if isinstance(text, str) else str(value)
+
+
 @dataclass(frozen=True, slots=True)
 class Selection:
     """
@@ -66,6 +94,11 @@ class Selection:
             `where.name`: regular expression searched in the item name.
         storage : StorageFilter | None
             `where.storage`: storage class filter.
+        fields : tuple[tuple[str, frozenset[str]], ...]
+            `where.field.<name>`: (field name, accepted values) pairs, sorted by name; the node must match each of
+            them (empty: no restriction).
+        min_lines : int | None
+            `where.min_lines`: smallest number of lines the node spans (None: no restriction).
     """
 
     target: str | None = None
@@ -75,6 +108,55 @@ class Selection:
     nodes: frozenset[NodeKind] = frozenset()
     name: re.Pattern[str] | None = None
     storage: StorageFilter | None = None
+    fields: tuple[tuple[str, frozenset[str]], ...] = ()
+    min_lines: int | None = None
+
+    @property
+    def filters_contexts(self) -> bool:
+        """
+            Whether `where.context` or `where.not_context` is set (the contexts of an item matter).
+
+            Returns
+            ----------
+            bool
+                True when one of them is set.
+        """
+        return bool(self.contexts) or self.not_contexts is not None
+
+    def fields_match(self, fields: Mapping[str, Any]) -> bool:
+        """
+            Whether the fields of a node pass every `where.field.<name>` filter: the field, written as text
+            (`field_text`), is one of the accepted values.
+
+            Parameters
+            ----------
+            fields : Mapping[str, Any]
+                Fields of the node.
+
+            Returns
+            ----------
+            bool
+                True when accepted.
+        """
+        return all(field_text(fields.get(name)) in values for name, values in self.fields)
+
+    def lines_match(self, line: int, end_line: int) -> bool:
+        """
+            Whether a node spanning some lines passes `where.min_lines`.
+
+            Parameters
+            ----------
+            line : int
+                1-based first line of the node.
+            end_line : int
+                1-based last line of the node.
+
+            Returns
+            ----------
+            bool
+                True when accepted.
+        """
+        return self.min_lines is None or end_line - line + 1 >= self.min_lines
 
     def storage_matches(self, storage: frozenset[str]) -> bool:
         """

@@ -122,9 +122,9 @@ window in which it can be read too early.
 
 Checks:
 
-| Check           | Severity | Detection   | Fix    |
-|-----------------|----------|-------------|--------|
-| `uninitialized` | `minor`  | `heuristic` | `none` |
+| Check           | Severity | Detection   | Fix      |
+|-----------------|----------|-------------|----------|
+| `uninitialized` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -176,9 +176,9 @@ never created. `{}` initialization has no such ambiguity.
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `empty_parens` | `minor`  | `automatic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `empty_parens` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -391,7 +391,7 @@ Checks:
 | Check  | Severity | Detection   | Fix      |
 |--------|----------|-------------|----------|
 | `null` | `minor`  | `automatic` | `unsafe` |
-| `zero` | `minor`  | `heuristic` | `none`   |
+| `zero` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -445,9 +445,9 @@ named cast states the conversion and can be searched for.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `cast` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `cast` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -593,9 +593,9 @@ reader check the start, the end, the step and every use of the index.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `index_loop` | `info`   | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `index_loop` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -759,9 +759,9 @@ A missing break is one of the most frequent switch bugs, and it looks the same a
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `fallthrough` | `minor`  | `heuristic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `fallthrough` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -879,9 +879,9 @@ short forms are the idiom readers expect.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `comparison` | `info`   | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `comparison` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

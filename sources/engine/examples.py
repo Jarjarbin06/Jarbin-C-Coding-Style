@@ -98,7 +98,7 @@ def _fix_problems(plan: ActivePlan, contents: dict[str, bytes], produced: list[D
         list[str]
             Problems found (empty when the fixes behave).
     """
-    if not any(diagnostic.fix_kind and not diagnostic.review for diagnostic in produced):
+    if not any(diagnostic.fix_kind for diagnostic in produced):
         return []
     outcome: FixOutcome = fix_project(plan, contents, analysis=analysis)
     problems: list[str] = [

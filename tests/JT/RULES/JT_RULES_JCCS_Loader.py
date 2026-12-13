@@ -229,8 +229,8 @@ def JT_loader_file_location() -> None:
 
 def JT_loader_rule_schemas() -> None:
     """
-        Schemas 2, 3 and 4 load; schema 3 adds `[rule] advice`, schema 4 adds `[rule] rulesets` and `[standard]`, both
-        refused in an older file; another schema is refused.
+        Schemas 2 to 5 load; schema 3 adds `[rule] advice`, schema 4 adds `[rule] rulesets` and `[standard]`, schema 5
+        adds `where.field.<name>` and `where.min_lines`, each refused in an older file; another schema is refused.
 
         Returns
         ----------
@@ -250,7 +250,14 @@ def JT_loader_rule_schemas() -> None:
     _error(header3 + "rulesets = linux\n" + SIMPLE_CHECK, "needs schema 4")
     _error(header3 + SIMPLE_CHECK + "[standard]\nname = Guide\n", "needs schema 4")
     _error(header4 + SIMPLE_CHECK + "[standard]\nbanana = 1\n", "Unknown key 'banana' in [standard]")
-    _error(RULE_HEADER.replace("schema = 2", "schema = 5") + SIMPLE_CHECK, "Unsupported schema")
+    review: str = "[check:review]\nkind = manual_review\ntarget = function_definition\n"
+    Assertion.eq(_load(header4 + review).checks[0].selection.fields, (), "schema 4 without the new where keys")
+    _error(header4 + review + "where.field.return_type = int\n", "The key 'where.field.return_type' needs schema 5")
+    _error(header4 + review + "where.min_lines = 2\n", "The key 'where.min_lines' needs schema 5")
+    header5: str = RULE_HEADER.replace("schema = 2", "schema = 5")
+    rule = _load(header5 + "rulesets = linux\n" + review + "where.field.return_type = int\nwhere.min_lines = 2\n")
+    Assertion.eq((rule.checks[0].selection.fields, rule.checks[0].selection.min_lines), ((("return_type", frozenset({"int"})),), 2), "where keys of a schema 5 rule")
+    _error(RULE_HEADER.replace("schema = 2", "schema = 6") + SIMPLE_CHECK, "Unsupported schema")
 
 
 # ---------------------------------------------------------------------------

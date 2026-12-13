@@ -110,6 +110,9 @@ Two read-only properties help tests: `api_version` gives `(major, revision)`, an
   without spaces, `..` or a leading `/`.
 - **Claims:** an exact name claims a file before a glob, and a glob before a shebang word. Shebang words claim the
   first kind. The first kind is also the one `[files] *.x = <language>` gives.
+- **Multi-dot extensions:** a glob such as `*.d.ts` matches the end of the file name, in any case. When two kinds of
+  your language claim a file with the same strength, the most specific pattern wins: `*.d.ts` beats `*.ts`, whatever
+  the order of the kinds. This needs **JCCS** 3.4.0 or later.
 - **`frontend`:** the frontend object, a class or an instance; `check_manifest` and `jccs addons --check` resolve it
   and check that its `name` is the language name.
 - **`project_files`:** paths relative to the project root, without glob, `..` or a leading `/`, each given once.

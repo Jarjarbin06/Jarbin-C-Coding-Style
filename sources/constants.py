@@ -317,8 +317,9 @@ ASCII_STATS_BAR_CHARS: tuple[str, str] = ("#", ".")
 DEFAULT_TERMINAL_WIDTH: int = 80
 
 # Rule file schema written by this JCCS (`rule --create`); schema 3 adds `[rule] advice`, schema 4 adds
-# `[rule] rulesets` and the `[standard]` section (plan 03, section 6.7).
-RULE_SCHEMA_VERSION: str = "4"
+# `[rule] rulesets` and the `[standard]` section (plan 03, section 6.7), schema 5 adds `where.field.<name>` and
+# `where.min_lines` (3.4.0).
+RULE_SCHEMA_VERSION: str = "5"
 
 # Version of the JSON of `rule --validate --json`; 2 adds `notes` (3.0.0, devs/docs/schemas.md).
 RULE_VALIDATE_SCHEMA_VERSION: int = 2
@@ -327,13 +328,17 @@ RULE_VALIDATE_SCHEMA_VERSION: int = 2
 RULESETS_JSON_SCHEMA_VERSION: int = 1
 
 # Rule file schemas this JCCS reads.
-SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", "3", RULE_SCHEMA_VERSION)
+SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", "3", "4", RULE_SCHEMA_VERSION)
 
 # `[rule]` keys added by a schema, with the first schema that accepts them.
 RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3, "rulesets": 4, "language": 4, "requires": 4}
 
 # Rule file sections added by a schema, with the first schema that accepts them.
 RULE_SECTION_SCHEMAS: dict[str, int] = {"standard": 4}
+
+# `where.*` key families of a check added by a schema, with the first schema that accepts them (`field` stands for
+# every `where.field.<name>`).
+WHERE_KEY_SCHEMAS: dict[str, int] = {"field": 5, "min_lines": 5}
 
 # Valid argument and parameter name: snake_case words, possibly joined by dots (`placeholders.year`).
 ARGUMENT_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
@@ -425,8 +430,17 @@ CHECK_GENERIC_KEYS: frozenset[str] = frozenset({
 # Prefix of the selection keys of a check.
 WHERE_PREFIX: str = "where."
 
-# `where.*` keys known by the engine (each primitive accepts a subset).
-WHERE_KEYS: frozenset[str] = frozenset({"file_kind", "context", "not_context", "node", "name", "storage"})
+# `where.*` keys known by the engine (each primitive accepts a subset); `field` stands for every `where.field.<name>`.
+WHERE_KEYS: frozenset[str] = frozenset({"file_kind", "context", "not_context", "node", "name", "storage", "field", "min_lines"})
+
+# Prefix of the `where.*` keys that filter on a field of the node (`where.field.<name>`, without the `where.` prefix).
+WHERE_FIELD_PREFIX: str = "field."
+
+# Field name of a `where.field.<name>` key: an identifier.
+WHERE_FIELD_NAME_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+# Value of `where.field.<name>` that matches a missing field or a field whose value is None.
+WHERE_FIELD_NONE: str = "none"
 
 # Keys of the `[epitech]` section.
 EPITECH_KEYS: frozenset[str] = frozenset({"ref", "version", "banana", "manual_part"})
@@ -888,7 +902,8 @@ CACHE_ROW_SIZES: tuple[tuple[str, str, int, int], ...] = (
 # ============================================================
 
 
-# Spaces per indentation level, and columns between two tab stops (rule decision: tab width of 4 columns).
+# Spaces per indentation level, and columns between two tab stops, of a ruleset without an indentation rule (the fixers
+# read the indentation of the ruleset, `sources/fixers/model.py:IndentStyle`, plan 28 C8).
 INDENT_WIDTH: int = 4
 
 # Token kinds that end a physical line.
@@ -917,8 +932,8 @@ JOURNAL_MANIFEST_NAME: str = "manifest.json"
 JOURNAL_ORIGINALS_DIRECTORY: str = "originals"
 
 # Languages of each vanilla fixer (plan 21, REG-11), kept here free of imports like the names: the text fixers work on
-# the lines of any file, the layout fixers read the C syntax tree. JT_FIXERS_JCCS_Registry checks that it equals the
-# `languages` of `sources/fixers/registry.py:FIXERS`.
+# the lines of any file, the layout and comment template fixers read the C syntax tree. JT_FIXERS_JCCS_Registry checks
+# that it equals the `languages` of `sources/fixers/registry.py:FIXERS`.
 VANILLA_FIXER_LANGUAGES: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "strip_trailing_whitespace": ("*",),
     "remove_leading_blank_lines": ("*",),
@@ -933,6 +948,56 @@ VANILLA_FIXER_LANGUAGES: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "separate_functions": ("c",),
     "blank_after_declarations": ("c",),
     "remove_blank_line": ("*",),
+    "insert_function_comment": ("c",),
+    "insert_variable_comment": ("c",),
+    "insert_file_header": ("c",),
+    "comment_conditional": ("c",),
+    "insert_kernel_doc": ("c",),
+    "insert_epitech_header": ("c", "make"),
+    "split_statements": ("c",),
+    "reindent_line": ("c",),
+    "indent_with_tabs": ("c",),
+    "close_token_gap": ("c",),
+    "column_one": ("c",),
+    "void_parameter_list": ("c",),
+    "split_declaration": ("c",),
+    "fix_braces": ("c",),
+    "prototype_form": ("c",),
+    "kernel_alloc": ("c",),
+    "macro_body": ("c",),
+    "comment_sentences": ("c",),
+    "insert_include_guard": ("c",),
+    "rename_identifier": ("c",),
+    "break_before_operator": ("c",),
+    "join_else_if": ("c",),
+    "join_continued_lines": ("c",),
+    "reflow_block_comment": ("c",),
+    "remove_modeline": ("c",),
+    "header_file_name": ("c",),
+    "replace_escape_e": ("c",),
+    "bool_literals": ("c",),
+    "split_comma_statement": ("c",),
+    "kernel_macros": ("c",),
+    "add_static": ("c",),
+    "add_const": ("c",),
+    "move_export": ("c",),
+    "hoist_condition_assignment": ("c",),
+    "hoist_declaration": ("c",),
+    "place_form_feed": ("c",),
+    "ternary_to_if": ("c",),
+    "logic_to_if": ("c",),
+    "split_assignments": ("c",),
+    "move_declaration_up": ("c",),
+    "split_record_declaration": ("c",),
+    "move_body_comment": ("c",),
+    "standard_keyword": ("c",),
+    "define_to_enum": ("c",),
+    "explicit_int": ("c",),
+    "gnu_message_text": ("c",),
+    "include_instead_of_declaration": ("c",),
+    "warn_once": ("c",),
+    "join_string": ("c",),
+    "split_asm_template": ("c",),
 })
 
 # Context lines around each change of a fix: diffs (plan 07, section 4), `check -i` and the fix session hunks.

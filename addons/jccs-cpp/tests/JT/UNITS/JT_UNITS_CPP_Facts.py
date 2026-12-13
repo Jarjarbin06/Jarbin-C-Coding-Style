@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 from jarbin_toolkit_jartest import JarTest, Assertion
@@ -84,6 +85,10 @@ def JT_facts_round_trip() -> None:
     Assertion(facts.names_defined() >= {"lib::v2::Shape", "Shape", "lib::v2::Twice", "SQUARE"}, "names defined")
     Assertion(facts.names_used() >= {"Base", "Mixin", "vector", "lib/base.h"}, "names used")
     Assertion.eq(CppFrontend().facts(object()), None, "foreign unit")
+    Assertion(facts.references is not None and {"Shape", "SQUARE", "lib"} <= set(facts.references), "identifier spellings")
+    Assertion.eq(facts.references, sorted(facts.references or ()), "spellings sorted")
+    Assertion.eq(CppFacts.from_dict({}).references, None, "older facts: spellings unknown")
+    Assertion.eq(dataclasses.replace(facts, references=[]).digest(), facts.digest(), "spellings out of the digest")
 
 
 # ---------------------------------------------------------------------------

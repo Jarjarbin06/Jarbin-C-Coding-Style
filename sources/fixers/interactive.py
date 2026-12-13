@@ -8,7 +8,7 @@ from sources.analysis.source import SourceFile
 from sources.constants import ANSWER_ALL, ANSWER_FILE, ANSWER_NO, ANSWER_QUIT, ANSWER_YES
 from sources.engine.plan import ActivePlan
 from sources.engine.runner import RunResult, run_plan
-from sources.fixers.engine import FileFixResult, FixOptions, FixOutcome, RejectedFix, collect_fixes, fix_file
+from sources.fixers.engine import FileFixResult, FixOptions, FixOutcome, RejectedFix, collect_fixes, fix_file, fix_multi
 from sources.fixers.model import Fix
 
 
@@ -80,10 +80,30 @@ class _State:
     rejected: list[RejectedFix] = field(default_factory=list)
 
 
+def other_sources(fix: Fix, project: ProjectContext) -> dict[str, SourceFile]:
+    """
+        The other files of a multi-file fix as they are in a project (plan 28, C6), passed to the question so that it
+        shows every file of the fix.
+
+        Parameters
+        ----------
+        fix : Fix
+            The fix.
+        project : ProjectContext
+            The project the fix was proposed for.
+
+        Returns
+        ----------
+        dict[str, SourceFile]
+            File by path, without the file of the diagnostic (empty for a fix of one file).
+    """
+    return {path: project.files[path] for path in fix.paths[1:]}
+
+
 def fix_project_interactive(
         plan: ActivePlan,
         contents: Mapping[str, bytes],
-        ask: Callable[[Fix, SourceFile], str],
+        ask: Callable[..., str],
         *,
         targets: Iterable[str] | None = None,
         skipped: Mapping[str, str] | None = None,
@@ -96,7 +116,10 @@ def fix_project_interactive(
         verification alone are asked in offset order, the accepted ones are applied together with verification, and
         the file is analysed again (later passes ask the new fixes, never one answered `n`). `a` accepts the rest of
         the file, `A` everything, `q` stops asking (the work so far is kept). Ctrl-C leaves the current file unchanged
-        and keeps the files finished before.
+        and keeps the files finished before. A multi-file fix (plan 28, C6) of the file is asked first, as one unit
+        (the question gets the other files as a third argument), and applied alone at once when accepted
+        (`fix_multi`), every file it edits included; the file is then analysed again before the next question. Ctrl-C
+        also undoes the other files a multi-file fix of the current file changed.
 
         Parameters
         ----------
@@ -104,8 +127,9 @@ def fix_project_interactive(
             Active rules.
         contents : Mapping[str, bytes]
             Content of every file of the project.
-        ask : Callable[[Fix, SourceFile], str]
-            Asks about one fix against the current text of its file; returns ANSWER_YES, ANSWER_NO, ANSWER_FILE,
+        ask : Callable[..., str]
+            Asks about one fix against the current text of its file (`ask(fix, source)`; a multi-file fix adds the
+            other files, `ask(fix, source, others)`, `other_sources`); returns ANSWER_YES, ANSWER_NO, ANSWER_FILE,
             ANSWER_ALL or ANSWER_QUIT; may raise KeyboardInterrupt.
         targets : Iterable[str] | None
             Files to analyse and fix (None: every file).
@@ -139,7 +163,7 @@ def fix_project_interactive(
         if stopped:
             break
         state: _State = states.setdefault(path, _State(current[path]))
-        before: bytes = current[path]
+        before: dict[str, bytes] = dict(current)
         accept_file: bool = False
         try:
             for _ in range(options.max_passes):
@@ -147,32 +171,48 @@ def fix_project_interactive(
                 result = run_plan(plan, project, [path])
                 candidates: list[Fix] = sorted(
                     (fix for fix in collect_fixes(plan, project, result.diagnostics, options) if fix.path == path and fix_key(fix, project.files[path]) not in declined),
-                    key=lambda fix: min(edit.start for edit in fix.edits),
+                    key=lambda fix: (not fix.multi_file, min(edit.start for edit in fix.edits)),
                 )
                 chosen: list[Fix] = []
+                restart: bool = False
                 for fix in candidates:
-                    _, applied, rejected = fix_file(plan, project, path, [fix])
-                    if rejected or not applied:
-                        state.rejected.extend(rejected)
-                        declined.add(fix_key(fix, project.files[path]))
-                        continue
-                    if accept_all or accept_file:
-                        chosen.append(fix)
-                        continue
-                    answer: str = ask(fix, project.files[path])
-                    if answer == ANSWER_QUIT:
-                        stopped = True
+                    if fix.multi_file:
+                        new_contents, refusal = fix_multi(plan, project, fix, options)
+                        if refusal is not None:
+                            state.rejected.append(refusal)
+                            declined.add(fix_key(fix, project.files[path]))
+                            continue
+                    else:
+                        _, applied, rejected = fix_file(plan, project, path, [fix], options)
+                        if rejected or not applied:
+                            state.rejected.extend(rejected)
+                            declined.add(fix_key(fix, project.files[path]))
+                            continue
+                    if not (accept_all or accept_file):
+                        answer: str = ask(fix, project.files[path], other_sources(fix, project)) if fix.multi_file else ask(fix, project.files[path])
+                        if answer == ANSWER_QUIT:
+                            stopped = True
+                            break
+                        if answer == ANSWER_NO:
+                            declined.add(fix_key(fix, project.files[path]))
+                            continue
+                        accept_file = accept_file or answer == ANSWER_FILE
+                        accept_all = accept_all or answer == ANSWER_ALL
+                    if fix.multi_file:
+                        for other in fix.paths:
+                            states.setdefault(other, _State(current[other]))
+                        state.applied.append(fix)
+                        current.update(new_contents)
+                        passes += 1
+                        restart = True
                         break
-                    if answer == ANSWER_NO:
-                        declined.add(fix_key(fix, project.files[path]))
-                        continue
                     chosen.append(fix)
-                    accept_file = accept_file or answer == ANSWER_FILE
-                    accept_all = accept_all or answer == ANSWER_ALL
+                if restart and not stopped:
+                    continue
                 if not chosen:
                     break
                 passes += 1
-                content, applied, rejected = fix_file(plan, project, path, chosen)
+                content, applied, rejected = fix_file(plan, project, path, chosen, options)
                 state.applied.extend(applied)
                 state.rejected.extend(rejected)
                 for fix in chosen:
@@ -183,7 +223,7 @@ def fix_project_interactive(
                     break
                 current[path] = content
         except KeyboardInterrupt:
-            current[path] = before
+            current.update(before)
             state.applied.clear()
             interrupted = True
             break

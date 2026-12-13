@@ -16,7 +16,8 @@ module, one section per public name.
 | [`jccs_api.analysis`](analysis.md)     | Files, lines, tokens, nodes, units and positions                |
 | [`jccs_api.frontend`](frontend.md)     | The frontend interface of a language and its verifier           |
 | [`jccs_api.primitives`](primitives.md) | Check primitives, findings and the read-only project view       |
-| [`jccs_api.fixers`](fixers.md)         | Fixers and the edits they return                                |
+| [`jccs_api.fixers`](fixers.md)         | Fixers, the edits they return and the project view they read    |
+| [`jccs_api.naming`](naming.md)         | Name splitting and case conversion shared by every language     |
 | [`jccs_api.errors`](errors.md)         | Error classes an addon raises or subclasses                     |
 | [`jccs_api.testing`](testing.md)       | The test kit: contract checks, in-memory runs, self-test cases  |
 | [`jccs_api.docs`](docs.md)             | Rule pages of an addon in the format of this reference          |
@@ -25,7 +26,7 @@ module, one section per public name.
 
 An addon imports `jccs_api` only, never `sources`. Every name in the `__all__` of a module is public; nothing else is.
 Within one `API_VERSION` (currently 1, for the whole **JCCS** 3.x series), no public name is removed or narrowed; each
-addition increments `API_REVISION` (currently 0).
+addition increments `API_REVISION` (currently 1).
 
 ## See also
 

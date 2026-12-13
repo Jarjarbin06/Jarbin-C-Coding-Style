@@ -161,9 +161,9 @@ which a leading type cannot name.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `trailing` | `info`   | `heuristic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `trailing` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

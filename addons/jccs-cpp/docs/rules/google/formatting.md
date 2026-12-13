@@ -46,9 +46,9 @@ Code is read side by side and in tools with fixed widths; a limit keeps every li
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `length` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `length` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -337,10 +337,10 @@ One placement of * and & makes declarations read the same everywhere, and 'int* 
 
 Checks:
 
-| Check              | Severity | Detection   | Fix    |
-|--------------------|----------|-------------|--------|
-| `attach`           | `minor`  | `automatic` | `safe` |
-| `pointer_in_multi` | `minor`  | `automatic` | `none` |
+| Check              | Severity | Detection   | Fix      |
+|--------------------|----------|-------------|----------|
+| `attach`           | `minor`  | `automatic` | `safe`   |
+| `pointer_in_multi` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -374,14 +374,14 @@ The word operators are rare in C++ code and surprise readers.
 | Detection     | `automatic`                            |
 | Applies to    | `cpp:header`, `cpp:source`             |
 | Guide section | boolean-expressions                    |
-| Safe fix      | No                                     |
+| Safe fix      | Yes                                    |
 | Since         | 2.0.0                                  |
 
 Checks:
 
 | Check  | Severity | Detection   | Fix    |
 |--------|----------|-------------|--------|
-| `word` | `minor`  | `automatic` | `none` |
+| `word` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -417,9 +417,9 @@ return is not a function, and parentheses around a simple value only add noise.
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `parentheses` | `info`   | `automatic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `parentheses` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -696,14 +696,14 @@ A float literal that looks like one is easier to read and does not get mistaken 
 | Detection     | `automatic`                            |
 | Applies to    | `cpp:header`, `cpp:source`             |
 | Guide section | floating-point-literals                |
-| Safe fix      | No                                     |
+| Safe fix      | Yes                                    |
 | Since         | 2.0.0                                  |
 
 Checks:
 
 | Check   | Severity | Detection   | Fix    |
 |---------|----------|-------------|--------|
-| `radix` | `info`   | `automatic` | `none` |
+| `radix` | `info`   | `automatic` | `safe` |
 
 Code that follows the rule:
 

@@ -4,7 +4,7 @@ Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/gener
          sources/docs/, scripts/bench_check.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
          devs/plans/26-check-speed.md
-Checked: 2026-12-12
+Checked: 2026-12-13
 
 Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
 
@@ -108,8 +108,8 @@ make docs
 | `--output` | `docs/` | Documentation directory (the tests generate into a temporary directory)   |
 
 `make docs` runs this script, then the `scripts/generate_docs.py` of every official addon of `addons/` that has one
-(`jccs-python`, `jccs-cpp`), with the addon folder on `PYTHONPATH`: it regenerates the rule pages of
-`addons/jccs-<addon>/docs/rules/` (each script also takes `--check`; the addon suites run that check).
+(`jccs-python`, `jccs-cpp`, `jccs-typescript`), with the addon folder on `PYTHONPATH`: it regenerates the rule pages
+of `addons/jccs-<addon>/docs/rules/` (each script also takes `--check`; the addon suites run that check).
 
 Exit `0` on success, `1` when `--check` finds a difference or the code cannot be documented (`GenerationError`,
 message on stderr).

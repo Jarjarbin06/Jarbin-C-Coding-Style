@@ -1,0 +1,37 @@
+[project]
+name = "jccs-typescript"
+version = "1.0.0"
+description = "Official TypeScript addon of JCCS: Google TypeScript Style Guide and TypeScript team guidance checks, with a pure-Python TypeScript frontend."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "jarbin-c-coding-style>=3.4,<4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "jarbin-toolkit-jartest==0.3.0.3",
+]
+
+[project.urls]
+Homepage = "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/tree/main/addons/jccs-typescript"
+Issues = "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues"
+
+[project.entry-points."jccs.addons"]
+typescript = "jccs_typescript.addon:ADDON"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["jccs_typescript"]
+
+[tool.hatch.build.targets.sdist]
+include = ["jccs_typescript", "tests", "README.md", "CHANGELOG.md"]

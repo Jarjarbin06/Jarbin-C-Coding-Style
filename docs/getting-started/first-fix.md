@@ -128,7 +128,10 @@ Before writing, `jccs check --fix` saves the original files in a fix journal und
 
 ## Fix the rest by hand
 
-`jccs check --fix` does not rename identifiers: that changes the code, not only its layout.
+`jccs check --fix` does not rename identifiers: that changes the code, not only its layout. `jccs check --fix
+--unsafe-fixes` can rename a name that no other file uses (`myResult` becomes `my_result` on both lines), but you
+review that change yourself: see [Apply unsafe fixes](../guides/fixing.md#apply-unsafe-fixes). This guide renames it by
+hand.
 
 1. Open `src/main.c` and rename `myResult` to `result` on both lines:
 
@@ -160,12 +163,12 @@ The project passes, and `jccs check` exits with exit code `0`. The 12 hidden dia
 
 `jccs check --fix` applies safe fixes only. A safe fix changes whitespace and layout, never what the program does:
 
-| Fixed                                          | Not fixed                                     |
-|------------------------------------------------|-----------------------------------------------|
-| Spaces around operators and after keywords     | Names of variables, functions and files       |
-| Indentation: tabs, depth not a multiple of 4   | Long functions, too many parameters           |
-| Brace placement                                | Missing file headers and include guards       |
-| Trailing spaces, blank lines, final line break | Review items                                  |
+| Fixed                                            | Not fixed                                         |
+|--------------------------------------------------|---------------------------------------------------|
+| Spaces around operators and after keywords       | Names of variables, functions and files           |
+| Indentation: tabs, depth not a multiple of 4     | Long functions, too many parameters               |
+| Brace placement, one statement per line          | Missing file headers and include guards           |
+| Trailing spaces, blank lines, final line break   | Review items, except the indentation level ones   |
 
 The **Safe fix** column of the [rules reference](../reference/rules/epitech/README.md#all-rules) tells which rules
 have a safe fix. **JCCS** checks each fix before writing it and drops any fix that would change the code.

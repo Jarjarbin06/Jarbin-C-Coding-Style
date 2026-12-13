@@ -2,8 +2,9 @@
 
 Code:    sources/fixers/, sources/subcommands/check/fixing.py, sources/subcommands/check/interactive.py
 Plans:   03-rule-system.md, 04-c-source-analysis.md, 06-diagnostic-system.md, 13-insights.md, 17-terminal-ui.md,
-         18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md, 25-inline-suppression.md
-Checked: 2026-12-09
+         18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md, 25-inline-suppression.md,
+         28-fix-coverage.md
+Checked: 2026-12-13
 Status:  partial
 Version: 2.0.0 (interactive fixing: 2.2.0)
 Prefix:  FIX-
@@ -47,6 +48,9 @@ class Fix:
 - A `Fix` resolves one diagnostic. Its edits form an atomic group: applied together or not at all.
 - Offsets are character offsets into the decoded text; `sources/fixers/verify.py:encode_text` maps back to bytes,
   keeping the BOM. The draft `Edit.path` moved to `Fix.path`.
+- Plan 28 C6 (multi-file fixes): `Edit.path` comes back as an optional field ("" for the file of the diagnostic) and
+  `Fix.extra_edits` holds the edits of other files; such a fix is resolved, verified per file, applied, journalled,
+  shown and rolled back as one unit (`devs/docs/sources/fixers.md` §4.5).
 - A check names its fix primitive in its rule file (`fix.kind`, plan 03); `sources/constants.py:FIX_KINDS` lists
   the valid names and `sources/fixers/registry.py:FIXERS` maps each to a `Fixer`. A check without a fix costs nothing.
   3.0.0: the fixer registry of plan 21 replaces `FIX_KINDS` (REG-05); fixers of addons register under qualified
@@ -117,7 +121,9 @@ After applying the edits in memory and before writing (`sources/fixers/engine.py
 
 - "Syntax health" uses the JCCS parser (plan 04), not tree-sitter.
 - `sources/fixers/engine.py:fix_file` verifies all the fixes of a file together first; when the result is rejected,
-  it retries fix by fix and keeps each fix that passes alone and with the ones already kept.
+  it retries fix by fix and keeps each fix that passes alone and with the ones already kept. In a batch that holds
+  `unsafe` fixes, the `safe` fixes still pass the whitespace-only check, applied alone as one sub-batch, before the
+  checks of the whole batch (plan 28, C1).
 - A fix that cannot be verified MUST be rejected, never applied anyway.
 
 ### 6.1 Verification per language (3.0.0)

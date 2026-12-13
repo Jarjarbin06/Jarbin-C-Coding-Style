@@ -14,6 +14,18 @@ WALK_MEMO_KEY: str = "generic:nodes_by_kind"
 # A walked node: (position in the walk, node, ancestors from the root to the parent).
 WalkEntry = tuple[int, Any, tuple[Any, ...]]
 
+# Fields of an unnamed node whose node is the part a label shows (a destructuring pattern), tried in this order.
+LABEL_FIELDS: tuple[str, ...] = ("binding", "pattern", "target")
+
+# Longest label made from the source text of an unnamed node; a longer text is cut and ends with LABEL_ELLIPSIS.
+LABEL_MAX_LENGTH: int = 40
+
+# End of a label cut at LABEL_MAX_LENGTH.
+LABEL_ELLIPSIS: str = "..."
+
+# Label of an unnamed node whose source text cannot be read.
+ANONYMOUS_LABEL: str = "<anonymous>"
+
 
 def expand_nodes(vocabulary: Vocabulary, names: Iterable[str]) -> frozenset[str]:
     """
@@ -179,6 +191,61 @@ def node_name(node: Any) -> str | None:
     return None
 
 
+def node_text(text: str, node: Any) -> str | None:
+    """
+        Source text of a generic node, from the offset of its first token to the end of its last token.
+
+        Parameters
+        ----------
+        text : str
+            Text of the file of the node.
+        node : Any
+            The node.
+
+        Returns
+        ----------
+        str | None
+            The text, or None when the tokens give no offsets.
+    """
+    first: Any = getattr(node, "first", None)
+    last: Any = getattr(node, "last", None)
+    start: Any = getattr(first, "offset", None)
+    end: Any = getattr(last, "offset", None)
+    if not isinstance(start, int) or not isinstance(end, int) or not isinstance(getattr(last, "text", None), str):
+        return None
+    return text[start:end + len(last.text)]
+
+
+def node_label(unit: Any, node: Any) -> str:
+    """
+        Readable label of a generic node: its name (`node_name`), else the source text of the pattern it binds (its
+        first LABEL_FIELDS field that holds a node, such as the `{a, b}` of `const {a, b} = x`) or of the node itself,
+        on one line and cut at LABEL_MAX_LENGTH characters, else ANONYMOUS_LABEL.
+
+        Parameters
+        ----------
+        unit : Any
+            Unit of the node (its `source.text` is read).
+        node : Any
+            The node.
+
+        Returns
+        ----------
+        str
+            The label.
+    """
+    name: str | None = node_name(node)
+    if name:
+        return name
+    shown: Any = next((value for key in LABEL_FIELDS if hasattr(value := node.fields.get(key), "fields")), node)
+    source: Any = getattr(getattr(unit, "source", None), "text", None)
+    text: str | None = node_text(source, shown) if isinstance(source, str) else None
+    label: str = " ".join(text.split()) if text else ""
+    if not label:
+        return ANONYMOUS_LABEL
+    return label if len(label) <= LABEL_MAX_LENGTH else label[:LABEL_MAX_LENGTH - len(LABEL_ELLIPSIS)] + LABEL_ELLIPSIS
+
+
 def name_token(node: Any) -> Any:
     """
         Token holding the name of a generic node (`name_token` field, or a `name` field that is a token).
@@ -224,10 +291,11 @@ def token_contexts(token: Any, vocabulary: Vocabulary) -> frozenset[str]:
     return frozenset(contexts)
 
 
-def node_contexts(ancestors: tuple[Any, ...], vocabulary: Vocabulary) -> frozenset[str]:
+def node_contexts(ancestors: tuple[Any, ...], vocabulary: Vocabulary, unit: Any = None, node: Any = None) -> frozenset[str]:
     """
         Code contexts of a generic node: the kinds of its ancestors (and the common kinds aliased to them) that the
-        vocabulary lists as contexts.
+        vocabulary lists as contexts, plus the positional contexts its unit gives when the unit has a
+        `node_contexts(node)` method (a context that no ancestor kind names, such as `condition`).
 
         Parameters
         ----------
@@ -235,6 +303,10 @@ def node_contexts(ancestors: tuple[Any, ...], vocabulary: Vocabulary) -> frozens
             Ancestors of the node.
         vocabulary : Vocabulary
             Vocabulary of its language.
+        unit : Any
+            Unit of the node, or None (no positional contexts).
+        node : Any
+            The node, or None (no positional contexts).
 
         Returns
         ----------
@@ -247,17 +319,23 @@ def node_contexts(ancestors: tuple[Any, ...], vocabulary: Vocabulary) -> frozens
         if kind in vocabulary.contexts:
             contexts.add(kind)
         contexts.update(name for name, kinds in vocabulary.aliases.items() if kind in kinds and name in vocabulary.contexts)
+    positional: Any = getattr(unit, "node_contexts", None) if node is not None else None
+    if callable(positional):
+        contexts.update(str(item) for item in positional(node))
     return frozenset(contexts)
 
 
-def node_selected(run: CheckRun, vocabulary: Vocabulary, node: Any, ancestors: tuple[Any, ...]) -> bool:
+def node_selected(run: CheckRun, unit: Any, vocabulary: Vocabulary, node: Any, ancestors: tuple[Any, ...]) -> bool:
     """
-        Whether a generic node passes the `where.*` filters of a check (node kind, name, storage, context).
+        Whether a generic node passes the `where.*` filters of a check (node kind, name, storage, fields, lines,
+        context). The contexts are computed only when `where.context` or `where.not_context` is set.
 
         Parameters
         ----------
         run : CheckRun
             The check run.
+        unit : Any
+            Unit of the node (its optional `node_contexts(node)` method gives positional contexts).
         vocabulary : Vocabulary
             Vocabulary of the node's language.
         node : Any
@@ -277,7 +355,13 @@ def node_selected(run: CheckRun, vocabulary: Vocabulary, node: Any, ancestors: t
         return False
     if not selection.storage_matches(frozenset(node.fields.get("storage", frozenset()))):
         return False
-    return selection.contexts_match(node_contexts(ancestors, vocabulary), frozenset())  # type: ignore[arg-type]
+    if selection.fields and not selection.fields_match(node.fields):
+        return False
+    if not selection.lines_match(node.line, node.end_line):
+        return False
+    if not selection.filters_contexts:
+        return True
+    return selection.contexts_match(node_contexts(ancestors, vocabulary, unit, node), frozenset())  # type: ignore[arg-type]
 
 
 def node_finding(path: str, node: Any, **values: Any) -> Finding:

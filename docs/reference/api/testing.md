@@ -40,7 +40,7 @@ import <name>`.
 | [`check_primitives`](#check_primitives) | Contracts of the primitives of a package: types of the declarations, bare unique kinds, known languages, and determinism: the examples of every rule using them give the same findings twice |
 | [`check_rules`](#check_rules) | Every rule file of the package loads (codes, prefixes and selectors checked together) and every example of every rule passes: good examples report nothing, bad examples report exactly their `expect` lines, fixes reach a fixpoint and are idempotent |
 | [`run_check`](#run_check) | Run `jccs check` on files held in memory, in a temporary project that is removed afterwards |
-| [`run_fix`](#run_fix) | Run `jccs check --fix` on files held in memory (safe fixes only); nothing is written outside a temporary project |
+| [`run_fix`](#run_fix) | Run `jccs check --fix` on files held in memory (safe fixes only), or `jccs check --fix --unsafe-fixes` with `unsafe` (API revision 1); nothing is written outside a temporary project |
 
 ## `CheckResult`
 
@@ -270,11 +270,12 @@ Raises:
 ## `run_fix`
 
 ```text
-def run_fix(files: Mapping[str, str | bytes], config: str = '', addons: Sequence[Addon] = (), languages: Sequence[str] | None = None, *, only: Sequence[str] = ()) -> FixResult
+def run_fix(files: Mapping[str, str | bytes], config: str = '', addons: Sequence[Addon] = (), languages: Sequence[str] | None = None, *, only: Sequence[str] = (), unsafe: bool = False) -> FixResult
 ```
 
-Function. Run `jccs check --fix` on files held in memory (safe fixes only); nothing is written outside a temporary
-project. Addons and languages work as in `run_check`; the fixers of the addons fix the files of their languages.
+Function. Run `jccs check --fix` on files held in memory (safe fixes only), or `jccs check --fix --unsafe-fixes` with
+`unsafe` (API revision 1); nothing is written outside a temporary project. Addons and languages work as in `run_check`;
+the fixers of the addons fix the files of their languages.
 
 Parameters:
 
@@ -285,6 +286,7 @@ Parameters:
 | `addons` | `Sequence[Addon]` | Addons to load (added to `[addons] enable`) |
 | `languages` | `Sequence[str] \| None` | Languages to check, written to `[jccs] languages` (None: the configuration decides) |
 | `only` | `Sequence[str]` | Selectors replacing the active rules |
+| `unsafe` | `bool` | Whether the unsafe fixes are applied too (`--unsafe-fixes`) |
 
 Returns:
 

@@ -3,7 +3,7 @@
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/20-language-frontends.md
-Checked: 2026-12-12
+Checked: 2026-12-13
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -108,6 +108,9 @@ the files of the step (the progress of `jccs check`, `devs/docs/sources/engine.m
 operand text, conditional nesting `depth`, and a `continued` flag (line splice). `collect_macros` and
 `collect_includes` derive `MacroDefinition` (name, parameters or `None`, body tokens) and `Include` (target, `system`
 for `<...>`).
+`MacroDefinition` also gives the parts of a body a fix edits (plan 28, C10): `code`, the significant tokens of the
+replacement list (no trivia, no splice), `parameter_tokens`, the tokens of the parameter names, and
+`parameter_uses(name)`, the identifier tokens of the body that name a parameter.
 
 Directives are never expanded or evaluated: both branches of an `#if` are parsed as written.
 
@@ -228,6 +231,7 @@ never dropped, so `analysis_failure` gives the same answer before and after `rel
 | `languages`        | `LanguageRegistry` of the run; None: `sources/languages/registry.py:VANILLA_LANGUAGES`     |
 | `checked`          | Languages checked; files of the others are `other` (None: every language of the registry)  |
 | `file_kinds`       | `[files]` entries as (glob, value), applied before the claims of the languages             |
+| `known_files`      | Loaded `SourceFile`s by path, reused as they are (same content and detection; fix engine)  |
 
 ### 9.3 Dependency digest
 

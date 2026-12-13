@@ -5,7 +5,7 @@ from typing import Any
 
 from sources.engine.api import CheckReport, check_project
 from sources.fixers import engine, interactive
-from sources.fixers.engine import RejectedFix
+from sources.fixers.engine import FixOptions, RejectedFix
 from sources.fixers.model import Fix
 from tests.JT.UI.helpers import HEADER
 
@@ -77,7 +77,7 @@ def refusing(predicate: Callable[[Fix], bool], *, conflict: bool = False) -> Ite
     """
     original: Callable[..., Any] = interactive.fix_file
 
-    def fake(plan: Any, project: Any, path: str, fixes: list[Fix]) -> tuple[bytes, tuple[Fix, ...], tuple[RejectedFix, ...]]:
+    def fake(plan: Any, project: Any, path: str, fixes: list[Fix], options: FixOptions = FixOptions()) -> tuple[bytes, tuple[Fix, ...], tuple[RejectedFix, ...]]:
         """
             `fix_file` that refuses the fixes of the predicate.
 
@@ -91,6 +91,8 @@ def refusing(predicate: Callable[[Fix], bool], *, conflict: bool = False) -> Ite
                 The file.
             fixes : list[Fix]
                 Fixes of the file.
+            options : FixOptions
+                Applicability levels of the run, passed on to the real `fix_file`.
 
             Returns
             ----------
@@ -100,11 +102,11 @@ def refusing(predicate: Callable[[Fix], bool], *, conflict: bool = False) -> Ite
         if conflict:
             if len(fixes) > 1:
                 kept: list[Fix] = [fix for fix in fixes if not predicate(fix)]
-                content, applied, rejected = original(plan, project, path, kept)
+                content, applied, rejected = original(plan, project, path, kept, options)
                 return content, applied, rejected
-            return original(plan, project, path, fixes)
+            return original(plan, project, path, fixes, options)
         refused: list[Fix] = [fix for fix in fixes if predicate(fix)]
-        content, applied, rejected = original(plan, project, path, [fix for fix in fixes if not predicate(fix)]) if len(refused) < len(fixes) else (project.files[path].raw, (), ())
+        content, applied, rejected = original(plan, project, path, [fix for fix in fixes if not predicate(fix)], options) if len(refused) < len(fixes) else (project.files[path].raw, (), ())
         return content, applied, rejected + tuple(RejectedFix(fix, FAKE_REASON) for fix in refused)
     interactive.fix_file = fake  # type: ignore[assignment]
     engine.fix_file = fake  # type: ignore[assignment]

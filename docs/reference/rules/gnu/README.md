@@ -39,7 +39,7 @@ Select this ruleset for one run with `jccs check --ruleset gnu`, or for the proj
 |---|---|---|---|---|
 | [`CGNU-O1`](files-organization.md#cgnu-o1-library-members) | Library members | `minor` | `manual` | No |
 | [`CGNU-G1`](global-scope.md#cgnu-g1-static-storage-initialization) | Static storage initialization | `major` | `automatic` | No |
-| [`CGNU-G2`](global-scope.md#cgnu-g2-form-feeds) | Form feeds | `minor` | `automatic` | No |
+| [`CGNU-G2`](global-scope.md#cgnu-g2-form-feeds) | Form feeds | `minor` | `automatic` | Yes |
 | [`CGNU-G3`](global-scope.md#cgnu-g3-file-header-comment) | File header comment | `minor` | `automatic` | No |
 | [`CGNU-G4`](global-scope.md#cgnu-g4-comments-in-english) | Comments in English | `minor` | `manual` | No |
 | [`CGNU-G5`](global-scope.md#cgnu-g5-comment-sentences) | Comment sentences | `minor` | `heuristic` | No |
@@ -48,17 +48,17 @@ Select this ruleset for one run with `jccs check --ruleset gnu`, or for the proj
 | [`CGNU-G8`](global-scope.md#cgnu-g8-placement-of-function-declarations) | Placement of function declarations | `minor` | `automatic` | No |
 | [`CGNU-G9`](global-scope.md#cgnu-g9-character-set) | Character set | `minor` | `heuristic` | No |
 | [`CGNU-F1`](functions.md#cgnu-f1-line-length) | Line length | `minor` | `automatic` | No |
-| [`CGNU-F2`](functions.md#cgnu-f2-function-definition-layout) | Function definition layout | `major` | `automatic` | No |
+| [`CGNU-F2`](functions.md#cgnu-f2-function-definition-layout) | Function definition layout | `major` | `automatic` | Yes |
 | [`CGNU-F3`](functions.md#cgnu-f3-function-comments) | Function comments | `minor` | `automatic` | No |
-| [`CGNU-L1`](layout.md#cgnu-l1-no-open-bracket-in-column-one-inside-a-function) | No open bracket in column one inside a function | `major` | `automatic` | No |
-| [`CGNU-L2`](layout.md#cgnu-l2-indentation) | Indentation | `minor` | `heuristic` | No |
-| [`CGNU-L3`](layout.md#cgnu-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | No |
+| [`CGNU-L1`](layout.md#cgnu-l1-no-open-bracket-in-column-one-inside-a-function) | No open bracket in column one inside a function | `major` | `automatic` | Yes |
+| [`CGNU-L2`](layout.md#cgnu-l2-indentation) | Indentation | `minor` | `heuristic` | Yes |
+| [`CGNU-L3`](layout.md#cgnu-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | Yes |
 | [`CGNU-L4`](layout.md#cgnu-l4-spaces) | Spaces | `minor` | `automatic` | Yes |
-| [`CGNU-L5`](layout.md#cgnu-l5-splitting-expressions) | Splitting expressions | `minor` | `automatic` | No |
+| [`CGNU-L5`](layout.md#cgnu-l5-splitting-expressions) | Splitting expressions | `minor` | `automatic` | Yes |
 | [`CGNU-L6`](layout.md#cgnu-l6-no-extern-declaration-inside-a-function) | No extern declaration inside a function | `major` | `automatic` | No |
 | [`CGNU-L7`](layout.md#cgnu-l7-declarations-spanning-lines) | Declarations spanning lines | `major` | `automatic` | No |
 | [`CGNU-V1`](variables-and-types.md#cgnu-v1-library-name-prefix) | Library name prefix | `minor` | `manual` | No |
-| [`CGNU-V2`](variables-and-types.md#cgnu-v2-structure-and-enumeration-braces) | Structure and enumeration braces | `major` | `automatic` | No |
+| [`CGNU-V2`](variables-and-types.md#cgnu-v2-structure-and-enumeration-braces) | Structure and enumeration braces | `major` | `automatic` | Yes |
 | [`CGNU-V3`](variables-and-types.md#cgnu-v3-explicit-types) | Explicit types | `minor` | `automatic` | No |
 | [`CGNU-V4`](variables-and-types.md#cgnu-v4-one-local-variable-per-purpose) | One local variable per purpose | `minor` | `manual` | No |
 | [`CGNU-V5`](variables-and-types.md#cgnu-v5-no-shadowing-of-global-identifiers) | No shadowing of global identifiers | `major` | `automatic` | No |
@@ -66,7 +66,7 @@ Select this ruleset for one run with `jccs check --ruleset gnu`, or for the proj
 | [`CGNU-V7`](variables-and-types.md#cgnu-v7-meaningful-names) | Meaningful names | `major` | `manual` | No |
 | [`CGNU-V8`](variables-and-types.md#cgnu-v8-naming-identifiers) | Naming identifiers | `minor` | `automatic` | No |
 | [`CGNU-V9`](variables-and-types.md#cgnu-v9-command-line-option-variables) | Command-line option variables | `minor` | `manual` | No |
-| [`CGNU-C1`](control-structures.md#cgnu-c1-nested-if-statements) | Nested if statements | `major` | `automatic` | No |
+| [`CGNU-C1`](control-structures.md#cgnu-c1-nested-if-statements) | Nested if statements | `major` | `automatic` | Yes |
 | [`CGNU-C2`](control-structures.md#cgnu-c2-no-assignment-in-an-if-condition) | No assignment in an if condition | `minor` | `automatic` | No |
 | [`CGNU-H1`](header-files.md#cgnu-h1-integer-constants) | Integer constants | `major` | `heuristic` | No |
 | [`CGNU-A1`](advanced.md#cgnu-a1-no-arbitrary-limits) | No arbitrary limits | `major` | `manual` | No |

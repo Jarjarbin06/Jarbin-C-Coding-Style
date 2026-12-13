@@ -1,7 +1,8 @@
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
+from typing import Any
 
 from sources.analysis.directives import Directive
 from sources.analysis.syntax import Node
@@ -10,15 +11,18 @@ from sources.analysis.unit import CUnit
 from sources.constants import CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS
 from sources.enums import ArgumentType, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
+from sources.rules.definition import CheckDefinition
 from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding, token_finding
+from sources.rules.primitives.constructs import export_calls
 from sources.rules.primitives.layout import starts_line
 
 
 # Token kinds `token_regex` can search.
 SEARCHED_TOKEN_KINDS: tuple[str, ...] = (TokenKind.COMMENT.value, TokenKind.STRING.value, TokenKind.CHAR.value, TokenKind.WHITESPACE.value)
 
-# Items `preceding_comment` can require a comment before.
-COMMENTED_ITEMS: tuple[str, ...] = ("function_definition", "file_scope_variable", "static_local_variable")
+# Items `preceding_comment` can require a comment before (`exported_function`: a function definition named by a
+# file-scope call of an export macro, `export_macros`).
+COMMENTED_ITEMS: tuple[str, ...] = ("function_definition", "exported_function", "file_scope_variable", "static_local_variable")
 
 # What `header_comment` checks: a comment first in the file, or the file name in that comment.
 HEADER_MODES: tuple[str, ...] = ("present", "file_name")
@@ -116,9 +120,11 @@ def _neighbour(unit: CUnit, index: int, step: int) -> Token | None:
 
 class PrecedingComment(Primitive):
     """
-        Items that must be preceded by a comment of their own: function definitions, file-scope variable definitions
-        and `static` local variables. The token before the item (blank lines allowed) must be a comment that starts
-        its line and is not part of a preprocessor directive.
+        Items that must be preceded by a comment of their own: function definitions, exported function definitions
+        (named by a file-scope call of a macro matching `export_macros`, such as `EXPORT_SYMBOL(name);`), file-scope
+        variable definitions and `static` local variables. The token before the item (blank lines allowed) must be a
+        comment that starts its line, is not part of a preprocessor directive and, when `opener` is set, starts with
+        it (`/**` for kernel-doc).
         (ABC -> Primitive)
 
         Attributes
@@ -131,11 +137,37 @@ class PrecedingComment(Primitive):
     layer = Layer.SYNTAX
     parameters = (
         ArgumentSpec("items", ArgumentType.LIST, required=True, item_type=ArgumentType.ENUM, choices=COMMENTED_ITEMS, description="Items that need a comment before them."),
+        ArgumentSpec("opener", ArgumentType.STR, default="", description="Text the comment must start with, such as /** for kernel-doc (empty: any comment)."),
+        ArgumentSpec("export_macros", ArgumentType.REGEX, description="Full-match pattern of the export macro names (needed by exported_function)."),
     )
     where_keys = frozenset({"name"})
     default_message = "{code}: no comment before '{name}'"
 
-    def _items(self, unit: CUnit, items: frozenset[str]) -> Iterator[tuple[Node, str]]:
+    def validate(self, parameters: Mapping[str, Any], check: CheckDefinition) -> None:
+        """
+            Require `export_macros` with the `exported_function` items.
+
+            Parameters
+            ----------
+            parameters : Mapping[str, Any]
+                Bound parameter values.
+            check : CheckDefinition
+                The check definition.
+
+            Returns
+            ----------
+            None
+                Nothing.
+
+            Raises
+            ----------
+            ValueError
+                `exported_function` without `export_macros`.
+        """
+        if "exported_function" in parameters["items"] and parameters["export_macros"] is None:
+            raise ValueError("preceding_comment needs 'export_macros' with the items exported_function")
+
+    def _items(self, unit: CUnit, items: frozenset[str], export_macros: re.Pattern[str] | None) -> Iterator[tuple[Node, str]]:
         """
             Items of a file that need a comment, with their name.
 
@@ -145,14 +177,19 @@ class PrecedingComment(Primitive):
                 The file.
             items : frozenset[str]
                 Enabled item kinds.
+            export_macros : re.Pattern[str] | None
+                Pattern of the export macro names (`exported_function`).
 
             Returns
             ----------
             Iterator[tuple[Node, str]]
                 (node whose first token starts the item, name) pairs.
         """
-        if "function_definition" in items:
-            for function in unit.functions:
+        exported: frozenset[str] = frozenset()
+        if "exported_function" in items and export_macros is not None:
+            exported = frozenset(argument.text for _, argument in export_calls(unit, export_macros))
+        for function in unit.functions:
+            if "function_definition" in items or function.name in exported:
                 yield function.node, function.name
         seen: set[int] = set()
         for variable in unit.variables:
@@ -177,13 +214,18 @@ class PrecedingComment(Primitive):
                 The problems found.
         """
         items: frozenset[str] = frozenset(run.parameters["items"])
+        opener: str = run.parameters["opener"]
+        export_macros: re.Pattern[str] | str | None = run.parameters["export_macros"]
+        if isinstance(export_macros, str):
+            export_macros = re.compile(export_macros)
         for unit in run.units():
             found: list[Finding] = []
-            for node, name in self._items(unit, items):
+            for node, name in self._items(unit, items, export_macros):
                 if node.first is None or not run.selection.name_matches(name):
                     continue
                 previous: Token | None = _neighbour(unit, node.first.index, -1)
-                if previous is not None and previous.kind is TokenKind.COMMENT and not previous.in_directive and starts_line(unit, previous):
+                if (previous is not None and previous.kind is TokenKind.COMMENT and not previous.in_directive and starts_line(unit, previous)
+                        and previous.text.startswith(opener)):
                     continue
                 found.append(node_finding(unit.path, node, name=name))
             yield from sorted(found, key=lambda finding: (finding.line, finding.column))

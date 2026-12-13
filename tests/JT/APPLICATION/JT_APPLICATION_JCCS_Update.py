@@ -19,6 +19,7 @@ from sources.constants import (
     GITHUB_REPOSITORY,
     ROOT_COMMAND,
 )
+from jccs_api import API_REVISION, API_VERSION
 from sources.enums import ExitCode
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
@@ -458,7 +459,9 @@ ADDONS_3: tuple[AddonDistribution, ...] = (
 )
 
 # CHANGELOG.md published at v3.1.0: its section states the addon API of the release (plan 18, section 8).
-CHANGELOG_3: str = "# Changelog\n\n## [3.1.0] - 2027-01-10\n\n- Addon API: 1.0\n- New rules.\n\n## [3.0.0] - 2026-12-20\n\n- Addons.\n"
+# The addon API of this JCCS (`jccs_api` major.revision); the fake 3.1.0 release provides the same one.
+CURRENT_API: str = f"{API_VERSION}.{API_REVISION}"
+CHANGELOG_3: str = f"# Changelog\n\n## [3.1.0] - 2027-01-10\n\n- Addon API: {CURRENT_API}\n- New rules.\n\n## [3.0.0] - 2026-12-20\n\n- Addons.\n"
 
 
 def _fetcher_3(changelog: str = CHANGELOG_3) -> Callable[[str], bytes]:
@@ -738,18 +741,18 @@ def JT_update_warns_api_change() -> None:
         code, out, err = _update_with_addons(["--channel", "beta", "--yes", "--json"], state_home, venv, _Runner(), ADDONS_3)
         Assertion.eq(code, ExitCode.OK, "exit code")
         Assertion.eq(err.splitlines(), [
-            "jccs: warning: the addon jccs-alpha 1.0.0 will be invalid: JCCS 4.0.0b1 provides jccs_api 2 and this JCCS jccs_api 1.0; it stays "
+            f"jccs: warning: the addon jccs-alpha 1.0.0 will be invalid: JCCS 4.0.0b1 provides jccs_api 2 and this JCCS jccs_api {CURRENT_API}; it stays "
             "unused until a version for that API is installed",
             "jccs: warning: the addon jccs-beta 0.5.0 requires jarbin-c-coding-style<3.1; JCCS 4.0.0b1 does not satisfy it, the addon will be "
             "invalid until a compatible version is installed",
-            "jccs: warning: the addon jccs-free 2.0.0 will be invalid: JCCS 4.0.0b1 provides jccs_api 2 and this JCCS jccs_api 1.0; it stays "
+            f"jccs: warning: the addon jccs-free 2.0.0 will be invalid: JCCS 4.0.0b1 provides jccs_api 2 and this JCCS jccs_api {CURRENT_API}; it stays "
             "unused until a version for that API is installed",
         ], "API 2 from the version (notes unreadable)")
         Assertion.eq([(entry["name"], entry["compatible"]) for entry in json.loads(out)["addons"]], [("alpha", False), ("beta", False), ("free", False)], "json")
         other: str = tempfile.mkdtemp(dir=state_home)
-        stated: Callable[[str], bytes] = _fetcher_3(CHANGELOG_3.replace("Addon API: 1.0", "Addon API: 2.0"))
+        stated: Callable[[str], bytes] = _fetcher_3(CHANGELOG_3.replace(f"Addon API: {CURRENT_API}", "Addon API: 2.0"))
         code, out, err = _update_with_addons(["--yes", "--json"], other, venv, _Runner(), ADDONS_3[2:], stated)
-        Assertion.eq(err, "jccs: warning: the addon jccs-free 2.0.0 will be invalid: JCCS 3.1.0 provides jccs_api 2.0 and this JCCS jccs_api 1.0; "
+        Assertion.eq(err, f"jccs: warning: the addon jccs-free 2.0.0 will be invalid: JCCS 3.1.0 provides jccs_api 2.0 and this JCCS jccs_api {CURRENT_API}; "
                           "it stays unused until a version for that API is installed\n", "API read from the notes")
         third: str = tempfile.mkdtemp(dir=state_home)
         Assertion.eq(_update_with_addons(["--yes"], third, venv, _Runner(), ADDONS_3[2:])[2], "", "same API: no warning")

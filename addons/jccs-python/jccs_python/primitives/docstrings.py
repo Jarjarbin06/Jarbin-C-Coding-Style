@@ -30,9 +30,11 @@ __all__ = [
     "Section",
     "definitions",
     "docstring_body",
+    "documented_parameters",
     "is_test_file",
     "mood_of",
     "parse_sections",
+    "third_person",
 ]
 
 
@@ -182,6 +184,12 @@ MOOD_IMPERATIVE: str = "imperative"
 
 # Mood of a summary in the descriptive third person (`Returns the path.`).
 MOOD_DESCRIPTIVE: str = "descriptive"
+
+# Endings of verbs whose third person takes `es` (`fix` -> `fixes`, `push` -> `pushes`, `do` -> `does`).
+ES_ENDINGS: tuple[str, ...] = ("s", "sh", "ch", "x", "z", "o")
+
+# Vowels, which keep the `y` of a verb in its third person (`play` -> `plays`, `apply` -> `applies`).
+VOWELS: str = "aeiou"
 
 # Prefix of test functions, whose docstrings pydocstyle does not judge on the mood.
 TEST_PREFIX: str = "test"
@@ -695,6 +703,27 @@ def mood_of(value: str) -> tuple[str | None, str]:
     return None, ""
 
 
+def third_person(base: str) -> str:
+    """
+        Third person of a verb of the imperative list (`return` -> `returns`, `apply` -> `applies`, `fix` -> `fixes`).
+
+        Parameters
+        ----------
+        base : str
+            The verb, in lower case.
+
+        Returns
+        ----------
+        str
+            The descriptive form, in lower case.
+    """
+    if base.endswith("y") and len(base) > 1 and base[-2] not in VOWELS:
+        return base[:-1] + "ies"
+    if base.endswith(ES_ENDINGS):
+        return base + "es"
+    return base + "s"
+
+
 def _value_lines(value: str) -> list[str]:
     """
         Lines of a docstring value, the first stripped and the others without their common indentation (the indices
@@ -918,10 +947,46 @@ def _raised_names(node: PythonNode) -> list[str]:
     return names
 
 
+def documented_parameters(unit: PythonUnit, definition: Definition) -> list[tuple[str, bool]]:
+    """
+        Parameters a Google `Args:` section documents, with whether each one has a type annotation: every parameter
+        of the function, `*args` and `**kwargs` with their stars, without the `self` or `cls` of a method.
+
+        Parameters
+        ----------
+        unit : PythonUnit
+            The unit.
+        definition : Definition
+            The function.
+
+        Returns
+        ----------
+        list[tuple[str, bool]]
+            (name, annotated) pairs, in order.
+    """
+    arguments: PythonNode | None = next((child for child in definition.node.children if child.kind == "arguments"), None)
+    if arguments is None:
+        return []
+    found: list[tuple[str, bool]] = []
+    for parameter in arguments.children:
+        if parameter.kind != "parameter" or parameter.first is None:
+            continue
+        stars: str = ""
+        index: int = parameter.first.index - 1
+        while index >= 0 and unit.tokens[index].kind in ("whitespace", "nl", "continuation", "comment"):
+            index -= 1
+        if index >= 0 and unit.tokens[index].text in ("*", "**"):
+            stars = unit.tokens[index].text
+        found.append((stars + str(parameter.fields.get("name", "")), bool(parameter.children)))
+    method: bool = definition.category in ("method", "init", "magic")
+    if method and found and not found[0][0].startswith("*") and not any(decorator in STATIC_DECORATORS for decorator in definition.decorators):
+        found = found[1:]
+    return found
+
+
 def _parameters(unit: PythonUnit, definition: Definition) -> list[str]:
     """
-        Parameters a Google `Args:` section documents: every parameter of the function, `*args` and `**kwargs` with
-        their stars, without the `self` or `cls` of a method.
+        Parameters a Google `Args:` section documents (see `documented_parameters`).
 
         Parameters
         ----------
@@ -935,24 +1000,7 @@ def _parameters(unit: PythonUnit, definition: Definition) -> list[str]:
         list[str]
             Parameter names, in order.
     """
-    arguments: PythonNode | None = next((child for child in definition.node.children if child.kind == "arguments"), None)
-    if arguments is None:
-        return []
-    names: list[str] = []
-    for parameter in arguments.children:
-        if parameter.kind != "parameter" or parameter.first is None:
-            continue
-        stars: str = ""
-        index: int = parameter.first.index - 1
-        while index >= 0 and unit.tokens[index].kind in ("whitespace", "nl", "continuation", "comment"):
-            index -= 1
-        if index >= 0 and unit.tokens[index].text in ("*", "**"):
-            stars = unit.tokens[index].text
-        names.append(stars + str(parameter.fields.get("name", "")))
-    method: bool = definition.category in ("method", "init", "magic")
-    if method and names and not names[0].startswith("*") and not any(decorator in STATIC_DECORATORS for decorator in definition.decorators):
-        names = names[1:]
-    return names
+    return [name for name, _ in documented_parameters(unit, definition)]
 
 
 def _public_attributes(node: PythonNode) -> list[str]:
@@ -1657,7 +1705,7 @@ class Docstrings(Primitive):
                 continue
             if mood != reference:
                 word: str = _first_word(definition.value)
-                expected: str = base.capitalize() if reference == MOOD_IMPERATIVE else f"{base.capitalize()}s"
+                expected: str = base.capitalize() if reference == MOOD_IMPERATIVE else third_person(base).capitalize()
                 yield self._at_docstring(unit, definition, f"the summary starts with '{word}' ({mood}), but the file uses the {reference} style",
                                          expected)
 

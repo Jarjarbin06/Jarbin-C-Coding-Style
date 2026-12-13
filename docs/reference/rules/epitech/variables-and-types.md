@@ -30,11 +30,11 @@ Left to manual review: whether names are English; tolerated abbreviations.
 
 Checks:
 
-| Check              | Severity | Detection   | Fix    |
-|--------------------|----------|-------------|--------|
-| `snake_case`       | `minor`  | `automatic` | `none` |
-| `typedef`          | `minor`  | `automatic` | `none` |
-| `upper_snake_case` | `minor`  | `automatic` | `none` |
+| Check              | Severity | Detection   | Fix      |
+|--------------------|----------|-------------|----------|
+| `snake_case`       | `minor`  | `automatic` | `unsafe` |
+| `typedef`          | `minor`  | `automatic` | `unsafe` |
+| `upper_snake_case` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

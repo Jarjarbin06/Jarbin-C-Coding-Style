@@ -84,7 +84,7 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 | `message`         | Message without the leading `<code>: ` of rule templates                  |
 | `counted`         | Whether a diagnostic counts toward failure with the run's thresholds      |
 | `line_text`       | Source line for excerpts, or None when the file was not loaded            |
-| `fixed_line`      | `Fixed: N fix(es) in M file(s)[, K unsafe]` after `--fix`, else None      |
+| `fixed_line`      | `Fixed: N fix(es) in M file(s)[, K unsafe]` after `--fix` (M: every file changed), else None |
 | `severity_totals` | Counts per severity, most severe first (`SEVERITY_ORDER`)                 |
 | `rule_totals`     | Per rule: code, title, worst severity, count, most findings first         |
 | `explanations`    | `ShortExplanation` by rule ID under `--explain`, else an empty mapping    |

@@ -65,9 +65,9 @@ ALL_CAPS names belong to macros: an enumerator spelled like one can be replaced 
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `caps` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `caps` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -144,10 +144,10 @@ written only where they matter show which ones matter.
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `duplicate`   | `info`   | `automatic` | `none` |
-| `consecutive` | `info`   | `automatic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `duplicate`   | `info`   | `automatic` | `none`   |
+| `consecutive` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

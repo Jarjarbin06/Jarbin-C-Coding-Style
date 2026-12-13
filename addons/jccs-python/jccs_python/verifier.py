@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from jccs_api.frontend import Health, Verifier
+from jccs_python.parsing import quiet_parse
 
 
 __all__ = ["PythonVerifier", "comment_texts", "program_dump"]
@@ -38,7 +39,7 @@ def program_dump(unit: Any) -> str:
         RecursionError
             The tree is too deep to dump.
     """
-    tree: ast.Module = ast.parse(unit.source.text, feature_version=unit.target)
+    tree: ast.AST = quiet_parse(unit.source.text, feature_version=unit.target)
     return ast.dump(tree, annotate_fields=True, include_attributes=False)
 
 

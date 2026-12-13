@@ -98,6 +98,59 @@ def JT_vanilla_wins_tie() -> None:
     Assertion.eq(assign_kind("include/my.h", registry=KindRegistry((*VANILLA_KINDS, ADDON_HEADER)), languages=("cpp",)), "cpp:header", "addon alone when C is not checked")
 
 
+def JT_multi_dot_claims() -> None:
+    """
+        A glob claim with a multi-dot extension (`*.d.ts`) matches by the end of the file name, in any case and in any
+        folder, and never a file whose whole name is the extension; a single-dot claim keeps matching by the last
+        suffix only (plan 27, section 6).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    claim: Claim = Claim("*.d.ts", GLOB_STRENGTH)
+    for path in ("types.d.ts", "src/lib/index.d.ts", "API.D.TS", "a.b.d.ts"):
+        Assertion(claim.matches(path), f"{path} matches *.d.ts")
+    for path in ("types.ts", "d.ts", ".d.ts", "src/types.d.ts.bak", "typesd.ts", "src/x.d.tsx"):
+        Assertion(not claim.matches(path), f"{path} does not match *.d.ts")
+    single: Claim = Claim("*.ts", GLOB_STRENGTH)
+    Assertion(single.matches("types.d.ts") and single.matches("src/A.TS") and not single.matches(".ts") and not single.matches("a.tsx"), "single-dot claim")
+    Assertion.eq((claim.specificity, single.specificity, Claim("src/**/*.inl", GLOB_STRENGTH).specificity, Claim("*.[ch]", GLOB_STRENGTH).specificity),
+                 (5, 3, 9, 3), "specificity counts the literal characters")
+
+
+def JT_specific_claim_wins() -> None:
+    """
+        Between equal-strength claims of the kinds of one language, the most specific pattern wins whatever the order
+        of the kinds, and `[files] <glob> = <language>` still gives the first kind; between two languages the rules of
+        plan 20 are unchanged (vanilla wins a tie; between two addons, the first registered).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: KindSpec = KindSpec("ts:source", "ts", "source", (Claim("*.ts", GLOB_STRENGTH), Claim("*.mts", GLOB_STRENGTH)), package="other")
+    declaration: KindSpec = KindSpec("ts:declaration", "ts", "declaration", (Claim("*.d.ts", GLOB_STRENGTH), Claim("*.d.mts", GLOB_STRENGTH)),
+                                     package="other")
+    for registry in (KindRegistry((*VANILLA_KINDS, source, declaration)), KindRegistry((*VANILLA_KINDS, declaration, source))):
+        order: list[str] = list(registry.kinds)
+        Assertion.eq(assign_kind("src/types.d.ts", registry=registry), "ts:declaration", f"declaration file with {order}")
+        Assertion.eq(assign_kind("src/types.d.mts", registry=registry), "ts:declaration", f"module declaration file with {order}")
+        Assertion.eq(assign_kind("src/main.ts", registry=registry), "ts:source", f"source file with {order}")
+        Assertion.eq(assign_kind("src/main.mts", registry=registry), "ts:source", f"module source file with {order}")
+    ordered: KindRegistry = KindRegistry((*VANILLA_KINDS, source, declaration))
+    Assertion.eq(assign_kind("gen/x.d.ts", registry=ordered, files=(("gen/*", "ts"),)), "ts:source", "[files] language gives the first kind")
+    Assertion.eq(assign_kind("gen/x.ts", registry=ordered, files=(("gen/*", "ts:declaration"),)), "ts:declaration", "[files] qualified kind")
+    Assertion.eq(assign_kind("src/types.d.ts", registry=ordered, languages=("c",)), "other", "language not checked")
+    other_addon: KindSpec = KindSpec("dts:file", "dts", "file", (Claim("*.d.ts", GLOB_STRENGTH),), package="another")
+    plain: KindSpec = KindSpec("ts:source", "ts", "source", (Claim("*.ts", GLOB_STRENGTH),), package="other")
+    Assertion.eq(assign_kind("x.d.ts", registry=KindRegistry((*VANILLA_KINDS, plain, other_addon))), "ts:source", "two addon languages: first registered")
+    vanilla_like: KindSpec = KindSpec("cx:header", "cx", "header", (Claim("*.x.h", GLOB_STRENGTH),), package="other")
+    Assertion.eq(assign_kind("a.x.h", registry=KindRegistry((*VANILLA_KINDS, vanilla_like))), "h", "vanilla still wins a tie against a more specific addon claim")
+
+
 # ---------------------------------------------------------------------------
 # [files] and checked languages
 # ---------------------------------------------------------------------------

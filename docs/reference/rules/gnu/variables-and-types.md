@@ -81,14 +81,14 @@ such marker.
 | Detection     | `automatic`                                     |
 | Applies to    | `c`, `h`                                        |
 | Guide section | 5.1 Formatting Your Source Code                 |
-| Safe fix      | No                                              |
+| Safe fix      | Yes                                             |
 | Since         | 2.0.0                                           |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `braces` | `major`  | `automatic` | `none` |
+| `braces` | `major`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -146,9 +146,9 @@ type lets the compiler and the reader check each use.
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `implicit_int` | `minor`  | `automatic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `implicit_int` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -315,9 +315,9 @@ definition that every later declaration refers to.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `combined` | `major`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `combined` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -409,10 +409,10 @@ enumeration constants tells them apart from functions and variables at a glance.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `lower_case` | `minor`  | `automatic` | `none` |
-| `upper_case` | `minor`  | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `lower_case` | `minor`  | `automatic` | `unsafe` |
+| `upper_case` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 

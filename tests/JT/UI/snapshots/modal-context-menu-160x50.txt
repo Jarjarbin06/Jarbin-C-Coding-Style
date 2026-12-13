@@ -12,7 +12,7 @@
      REVIE┃▊ Fix this  (no safe fix for  ▎┃            Is the name of src/bad.c (and of its folders) English, clear, precise, explicit and
      REVIE┃▊ C-C3)                       ▎┃            Does 'main' do only one thing, at one level of abstraction, with a single reason to
      REVIE┃▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎┃            Does the name 'main' define the task the function executes, in English?
-     REVIE┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛            indentation of 0 space(s), expected 4
+     REVIE┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛            indentation of 0 space(s), expected 4                                                 safe
      REVIEW  C-O3:logical_e  src/main.c:1:1            Does src/main.c match a single logical entity, grouping only related functions?
      REVIEW  C-O4:meaning    src/main.c:1:1            Is the name of src/main.c (and of its folders) English, clear, precise, explicit and
      REVIEW  C-F1            src/main.c:8:1            Does 'add' do only one thing, at one level of abstraction, with a single reason to c

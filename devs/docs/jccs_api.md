@@ -1,10 +1,10 @@
 # jccs_api
 
 Code:    jccs_api/, sources/errors/addons.py, sources/languages/model.py, sources/languages/view.py,
-         tests/JT/API/
+         sources/fixers/project.py, sources/fixers/case.py, tests/JT/API/
 Plans:   devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md
-Checked: 2026-12-11
+Checked: 2026-12-13
 
 The public Python API of JCCS for addons: the `jccs_api` package, its modules, its stability rule and the snapshot
 that guards its surface.
@@ -33,11 +33,12 @@ of `sources/application.py:main` work unchanged.
 | `analysis.py`   | Generic analysis model: `SourceFile`, `Line`, `build_source_file`, `Unit`, `Token`, `Node`, `Facts`, `Position`, `CommonNodeKind`, `CommonTokenKind`         |
 | `frontend.py`   | Frontend interface: `LanguageFrontend`, `Vocabulary`, `Verifier`, `TokenVerifier`, `Health`, `LanguageIndex`, `TextUnit`, `FileKindSpec`, `ProjectHints`     |
 | `primitives.py` | `Primitive`, `CheckRun`, `Finding`, `node_finding`, `token_finding`, `Layer`, `ArgumentSpec`, `ArgumentType`, `ProjectView`, `project_view`                  |
-| `fixers.py`     | `Fixer`, `FixContext`, `Edit`, `FixApplicability`                                                                                                            |
+| `fixers.py`     | `Fixer`, `FixContext`, `Edit`, `FixApplicability`, `IndentStyle`, `FixProject`, `NameUse`                                                                    |
+| `naming.py`     | `CASE_STYLES`, `KNOWN_ACRONYMS`, `NameParts`, `split_name`, `split_words`, `convert_case`, `is_reserved_name`                                                |
 | `errors.py`     | `JccsError`, `ConfigError`, `UsageError`, `ProjectEnvironmentError`, `AddonError`, `AddonLoadError`, `InvalidErrorDefinition`, `ExitCode`, `suggestion_hint` |
 | `testing.py`    | The test kit: `check_*` helpers, `run_check`, `run_fix`, `CheckResult`, `FixResult`, `SelfTestCase`, `addon_contract_suite`                                  |
 | `docs.py`       | `generate_rule_pages`                                                                                                                                        |
-| `_rulesets.py`  | Private: `addon_set`, `ruleset_folders`, `package_rules`, `package_catalog` (addons of a test run, rulesets and rules of one package)                       |
+| `_rulesets.py`  | Private: `addon_set`, `ruleset_folders`, `package_rules`, `package_catalog` (addons of a test run, rulesets and rules of one package)                        |
 | `py.typed`      | Marker: type checkers read the annotations of the package                                                                                                    |
 
 The exact names of every module are in its `__all__` and in `tests/JT/API/surface.json` (section 4.2). The user
@@ -75,7 +76,7 @@ manifest in the addon's own tests catches it.
 - `Language.kind_specs(package)` gives the `sources/languages/kinds.py:KindSpec` of each kind: an exact file name is
   a claim of strength 3, a glob of strength 2, a shebang word of strength 1 (`devs/docs/sources/languages.md` §3).
 
-### 3.2 analysis, frontend, primitives, fixers
+### 3.2 analysis, frontend, primitives, fixers, naming
 
 These modules re-export `sources` objects (plan 19 §2.2, checked by `JT_reexports_are_the_jccs_objects`):
 
@@ -84,13 +85,23 @@ These modules re-export `sources` objects (plan 19 §2.2, checked by `JT_reexpor
 | `analysis`   | `sources/analysis/source.py`, `sources/languages/frontend.py:Unit`, `sources/languages/model.py`, `sources/enums.py`                       |
 | `frontend`   | `sources/languages/frontend.py`, `sources/languages/kinds.py:KindSpec` (as `FileKindSpec`), `model.py:ProjectHints`                        |
 | `primitives` | `sources/rules/primitives/base.py`, `sources/rules/arguments.py:ArgumentSpec`, `sources/enums.py`, `sources/languages/view.py:ProjectView` |
-| `fixers`     | `sources/fixers/base.py:Fixer`, `sources/fixers/model.py`, `sources/enums.py:FixApplicability`                                             |
+| `fixers`     | `sources/fixers/base.py:Fixer`, `sources/fixers/model.py`, `sources/fixers/project.py`, `sources/enums.py:FixApplicability`                |
+| `naming`     | `sources/fixers/case.py` (in `sources` so that the vanilla fixers use it too, API-03)                                                      |
 
 - Token and node kinds are plain strings in the API (API-05): `analysis.Token` and `analysis.Node` are the protocols
   of `sources/languages/model.py`, not the C classes; `CommonNodeKind` and `CommonTokenKind` give the shared names.
 - `primitives.project_view(run)` returns the read-only `ProjectView` of a check run: the run's project when it is one
   already, else a `sources/languages/view.py:ContextView` around the `ProjectContext`. An addon primitive reads the
   project through it, never through the C indexes of `ProjectContext` (`JT_project_view_is_narrow`).
+- `fixers.FixContext.project` is a `FixProject` bound to the fixed file (`devs/docs/sources/fixers.md` §4.3): the
+  members of `ProjectView` plus `hints`, `analyse` and the C answers `is_used_outside`, `uses`, `callers`,
+  `definitions` (as `NameUse`), `resolve_include`, `macro_names`. It wraps the `ProjectContext` but exposes none of
+  its C indexes nor fact types.
+- `fixers.Edit.path` names the file of an edit (plan 28 C6, `devs/docs/sources/fixers.md` §4.5): "" for the file of
+  the diagnostic, another project path for a multi-file fix; `Fixer.proof` is then called once per file, with a
+  `FixContext` of that file. `Fix` itself stays internal (a fixer never builds one); `API_REVISION` stays 1 (the
+  revision of this unreleased cycle).
+- `naming` is the shared name-case converter of plan 28 C7 (`devs/docs/sources/fixers.md` §4.4).
 - Added in 3.0.0 before its release (no `API_REVISION` change: 3.0.0 is unpublished): `frontend.TokenVerifier`,
   `LanguageFrontend.settings` and `with_settings`, `Vocabulary.node_kinds_of`, `token_kinds_of`, `node_names`,
   `token_names`, `Primitive.required_layer`, `accepted_targets`, `check_vocabulary`, `vocabulary_parameters`,
@@ -110,16 +121,16 @@ raises `InvalidErrorDefinition` when such a class is created outside `sources` (
 The test kit of addons (plan 19 §8, plan 18 §12.2). With `addon=None` every helper checks vanilla JCCS. Each `check_*`
 helper returns the problems it found as sentences; an empty tuple means the contract holds.
 
-| Helper                                                  | Checks                                                                                                                                                                    |
-|---------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `check_manifest(addon)`                                 | API version, every `LazyRef` (import and type), package-data folders, no module importing `sources`; `validate_settings` is callable and accepts the defaults of `config` |
-| `check_rules(addon, rules=)`                            | Every rule file loads with its rulesets and the addon registries, every example passes, fixes reach a fixpoint                                                            |
-| `check_primitives(addon, rules=)`                       | Declarations, bare unique kinds, known languages, the same findings twice on the examples                                                                                 |
-| `check_fixers(addon, rules=)`                           | Bare unique kind, description, used by a rule of the package, idempotent on its examples                                                                                  |
-| `check_frontend(language, samples)`                     | `analyse` never raises (broken inputs too), lossless tokens, positions, vocabulary, facts round trip, `link`, verifier                                                    |
-| `run_check(files, config=, addons=, languages=, only=)` | `jccs check` on in-memory files in a temporary project: `CheckResult` (`diagnostics`, `outcome`, `report`, `codes`)                                                       |
-| `run_fix(files, config=, addons=, languages=, only=)`   | `jccs check --fix` the same way: `FixResult` (`files`, `applied`, `converged`, `diagnostics`)                                                                             |
-| `addon_contract_suite(addon, samples=)`                 | A JarTest group of the helpers above (`manifest`, `rules`, `primitives`, `fixers`, `frontend_<language>`)                                                                 |
+| Helper                                                         | Checks                                                                                                                                                                    |
+|----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `check_manifest(addon)`                                        | API version, every `LazyRef` (import and type), package-data folders, no module importing `sources`; `validate_settings` is callable and accepts the defaults of `config` |
+| `check_rules(addon, rules=)`                                   | Every rule file loads with its rulesets and the addon registries, every example passes, fixes reach a fixpoint                                                            |
+| `check_primitives(addon, rules=)`                              | Declarations, bare unique kinds, known languages, the same findings twice on the examples                                                                                 |
+| `check_fixers(addon, rules=)`                                  | Bare unique kind, description, used by a rule of the package, idempotent on its examples                                                                                  |
+| `check_frontend(language, samples)`                            | `analyse` never raises (broken inputs too), lossless tokens, positions, vocabulary, facts round trip, `link`, verifier                                                    |
+| `run_check(files, config=, addons=, languages=, only=)`        | `jccs check` on in-memory files in a temporary project: `CheckResult` (`diagnostics`, `outcome`, `report`, `codes`)                                                       |
+| `run_fix(files, config=, addons=, languages=, only=, unsafe=)` | `jccs check --fix` the same way (`unsafe=True`: `--unsafe-fixes`, revision 1): `FixResult` (`files`, `applied`, `converged`, `diagnostics`)                               |
+| `addon_contract_suite(addon, samples=)`                        | A JarTest group of the helpers above (`manifest`, `rules`, `primitives`, `fixers`, `frontend_<language>`)                                                                 |
 
 `SelfTestCase(id, description, run)` is the case type of the `selftest` reference of a manifest; `jccs addons --test`
 runs the cases (`devs/docs/sources/addons.md` §3.7).
@@ -153,7 +164,12 @@ leave the ruleset folder are rewritten to the JCCS documentation online (`JCCS_D
 | Name           | Value | Meaning                                                                                 |
 |----------------|------:|-----------------------------------------------------------------------------------------|
 | `API_VERSION`  | `1`   | Major version of the API, for the whole JCCS 3.x series (plan 19 §7)                    |
-| `API_REVISION` | `0`   | Additions made to `API_VERSION` since its first release; one more per addition (API-S3) |
+| `API_REVISION` | `1`   | Additions made to `API_VERSION` since its first release; one more per addition (API-S3) |
+
+Revisions: `1` (3.4.0) adds the keyword parameter `unsafe` of `testing.run_fix`, the fixer hooks `Fixer.proofs`,
+`proof`, `fallback`, `fallback_proof`, `fixers.IndentStyle` and `FixContext.indent`, `insert_line`, the project view
+`FixContext.project` (`fixers.FixProject`, `NameUse`) and the module `naming`. 3.4.0 is unpublished, so they share
+one revision.
 
 Within one `API_VERSION`, a public name is never removed or renamed, a parameter never removed and a return type
 never narrowed (API-S2); abstract methods are never added to a public base class (API-S5). A removal or a narrowing
@@ -211,6 +227,8 @@ INVARIANT: `import jccs_api` loads no heavy module (`JT_import_is_light`), and n
 `sources/addons/` imports `jccs_api` (`JT_sources_never_imports_jccs_api`).
 INVARIANT: `ProjectView` has the members `root`, `files`, `unit`, `index`, `settings` only
 (`JT_project_view_is_narrow`).
+INVARIANT: `fixers.FixProject` exposes no C index of `ProjectContext` and returns `NameUse` positions, never facts
+(`JT_fix_project_is_narrow`).
 INVARIANT: the official sample addon passes every helper of the kit (`JT_API_JCCS_Testing:JT_kit_sample_addon`) and
 its own suite (`make tests-addons`).
 LIMIT:     an addon given to `run_check` that is not installed has the version `0` in reports

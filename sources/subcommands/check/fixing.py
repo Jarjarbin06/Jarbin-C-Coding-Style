@@ -12,10 +12,8 @@ from sources.engine.outcome import describe_outcome
 from sources.engine.runner import RunResult
 from sources.enums import FixApplicability, SeverityLevel
 from sources.fixers.diff import project_diff
-from sources.analysis.source import SourceFile
 from sources.fixers.engine import FileFixResult, FixOptions, FixOutcome, analysis_of, fix_project
 from sources.fixers.interactive import InteractiveOutcome, fix_project_interactive
-from sources.fixers.model import Fix
 from sources.fixers.journal import JournalFile, create_journal
 from sources.fixers.writer import inside, replace_file
 from sources.utils.git import git_run
@@ -86,6 +84,47 @@ def dirty_files(root: Path, paths: list[str]) -> list[str]:
     return sorted({entry[3:] for entry in entries if len(entry) > 3} & set(paths))
 
 
+def journal_files(outcome: FixOutcome) -> list[JournalFile]:
+    """
+        Journal entries of the files a fixing run changed (plan 07, section 9), each with the rules of the fixes that
+        changed it: its own fixes, and the multi-file fixes of other files that edit it too (plan 28, C6; they are
+        journalled, and rolled back, with the run).
+
+        Parameters
+        ----------
+        outcome : FixOutcome
+            Result of the fix engine.
+
+        Returns
+        ----------
+        list[JournalFile]
+            One entry per changed file.
+    """
+    rules: dict[str, list[str]] = {}
+    for file in outcome.files:
+        for fix in file.applied:
+            for path in fix.paths:
+                rules.setdefault(path, []).append(fix.rule_id)
+    return [JournalFile(file.path, file.original, file.fixed, tuple(rules.get(file.path, ()))) for file in outcome.files if file.changed]
+
+
+def journal_groups(outcome: FixOutcome) -> list[tuple[str, ...]]:
+    """
+        Files of each multi-file fix a fixing run applied (plan 28, C6): the journal restores each group all or none.
+
+        Parameters
+        ----------
+        outcome : FixOutcome
+            Result of the fix engine.
+
+        Returns
+        ----------
+        list[tuple[str, ...]]
+            The paths of each multi-file fix.
+    """
+    return [fix.paths for file in outcome.files for fix in file.applied if fix.multi_file]
+
+
 def _rejected(file: FileFixResult) -> list[Diagnostic]:
     """
         `jccs/fix-rejected` diagnostics of the fixes the verification refused.
@@ -116,7 +155,7 @@ def _rejected(file: FileFixResult) -> list[Diagnostic]:
 
 def _records(files: list[FileFixResult], codes: dict[str, str]) -> tuple[FixRecord, ...]:
     """
-        Records of the applied fixes.
+        Records of the applied fixes, each with the files it changed that were rewritten (`FixRecord.paths`).
 
         Parameters
         ----------
@@ -130,8 +169,10 @@ def _records(files: list[FileFixResult], codes: dict[str, str]) -> tuple[FixReco
         tuple[FixRecord, ...]
             The records, sorted by path, line and rule.
     """
+    written: frozenset[str] = frozenset(file.path for file in files)
     records: list[FixRecord] = [
-        FixRecord(file.path, fix.rule_id, fix.check_id, codes.get(fix.rule_id, fix.diagnostic.code), fix.kind, fix.diagnostic.location.line, fix.applicability.value)
+        FixRecord(file.path, fix.rule_id, fix.check_id, codes.get(fix.rule_id, fix.diagnostic.code), fix.kind, fix.diagnostic.location.line, fix.applicability.value,
+                  tuple(path for path in fix.paths if path in written))
         for file in files for fix in file.applied
     ]
     return tuple(sorted(records, key=lambda record: (record.path, record.line, record.rule_id, record.check_id or "", record.kind)))
@@ -181,7 +222,7 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
 
 
 def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_directory: Path,
-              ask: Callable[[Fix, SourceFile], str] | None = None, unsafe: bool = False) -> FixRun:
+              ask: Callable[..., str] | None = None, unsafe: bool = False) -> FixRun:
     """
         `check --fix`: fix the analysed files in memory, then either return the diff (`--diff`, nothing is
         written, no journal) or save a journal and rewrite the changed files atomically (plan 07, sections 4, 8
@@ -199,8 +240,9 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
             Whether a journal is written before rewriting files (`--no-backup` turns it off).
         project_directory : Path
             The .JCCS directory of the project.
-        ask : Callable[[Fix, SourceFile], str] | None
-            `--interactive`: asks before each fix (plan 07, section 12), or None to apply every safe fix.
+        ask : Callable[..., str] | None
+            `--interactive`: asks before each fix (plan 07, section 12; a multi-file fix also passes its other files,
+            `fix_project_interactive`), or None to apply every safe fix.
         unsafe : bool
             `--unsafe-fixes`: apply the unsafe fixes too (verified by the structure check of the language, not the
             same-program check; plan 07, FIX-08).
@@ -235,9 +277,7 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
         return FixRun(report, outcome, diff, None, (), ())
     journal_id: str | None = None
     if backup and changed:
-        journal_id = create_journal(project_directory, [
-            JournalFile(file.path, file.original, file.fixed, tuple(fix.rule_id for fix in file.applied)) for file in changed
-        ])
+        journal_id = create_journal(project_directory, journal_files(outcome), groups=journal_groups(outcome))
     written: list[str] = []
     failed: list[tuple[str, str]] = []
     for file in changed:

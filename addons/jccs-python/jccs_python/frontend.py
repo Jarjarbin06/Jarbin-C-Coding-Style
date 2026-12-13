@@ -3,7 +3,12 @@
     with error nodes, the vocabulary, the project hints (target version, first-party names), the dependency digest of
     a file (the modules of the first-party packages it imports from) and the safe-fix verifier. `analyse` never raises:
     broken input gives a fallback token stream, error nodes and `unit.errors`.
+
+    The facts of a file are its imports (`ImportFacts`) and `link` builds the project symbol index (`SymbolIndex`, plan
+    28 PY4): which files import which names from a first-party module. No check reads them (no rule of the addon is of
+    project scope); the project rename fixer reads the index through `FixContext.project.index()`.
 """
+import ast
 import hashlib
 import re
 import sys
@@ -17,9 +22,10 @@ from types import MappingProxyType
 from typing import Any, TypeVar
 
 from jccs_api.analysis import SourceFile
-from jccs_api.frontend import LanguageFrontend, Verifier, Vocabulary
+from jccs_api.frontend import LanguageFrontend, LanguageIndex, Verifier, Vocabulary
 from jccs_api.primitives import Layer
 from jccs_python.constants import ERROR_KIND, FLAG_DOCSTRING, LANGUAGE, PACKAGE_STEM, PYPROJECT_FILE, TOKEN_KINDS, TRIVIA_KINDS
+from jccs_python.parsing import quiet_parse
 from jccs_python.settings import read_settings, resolve_target_version, running_version
 from jccs_python.tokens import PythonToken, build_tokens, fallback_lex, lex, line_starts, row_starts
 from jccs_python.tree import NODE_KINDS, ParseIssue, PythonNode, build_tree, resolve_tokens
@@ -27,13 +33,17 @@ from jccs_python.verifier import PythonVerifier
 
 
 __all__ = [
+    "SYMBOL_INDEX_KEY",
+    "ImportFacts",
     "ModuleIndex",
     "PythonFrontend",
     "PythonUnit",
+    "SymbolIndex",
     "UnitMemo",
     "analyse_source",
     "first_party_names",
     "frontend_settings",
+    "import_facts",
     "imported_packages",
     "indexed_paths",
     "module_index",
@@ -88,6 +98,9 @@ NAME_GAP_PATTERN: re.Pattern[str] = re.compile(r"[\s\\]+")
 
 # Module indexes kept in memory (one per distinct list of indexed paths; a run has one).
 INDEX_CACHE_SIZE: int = 4
+
+# Key of the project symbol index in the `LanguageIndex` data of the language (`PythonFrontend.link`, plan 28 PY4).
+SYMBOL_INDEX_KEY: str = "symbols"
 
 
 class UnitMemo(dict[str, Any]):
@@ -403,6 +416,202 @@ def imported_packages(path: str, text: str) -> frozenset[str]:
     return frozenset(packages)
 
 
+def _within(module: str, base: str) -> bool:
+    """
+        Whether a dotted module is a package or one of its submodules.
+
+        Parameters
+        ----------
+        module : str
+            The dotted module.
+        base : str
+            The dotted package.
+
+        Returns
+        ----------
+        bool
+            True when `module` is `base` or under it.
+    """
+    return module == base or module.startswith(base + ".")
+
+
+@dataclass(frozen=True, slots=True)
+class ImportFacts:
+    """
+        Imports of one Python file (`PythonFrontend.facts`, plan 28 PY4), relative imports resolved from its path.
+        (dataclass)
+
+        Attributes
+        ----------
+        names : tuple[str, ...]
+            Dotted names other files import the file by (`module_index`: relative to the root and to `src/`).
+        broken : bool
+            The file does not parse: its imports are unknown.
+        imports : tuple[tuple[str, str, str | None, bool], ...]
+            `from package import name as asname`: (package, name, asname or None, whether the import is at module
+            level, outside any function or class).
+        modules : tuple[tuple[str, str | None, bool], ...]
+            `import dotted as asname`: (dotted, asname or None, whether at module level).
+        stars : tuple[str, ...]
+            Packages of the `from package import *` of the file.
+    """
+
+    names: tuple[str, ...] = ()
+    broken: bool = False
+    imports: tuple[tuple[str, str, str | None, bool], ...] = ()
+    modules: tuple[tuple[str, str | None, bool], ...] = ()
+    stars: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        """
+            JSON form of the facts.
+
+            Returns
+            ----------
+            dict[str, Any]
+                Lists of the fields.
+        """
+        return {"names": list(self.names), "broken": self.broken, "imports": [list(item) for item in self.imports],
+                "modules": [list(item) for item in self.modules], "stars": list(self.stars)}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ImportFacts":
+        """
+            Facts from their JSON form.
+
+            Parameters
+            ----------
+            data : Mapping[str, Any]
+                Result of `to_dict`.
+
+            Returns
+            ----------
+            ImportFacts
+                The facts.
+        """
+        return cls(tuple(data.get("names", ())), bool(data.get("broken", False)),
+                   tuple((str(item[0]), str(item[1]), item[2], bool(item[3])) for item in data.get("imports", ())),
+                   tuple((str(item[0]), item[1], bool(item[2])) for item in data.get("modules", ())), tuple(data.get("stars", ())))
+
+    def refers_to(self, modules: frozenset[str]) -> bool:
+        """
+            Whether the file may reach a name of some modules through its imports: it imports from one of them (or
+            imports one of them from its package), star-imports one of them or a package holding one, or imports one
+            of them or a package holding one as a module.
+
+            Parameters
+            ----------
+            modules : frozenset[str]
+                Dotted module names.
+
+            Returns
+            ----------
+            bool
+                True when it may.
+        """
+        if any(package in modules or f"{package}.{name}" in modules for package, name, _, _ in self.imports):
+            return True
+        if any(_within(module, package) for package in self.stars for module in modules):
+            return True
+        return any(_within(module, dotted if asname else dotted.split(".", 1)[0]) for dotted, asname, _ in self.modules for module in modules)
+
+
+def import_facts(path: str, text: str) -> ImportFacts:
+    """
+        Imports of a Python file (plan 28, PY4), read from its syntax tree with the running interpreter.
+
+        Parameters
+        ----------
+        path : str
+            Relative POSIX path of the file.
+        text : str
+            Its decoded text.
+
+        Returns
+        ----------
+        ImportFacts
+            The facts (`broken` when the text does not parse).
+    """
+    names: tuple[str, ...] = module_index((path,))[0]
+    try:
+        tree: ast.AST = quiet_parse(text)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return ImportFacts(names, True)
+    imports: list[tuple[str, str, str | None, bool]] = []
+    modules: list[tuple[str, str | None, bool]] = []
+    stars: list[str] = []
+    pending: list[tuple[ast.AST, bool]] = [(tree, True)]
+    while pending:
+        node, top = pending.pop()
+        if isinstance(node, ast.ImportFrom):
+            package: str = relative_package(path, node.level, node.module)
+            for alias in node.names:
+                if alias.name == "*":
+                    stars.append(package)
+                elif package:
+                    imports.append((package, alias.name, alias.asname, top))
+        elif isinstance(node, ast.Import):
+            modules.extend((alias.name, alias.asname, top) for alias in node.names)
+        inner: bool = top and not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda)
+        pending.extend((child, inner) for child in ast.iter_child_nodes(node))
+    return ImportFacts(names, False, tuple(sorted(imports, key=repr)), tuple(sorted(modules, key=repr)), tuple(sorted(set(stars))))
+
+
+@dataclass(frozen=True, slots=True)
+class SymbolIndex:
+    """
+        Project symbol index of the Python files (plan 28, PY4): the module index and the imports of each file, built
+        by `PythonFrontend.link` and read through `FixContext.project.index()` (`LanguageIndex.data[SYMBOL_INDEX_KEY]`).
+        (dataclass)
+
+        Attributes
+        ----------
+        modules : ModuleIndex
+            Module index of the project.
+        files : Mapping[str, ImportFacts]
+            Imports of each analysed Python file, by path.
+        project_files : Mapping[str, str]
+            Text of the project files of the language (`pyproject.toml`), by path: they may name a module-level object
+            (an entry point).
+    """
+
+    modules: ModuleIndex
+    files: Mapping[str, ImportFacts]
+    project_files: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+
+    def files_of(self, modules: frozenset[str]) -> tuple[str, ...]:
+        """
+            Files that are one of some modules (a module and its stub both are).
+
+            Parameters
+            ----------
+            modules : frozenset[str]
+                Dotted module names.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                Their paths, sorted.
+        """
+        return tuple(sorted(path for path, facts in self.files.items() if modules.intersection(facts.names)))
+
+    def importers(self, modules: frozenset[str]) -> tuple[str, ...]:
+        """
+            Files that may reach a name of some modules through their imports (`ImportFacts.refers_to`).
+
+            Parameters
+            ----------
+            modules : frozenset[str]
+                Dotted module names.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                Their paths, sorted.
+        """
+        return tuple(sorted(path for path, facts in self.files.items() if facts.refers_to(modules)))
+
+
 def _target_of(hints: Mapping[str, Any]) -> tuple[int, int]:
     """
         Target version from the hints, else the running interpreter.
@@ -533,7 +742,8 @@ def _index_of(project: Any) -> ModuleIndex:
 
 class PythonFrontend(LanguageFrontend):
     """
-        Frontend of the `python` language: tokens, syntax tree, hints and verifier. No facts and no link (PYTHON-18).
+        Frontend of the `python` language: tokens, syntax tree, hints, verifier, and the imports of each file linked
+        into the project symbol index (plan 28 PY4; no check reads them, PYTHON-18).
         (LanguageFrontend)
 
         Attributes
@@ -543,14 +753,14 @@ class PythonFrontend(LanguageFrontend):
         version : str
             `1+py<major>.<minor>` of the running interpreter: tokens and trees depend on it (PYTHON-17).
         layers : frozenset[Layer]
-            REPOSITORY, TEXT, TOKENS and SYNTAX.
+            REPOSITORY, TEXT, TOKENS, SYNTAX and PROJECT (the module index of `PYGOOGLE-I1`, `link`).
         vocabulary : Vocabulary
             Token kinds, trivia kinds, node kinds, contexts and aliases.
     """
 
     name = "python"
     version = f"1+py{sys.version_info.major}.{sys.version_info.minor}"
-    layers = frozenset({Layer.REPOSITORY, Layer.TEXT, Layer.TOKENS, Layer.SYNTAX})
+    layers = frozenset({Layer.REPOSITORY, Layer.TEXT, Layer.TOKENS, Layer.SYNTAX, Layer.PROJECT})
     vocabulary = Vocabulary(token_kinds=TOKEN_KINDS, trivia_kinds=TRIVIA_KINDS, node_kinds=NODE_KINDS, contexts=CONTEXTS, aliases=ALIASES)
 
     def hints(self, sources: Sequence[SourceFile], cached: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -638,6 +848,44 @@ class PythonFrontend(LanguageFrontend):
             return analyse_source(source, target)
         except Exception as error:  # noqa: BLE001 - analyse must never raise (plan 20, section 4.1)
             return _broken_unit(source, target, error)
+
+    def facts(self, unit: Any) -> ImportFacts | None:
+        """
+            Imports of a unit (plan 28, PY4): what the project symbol index is linked from.
+
+            Parameters
+            ----------
+            unit : Any
+                A PythonUnit.
+
+            Returns
+            ----------
+            ImportFacts | None
+                The facts, or None for another unit.
+        """
+        if not isinstance(unit, PythonUnit):
+            return None
+        return import_facts(unit.source.path, unit.source.text)
+
+    def link(self, facts: Mapping[str, Any], sources: Mapping[str, SourceFile]) -> LanguageIndex:
+        """
+            Project symbol index (plan 28, PY4): the module index of the files, their imports and the project files.
+
+            Parameters
+            ----------
+            facts : Mapping[str, Any]
+                Facts by path (`ImportFacts`).
+            sources : Mapping[str, SourceFile]
+                Files by path.
+
+            Returns
+            ----------
+            LanguageIndex
+                The index, holding a `SymbolIndex` under SYMBOL_INDEX_KEY.
+        """
+        files: dict[str, ImportFacts] = {path: item for path, item in facts.items() if isinstance(item, ImportFacts)}
+        index: SymbolIndex = SymbolIndex(project_index(indexed_paths(sources.values())), MappingProxyType(files), MappingProxyType(dict(self.project_files)))
+        return LanguageIndex(MappingProxyType({SYMBOL_INDEX_KEY: index}))
 
     def verifier(self) -> Verifier | None:
         """

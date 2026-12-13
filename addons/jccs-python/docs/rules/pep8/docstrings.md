@@ -36,9 +36,9 @@ the code.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -89,9 +89,9 @@ right after the def line, where a docstring would be.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `comment` | `info`   | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `comment` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -140,9 +140,9 @@ find.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `closing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `closing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -187,9 +187,9 @@ longer one.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `closing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `closing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

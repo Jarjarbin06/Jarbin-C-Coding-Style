@@ -167,10 +167,298 @@ Tune a rule of either set with `[rule:<code>]` and its arguments (`jccs explain 
 
 ## Fixes
 
-`jccs check --fix` applies the safe fixers, which change whitespace only and are verified before writing:
-`reindent`, `place_braces`, `fix_spacing`, `blank_lines`. The fixers that change tokens are marked unsafe, and `--fix`
-never applies them: `use_nullptr`, `remove_void_parameter`, `move_const`, `add_include_guard`, `namespace_comment`,
-`use_preincrement`, `add_braces`, `sort_includes`.
+`jccs check --fix` applies the safe fixers, which are verified before writing. Most change whitespace only:
+`reindent`, `place_braces`, `fix_spacing`, `blank_lines`, `split_statements`, and the `strip_trailing_whitespace` fixer of
+**JCCS** (`CPPGOOGLE-L13`, in code and in comments). Three change a token into one the verifier reads as the same:
+`punctuation_operator` (`CPPGOOGLE-L8`: `a and not b` becomes `a && !b`), `float_literal` (`CPPGOOGLE-L15`: `1.`
+becomes `1.0`, `.5f` becomes `0.5f`, `1.e3` becomes `1.0e3`) and `digit_separators` (`CPPCORE-NL11`, from C++14:
+`100000000` becomes `100'000'000`, `0xFFFFFFFF` becomes `0xFFFF'FFFF`; octal literals and user-defined suffixes are
+left alone).
+
+When a safe fixer finds no whitespace edit, `--fix --unsafe-fixes` may apply an unsafe fallback, proven on its own:
+`reindent` writes a tab inside a comment as a space and a tab inside a string or character literal as `\t`
+(`CPPGOOGLE-L3`; raw strings are left alone), and `place_braces` moves a brace that follows a `//` comment of its
+header line before the comment (`void f() {  // note`, `CPPGOOGLE-L5`, `CPPCORE-NL17`).
+
+The fixers that change tokens or comments are marked unsafe: `--fix` never applies them, `--fix --unsafe-fixes` does
+(preview with `--diff`): `use_nullptr`, `remove_void_parameter` (across lines; beside a comment only `void` goes),
+`move_const` (`const` and `volatile`, moved together), `add_include_guard` (a guard, `#if !defined(X)` included, or
+`#pragma once` for a check that asks for it; a configuration default such as `#ifndef SIZE` / `#define SIZE 64` is not a
+guard), `namespace_comment`, `use_preincrement` (both sides of `i++, j++`), `add_braces`, `sort_includes` (the groups of
+`CPPGOOGLE-H4`, a `//` comment line moving with the include below it; the includes on both sides of a conditional block
+on predefined macros such as `#ifdef _WIN32` are sorted as one sequence, the block kept in place), `comment_template`,
+`convert_comment_style`,
+and the code fixers below. Each code fixer proves its own fix before **JCCS** proposes it (the tokens it may remove and
+insert, the declarations or values it must keep), and leaves alone a construct split by a macro, a directive or a
+comment.
+
+| Fixer                         | Rules                                               | What it writes                                                      |
+|-------------------------------|-----------------------------------------------------|---------------------------------------------------------------------|
+| `use_nullptr`                 | `CPPCORE-ES47`, `CPPGOOGLE-X8` (`null` and `zero`)  | `nullptr` for `NULL`, and for the `0` the `zero` check reports      |
+| `virtual_specifiers`          | `CPPCORE-C128`, `CPPGOOGLE-C4`                      | One of `virtual`, `override`, `final`; ` override` on an override   |
+| `add_explicit`                | `CPPCORE-C46`, `CPPGOOGLE-C1`                       | `explicit` before a converting constructor or conversion operator   |
+| `named_cast`                  | `CPPCORE-ES49`, `CPPGOOGLE-X3`                      | `static_cast<T>(x)` for `(T)x` and `int(x)`                         |
+| `typedef_to_using`            | `CPPGOOGLE-X16`                                     | `using B = A;` for `typedef A B;`, function pointers included       |
+| `split_declaration`           | `CPPCORE-NL21`, `CPPGOOGLE-L7` (`pointer_in_multi`) | One declaration per line, specifiers repeated, `int* p` layout      |
+| `simplify_condition`          | `CPPCORE-ES87`                                      | `x` for `x == true` and `p != nullptr`, `!x` for `x == false`       |
+| `return_parentheses`          | `CPPGOOGLE-L9`                                      | `return x;` for `return (x);`                                       |
+| `rename`                      | Naming rules (see below)                            | The name of the rule's style, at every reference in the project     |
+| `drop_enum_values`            | `CPPCORE-ENUM8`                                     | `{ kA = 0, kB, kC }` for consecutive explicit values                |
+| `order_initializers`          | `CPPCORE-C47`                                       | Member initialisers in declaration order, bases first               |
+| `default_member_initializer`  | `CPPCORE-C48`                                       | `int count_{};` for a member a constructor leaves uninitialised     |
+| `struct_to_class`             | `CPPCORE-C8`, `CPPGOOGLE-C2`                        | `class`, `public:` before the first members, `public` on the bases  |
+| `vexing_parse`                | `CPPCORE-ES23`                                      | `Widget w{};` for `Widget w();`                                     |
+| `value_initialize`            | `CPPCORE-ES20`, `CPPGOOGLE-S9`                      | `int a{};` for `int a;`                                             |
+| `leading_return_type`         | `CPPGOOGLE-F3`                                      | `int Add(int x)` for `auto Add(int x) -> int`                       |
+| `make_smart_pointer`          | `CPPCORE-R22`, `CPPCORE-R23`                        | `std::make_unique<T>(a)`, `std::make_shared<T>()`, `<memory>` added |
+| `make_inline`                 | `CPPCORE-SF2`                                       | `inline` before a function or variable a header defines             |
+| `add_default_case`            | `CPPGOOGLE-X14` (`default`)                         | `default:` and `break;` at the end of the switch                    |
+| `include_form`                | `CPPCORE-SF12`, `CPPGOOGLE-H5`                      | Quotes or angle brackets; `"util/x.h"` for `"../util/x.h"`          |
+| `include_own_header`          | `CPPCORE-SF5`                                       | `#include "<own header>"` as the first include                      |
+| `add_undef`                   | `CPPGOOGLE-X7` (`undef`)                            | `#undef NAME` after the last use of the macro                       |
+| `wrap_comment`                | `CPPGOOGLE-L1` (comment lines)                      | A long `//` line cut into `//` lines at the same indentation        |
+| `const_reference_parameter`   | `CPPCORE-F16` (review item)                         | `const std::string& s` in the definition and every declaration      |
+| `mark_fallthrough`            | `CPPCORE-ES78`, `CPPGOOGLE-X14` (`fallthrough`)     | `[[fallthrough]];` at the end of the case, from C++17               |
+| `virtual_destructor`          | `CPPCORE-C35` (review item)                         | `virtual ~Shape();` in a class with virtual functions               |
+| `add_constinit`               | `CPPGOOGLE-S8`                                      | `constinit thread_local int x = 0;`, from C++20                     |
+| `member_initializer_list`     | `CPPCORE-C49` (review item)                         | `W(int s) : size_(s) {` for a leading `size_ = s;` of the body      |
+| `default_member_initializers` | `CPPCORE-C45`                                       | `C() = default;` and `int count_ = 0;` for `C() : count_(0) {}`     |
+| `unnamed_namespace`           | `CPPCORE-SF22` (review item)                        | `namespace {` around `static` declarations, `static` dropped        |
+| `range_for`                   | `CPPCORE-ES71` (review item)                        | `for (const auto& value : values)` for an index loop                |
+| `move_include`                | `CPPCORE-SF4`                                       | A late `#include` moved into the first include block                |
+
+For example, on a Google project, `jccs check --fix --unsafe-fixes --diff` shows:
+
+```diff
+--- a/a.cc
++++ b/a.cc
+@@ -1,9 +1,10 @@
+-typedef int Number;
++using Number = int;
+ 
+ Number Get(Number value, bool a, bool b) {
+-  int x = 1, *q = &x;
+-  if (a and not b) {
+-    return (value);
++  int x = 1;
++  int* q = &x;
++  if (a && !b) {
++    return value;
+   }
+-  return *q + int(1.);
++  return *q + static_cast<int>(1.0);
+ }
+```
+
+Review each unsafe fix before you keep it:
+
+- `simplify_condition`: for an `int`, `x == true` means `x == 1`, while `x` means `x != 0`; a class with its own
+  `operator==` (`std::optional<bool>`) may differ too.
+- `use_nullptr` on a `zero` finding: the pointer is matched by name in the file, so a non-pointer of the same name in
+  another scope gets `nullptr` and no longer compiles.
+- `add_explicit` and `named_cast`: a caller that relied on the implicit conversion, or a cast that needed `const_cast`,
+  `reinterpret_cast` or a private base, no longer compiles. Neither changes the program silently.
+- `virtual_specifiers` matches the base function by name and parameter count: a wrong match no longer compiles.
+- `value_initialize` and `default_member_initializer`: an indeterminate value becomes zero. For `CPPGOOGLE-S9`, the
+  fix meets the letter of the rule only: moving the declaration to its first use stays your choice.
+- `make_smart_pointer`: `make_shared` allocates the object and its control block together (the memory goes with the
+  last weak pointer), and the factories value-initialise where `new T` default-initialises.
+- `make_inline` chooses the `inline` reading of `CPPCORE-SF2`; moving the definition to a source file is the other.
+- `include_form` and `include_own_header`: the compiler searches quoted and angled includes in different directories,
+  and an own header may declare names that conflict with the file. **JCCS** verifies a fix on the fixed file alone, so
+  a finding that needs the other files of the project (`CPPCORE-SF12` `form`, `CPPGOOGLE-H5`
+  `angled_project_header`, `CPPCORE-SF5`) is not cleared by `--fix` yet; `jccs check --diff` lists the fix.
+- `const_reference_parameter` edits the declarations of the function in every file of the project (its header
+  included) with the definition, as one fix. A body that writes to the parameter in a way the fixer does not see
+  (passing it to a function that takes a non-const reference) no longer compiles; a body that changes a global the
+  caller passed as the argument now sees the change through the reference: review each fix.
+- `mark_fallthrough` writes the fallthrough the code already has: when the finding is a missing `break`, write the
+  `break` instead. Review each one.
+- `virtual_destructor` adds an entry to the vtable of the class (an ABI change); a class without virtual functions is
+  left alone, since making its destructor protected is the other answer.
+- `add_constinit` and `member_initializer_list`: a dynamic initialiser of the variable no longer compiles; a member is
+  initialised from the expression instead of being default-constructed then assigned, so an `explicit` constructor of
+  its type may now be chosen.
+- `default_member_initializers` keeps the constructor as `= default`: it may become trivial or `noexcept`.
+- `move_include` reads the header before the declarations it followed: a header that needed one of them no longer
+  compiles.
+- `unnamed_namespace`, `range_for`, `struct_to_class`, `order_initializers`, `drop_enum_values`, `leading_return_type`,
+  `vexing_parse`,
+  `add_default_case`, `add_undef` and `wrap_comment` keep the meaning of the program (their proofs show it), but
+  review the layout they write.
+
+What is left alone: `virtual ... final` without `override`; out-of-class constructors, copy, move and
+`std::initializer_list` constructors; a cast to a function type; a typedef of several names, of a class it defines
+(`typedef struct {...} X;`) or inside `extern "C"`; a declaration in a `for`, with `auto`, or that defines a class;
+`return (x)` in a function whose return type uses `decltype`; an alternative token in `#if` or in the argument of a
+macro that may stringify it; a hexadecimal float or a user-defined literal (`1._km`); enumerator values that are not
+integer literals; a delegating constructor; a reference, `const`, union or class-type member; a struct inside
+`extern "C"`, anonymous, or named by another file of the project; a name called after `Widget w();`; arrays, `auto`
+and `extern` declarations; a trailing return type with `decltype`, `(`, `[` or a parameter name, or of a member
+defined outside its class; a custom deleter, `new T[n]`, `new T{...}` or a private constructor; a template or
+`extern "C"` definition of a header; a switch on an enumeration or whose last case falls through; an include form that
+could name another file; a macro used by another macro, in a conditional block or before an `#include`; a comment
+after code, with a URL, a code span or code; a by-value parameter the body assigns, increments, reads into (`>>`),
+takes the address of, writes through `[]` or changes with a container member (`push_back`, `clear`...), `swap` or
+`getline`, of a function that may be virtual, is a template, is overloaded, is used other than by a call, or is
+defined as `A::f` without a declaration of it; a project below C++17 (`mark_fallthrough`) or C++20 (`add_constinit`);
+a case whose last statement shares its line with the next label; an `extern` or non-`inline` class-scope `thread_local`
+declaration, or a project that spells one of the `constinit_macros`; a protected, deleted or missing destructor; an
+assignment after another statement of the body, through `this->`, from a call, another member or a braced list, or to a
+member a parameter hides; an `explicit`, `constexpr` or out-of-class default constructor, a member that already has a
+default member initialiser, an array or a bit-field; a `static` declaration of a header, in a conditional block, in
+`extern "C"` or declared again without `static`; an index used other than as `v[i]`, a container used in the loop
+body, a `std::vector<bool>`; a late include in a namespace, with a comment, or after a `#define` or a conditional
+block; a conditional block whose condition tests a macro a header may define (`#ifdef HAVE_X`) or that holds a
+`#define`, for `sort_includes`.
+
+On a core project, `jccs check --fix --unsafe-fixes --diff` shows:
+
+```diff
+--- a/stats.cpp
++++ b/stats.cpp
+@@ -1,15 +1,17 @@
+ #include <string>
++#include <vector>
+ 
+ std::string label;
+-#include <vector>
+ 
+-static int calls = 0;
++namespace {
++int calls = 0;
++}
+ 
+ int sum(const std::vector<int>& values)
+ {
+     int total = 0;
+-    for (int i = 0; i < values.size(); ++i) {
+-        total += values[i];
++    for (const auto& value : values) {
++        total += value;
+     }
+     return total + ++calls;
+ }
+```
+
+`rename` fixes the naming rules: `CPPCORE-NL10`, `NL17B`, `NL9`, `ENUM5`, `NL5` (the type prefix is dropped:
+`iCount` becomes `count`) and `CPPGOOGLE-N2` to `N7`. It writes the name in the first style of the check, with its
+required prefix or suffix (`count` becomes `count_` for a Google class member, `round_up` becomes `MYPROJECT_ROUND_UP`
+with `[addon:cpp] project_name = myproject`), at the declaration and at every reference the file binds to it. On a
+core project, `jccs check --fix --unsafe-fixes --diff` shows:
+
+```diff
+--- a/src/queue.cpp
++++ b/src/queue.cpp
+@@ -1,11 +1,11 @@
+-#define max_jobs 8
++#define MAX_JOBS 8
+ 
+ namespace {
+ 
+-int clampSize(int requestedSize)
++int clamp_size(int requested_size)
+ {
+-    int theResult = requestedSize;
+-    return theResult > max_jobs ? max_jobs : theResult;
++    int the_result = requested_size;
++    return the_result > MAX_JOBS ? MAX_JOBS : the_result;
+ }
+ 
+ }
+```
+
+Where a name is renamed:
+
+- A local variable, a parameter or a template parameter is renamed in its scope (lambda captures included); a member
+  name (`p.x`) and a designated initialiser (`.x = 1`) are not references. The parameter names of the other
+  declarations of the function keep their spelling.
+- A type, a function, a member, an enumerator, a namespace or a global constant of a source file is renamed in the
+  whole file when no other file of the project names the old or the new name.
+- A macro is renamed from its `#define` to the end of a source file, when nothing names it before, nothing uses it
+  after an `#undef`, and no `#include` follows it.
+- Otherwise (a name of a header, or a name other files use), the name is renamed in every file of the project that
+  names it, as one fix: the header that declares it (or defines the macro), and every file that includes that header.
+
+A project rename shows one hunk per file. With `int clampSize(int requested);` in `include/limits.h`, defined in
+`src/limits.cpp` and called in `src/main.cpp`, `jccs check --fix --unsafe-fixes --diff -R CPPCORE-NL10` shows:
+
+```diff
+--- a/include/limits.h
++++ b/include/limits.h
+@@ -1,3 +1,3 @@
+ #pragma once
+ 
+-int clampSize(int requested);
++int clamp_size(int requested);
+--- a/src/limits.cpp
++++ b/src/limits.cpp
+@@ -1,6 +1,6 @@
+ #include "limits.h"
+ 
+-int clampSize(int requested)
++int clamp_size(int requested)
+ {
+     return requested > 8 ? 8 : requested;
+ }
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -2,5 +2,5 @@
+ 
+ int main()
+ {
+-    return clampSize(3);
++    return clamp_size(3);
+ }
+```
+
+A project rename proposes nothing when the cross-file index does not hold the identifiers of every C++ file, when any
+file already names the new name, when a C file uses the name, when a file names it without including its header (or
+the source file reported has no header that declares it), and when, in any of those files, a token of that spelling
+may name something else (another kind of entity, a local, a use in a directive). For a function or a method it also
+proposes nothing for an override or a method of a class with bases, a call inside a template (the call may be
+dependent), and a file with `using namespace` of a namespace outside the project. A macro of a header is renamed only
+when the header defines it before any use (not a default of a build flag: `#ifndef SIZE` / `#define SIZE 64`), no
+other file defines or `#undef`s it, and no file tests or uses it before including the header. One run applies one
+project rename per pass, so a project with many of them may need a second `jccs check --fix --unsafe-fixes`.
+
+The backticked mentions of the old name in the comments of its scope (`` `maxSize` ``, as `comment_template` writes
+them) are renamed too. When `comment_template` and `rename` fix the same declaration, the template waits for the next
+pass and names the new name (`` // Describe what `kMaxSize` holds ... `` above `const int kMaxSize = 8;`).
+
+`rename` proposes nothing when the new name is a keyword, a reserved name, a macro, a standard library name (`size`,
+`begin`, `string`...) or already used in the scope; when the name is used in a directive or a macro body, declared again
+in a nested scope, used inside a class defined in its scope, or qualified by a scope the file (the project, for a
+project rename) does not declare (`lib::name`); for an override, a method of a class with bases, and a member used
+inside a template. A rename cannot see the users of a name outside the project (a public library API): review it before
+you keep it.
+
+`split_statements` (`CPPCORE-NL20`) moves each extra statement of a line to a line of its own, at the indentation of
+the first statement of the line. It leaves alone a one-line block (`{ a(); b(); }`, whose braces would need their own
+fixes), a line that starts with a `case`, `default` or goto label, and macro bodies.
+
+The two comment fixers of the `google` set change comments only, and propose nothing unless the code tokens stay the
+same:
+
+- `comment_template` (`CPPGOOGLE-D4`, `D5`, `D6`) writes a comment template above the declaration, above its
+  `template<...>` lines and a brace-less `extern "C"`, at its indentation. The code fills in the name, the named
+  parameters and whether a value is returned; the `Describe ...` sentences are for you to rewrite. The template uses
+  the comment style of the file (`D1`), fits in 80 columns (`L1`), and is not written for the overrides and accessors
+  the rule skips:
+
+  ```cpp
+  // Describe what `Click` does with `x` and `label`.
+  // Describe the value it returns.
+  [[nodiscard]] static int Click(int x, const std::string& label = "a");
+  ```
+
+- `convert_comment_style` (`CPPGOOGLE-D1`) rewrites `// text` as `/* text */`, or a `/* */` comment as `//` lines
+  without its ` * ` decorations. A comment it cannot convert safely (a `//` holding `*/`, code after a block comment
+  on its line) is left alone.
+
+`CPPGOOGLE-D3` (licence) has no fix: the guide asks for the licence boilerplate of the project, which a placeholder
+cannot stand for. `D4`, `D5` and `D6` are heuristic: **JCCS** reports them as review items, and from **JCCS** 3.4.0 a
+review item whose check has a fix is fixed like a finding.
 
 ## Contents
 
@@ -185,14 +473,16 @@ never applies them: `use_nullptr`, `remove_void_parameter`, `move_const`, `add_i
 | `jccs_cpp/unit.py`       | Analysis of one file: comment and directive nodes, code contexts               |
 | `jccs_cpp/hints.py`      | Lexical pre-pass: type and template names of the project                       |
 | `jccs_cpp/facts.py`      | Per-file facts and the cross-file index                                        |
-| `jccs_cpp/verifier.py`   | Safe-fix verifier (whitespace-only changes)                                    |
+| `jccs_cpp/verifier.py`   | Fix verifiers: whitespace-only and named proofs (safe), `same_code`, renames   |
+| `jccs_cpp/scopes.py`     | Scope resolver: the tokens a rename edits                                      |
+| `jccs_cpp/naming.py`     | Naming adapter: the new name of a rename, in the style of its check            |
 | `jccs_cpp/frontend.py`   | `CppFrontend`: the hooks JCCS calls                                            |
 | `jccs_cpp/std_names.py`  | Standard library names treated as types or templates                           |
 | `jccs_cpp/settings.py`   | Readers of the `[addon:cpp]` keys                                              |
 | `jccs_cpp/errors.py`     | `CppSettingsError`, `CppArgumentError` (`cpp:E0001`, `E0002`), `ParseFailure`  |
 | `jccs_cpp/selftest.py`   | Self-test cases run by `jccs addons --test cpp`                                |
 | `jccs_cpp/primitives/`   | The `cpp:` primitives, shared by both rulesets                                 |
-| `jccs_cpp/fixers/`       | The fixers (whitespace fixers are safe, token fixers unsafe)                   |
+| `jccs_cpp/fixers/`       | The fixers (whitespace and proven token fixers are safe, the others unsafe)    |
 | `jccs_cpp/rulesets/`     | Rulesets `core` (`CPPCORE-`, default) and `google` (`CPPGOOGLE-`)                       |
 | `jccs_cpp/presets/`      | Presets `cpp:core` and `cpp:google`                                            |
 | `docs/rules/`            | Rule reference pages, generated by `scripts/generate_docs.py`                  |
@@ -265,7 +555,9 @@ From this folder, with the environment of JCCS:
 PYTHONPATH=. uv run --project ../.. python -m tests
 ```
 
-The groups are `CONTRACT`, `UNITS` (frontend, primitives, fixers, robustness, performance), `RUNS` (one realistic
+The groups are `CONTRACT`, `UNITS` (frontend, primitives, verifier proofs, fixers, comment fixers with a `jccs check
+--fix --unsafe-fixes` run of `bin/jccs` in a scratch project, code fixers with their refused cases, renames (in a scope, a
+file and a project) with their scope resolver and naming adapter, robustness, performance), `RUNS` (one realistic
 project per set with its expected findings, presets, safe fixes with verifier and idempotence, corpus, a cold run of
 about 10k lines under 3 s, the best of 3 cold runs) and `DOCS`. The real-world corpus test (CPP-23) is skipped: it needs the network.
 

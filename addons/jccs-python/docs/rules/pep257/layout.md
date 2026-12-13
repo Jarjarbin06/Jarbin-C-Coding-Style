@@ -39,9 +39,9 @@ a one-line docstring look like a longer one.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `one_line` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `one_line` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -224,9 +224,9 @@ description run together.
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `blank` | `minor`  | `automatic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `blank` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -271,9 +271,9 @@ from the opening quotes keep stray spaces or lose some of their text.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `indent` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `indent` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -319,9 +319,9 @@ from the opening quotes keep stray spaces or lose some of their text.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `indent` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `indent` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -368,9 +368,9 @@ similar commands reflow the last paragraph.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `closing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `closing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

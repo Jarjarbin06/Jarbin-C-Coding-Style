@@ -22,17 +22,47 @@ applied. Every fixer of **JCCS** is **safe**: it moves or removes whitespace and
 safe fixes:
 
 - trailing spaces and blank lines at the start or end of a file;
-- a missing final line break, `CRLF` line endings, tabs in indentation;
-- spaces around operators, after commas and keywords;
-- the position of curly brackets, blank lines between functions and after declarations.
+- a missing final line break, `CRLF` line endings, tabs in indentation (or spaces, for `linux`), the indentation level
+  of a line;
+- spaces around operators, after commas and keywords, inside parentheses;
+- the position of curly brackets, one statement per line, blank lines between functions and after declarations;
+- a line ended by a backslash joined to the next one, `else` and `if` joined on one line, an operator moved to the
+  start of the next line;
+- a form feed put alone on its line, or removed from a function body (`gnu`).
+
+Makefiles get safe fixes too: **JCCS** reads their logical lines, recipes and comments, so a fix may change the line
+endings or blank lines of a Makefile, never a line that make reads.
+
+A fix that adds or moves a line indents it as the ruleset does: 4 spaces per level for `epitech`, a tab for `linux`,
+2 spaces with braces one level in for `gnu`.
 
 Renaming an identifier, splitting a function or adding an include guard changes tokens, and some of them change
-other files. These need a person, so they stay findings for you to fix. Review items are never fixed.
+other files. These are never safe fixes: a rename and an include guard are unsafe fixes (below), and
+the rest stay findings for you to fix. Manual review items are never fixed; a
+heuristic review item is fixed only when its check declares a fix, like a finding: the indentation level of a line
+(`C-L2`, `CGNU-L2`, `CLINUX-L1`) is one.
 `jccs rule --show <rule>` prints `fix: <kind>` next to each check that has a fix.
 
-Some addon checks have an **unsafe** fix (`fix = unsafe`): it changes tokens, like splitting `import os, sys` in two.
-`--fix` never applies it; `jccs check --fix --unsafe-fixes` does. An unsafe fix skips the same-tokens check below but
-keeps the parse-error and effect checks, the journal and the rollback.
+Some checks have an **unsafe** fix (`fix = unsafe`): it changes tokens, like splitting `import os, sys` in two, or
+inserts a documentation template for you to finish, like the function comment of `CGNU-F3`. `--fix` never applies it;
+`jccs check --fix --unsafe-fixes` does. An unsafe fix skips the same-tokens check below but keeps the parse-error,
+effect and new-finding checks, the journal and the rollback. A check with a safe fix may also have an unsafe fallback
+for the cases the safe fix cannot handle: `--fix` leaves those cases alone, `--unsafe-fixes` applies the fallback, and
+the JSON report lists it as unsafe. The safe fixes applied in the same run still pass the same-tokens check: a safe fix
+that fails it is rejected, and the unsafe fixes of the file go on. A documentation template is checked more strictly by
+its fixer: it is refused when anything but comments and layout would change. The code changes of the C rulesets prove
+their own edit the same way before they are proposed: `f(void)` may only add `void`, a split declaration must declare
+the same names with the same types and values, added or removed braces must leave the same syntax tree (an `else` that
+would move to another `if` fails), a removed `extern` or cast may only remove those tokens, an include guard may only
+add its three directives (and remove `#pragma once`), and a rename must change every use of the old name in each file it
+edits and nothing else, to a name the file did not hold. Added `static` or `const` may only add those tokens, `true` and
+`false` may only replace `1` and `0`, a moved export, declaration or comment may only move its own tokens, a hoisted
+declaration must declare the same name with the same type and leave its initializer as an assignment, an `if` written
+for a ternary, a logical operator or a chain of assignments must keep the tokens of every operand, a structure declared
+apart from its variables must keep its words, tag and declarators, and a macro is read again after its fix:
+the same name and parameters, its body only wrapped in parentheses or in `do { ... } while (0)`. A name that other files
+of the project use is renamed in all of them at once, and only in a program: a name a library exports, or that a file
+**JCCS** does not read may use, is never renamed ([Apply unsafe fixes](../guides/fixing.md#apply-unsafe-fixes)).
 
 ## How a fix is verified
 
@@ -43,9 +73,9 @@ memory and checks the result:
 flowchart TD
     A[Apply the fixes of a file in memory] --> B{Same tokens, whitespace aside?}
     B -- Yes --> C{No new parse errors, same functions?}
-    C -- Yes --> D{Fewer findings for each fixed rule?}
+    C -- Yes --> D{Fewer findings for each fixed rule, no new finding that no fix clears?}
     D -- Yes --> E[Keep the new text]
-    B -- No --> F[Retry fix by fix]
+    B -- No --> F[Retry the fixes by groups, down to one fix]
     C -- No --> F
     D -- No --> F
     F --> G[Keep the fixes that pass, report jccs/fix-rejected for the others]
@@ -59,8 +89,21 @@ flowchart TD
 
 - **Same tokens:** the significant token stream before and after is identical. Comments count as tokens, and inside a
   directive the space between a macro name and its `(` counts too, since `#define F(x)` and `#define F (x)` differ.
+  A fix that names a proof may change a little more, and only that: re-indenting the lines of a block comment changes
+  its text but not the program, so the `C-L2` fix of a tab inside a comment is checked with that proof. Joining a
+  line ended by a backslash (`C-G6`, `C-H3`) removes the backslash token, and its proof checks that nothing else
+  changed: a joined `#define F\` then `(x)` stays the function-like `#define F(x)`.
+  Writing the GNU escape `\e` of a string as `\x1B` (`language_extensions`) changes the spelling of the string, so its
+  proof decodes every string and character constant: each must hold the same values (`"\eA"` becomes `"\033A"`,
+  since `"\x1BA"` would be another character).
+  An unsafe fix proves its own edit the same way before it is proposed: joining the pieces of a string
+  (`CLINUX-F1`) or writing an assembly template one instruction per string (`CLINUX-G5`) must keep the concatenated
+  value of the pieces, so `"\x1" "F"` is never joined into `"\x1F"`.
 - **Syntax health:** the parser finds no more unreadable regions than before, and the number of functions is the same.
-- **Effect:** each rule that received a fix reports fewer findings in that file.
+- **Effect:** each rule that received a fix reports fewer findings in that file (its review items with a fix count too).
+- **No new finding:** every rule of the ruleset runs on the fixed file, and no rule may get a finding that no fix can
+  clear. A blank line that would push a function past the 20 lines of `C-F4` is refused; a new finding that another
+  fix of the run clears is fine, and the next pass fixes it.
 
 The check is done, not trusted: a fixer with a bug cannot change the meaning of your code, because its output is
 refused. A refused fix becomes a `jccs/fix-rejected` item with the reason; it never counts toward failure.
@@ -71,15 +114,16 @@ One fix can make another possible, or reveal a finding that the first state hid.
 the analysis of the whole project after each pass and fixes again, until nothing changes or a fixed pass limit is
 reached.
 
-Two fixes can touch the same characters. **JCCS** keeps one in a fixed priority order and drops the other whole,
-never half of it. If its finding is still there, the dropped fix comes back in the next pass. The order is fixed, so
-two runs on the same files give the same result.
+Two fixes can touch the same characters, or insert text at the same place. **JCCS** keeps one in a fixed priority
+order and drops the other whole, never half of it. If its finding is still there, the dropped fix comes back in the
+next pass. The order is fixed, so two runs on the same files give the same result.
 
 `--diff` runs the same passes and verification, then prints the unified diff of the result instead of writing it.
 
 Since 2.2.0, `--fix --interactive` asks before each fix, one file at a time. Only a fix that passes the verification
 alone is asked. The accepted fixes of a file are applied and verified together, then the file is analysed again, and
-the new fixes are asked; a fix you refused is never asked again. See
+the new fixes are asked; a fix you refused is never asked again. The new-finding check runs with the fixes of the
+run: with `--unsafe-fixes`, a new finding that an unsafe fix clears is accepted. See
 [Confirm each fix](../guides/fixing.md#confirm-each-fix).
 
 ## Writing the files
@@ -98,10 +142,10 @@ it was read, for example by your editor during the run.
 Before the first file is replaced, `--fix` saves a **fix journal** in `.JCCS/fix-journal/<id>/`, where `<id>` is a
 UTC timestamp and a short random suffix such as `20261203T143203Z-039414`:
 
-| Path            | Content                                                                       |
-|-----------------|-------------------------------------------------------------------------------|
-| `originals/`    | A copy of each file before the fix, at its project path                       |
-| `manifest.json` | Per file: path, SHA-256 before and after, rules applied; the **JCCS** version |
+| Path            | Content                                                                                                               |
+|-----------------|-----------------------------------------------------------------------------------------------------------------------|
+| `originals/`    | A copy of each file before the fix, at its project path                                                               |
+| `manifest.json` | Per file: path, SHA-256 before and after, rules applied; the files of each fix of several files; the **JCCS** version |
 
 If the journal cannot be written, no file is rewritten. Each `--fix` run removes the oldest journals so that only the
 most recent ones remain. `.JCCS/.gitignore` keeps the journals out of git.
@@ -121,6 +165,16 @@ kept src/main.c (modified since the fix)
 jccs: rollback of 20261203T143203Z-039414: 0 restored, 0 already original, 1 kept
 ```
 
+The files of a fix that edited several files, such as a rename of a name of a header, are restored all or none: when
+one of them is kept, the others are kept too, so a rollback never leaves a half-renamed project:
+
+```text
+kept include/tools.h (kept with src/main.c, edited by the same fix)
+kept src/main.c (modified since the fix)
+kept src/tools.c (kept with src/main.c, edited by the same fix)
+jccs: rollback of 20261213T212710Z-0d9fdc: 0 restored, 0 already original, 3 kept
+```
+
 The run exits with code `4` when a file is kept, and `0` when every file is restored or already original. Running
 the same rollback twice is harmless: the second run reports the files as already original.
 
@@ -128,5 +182,5 @@ the same rollback twice is harmless: the second run reports the files as already
 
 - [Fixing](../guides/fixing.md): fix a project step by step
 - [`--fix`](../reference/cli/check.md#--fix): the flag and its companions `--diff`, `--no-backup`, `--rollback`
-- [Findings and review items](findings-and-review-items.md): why review items are never fixed
+- [Findings and review items](findings-and-review-items.md): what review items are, and which ones can be fixed
 - [How JCCS works](how-jccs-works.md): the analysis that every pass repeats

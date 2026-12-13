@@ -70,7 +70,8 @@ A language claims files with:
 1. `[files]` of `.jccs.ini` (plan 18, section 7.2): first matching glob wins (LANG-04). The value is `<language>`
    (the first kind the language declares), `<language>:<kind>` (`*.inl = c:header`), or `none`: the file is `other`
    for every language but stays in the project, so repository rules still see it (unlike `exclude`) (LANG-12).
-2. The strongest claim among the loaded languages.
+2. The strongest claim among the loaded languages; between equal claims of the kinds of one language, the most
+   specific pattern (most literal characters: `*.d.ts` over `*.ts`, plan 27 §6, JCCS 3.4.0).
 3. Equal strongest claims from two languages: the vanilla language wins over an addon; between two addons, the
    run stops with `AddonConflictError` naming the file pattern and both addons, and the hint to add a `[files]`
    entry (LANG-05). The conflict is detected once per pattern at registry build time, not per file.

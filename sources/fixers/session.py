@@ -11,7 +11,7 @@ from sources.engine.api import CheckReport
 from sources.engine.plan import ActivePlan
 from sources.enums import FixDecision, FixItemState
 from sources.fixers.conflicts import apply_edits
-from sources.fixers.diff import project_diff
+from sources.fixers.diff import file_lines, project_diff
 from sources.fixers.engine import FileFixResult, analysis_of
 from sources.fixers.interactive import FixKey, InteractiveOutcome, fix_key, fix_project_interactive
 from sources.fixers.model import Fix
@@ -158,7 +158,7 @@ class FixDecisions:
             return self.files[key[0]]
         return self.default or FixDecision.PENDING
 
-    def answer(self, fix: Fix, source: SourceFile) -> str:
+    def answer(self, fix: Fix, source: SourceFile, others: Mapping[str, SourceFile] | None = None) -> str:
         """
             The selection entry point of `check --interactive` (plan 17 UI-09): the answer of the accepted set to the
             question about one fix (`y` when accepted; `n` otherwise, so a pending fix is not written).
@@ -169,6 +169,8 @@ class FixDecisions:
                 The fix.
             source : SourceFile
                 Its file, as the fix was proposed for it.
+            others : Mapping[str, SourceFile] | None
+                The other files of a multi-file fix (unused: the key names the fix).
 
             Returns
             ----------
@@ -203,10 +205,35 @@ def accept_all() -> FixDecisions:
     return FixDecisions(default=FixDecision.ACCEPTED)
 
 
-def fix_lines(fix: Fix, source: SourceFile) -> tuple[str, ...]:
+def _hunk(before: str, after: str) -> list[str]:
+    """
+        Unified diff lines of a text change, without the file header lines; tabs are shown with TAB_MARK.
+
+        Parameters
+        ----------
+        before : str
+            Text before.
+        after : str
+            Text after.
+
+        Returns
+        ----------
+        list[str]
+            The hunk lines.
+    """
+    lines: list[str] = []
+    for line in difflib.unified_diff(file_lines(before), file_lines(after), n=FIX_CONTEXT_LINES):
+        if line.startswith(("---", "+++")):
+            continue
+        lines.append(line.rstrip("\r\n").replace("\t", TAB_MARK))
+    return lines
+
+
+def fix_lines(fix: Fix, source: SourceFile, others: Mapping[str, SourceFile] | None = None) -> tuple[str, ...]:
     """
         Unified diff lines of one fix alone against a text (plan 07 section 12.2), without the file header lines;
-        tabs are shown with TAB_MARK.
+        tabs are shown with TAB_MARK. A multi-file fix (plan 28, C6) shows every file it edits, each after its
+        `--- a/<path>` and `+++ b/<path>` lines, the file of the diagnostic first.
 
         Parameters
         ----------
@@ -214,18 +241,23 @@ def fix_lines(fix: Fix, source: SourceFile) -> tuple[str, ...]:
             The fix.
         source : SourceFile
             Its file, as the fix was proposed for it.
+        others : Mapping[str, SourceFile] | None
+            The other files of a multi-file fix, as the fix was proposed for them.
 
         Returns
         ----------
         tuple[str, ...]
             The hunk lines.
     """
-    fixed: str = apply_edits(source.text, fix.edits)
+    if not fix.multi_file:
+        return tuple(_hunk(source.text, apply_edits(source.text, fix.edits)))
     lines: list[str] = []
-    for line in difflib.unified_diff(source.text.splitlines(keepends=True), fixed.splitlines(keepends=True), n=FIX_CONTEXT_LINES):
-        if line.startswith(("---", "+++")):
+    files: dict[str, SourceFile] = {fix.path: source, **dict(others or {})}
+    for path in fix.paths:
+        if path not in files:
             continue
-        lines.append(line.rstrip("\r\n").replace("\t", TAB_MARK))
+        lines.extend((f"--- a/{path}", f"+++ b/{path}"))
+        lines.extend(_hunk(files[path].text, apply_edits(files[path].text, fix.edits_for(path))))
     return tuple(lines)
 
 
@@ -284,7 +316,7 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
     texts: dict[str, bytes] = {}
     passes: dict[str, int] = {}
 
-    def ask(fix: Fix, source: SourceFile) -> str:
+    def ask(fix: Fix, source: SourceFile, others: Mapping[str, SourceFile] | None = None) -> str:
         """
             Record one question and answer it from the decisions.
 
@@ -294,6 +326,8 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
                 The fix.
             source : SourceFile
                 Its file, as it is in this pass.
+            others : Mapping[str, SourceFile] | None
+                The other files of a multi-file fix.
 
             Returns
             ----------
@@ -306,7 +340,7 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
             texts[fix.path] = source.raw
             passes[fix.path] = passes.get(fix.path, 0) + 1
         key: FixKey = fix_key(fix, source)
-        asked.setdefault(fix.path, []).append((fix, key, passes[fix.path], fix_lines(fix, source)))
+        asked.setdefault(fix.path, []).append((fix, key, passes[fix.path], fix_lines(fix, source, others)))
         return ANSWER_YES if decisions.decision(key) is FixDecision.ACCEPTED else ANSWER_NO
 
     session: InteractiveOutcome = fix_project_interactive(plan, contents, ask, targets=targets, skipped=skipped, root=root, analysis=analysis)
@@ -502,7 +536,8 @@ class FixSession:
                 progress: Callable[[str], None] | None = None) -> dict[str, FileFixes]:
         """
             Items of some files under some decisions, from the original contents (a decision change recomputes its
-            file from the start, ui/04 section 7.1). Pure: the session is not changed; `update` stores the result.
+            file from the start, ui/04 section 7.1), with the files multi-file fixes link to them (`linked`). Pure: the
+            session is not changed; `update` stores the result.
 
             Parameters
             ----------
@@ -518,10 +553,38 @@ class FixSession:
             dict[str, FileFixes]
                 Items by file.
         """
-        targets: list[str] = list(self.targets) if paths is None else [path for path in self.targets if path in set(paths)]
+        wanted: set[str] | None = None if paths is None else self.linked(paths)
+        targets: list[str] = list(self.targets) if wanted is None else [path for path in self.targets if path in wanted]
         if not targets:
             return {}
         return compute_fixes(self.plan, self.contents, decisions, targets=targets, skipped=self.skipped, root=self.root, progress=progress, analysis=self.analysis)
+
+    def linked(self, paths: Iterable[str]) -> set[str]:
+        """
+            Files to recompute with some files (plan 28, C6): the files themselves and, transitively, every file that
+            a multi-file fix of the session edits together with one of them (a decision on such a fix changes all
+            its files; a file it edits starts from the content the fix gives).
+
+            Parameters
+            ----------
+            paths : Iterable[str]
+                The files.
+
+            Returns
+            ----------
+            set[str]
+                The files and their linked files.
+        """
+        groups: list[set[str]] = [set(item.fix.paths) for item in self.items() if item.fix.multi_file]
+        found: set[str] = set(paths)
+        grown: bool = True
+        while grown:
+            grown = False
+            for group in groups:
+                if group & found and not group <= found:
+                    found |= group
+                    grown = True
+        return found
 
     def update(self, files: Mapping[str, FileFixes], paths: Iterable[str] | None = None) -> None:
         """

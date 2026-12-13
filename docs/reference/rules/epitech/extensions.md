@@ -22,17 +22,17 @@ reject or misread them, while standard forms express the same intent portably.
 | Severity   | `info`                                        |
 | Detection  | `automatic`                                   |
 | Applies to | `c`, `h`                                      |
-| Safe fix   | No                                            |
+| Safe fix   | Yes                                           |
 | Since      | 2.0.0                                         |
 
 Checks:
 
-| Check                  | Severity | Detection   | Fix    |
-|------------------------|----------|-------------|--------|
-| `keyword`              | `info`   | `automatic` | `none` |
-| `pragma_once`          | `info`   | `automatic` | `none` |
-| `escape_e`             | `info`   | `automatic` | `none` |
-| `statement_expression` | `info`   | `automatic` | `none` |
+| Check                  | Severity | Detection   | Fix      |
+|------------------------|----------|-------------|----------|
+| `keyword`              | `info`   | `automatic` | `unsafe` |
+| `pragma_once`          | `info`   | `automatic` | `unsafe` |
+| `escape_e`             | `info`   | `automatic` | `safe`   |
+| `statement_expression` | `info`   | `automatic` | `none`   |
 
 Arguments:
 

@@ -11,7 +11,7 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = [
-    "jarbin-c-coding-style>=3.3,<4",
+    "jarbin-c-coding-style>=3.4,<4",
 ]
 
 [project.optional-dependencies]

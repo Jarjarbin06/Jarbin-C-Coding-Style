@@ -59,7 +59,7 @@ Select this ruleset for one run with `jccs check --ruleset epitech`, or for the 
 | [`C-F6`](functions.md#c-f6-functions-without-parameters) | Functions without parameters | `major` | `automatic` | No |
 | [`C-F7`](functions.md#c-f7-structures-as-parameters) | Structures as parameters | `major` | `automatic` | No |
 | [`C-F8`](functions.md#c-f8-comments-inside-a-function) | Comments inside a function | `minor` | `automatic` | No |
-| [`C-L1`](layout.md#c-l1-code-line-content) | Code line content | `major` | `automatic` | No |
+| [`C-L1`](layout.md#c-l1-code-line-content) | Code line content | `major` | `automatic` | Yes |
 | [`C-L2`](layout.md#c-l2-indentation) | Indentation | `minor` | `automatic` | Yes |
 | [`C-L3`](layout.md#c-l3-spaces) | Spaces | `minor` | `automatic` | Yes |
 | [`C-L4`](layout.md#c-l4-curly-brackets) | Curly brackets | `minor` | `automatic` | Yes |
@@ -73,12 +73,12 @@ Select this ruleset for one run with `jccs check --ruleset epitech`, or for the 
 | [`C-C3`](control-structures.md#c-c3-goto) | goto | `major` | `automatic` | No |
 | [`C-H1`](header-files.md#c-h1-content) | Content | `major` | `automatic` | No |
 | [`C-H2`](header-files.md#c-h2-include-guard) | Include guard | `major` | `automatic` | No |
-| [`C-H3`](header-files.md#c-h3-macros) | Macros | `major` | `automatic` | No |
+| [`C-H3`](header-files.md#c-h3-macros) | Macros | `major` | `automatic` | Yes |
 | [`C-A1`](advanced.md#c-a1-constant-pointers) | Constant pointers | `info` | `heuristic` | No |
 | [`C-A2`](advanced.md#c-a2-typing) | Typing | `info` | `heuristic` | No |
 | [`C-A3`](advanced.md#c-a3-line-break-at-the-end-of-file) | Line break at the end of file | `info` | `automatic` | Yes |
 | [`C-A4`](advanced.md#c-a4-static) | static | `info` | `heuristic` | No |
-| [`jccs:epitech/extensions/language_extensions`](extensions.md#language-extensions) | Language extensions | `info` | `automatic` | No |
+| [`jccs:epitech/extensions/language_extensions`](extensions.md#language-extensions) | Language extensions | `info` | `automatic` | Yes |
 
 ## Severity and detection
 

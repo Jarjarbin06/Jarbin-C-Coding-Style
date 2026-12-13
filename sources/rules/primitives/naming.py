@@ -171,13 +171,34 @@ def _identifiers(unit: CUnit) -> Iterator[NamedItem | None]:
                     yield _token_item(token, "macro_parameter", path)
 
 
-def _generic_identifiers(unit: Any, vocabulary: Vocabulary) -> Iterator[NamedItem]:
+def declared_names(unit: CUnit) -> tuple[NamedItem, ...]:
     """
-        Names declared in a file of a language other than C: the nodes of the common kinds of GENERIC_NAME_CLASSES
-        (functions and parameters), located on their name token when the node has one.
+        Every name declared in a C/H file with its class, as the `naming` checks read them: the declarations a rename
+        fix (`sources/fixers/rename.py`, plan 28 C12) must account for.
 
         Parameters
         ----------
+        unit : CUnit
+            The file.
+
+        Returns
+        ----------
+        tuple[NamedItem, ...]
+            The items, in the order of `_identifiers`.
+    """
+    return tuple(item for item in _identifiers(unit) if item is not None)
+
+
+def _generic_identifiers(run: CheckRun, unit: Any, vocabulary: Vocabulary) -> Iterator[NamedItem]:
+    """
+        Names declared in a file of a language other than C: the nodes of the common kinds of GENERIC_NAME_CLASSES
+        (functions and parameters), located on their name token when the node has one. The nodes come from the walk
+        of the unit shared by the checks of the run (`generic.nodes_of_kinds`).
+
+        Parameters
+        ----------
+        run : CheckRun
+            The check run.
         unit : Any
             The unit.
         vocabulary : Vocabulary
@@ -191,7 +212,7 @@ def _generic_identifiers(unit: Any, vocabulary: Vocabulary) -> Iterator[NamedIte
     if unit.tree is None:
         return
     classes: dict[str, str] = {kind: name_class for name_class, commons in GENERIC_NAME_CLASSES for common in commons for kind in vocabulary.node_kinds_of(common)}
-    for node, _ in generic.walk_nodes(unit.tree):
+    for node, _ in generic.nodes_of_kinds(run, unit, classes):
         name_class: str | None = classes.get(str(node.kind))
         name: str | None = generic.node_name(node) if name_class is not None else None
         if name_class is None or not name:
@@ -325,7 +346,7 @@ class Naming(Primitive):
             for unit in run.units():
                 items.extend(item for item in _identifiers(unit) if item is not None)
             for language_unit, vocabulary in run.language_units():
-                items.extend(_generic_identifiers(language_unit, vocabulary))
+                items.extend(_generic_identifiers(run, language_unit, vocabulary))
         seen: set[tuple[str, int, int, str]] = set()
         for item in sorted(items, key=lambda entry: (entry.path, entry.line, entry.column)):
             key: tuple[str, int, int, str] = (item.path, item.line, item.column, item.name_class)

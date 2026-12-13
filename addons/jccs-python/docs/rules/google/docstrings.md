@@ -82,9 +82,9 @@ The summary line is what tools and readers see first. Kept to one short sentence
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `summary` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `summary` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -134,9 +134,9 @@ The blank line separates the summary from the details. Tools that show the summa
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `blank` | `minor`  | `automatic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `blank` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -181,9 +181,9 @@ say what they test.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -270,9 +270,9 @@ for nontrivial functions, and lets explicit overrides inherit it.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `heuristic` | `unsafe` |
 
 Arguments:
 
@@ -340,9 +340,9 @@ and signature say enough.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `args` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `args` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -410,9 +410,9 @@ summary already says what it returns, needs none.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `returns` | `minor`  | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `returns` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -476,9 +476,9 @@ Returns: in generator docstrings.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `yields` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `yields` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -535,9 +535,9 @@ the raise statements of the function itself.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `raises` | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `raises` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -597,9 +597,9 @@ keeps the docstrings of a module alike.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `format` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `format` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -663,9 +663,9 @@ known one sets the style of the file.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `mood` | `info`   | `heuristic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `mood` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -714,9 +714,9 @@ The class docstring says what an instance stands for. The guide asks for it on e
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `missing` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -756,9 +756,9 @@ body and self attributes set in __init__.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `attributes` | `info`   | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `attributes` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

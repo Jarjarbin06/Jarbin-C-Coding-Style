@@ -26,9 +26,9 @@ UTF-8 is the default encoding of Python 3 source files, so a declaration only ad
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `cookie` | `info`   | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `cookie` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

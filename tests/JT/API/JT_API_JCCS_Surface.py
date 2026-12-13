@@ -24,6 +24,7 @@ API_MODULES: tuple[str, ...] = (
     "jccs_api.frontend",
     "jccs_api.primitives",
     "jccs_api.fixers",
+    "jccs_api.naming",
     "jccs_api.errors",
     "jccs_api.testing",
     "jccs_api.docs",
@@ -73,6 +74,14 @@ RE_EXPORTS: tuple[tuple[str, str, str], ...] = (
     ("jccs_api.fixers.FixContext", "sources.fixers.model", "FixContext"),
     ("jccs_api.fixers.Edit", "sources.fixers.model", "Edit"),
     ("jccs_api.fixers.FixApplicability", "sources.enums", "FixApplicability"),
+    ("jccs_api.fixers.IndentStyle", "sources.fixers.model", "IndentStyle"),
+    ("jccs_api.fixers.FixProject", "sources.fixers.project", "FixProject"),
+    ("jccs_api.fixers.NameUse", "sources.fixers.project", "NameUse"),
+    ("jccs_api.naming.NameParts", "sources.fixers.case", "NameParts"),
+    ("jccs_api.naming.convert_case", "sources.fixers.case", "convert_case"),
+    ("jccs_api.naming.split_name", "sources.fixers.case", "split_name"),
+    ("jccs_api.naming.split_words", "sources.fixers.case", "split_words"),
+    ("jccs_api.naming.is_reserved_name", "sources.fixers.case", "is_reserved_name"),
 )
 
 # Internal types that no public name may be (plan 19, section 2.2): the wide project context and the C model.
@@ -348,6 +357,70 @@ def JT_project_view_is_narrow() -> None:
     Assertion(view.index("c") is not None and view.index("python") is None, "indexes")
     Assertion.eq(dict(view.settings("python")), {}, "settings of an absent section")
     Assertion.eq(view.root, Path("."), "root")
+
+
+def JT_fix_project_is_narrow() -> None:
+    """
+        The project view of a fix context (`jccs_api.fixers.FixProject`) exposes no C index of `ProjectContext` and no
+        internal type: its C answers are names, paths and `NameUse` positions.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from jccs_api.fixers import FixProject, NameUse
+
+    context: ProjectContext = build_project_context({"main.c": b"int helper(void);\nint main(void)\n{\n    return helper();\n}\n"})
+    view: Any = FixProject(context, "main.c")
+    Assertion(not any(hasattr(view, name) for name in C_INDEXES), "the fix view exposes a C index")
+    Assertion(all(type(use) is NameUse for use in view.callers("helper")) and view.callers("helper"), "calls are NameUse")
+    Assertion(not hasattr(view, "context"), "the project context is not a public member")
+
+
+def JT_edit_names_its_file() -> None:
+    """
+        `jccs_api.fixers.Edit` names its file in `path` (plan 28, C6): "" (the default) for the file of the diagnostic,
+        a project path for another file of a multi-file fix; an edit stays an ordered, hashable value.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from jccs_api.fixers import Edit
+
+    own: Edit = Edit(4, 12, "new_name")
+    other: Edit = Edit(4, 12, "new_name", "include/lib.h")
+    Assertion.eq((own.path, other.path), ("", "include/lib.h"), "path of the edits")
+    Assertion(own != other and len({own, other}) == 2, "edits of two files differ")
+    Assertion.eq(sorted([other, Edit(0, 1, "x")]), [Edit(0, 1, "x"), other], "edits sort by offset")
+
+
+def JT_project_view_fast_path() -> None:
+    """
+        `project_view` hands back a `ContextView` as is, wraps a `ProjectContext` without the protocol check, keeps
+        another object that has the `ProjectView` members, and wraps an object that has not.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from types import SimpleNamespace
+
+    from jccs_api.primitives import ProjectView, project_view
+    from sources.languages.view import ContextView
+
+    context: ProjectContext = build_project_context({"main.c": b"int x;\n"})
+    view: Any = ContextView(context)
+    Assertion(project_view(SimpleNamespace(project=view)) is view, "a ContextView is wrapped again")  # type: ignore[arg-type]
+    wrapped: Any = project_view(SimpleNamespace(project=context))  # type: ignore[arg-type]
+    Assertion(type(wrapped) is ContextView and wrapped.context is context, "a ProjectContext is not wrapped")
+    custom: Any = SimpleNamespace(root=Path("."), files=lambda *args: (), unit=lambda path: None, index=lambda language: None, settings=lambda name: {})
+    Assertion(isinstance(custom, ProjectView) and project_view(SimpleNamespace(project=custom)) is custom, "a custom view is wrapped")  # type: ignore[arg-type]
+    other: Any = SimpleNamespace(files={})
+    Assertion(type(project_view(SimpleNamespace(project=other))) is ContextView, "an object that is not a view is not wrapped")  # type: ignore[arg-type]
 
 
 def JT_import_is_light() -> None:

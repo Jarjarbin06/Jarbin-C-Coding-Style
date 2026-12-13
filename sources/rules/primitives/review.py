@@ -1,5 +1,4 @@
 from collections.abc import Iterator
-from typing import Any
 
 from sources.analysis.syntax import Node
 from sources.enums import ArgumentType, Layer, NodeKind
@@ -41,7 +40,8 @@ class ManualReview(Primitive):
         Emit one review item per target, carrying a question for the human reviewer. Review items never count
         toward failure (plan 03, RULE-13). It accepts every language (plan 21, section 4.2): target `file` needs the
         TEXT layer only; on a language other than C, the other targets are the node kinds of its vocabulary (and the
-        common kinds aliased to them), which need the SYNTAX layer.
+        common kinds aliased to them), which need the SYNTAX layer. There, `{name}` is the name of the node, else the
+        source text of the pattern it binds or of the node, shortened (`generic.node_label`).
         (ABC -> Primitive)
 
         Attributes
@@ -58,7 +58,7 @@ class ManualReview(Primitive):
         ArgumentSpec("variadic_only", ArgumentType.BOOL, default=False, description="Only variadic functions (function targets)."),
     )
     targets = ("file", "function_definition", "function_declarator", "struct_definition")
-    where_keys = frozenset({"name", "storage", "context", "not_context"})
+    where_keys = frozenset({"name", "storage", "context", "not_context", "field", "min_lines"})
     data_keys = frozenset({"question"})
     default_message = "{code}: {question}"
 
@@ -135,6 +135,6 @@ class ManualReview(Primitive):
                 continue
             kinds: frozenset[str] = vocabulary.node_kinds_of(target)
             for item, ancestors in generic.nodes_of_kinds(run, language_unit, kinds):
-                if generic.node_selected(run, vocabulary, item, ancestors):
-                    label: Any = generic.node_name(item) or "<anonymous>"
+                if generic.node_selected(run, language_unit, vocabulary, item, ancestors):
+                    label: str = generic.node_label(language_unit, item)
                     yield generic.node_finding(language_unit.source.path, item, review=True, data={"question": question.replace("{name}", label)})

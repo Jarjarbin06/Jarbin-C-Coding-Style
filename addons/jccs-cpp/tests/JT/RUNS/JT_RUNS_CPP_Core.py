@@ -1,7 +1,7 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from jccs_api import ExitCode
-from jccs_api.testing import CheckResult, run_check
+from jccs_api.testing import CheckResult, FixResult, run_check, run_fix
 from jccs_cpp.addon import ADDON
 from jccs_cpp.unit import CppUnit
 
@@ -95,6 +95,32 @@ def JT_core_fix_run() -> None:
     fixed: dict[str, str] = assert_safe_fix_run(FIXABLE, preset_config("core"), "core")
     Assertion(fixed["src/util.cpp"] != FIXABLE["src/util.cpp"], "something was fixed")
     Assertion.eq(assert_safe_fix_run(PROJECT, preset_config("core"), "core project"), PROJECT, "PROJECT has no safe fix")
+
+# Alternative operator tokens in conditions next to an unsafe fix (`(void)`): a batch of safe and unsafe fixes.
+ALTERNATIVE_TOKENS: dict[str, str] = {
+    "src/alt.cpp": "int g(int a, int b)\n{\n    if (a and b) b = 2;\n    while (a not_eq b and a bitand b) b = a xor b;\n"
+                   "    return b;\n}\n\nint h(void)\n{\n    return 0;\n}\n",
+}
+
+
+def JT_core_alternative_tokens_unsafe_fix() -> None:
+    """
+        `jccs check --fix --unsafe-fixes` with the `cpp:core` preset on conditions written with alternative tokens:
+        no false NL18 or ES12 finding, the `(void)` fix applies, `a and b` is never glued into `aand b`, and a second
+        run changes nothing.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    check: CheckResult = run_check(ALTERNATIVE_TOKENS, preset_config("core"), addons=(ADDON,))
+    Assertion.eq([item for item in findings(check) if item[2] in ("CPPCORE-NL18", "CPPCORE-ES12")], [], "no declarator or shadowing finding")
+    result: FixResult = run_fix(ALTERNATIVE_TOKENS, preset_config("core"), (ADDON,), unsafe=True)
+    expected: str = ALTERNATIVE_TOKENS["src/alt.cpp"].replace("h(void)", "h()")
+    Assertion.eq(result.files["src/alt.cpp"], expected, "only (void) is fixed")
+    again: FixResult = run_fix({"src/alt.cpp": expected}, preset_config("core"), (ADDON,), unsafe=True)
+    Assertion.eq(again.files["src/alt.cpp"], expected, "idempotent")
 
 
 def JT_core_corpus_robustness() -> None:

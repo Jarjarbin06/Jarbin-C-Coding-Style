@@ -38,6 +38,13 @@ __all__ = [
     "OwnHeader",
     "RangeFor",
     "SwitchForm",
+    "base_includes",
+    "ends_case",
+    "include_group",
+    "loop_container",
+    "modified_names",
+    "switch_sections",
+    "value_unused",
 ]
 
 
@@ -807,7 +814,7 @@ class MagicNumber(Primitive):
 # cpp:range_for
 # ---------------------------------------------------------------------------
 
-def _container_of_condition(condition: Any, variable: str) -> str | None:
+def loop_container(condition: Any, variable: str) -> str | None:
     """
         Container a loop condition bounds an index by (`i < v.size()`, `i != std::size(v)`), or None.
 
@@ -841,7 +848,7 @@ def _container_of_condition(condition: Any, variable: str) -> str | None:
     return None
 
 
-def _modified_names(node: CppNode) -> Iterator[tuple[str, CppNode]]:
+def modified_names(node: CppNode) -> Iterator[tuple[str, CppNode]]:
     """
         Names an expression or statement modifies directly (assignment targets, `++` and `--` operands).
 
@@ -917,11 +924,11 @@ class RangeFor(Primitive):
                 initializer: Any = declarators[0].fields.get("initializer")
                 if not isinstance(initializer, CppNode) or integer_value(initializer.fields.get("value")) != 0:
                     continue
-                container: str | None = _container_of_condition(node.fields.get("condition"), variable)
+                container: str | None = loop_container(node.fields.get("condition"), variable)
                 increment: Any = node.fields.get("increment")
                 if container is None or not isinstance(increment, CppNode) or increment.kind != "unary" or increment.fields.get("operator") != "++":
                     continue
-                if any(name == variable for name, _ in _modified_names(body)):
+                if any(name == variable for name, _ in modified_names(body)):
                     continue
                 uses: list[CppNode] = [item for item in body.walk() if item.kind == "identifier" and item.name == variable]
                 if uses and all(self._subscript(use, container) for use in uses):
@@ -955,7 +962,7 @@ class RangeFor(Primitive):
 # cpp:switch_form
 # ---------------------------------------------------------------------------
 
-def _terminates(node: CppNode) -> bool:
+def ends_case(node: CppNode) -> bool:
     """
         Whether a statement never falls through to the next statement: jumps, `[[fallthrough]];`, calls of functions
         that never return, blocks ending in one, and `if`/`else` whose both branches terminate.
@@ -983,18 +990,18 @@ def _terminates(node: CppNode) -> bool:
         return False
     if node.kind == "block":
         statements: list[CppNode] = [child for child in node.children if child.kind not in ("comment", "directive")]
-        return bool(statements) and _terminates(statements[-1])
+        return bool(statements) and ends_case(statements[-1])
     if node.kind == "if":
         then: Any = node.fields.get("then")
         other: Any = node.fields.get("else_")
         if isinstance(other, CppNode) and other.kind == "else":
             branch: list[CppNode] = [child for child in other.children if child.kind != "comment"]
             other = branch[-1] if branch else None
-        return isinstance(then, CppNode) and isinstance(other, CppNode) and _terminates(then) and _terminates(other)
+        return isinstance(then, CppNode) and isinstance(other, CppNode) and ends_case(then) and ends_case(other)
     return False
 
 
-def _sections(body: CppNode) -> list[tuple[list[CppNode], list[CppNode]]]:
+def switch_sections(body: CppNode) -> list[tuple[list[CppNode], list[CppNode]]]:
     """
         Sections of a switch body: the labels (`case`, `default`) and the statements after them.
 
@@ -1066,10 +1073,10 @@ class SwitchForm(Primitive):
                 body: Any = node.fields.get("body")
                 if not isinstance(body, CppNode) or body.kind != "block":
                     continue
-                sections: list[tuple[list[CppNode], list[CppNode]]] = _sections(body)
+                sections: list[tuple[list[CppNode], list[CppNode]]] = switch_sections(body)
                 if run.parameters.get("fallthrough", "annotated") == "annotated":
                     for (labels, statements), following in zip(sections, sections[1:]):
-                        if statements and not _terminates(statements[-1]):
+                        if statements and not ends_case(statements[-1]):
                             yield _detail(source.path, following[0][0], "implicit fallthrough into this case: end the previous case or write [[fallthrough]];")
                 if run.parameters.get("require_default") and not any(label.kind == "default" for labels, _ in sections for label in labels):
                     if enumerators is None:
@@ -1182,8 +1189,8 @@ class LoopVariable(Primitive):
                 body: Any = node.fields.get("body")
                 if not isinstance(increment, CppNode) or not isinstance(body, CppNode):
                     continue
-                controlled: frozenset[str] = frozenset(name for name, _ in _modified_names(increment))
-                for name, item in _modified_names(body):
+                controlled: frozenset[str] = frozenset(name for name, _ in modified_names(increment))
+                for name, item in modified_names(body):
                     if name in controlled:
                         yield _detail(source.path, item, f"loop control variable {name} is modified in the loop body", name=name)
 
@@ -1263,7 +1270,7 @@ class ConditionForm(Primitive):
                             break
 
 
-def _value_unused(node: CppNode) -> bool:
+def value_unused(node: CppNode) -> bool:
     """
         Whether the value of an expression is discarded: an expression statement, the increment of a `for`, or an
         operand of a comma operator whose value is discarded.
@@ -1286,7 +1293,7 @@ def _value_unused(node: CppNode) -> bool:
     if parent.kind == "for_statement" and parent.fields.get("increment") is node:
         return True
     if parent.kind == "binary" and parent.fields.get("operator") == "," and not parent.fields.get("parenthesised"):
-        return _value_unused(parent)
+        return value_unused(parent)
     return False
 
 
@@ -1329,7 +1336,7 @@ class IncrementForm(Primitive):
         for source, unit in cpp_units(run):
             for node in unit.nodes("unary"):
                 operator: str = str(node.fields.get("operator", ""))
-                if operator in ("++", "--") and node.fields.get("postfix") and _value_unused(node):
+                if operator in ("++", "--") and node.fields.get("postfix") and value_unused(node):
                     operand: Any = node.fields.get("operand")
                     name: str = operand.name if isinstance(operand, CppNode) and operand.name else "x"
                     yield _detail(source.path, node, f"{name}{operator} with its value unused: write {operator}{name}", name=name)
@@ -1502,7 +1509,7 @@ class IncludePosition(Primitive):
                                   name=str(node.fields.get("target", "")))
 
 
-def _include_group(source: SourceFile, node: CppNode, resolved: bool) -> str:
+def include_group(source: SourceFile, node: CppNode, resolved: bool) -> str:
     """
         Group of an include in the Google order.
 
@@ -1535,7 +1542,7 @@ def _include_group(source: SourceFile, node: CppNode, resolved: bool) -> str:
     return "project" if resolved else "other"
 
 
-def _base_includes(unit: CppUnit) -> list[CppNode]:
+def base_includes(unit: CppUnit) -> list[CppNode]:
     """
         Includes of a file outside conditional blocks (the include guard block counts as outside).
 
@@ -1612,9 +1619,9 @@ class IncludeOrder(Primitive):
             previous: CppNode | None = None
             previous_group: str = ""
             highest: int = -1
-            for node in _base_includes(unit):
+            for node in base_includes(unit):
                 target: str = str(node.fields.get("target", ""))
-                group: str = _include_group(source, node, resolve_include(source.path, target, paths, names) is not None)
+                group: str = include_group(source, node, resolve_include(source.path, target, paths, names) is not None)
                 rank: int = order.index(group) if group in order else len(order)
                 if rank < highest:
                     yield _detail(source.path, node, f"{GROUP_LABELS[group]} {node.fields.get('text')} after a {GROUP_LABELS[order[highest]]}", name=target)

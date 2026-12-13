@@ -155,9 +155,9 @@ the conversion and are easy to search for.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `cast` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `cast` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -303,10 +303,10 @@ defined right before its use and #undef-ined right after stays local.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `in_header` | `minor`  | `automatic` | `none` |
-| `undef`     | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `in_header` | `minor`  | `automatic` | `none`   |
+| `undef`     | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -374,7 +374,7 @@ Checks:
 | Check  | Severity | Detection   | Fix      |
 |--------|----------|-------------|----------|
 | `null` | `minor`  | `automatic` | `unsafe` |
-| `zero` | `minor`  | `heuristic` | `none`   |
+| `zero` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -595,10 +595,10 @@ unannotated fallthrough looks the same as a forgotten break.
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `default`     | `minor`  | `heuristic` | `none` |
-| `fallthrough` | `minor`  | `heuristic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `default`     | `minor`  | `heuristic` | `unsafe` |
+| `fallthrough` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -665,9 +665,9 @@ An alias declaration reads left to right like an assignment and also works for t
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `typedef` | `info`   | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `typedef` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
