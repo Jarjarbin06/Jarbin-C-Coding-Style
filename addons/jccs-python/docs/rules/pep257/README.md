@@ -54,7 +54,7 @@ in `.JCCS/jccs.ini`.
 | <a id="PYPEP257-D104"></a>[`PYPEP257-D104`](presence.md#pypep257-d104-package-docstring) | Package docstring | `minor` | `automatic` | No |
 | <a id="PYPEP257-D107"></a>[`PYPEP257-D107`](presence.md#pypep257-d107-__init__-docstring) | __init__ docstring | `minor` | `automatic` | No |
 | <a id="PYPEP257-D300"></a>[`PYPEP257-D300`](quotes.md#pypep257-d300-triple-double-quotes) | Triple double quotes | `minor` | `automatic` | Yes |
-| <a id="PYPEP257-D301"></a>[`PYPEP257-D301`](quotes.md#pypep257-d301-raw-docstring-with-backslashes) | Raw docstring with backslashes | `minor` | `automatic` | No |
+| <a id="PYPEP257-D301"></a>[`PYPEP257-D301`](quotes.md#pypep257-d301-raw-docstring-with-backslashes) | Raw docstring with backslashes | `minor` | `automatic` | Yes |
 
 ## Severity and detection
 

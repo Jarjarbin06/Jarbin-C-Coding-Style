@@ -119,10 +119,10 @@ Left to manual review: whether a ternary is simple, readable and does not obfusc
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `nested`       | `major`  | `automatic` | `none` |
-| `unused_value` | `major`  | `automatic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `nested`       | `major`  | `automatic` | `none`   |
+| `unused_value` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

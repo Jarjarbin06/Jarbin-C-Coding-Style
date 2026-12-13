@@ -2,8 +2,8 @@
 
 Code:    sources/languages/
 Plans:   devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
-         devs/plans/19-public-api.md, devs/plans/21-extension-registries.md
-Checked: 2026-12-12
+         devs/plans/19-public-api.md, devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md
+Checked: 2026-12-13
 
 The languages JCCS checks: file kinds and how a file gets one, the frontend interface that analyses the files of a
 language, the vanilla C and Make frontends, and the registry of a run.
@@ -38,7 +38,7 @@ Consumers: `sources/analysis/source.py` (`detect_file_kind`, `build_source_file`
 | `kinds.py`         | `Claim`, `KindSpec`, `KindRegistry`, `VANILLA_KINDS`, `VANILLA_KIND_REGISTRY`, `assign_kind`                                       |
 | `frontend.py`      | `LanguageFrontend` (abstract), `Vocabulary`, `Unit` (protocol), `TextUnit`, `Verifier`, `TokenVerifier`, `Health`, `LanguageIndex` |
 | `c/frontend.py`    | `CFrontend`, `CVerifier`, `C_TRIVIA_KINDS`, `C_ALIASES`                                                                            |
-| `make/frontend.py` | `MakeFrontend`                                                                                                                     |
+| `make/frontend.py` | `MakeFrontend`, `MakeVerifier`, `logical_lines`, `make_stream`, `MAKE_STREAM_PROOFS`                                               |
 | `registry.py`      | `LanguageRegistry`, `LanguageOrigin`, `vanilla_languages`, `VANILLA_LANGUAGES`                                                     |
 | `model.py`         | `Position`, `Token`, `Node`, `Facts` (protocols), `ProjectHints`: the generic model of `jccs_api.analysis`                         |
 | `view.py`          | `ProjectView` (protocol), `ContextView`: the read-only project of addon primitives                                                 |
@@ -83,9 +83,15 @@ name for error hints; `language_of`, `of_language` and `first_kind` answer the o
 1. `files`: the first `(glob, value)` whose glob matches; `none` gives `other`, a language gives its first kind, a
    kind gives itself, and a kind of an unchecked language gives `other`.
 2. The strongest `Claim` among the kinds of the checked `languages` (None: every language of the registry). A claim
-   of the package `jccs` wins a tie with an addon claim. Shebang claims (strength 1) apply only to files without a
-   dot in their name.
+   of the package `jccs` wins a tie with an addon claim. Between the kinds of one language, a tie goes to the most
+   specific claim (`Claim.specificity`, the number of literal characters of the pattern), so `*.d.ts` beats `*.ts`
+   whatever the order of the kinds; between two addon languages, the first registered keeps the file. Shebang claims
+   (strength 1) apply only to files without a dot in their name.
 3. Nothing matches: `other`.
+
+`Claim.matches` tests a glob of the form `*.<ext>` without wildcards against the last suffix of the file name, in any
+case. A multi-dot extension (`*.d.ts`) is tested against the end of the file name instead, in any case, and never
+matches a file whose whole name is the extension (`.d.ts`). Other globs go through `sources/utils/globs.py`.
 
 `sources/analysis/project.py:build_project_context` calls it with the first 256 bytes of each file and stores the
 kind and `KindRegistry.language_of(kind)` in `SourceFile.kind` and `SourceFile.language`.
@@ -166,7 +172,17 @@ from `health`, refuses more errors or another item count).
 ### 4.3 Make
 
 `make/frontend.py:MakeFrontend` is text only in 3.0.0 (LANG-13): default `layers`, `analyse` returns a `TextUnit`,
-no hints, facts, index or verifier. Its rules (`jccs:make`, `rules.md` §4.4) are text rules.
+no hints, facts or index. Its rules (`jccs:make`, `rules.md` §4.4) are text rules.
+
+Its `verifier` is `MakeVerifier` (plan 28, C11), so Make rules may have safe fixes (C-G6 `carriage_return` of the
+`make` set, V-60). `make_stream(text)` reads the logical lines of a Makefile (`logical_lines`: `\r\n` read as `\n`, as
+GNU make drops the carriage return of a CRLF line end; a final odd number of backslashes joins the next line) into
+items: `recipe` (starts with a tab, compared as written), `comment` (`#` first, trailing whitespace dropped), `define`
+(every line of a `define` ... `endef` block, blank lines included) and `line` (any other line, compared as written,
+trailing whitespace included, since make keeps it in variable values); blank lines outside a `define` block are left
+out. `same_program(before, after, proofs=())` compares the two streams, normalised by the named proofs it knows
+(`MAKE_STREAM_PROOFS`: `comments_only` drops the comments); `health` is `Health(0, <logical lines that are not
+comments>)`.
 
 ### 4.4 Generic model
 
@@ -183,6 +199,13 @@ the model `jccs_api.analysis` exposes (`devs/docs/jccs_api.md` §3.2); token and
 
 `Token`, `Node` and `Facts` are `runtime_checkable`. `sources/analysis/tokens.py:Token` and
 `sources/analysis/syntax.py:Node` implement the first two; their `StrEnum` kinds compare equal to strings.
+
+A unit MAY have a `node_contexts(node) -> frozenset[str]` method (since 3.4.0): the positional contexts of a node,
+those no ancestor kind names (`condition`, `type_annotation`...). It is duck-typed, not part of a protocol, so the
+API surface does not change; `sources/rules/primitives/generic.py:node_contexts` adds its result to the ancestor
+contexts when a generic primitive filters on `where.context` / `where.not_context` (`devs/docs/sources/rules.md`
+§5.4). Every context it returns belongs in `Vocabulary.contexts`, which the loader checks the rules against. The
+`demo` test addon gives `in_loop` this way (`tests/JT/LANG/demo_addon/frontend.py:DemoUnit.node_contexts`).
 
 ### 4.5 Project view
 
@@ -202,7 +225,9 @@ in `ProjectContext._memo` (key `view:indexes`), so every view of one context sha
 `ContextView.frontend(language)` gives the frontend configured for the project, and `link_index(language, known)`
 links an index and stores it in that memo: from `known` facts by path when given (the process pool computes them in
 its workers before the checks fork, `engine.md` §3.5.1), else from the units of the files, as `index` does.
-`jccs_api.primitives.project_view(run)` wraps the project of a `CheckRun` in it.
+`jccs_api.primitives.project_view(run)` wraps the project of a `CheckRun` in it: it tests the concrete types first
+(a `ContextView` is returned as is, a `ProjectContext` is wrapped) and uses the slower `isinstance` check against the
+`runtime_checkable` protocol only for another object (3.4.0, `JT_API_JCCS_Surface:JT_project_view_fast_path`).
 
 ### 4.6 Settings and origins
 
@@ -286,7 +311,8 @@ INVARIANT: the vanilla kind identifiers are `c`, `h`, `make` and `other`, the va
 files of schema 2 to 4 (`kinds.py:VANILLA_KINDS`, LANG-14).
 INVARIANT: a rule's `applies_to` and `where.file_kind` name kinds of its own language, `other` or `any`
 (`sources/rules/loader.py:RuleFileReader._file_kinds`).
-INVARIANT: a file of a language without a `Verifier` is never changed by a fix (`sources/fixers/engine.py:_health`).
+INVARIANT: a file of a language without a `Verifier` is never changed by a fix (`sources/fixers/engine.py:_health`),
+           except by a fixer that proves its edits change comments only (`Fixer.proves_comments_only`).
 INVARIANT: the cache key of a file holds its language, the version of its frontend and the hints hash of its language
 (`sources/engine/incremental.py:_file_keys`, `JT_ENGINE_JCCS_Incremental:JT_incremental_hints_hash`).
 INVARIANT: `ProjectContext.language_unit` never raises; a frontend exception becomes `jccs/analysis-error` on the file
@@ -299,10 +325,14 @@ INVARIANT: `jccs/syntax-error` is reported for every language whose frontend rep
 language needs SYNTAX (`JT_LANG_JCCS_Mixed:JT_mixed_syntax_errors`).
 LIMIT:     a file belongs to one language: embedded languages are not analysed.
 LIMIT:     Make has no tokenizer: `MakeFrontend` gives `TextUnit`s and its rules are text rules.
+LIMIT:     `MakeVerifier` does not tell a recipe line from a tab-indented line outside a rule: both are compared as
+           written, which only refuses more fixes. A lone `\r` is not a line end for it, so converting one is refused.
 INVARIANT: a check whose primitive needs a layer the frontend of the rule's language does not provide is refused at
 load time (`sources/rules/loader.py:RuleFileReader._read_checks`, `devs/docs/sources/rules.md` §4.3).
 INVARIANT: on a language other than C, the loader reads targets, `where.node`, `where.context` and kind parameters
 with the vocabulary of its frontend (`JT_RULES_JCCS_PrimitiveLanguages:JT_primitive_languages_vocabulary_refused`).
+INVARIANT: the contexts of a generic node are its ancestor kinds listed as contexts plus the positional contexts of
+`unit.node_contexts(node)` when the unit has it (`JT_RULES_JCCS_Primitives:JT_where_positional_contexts`).
 LIMIT:     no code of `sources` uses `ContextView` or `ProjectView` yet: vanilla primitives read `ProjectContext`
 (`CheckRun.language_units` for the other languages); only `jccs_api.primitives.project_view` builds the view.
 LIMIT:     `sources/explain/build.py` has an unrelated `ProjectView` dataclass and `project_view` function (the plan and

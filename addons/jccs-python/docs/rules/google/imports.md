@@ -38,9 +38,9 @@ The namespace management is simple: the source of each identifier is obvious, as
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `module` | `minor`  | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `module` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -147,9 +147,9 @@ Full paths avoid importing a module twice under two names and make the origin of
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `relative` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `relative` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -227,9 +227,9 @@ Groups show at once what a module takes from Python, from installed packages and
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `order` | `minor`  | `heuristic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `order` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -303,9 +303,9 @@ A sorted list makes duplicates visible and tells where a new import goes.
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `order` | `minor`  | `automatic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `order` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -344,9 +344,9 @@ The dependencies of a module are visible at its top and run before the code that
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `late` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `late` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

@@ -31,10 +31,12 @@ __all__ = [
     "Indentation",
     "Issue",
     "LineLength",
+    "NESTED_QUOTES_KEY",
     "Quotes",
     "Spacing",
     "TrailingCommas",
     "blank_lines_issues",
+    "collapse_hashes_edit",
     "comments_issues",
     "continuation_issues",
     "expand_indent",
@@ -42,8 +44,10 @@ __all__ = [
     "line_length_issues",
     "quotes_issues",
     "reindent_edits",
+    "requote_edits",
     "spacing_issues",
     "trailing_commas_issues",
+    "unescape_quote",
     "with_defaults",
 ]
 
@@ -64,8 +68,15 @@ NOT_CODE_KINDS: frozenset[str] = SKIP_KINDS | {"comment", "unknown"}
 # Token kinds of an operator or a punctuator (tokenize OP).
 OP_KINDS: frozenset[str] = frozenset({"operator", "punctuator"})
 
+# Keywords after which a one-element tuple starts (the tuple of `return x,`, `yield x,`, `del x,`).
+TUPLE_START_KEYWORDS: frozenset[str] = frozenset({"return", "yield", "del"})
+
 # Token kinds of a name (tokenize NAME).
 NAME_KINDS: frozenset[str] = frozenset({"keyword", "identifier"})
+
+# Parameter key a fixer adds to the parameters of a `python:quotes` check when the project targets Python 3.12 or
+# later (plan 28, P-05): strings of the quote of an f-string may then be written inside its replacement fields.
+NESTED_QUOTES_KEY: str = "nested_quotes"
 
 # Token kinds that start an f-string or a t-string.
 FSTRING_START_KINDS: frozenset[str] = frozenset({"fstring_start", "tstring_start"})
@@ -1543,6 +1554,43 @@ def _breaks_after_operators(line: LogicalLine) -> Iterator[PythonToken]:
         previous = token
 
 
+def _break_before_edits(layout: FileLayout, operator: PythonToken) -> tuple[Edit, ...]:
+    """
+        Edits that move a binary operator from the end of its line to the start of the next one, inside brackets
+        (plan 28, P-06): `(a +` then `b)` becomes `(a` then `+ b)`. Only whitespace and the operator move; the
+        indentation of the next line is kept.
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        operator : PythonToken
+            The operator before the line break.
+
+        Returns
+        ----------
+        tuple[Edit, ...]
+            The edits, or nothing: a backslash continuation, a comment after the operator or before the next operand,
+            or an operator that does not follow an operand on its line.
+    """
+    tokens: Sequence[PythonToken] = layout.tokens
+    before: int = operator.index - 1
+    while before >= 0 and tokens[before].kind == "whitespace":
+        before -= 1
+    if before < 0 or tokens[before].line != operator.line or tokens[before].kind in NOT_CODE_KINDS:
+        return ()
+    after: int = operator.index + 1
+    breaks: int = 0
+    while after < len(tokens) and tokens[after].kind in ("whitespace", "nl"):
+        breaks += tokens[after].kind == "nl"
+        after += 1
+    if after >= len(tokens) or breaks != 1 or tokens[after].kind in NOT_CODE_KINDS:
+        return ()
+    following: PythonToken = tokens[after]
+    line_end: int = layout.row_start(operator.line) + len(layout.line_text(operator.line))
+    return (Edit(tokens[before].end_offset, line_end, ""), Edit(following.offset, following.offset, operator.text + " "))
+
+
 def _with_managers(line: LogicalLine) -> int:
     """
         Number of context managers of a `with` statement (0 for another statement).
@@ -1616,7 +1664,7 @@ def continuation_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> li
     if aspect == "break_after_operator":
         for line in layout.logical:
             for token in _breaks_after_operators(line):
-                issues.append(_issue(token, f"line break after binary operator '{token.text}'"))
+                issues.append(_issue(token, f"line break after binary operator '{token.text}'", _break_before_edits(layout, token)))
         return issues
     codes: frozenset[str] = CONTINUATION_CODES[aspect]
     for error in continuation_errors(layout, size):
@@ -3071,6 +3119,29 @@ def _comment_start_edit(token: PythonToken, inline: bool) -> tuple[Edit, ...]:
     return (Edit(token.offset, token.end_offset, wanted),)
 
 
+def collapse_hashes_edit(token: PythonToken) -> tuple[Edit, ...]:
+    """
+        Edit that writes a comment that starts with several `#` as `# text` (plan 28, P-09): the run of `#` becomes one,
+        followed by one space. The comment text changes, so the fix is unsafe and proven by `comments_only`.
+
+        Parameters
+        ----------
+        token : PythonToken
+            The comment.
+
+        Returns
+        ----------
+        tuple[Edit, ...]
+            The edit, or nothing when the comment starts with one `#`.
+    """
+    text: str = token.text
+    hashes: int = len(text) - len(text.lstrip("#"))
+    if hashes < 2:
+        return ()
+    rest: str = text[hashes:].lstrip(" \t\xa0")
+    return (Edit(token.offset, token.end_offset, "#" + (" " + rest if rest else "")),)
+
+
 def _sentence_comments(layout: FileLayout) -> list[Issue]:
     """
         Comments that do not start like a sentence: a lower-case plain word that is not an identifier of the file
@@ -3160,7 +3231,7 @@ def comments_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> list[I
                     if bad_prefix != "#" and aspect == "block_start":
                         issues.append(_issue(token, "block comment should start with '# '", _comment_start_edit(token, False)))
                     elif bad_prefix == "#" and comment and aspect == "block_hashes":
-                        issues.append(_issue(token, "too many leading '#' for block comment"))
+                        issues.append(_issue(token, "too many leading '#' for block comment", collapse_hashes_edit(token)))
             elif token.kind != "nl":
                 previous_end = _end(token)
                 previous = token
@@ -3194,6 +3265,9 @@ class Literal(NamedTuple):
             Whether it is a docstring.
         formatted : bool
             Whether it is an f-string or a t-string.
+        enclosing : str
+            Delimiters of the f-strings or t-strings whose replacement fields hold it, outermost first (empty at the
+            top level).
     """
 
     first: PythonToken
@@ -3204,6 +3278,7 @@ class Literal(NamedTuple):
     end: int
     docstring: bool
     formatted: bool
+    enclosing: str = ""
 
 
 def literals(layout: FileLayout) -> list[Literal]:
@@ -3238,8 +3313,9 @@ def _literals(layout: FileLayout) -> list[Literal]:
             The literals, in order.
     """
     found: list[Literal] = []
-    opened: list[tuple[PythonToken, str, str]] = []
+    opened: list[tuple[PythonToken, str, str, str]] = []
     for token in layout.tokens:
+        enclosing: str = "".join(item[2] for item in opened)
         if token.kind == "string":
             match: re.Match[str] | None = STRING_PREFIX_PATTERN.match(token.text)
             if match is None:
@@ -3249,16 +3325,162 @@ def _literals(layout: FileLayout) -> list[Literal]:
             if not token.text.endswith(quote) or len(token.text) < body_start + len(quote):
                 continue
             found.append(Literal(token, match.group(1), quote, token.text[body_start:len(token.text) - len(quote)], token.offset,
-                                 token.end_offset, "docstring" in token.flags, False))
+                                 token.end_offset, "docstring" in token.flags, False, enclosing))
         elif token.kind in FSTRING_START_KINDS:
             match = STRING_PREFIX_PATTERN.match(token.text)
             if match is not None:
-                opened.append((token, match.group(1), match.group(2)))
+                opened.append((token, match.group(1), match.group(2), enclosing))
         elif token.kind in FSTRING_END_KINDS and opened:
-            start_token, prefix, quote = opened.pop()
+            start_token, prefix, quote, outer = opened.pop()
             found.append(Literal(start_token, prefix, quote, layout.text[start_token.end_offset:token.offset], start_token.offset, token.end_offset,
-                                 False, True))
+                                 False, True, outer))
     return found
+
+
+def unescape_quote(text: str, quote: str) -> str:
+    """
+        Text of a string body with the backslash escapes of a quote character removed: `\\q` becomes `q` only when
+        the backslash is not itself escaped (an odd run of backslashes before `q`).
+
+        Parameters
+        ----------
+        text : str
+            Source text of the body.
+        quote : str
+            The quote character.
+
+        Returns
+        ----------
+        str
+            The new text.
+    """
+    parts: list[str] = []
+    index: int = 0
+    while index < len(text):
+        if text[index] != "\\":
+            parts.append(text[index])
+            index += 1
+            continue
+        stop: int = index
+        while stop < len(text) and text[stop] == "\\":
+            stop += 1
+        run: int = stop - index
+        if run % 2 == 1 and stop < len(text) and text[stop] == quote:
+            parts.append("\\" * (run - 1) + quote)
+            stop += 1
+        else:
+            parts.append("\\" * run)
+        index = stop
+    return "".join(parts)
+
+
+def _commented_concatenation(layout: FileLayout, item: Literal) -> bool:
+    """
+        Whether a literal is part of an implicit concatenation continued across lines with a comment between two of
+        its strings.
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        item : Literal
+            The literal.
+
+        Returns
+        ----------
+        bool
+            True when it is.
+    """
+    for step, token in ((-1, item.first), (1, _literal_end(layout, item))):
+        if token is None:
+            return False
+        position: int = token.index + step
+        comment: bool = False
+        while 0 <= position < len(layout.tokens):
+            neighbour: PythonToken = layout.tokens[position]
+            if neighbour.kind == "comment":
+                comment = True
+            elif neighbour.kind not in GAP_KINDS and neighbour.kind not in ("nl",):
+                if comment and (neighbour.kind == "string" or neighbour.kind in FSTRING_START_KINDS or neighbour.kind in FSTRING_END_KINDS):
+                    return True
+                break
+            position += step
+    return False
+
+
+def _literal_end(layout: FileLayout, item: Literal) -> PythonToken | None:
+    """
+        Last token of a literal (the string token, or the end token of an f-string).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        item : Literal
+            The literal.
+
+        Returns
+        ----------
+        PythonToken | None
+            The token.
+    """
+    if not item.formatted:
+        return item.first
+    return next((token for token in layout.tokens[item.first.index:] if token.end_offset == item.end and token.kind in FSTRING_END_KINDS), None)
+
+
+def requote_edits(layout: FileLayout, item: Literal, quote: str, unescape: bool, nested: bool = False) -> tuple[Edit, ...]:
+    """
+        Edits that write a one-quote literal with another quote character, and remove the escapes of its old quote
+        when asked. Nothing is proposed for a literal inside a replacement field of an f-string delimited by the new
+        quote (valid from Python 3.12 only) unless `nested` says the project targets 3.12 or later, for one in an
+        implicit concatenation with a comment, or, when unescaping, for an f-string whose replacement fields hold a
+        backslash, an f-string, or a string (a string is accepted with `nested`).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        item : Literal
+            The literal (one-quote delimiters).
+        quote : str
+            The new quote character.
+        unescape : bool
+            Whether `\\<old quote>` escapes are removed.
+        nested : bool
+            Whether the target version reads strings of the f-string quote inside its replacement fields (3.12+,
+            PEP 701).
+
+        Returns
+        ----------
+        tuple[Edit, ...]
+            The edits, or nothing.
+    """
+    if len(item.quote) != 1 or quote in item.content or (quote in item.enclosing and not nested) or _commented_concatenation(layout, item):
+        return ()
+    opening: int = item.start + len(item.prefix)
+    closing: int = item.end - 1
+    if not unescape:
+        return (Edit(opening, opening + 1, quote), Edit(closing, closing + 1, quote))
+    if not item.formatted:
+        return (Edit(opening, item.end, quote + unescape_quote(item.content, item.quote) + quote),)
+    edits: list[Edit] = [Edit(opening, opening + 1, quote)]
+    for token in layout.tokens[item.first.index + 1:]:
+        if token.offset >= closing:
+            break
+        if token.kind in FSTRING_START_KINDS or (token.kind == "string" and not nested):
+            return ()
+        text: str = layout.text[token.offset:token.end_offset]
+        if token.kind == "string":
+            continue
+        if token.kind in FSTRING_MIDDLE_KINDS:
+            new: str = unescape_quote(text, item.quote)
+            if new != text:
+                edits.append(Edit(token.offset, token.end_offset, new))
+        elif "\\" in text:
+            return ()
+    edits.append(Edit(closing, closing + 1, quote))
+    return tuple(edits)
 
 
 def quotes_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> list[Issue]:
@@ -3270,7 +3492,7 @@ def quotes_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> list[Iss
         layout : FileLayout
             The file.
         parameters : Mapping[str, Any]
-            `aspect`, `prefer`.
+            `aspect`, `prefer`, and `nested_quotes` (NESTED_QUOTES_KEY, set by `fix_quotes` only).
 
         Returns
         ----------
@@ -3279,6 +3501,7 @@ def quotes_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> list[Iss
     """
     aspect: str = parameters["aspect"]
     prefer: str = parameters["prefer"]
+    nested: bool = bool(parameters.get(NESTED_QUOTES_KEY, False))
     items: list[Literal] = literals(layout)
     regular: list[Literal] = [item for item in items if len(item.quote) == 1]
     singles: int = sum(1 for item in regular if item.quote == "'")
@@ -3295,7 +3518,8 @@ def quotes_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> list[Iss
     if aspect == "consistent":
         for item in regular:
             if item.quote != preferred and preferred not in item.content:
-                issues.append(_issue(item.first, f"use {preferred} quotes, like the other strings of the file", value=item.quote))
+                issues.append(_issue(item.first, f"use {preferred} quotes, like the other strings of the file", requote_edits(layout, item, preferred, False, nested),
+                                     value=item.quote))
         return issues
     if aspect == "avoid_escape":
         for item in regular:
@@ -3303,7 +3527,8 @@ def quotes_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> list[Iss
             if "r" in item.prefix.lower():
                 continue
             if "\\" + item.quote in item.content and other not in item.content:
-                issues.append(_issue(item.first, f"use {other} quotes instead of escaping {item.quote}", value=item.quote))
+                issues.append(_issue(item.first, f"use {other} quotes instead of escaping {item.quote}", requote_edits(layout, item, other, True, nested),
+                                     value=item.quote))
         return issues
     if aspect == "triple_double":
         allow_single: bool = prefer == "consistent" and singles > 0 and doubles == 0
@@ -3402,10 +3627,19 @@ def _singleton_tuples(layout: FileLayout, info: BracketInfo) -> list[Issue]:
     for line in layout.logical:
         code: tuple[PythonToken, ...] = line.code
         commas: int = 0
+        start: int = 0
+        lambdas: int = 0
         for index, token in enumerate(code):
             depth: int = info.depth.get(token.index, 0)
             if depth:
                 continue
+            if token.kind == "keyword" and token.text == "lambda":
+                lambdas += 1
+            elif _is_op(token, ":") and lambdas:
+                lambdas -= 1
+            elif _is_op(token, ";") or (token.kind in OP_KINDS and token.text in boundaries) or _is_op(token, ":") or (
+                    token.kind == "keyword" and token.text in TUPLE_START_KEYWORDS):
+                start, lambdas = index + 1, 0
             if _is_op(token, ";") or (token.kind in OP_KINDS and token.text in boundaries) or _is_op(token, ":") or (
                     token.kind == "keyword" and token.text in ("return", "yield", "in", "else", "del")):
                 commas = 0
@@ -3414,8 +3648,38 @@ def _singleton_tuples(layout: FileLayout, info: BracketInfo) -> list[Issue]:
                 commas += 1
                 following: PythonToken | None = code[index + 1] if index + 1 < len(code) else None
                 if commas == 1 and (following is None or _is_op(following, ";")) and code[0].text not in ("import", "from", "global", "nonlocal", "print"):
-                    issues.append(_issue(token, "surround a one-element tuple with parentheses"))
+                    issues.append(_issue(token, "surround a one-element tuple with parentheses", _parenthesize_edits(layout, code, start, token)))
     return issues
+
+
+def _parenthesize_edits(layout: FileLayout, code: Sequence[PythonToken], start: int, comma: PythonToken) -> tuple[Edit, ...]:
+    """
+        Edits that write a one-element tuple in parentheses (plan 28, P-04): `(` before its first token (the token
+        after `=`, `return`, `yield`, `del`, `;`, a block colon, or the start of the statement), `)` after its comma.
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        code : Sequence[PythonToken]
+            Code tokens of the logical line.
+        start : int
+            Index in `code` of the first token of the tuple.
+        comma : PythonToken
+            Its comma.
+
+        Returns
+        ----------
+        tuple[Edit, ...]
+            The edits, or nothing when the statement is continued with a backslash or the tuple holds a comment.
+    """
+    if start >= len(code) or code[start].index >= comma.index:
+        return ()
+    first: PythonToken = code[start]
+    if any(token.kind == "comment" for token in layout.tokens[first.index:comma.index]) or any(
+            token.kind == "continuation" for token in layout.tokens[code[0].index:code[-1].index]):
+        return ()
+    return (Edit(first.offset, first.offset, "("), Edit(comma.end_offset, comma.end_offset, ")"))
 
 
 def trailing_commas_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> list[Issue]:
@@ -3459,7 +3723,8 @@ def trailing_commas_issues(layout: FileLayout, parameters: Mapping[str, Any]) ->
                 continue
             if _is_op(last) and last.text in ("*", "**", "/"):
                 continue
-            issues.append(_issue(closer, "add a trailing comma after the last item when the closing bracket is on its own line"))
+            issues.append(_issue(closer, "add a trailing comma after the last item when the closing bracket is on its own line",
+                                 (Edit(last.end_offset, last.end_offset, ","),)))
         elif aspect == "same_line_redundant":
             if not _is_op(last, ",") or last.line != closer.line:
                 continue

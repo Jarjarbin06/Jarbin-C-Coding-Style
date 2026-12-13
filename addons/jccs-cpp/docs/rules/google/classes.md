@@ -41,9 +41,9 @@ the call site.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `implicit` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `implicit` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -91,9 +91,9 @@ promises public data and no invariant.
 
 Checks:
 
-| Check               | Severity | Detection   | Fix    |
-|---------------------|----------|-------------|--------|
-| `non_public_member` | `minor`  | `automatic` | `none` |
+| Check               | Severity | Detection   | Fix      |
+|---------------------|----------|-------------|----------|
+| `non_public_member` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -180,10 +180,10 @@ documents the override, so readers do not have to check every ancestor.
 
 Checks:
 
-| Check              | Severity | Detection   | Fix    |
-|--------------------|----------|-------------|--------|
-| `specifiers`       | `minor`  | `automatic` | `none` |
-| `missing_override` | `minor`  | `heuristic` | `none` |
+| Check              | Severity | Detection   | Fix      |
+|--------------------|----------|-------------|----------|
+| `specifiers`       | `minor`  | `automatic` | `unsafe` |
+| `missing_override` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

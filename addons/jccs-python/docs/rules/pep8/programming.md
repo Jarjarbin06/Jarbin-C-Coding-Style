@@ -167,9 +167,9 @@ isinstance() accepts subclasses, which a direct comparison of types rejects.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `type` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `type` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -207,9 +207,9 @@ problems.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `bare` | `major`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `bare` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -251,9 +251,9 @@ A def gives the function object a real name, useful in tracebacks and string rep
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `lambda` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `lambda` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -292,9 +292,9 @@ PEP 8 calls this worse than ==: it fails for every true value that is not the Tr
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `identity` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `identity` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -331,9 +331,9 @@ The methods are cleaner and less error prone than slicing with a length that mus
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `slicing` | `minor`  | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `slicing` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -370,9 +370,9 @@ Testing the sequence itself is shorter and works for every sized container.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `length` | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `length` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -414,9 +414,9 @@ do.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `base` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `base` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -455,9 +455,9 @@ tell from intent.
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `returns` | `minor`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `returns` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -556,9 +556,9 @@ Other code may use any comparison; a class with only some of them fails on the o
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `ordering` | `info`   | `heuristic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `ordering` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

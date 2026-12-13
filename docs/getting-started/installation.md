@@ -79,7 +79,7 @@ checkout. Keep the checkout where you clone it.
    ```bash
    mkdir -p ~/tools
    cd ~/tools
-   git clone --branch v3.3.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
+   git clone --branch v3.4.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
    cd Jarbin-C-Coding-Style
    ```
 
@@ -89,11 +89,13 @@ checkout. Keep the checkout where you clone it.
    make install
    ```
 
-   `make install` does three things:
+   `make install` does four things:
 
    - installs **uv** with `python3.12 -m pip install --user uv` when the `uv` command is missing;
    - creates the virtual environment `.venv/` in the checkout and installs the dependencies into it (`uv venv`,
      `uv sync`);
+   - installs the official addons of the checkout into `.venv/` (`jccs-cpp`, `jccs-python`, `jccs-typescript`), in
+     editable mode, so they follow the checkout; enable them per project in `[addons] enable`;
    - installs the `jccs` launcher in `~/.local/bin`. The launcher holds the absolute path of the checkout.
 
    The last line reads `[INSTALL] (Jarbin-C-Coding-Style) Script installed`.
@@ -116,7 +118,7 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
    The output looks like this:
 
    ```text
-   jccs 3.3.0
+   jccs 3.4.0
    Author: NathanAMARAGGI
    ```
 

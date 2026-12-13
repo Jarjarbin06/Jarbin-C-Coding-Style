@@ -2,6 +2,7 @@ import json
 import re
 import secrets
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -23,8 +24,11 @@ from sources.fixers.writer import inside, replace_file, sha256_hex
 # Name of a journal directory: UTC timestamp and a short random suffix.
 JOURNAL_ID_PATTERN: re.Pattern[str] = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{6}$")
 
-# Version of the manifest format.
-MANIFEST_VERSION: int = 1
+# Version of the manifest format (2: `groups`, the files of one multi-file fix, restored all or none).
+MANIFEST_VERSION: int = 2
+
+# Reason given for a file kept because another file of the same multi-file fix cannot be restored.
+GROUP_KEPT_REASON: str = "kept with {path}, edited by the same fix"
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,10 +139,65 @@ def prune_journals(project_directory: Path, keep: int) -> list[str]:
     return removed
 
 
-def create_journal(project_directory: Path, files: list[JournalFile], *, now: datetime | None = None, retention: int = JOURNAL_RETENTION) -> str:
+def merge_groups(groups: Iterable[Iterable[str]], paths: Iterable[str]) -> list[list[str]]:
+    """
+        Groups of files that are restored together (plan 28, C6): the files of each multi-file fix, groups that share a
+        file merged (a file edited by two multi-file fixes links them), restricted to the journalled paths; a group of
+        one file is dropped.
+
+        Parameters
+        ----------
+        groups : Iterable[Iterable[str]]
+            Paths of each multi-file fix.
+        paths : Iterable[str]
+            Journalled paths.
+
+        Returns
+        ----------
+        list[list[str]]
+            The groups, each sorted, sorted by first path.
+    """
+    known: frozenset[str] = frozenset(paths)
+    parent: dict[str, str] = {}
+
+    def find(path: str) -> str:
+        """
+            Representative of the group of a path.
+
+            Parameters
+            ----------
+            path : str
+                The path.
+
+            Returns
+            ----------
+            str
+                Its representative.
+        """
+        while parent.setdefault(path, path) != path:
+            parent[path] = parent[parent[path]]
+            path = parent[path]
+        return path
+
+    for group in groups:
+        members: list[str] = [path for path in group if path in known]
+        for path in members[1:]:
+            parent[find(path)] = find(members[0])
+        if members:
+            find(members[0])
+    merged: dict[str, list[str]] = {}
+    for path in parent:
+        merged.setdefault(find(path), []).append(path)
+    return sorted((sorted(members) for members in merged.values() if len(members) > 1), key=lambda members: members[0])
+
+
+def create_journal(project_directory: Path, files: list[JournalFile], *, groups: Iterable[Iterable[str]] = (), now: datetime | None = None,
+                   retention: int = JOURNAL_RETENTION) -> str:
     """
         Save the original files before a fixing run writes anything (plan 07, section 9): a copy of each file
-        and a manifest with the SHA-256 before and after. Older journals beyond the retention are deleted first.
+        and a manifest with the SHA-256 before and after, and the groups of files that multi-file fixes edited
+        together (plan 28, C6), which a rollback restores all or none. Older journals beyond the retention are deleted
+        first.
 
         Parameters
         ----------
@@ -146,6 +205,8 @@ def create_journal(project_directory: Path, files: list[JournalFile], *, now: da
             The .JCCS directory of the project.
         files : list[JournalFile]
             Files about to be rewritten.
+        groups : Iterable[Iterable[str]]
+            Paths of each multi-file fix (`merge_groups` joins and filters them).
         now : datetime | None
             Creation time (default: the current UTC time).
         retention : int
@@ -170,6 +231,7 @@ def create_journal(project_directory: Path, files: list[JournalFile], *, now: da
         "generated_by": f"{PROGRAM_NAME} {PROGRAM_VERSION}",
         "created": moment.isoformat().replace("+00:00", "Z"),
         "files": [],
+        "groups": merge_groups(groups, (item.path for item in files)),
     }
     try:
         for item in sorted(files, key=lambda entry: entry.path):
@@ -222,10 +284,36 @@ def _resolve(project_directory: Path, journal_id: str) -> str:
     return journal_id
 
 
+def _groups_of(manifest: Any, paths: Iterable[str]) -> list[list[str]]:
+    """
+        Groups of files restored together, read from a manifest: `groups` of version 2 (plan 28, C6); a manifest of
+        version 1, or a damaged `groups`, has none (each file is restored alone).
+
+        Parameters
+        ----------
+        manifest : Any
+            The parsed manifest.
+        paths : Iterable[str]
+            Paths of its entries.
+
+        Returns
+        ----------
+        list[list[str]]
+            The groups.
+    """
+    raw: Any = manifest.get("groups") if isinstance(manifest, dict) else None
+    if not isinstance(raw, list):
+        return []
+    groups: list[list[str]] = [[str(path) for path in group] for group in raw if isinstance(group, list)]
+    return merge_groups(groups, paths)
+
+
 def rollback(project_root: Path, project_directory: Path, journal_id: str) -> RollbackResult:
     """
         Restore the original files of a journal (plan 07, section 9). A file is restored only when its current
-        content is exactly what the fix wrote; a file edited since is reported, never overwritten.
+        content is exactly what the fix wrote; a file edited since is reported, never overwritten. The files of one
+        multi-file fix (`groups` of the manifest, plan 28 C6) are restored all or none: when one of them is kept, the
+        others are kept too, and a failed write puts back the files of its group already restored.
 
         Parameters
         ----------
@@ -253,31 +341,58 @@ def rollback(project_root: Path, project_directory: Path, journal_id: str) -> Ro
         entries: list[dict[str, Any]] = list(manifest["files"])
     except (OSError, ValueError, KeyError, TypeError):
         raise ProjectEnvironmentError(f"The manifest of fix journal '{resolved}' is missing or damaged.") from None
-    restored: list[str] = []
     unchanged: list[str] = []
-    skipped: list[tuple[str, str]] = []
+    skipped: dict[str, str] = {}
+    pending: dict[str, tuple[Path, bytes, bytes]] = {}
+    order: list[str] = []
     for entry in entries:
         path: str = str(entry.get("path", ""))
+        order.append(path)
         relative: PurePosixPath = PurePosixPath(path)
         target: Path = project_root / path
         if not path or relative.is_absolute() or ".." in relative.parts or not inside(project_root, target):
-            skipped.append((path, "path outside the project"))
+            skipped[path] = "path outside the project"
             continue
         try:
             original: bytes = (directory / JOURNAL_ORIGINALS_DIRECTORY / path).read_bytes()
             current: bytes = target.read_bytes()
         except OSError as error:
-            skipped.append((path, error.strerror or "unreadable"))
+            skipped[path] = error.strerror or "unreadable"
             continue
         digest: str = sha256_hex(current)
         if digest == entry.get("sha256_before") or current == original:
             unchanged.append(path)
         elif digest != entry.get("sha256_after"):
-            skipped.append((path, "modified since the fix"))
+            skipped[path] = "modified since the fix"
         else:
+            pending[path] = (target, original, current)
+    groups: list[list[str]] = _groups_of(manifest, order)
+    grouped: set[str] = {path for group in groups for path in group}
+    for group in groups:
+        blocking: str | None = next((path for path in group if path in skipped), None)
+        if blocking is not None:
+            for path in group:
+                if path in pending:
+                    del pending[path]
+                    skipped[path] = GROUP_KEPT_REASON.format(path=blocking)
+    restored: list[str] = []
+    for members in [*groups, *([path] for path in order if path not in grouped)]:
+        done: list[str] = []
+        for path in members:
+            if path not in pending:
+                continue
+            target, original, current = pending[path]
             problem: str | None = replace_file(target, original, expected=current)
-            if problem is None:
-                restored.append(path)
-            else:
-                skipped.append((path, problem))
-    return RollbackResult(resolved, tuple(restored), tuple(unchanged), tuple(skipped))
+            if problem is not None:
+                skipped[path] = problem
+                kept: list[str] = [back for back in done if replace_file(pending[back][0], pending[back][2]) is not None]
+                for rest in members:
+                    if rest in pending and rest != path and rest not in kept:
+                        skipped[rest] = GROUP_KEPT_REASON.format(path=path)
+                done = kept
+                break
+            done.append(path)
+        restored.extend(done)
+    restored_set: frozenset[str] = frozenset(restored)
+    return RollbackResult(resolved, tuple(path for path in order if path in restored_set), tuple(unchanged),
+                          tuple((path, skipped[path]) for path in order if path in skipped))

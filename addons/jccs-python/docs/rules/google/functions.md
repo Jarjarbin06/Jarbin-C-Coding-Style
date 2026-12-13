@@ -208,9 +208,9 @@ Default values are evaluated once at module load; a mutable default is shared by
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `mutable` | `major`  | `automatic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `mutable` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

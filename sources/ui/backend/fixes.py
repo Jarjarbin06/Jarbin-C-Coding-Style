@@ -33,7 +33,7 @@ class SafeFixCount:
         Attributes
         ----------
         fixes : int
-            Diagnostics with a safe fix.
+            Diagnostics with a safe fix (review items with a fix included).
         files : tuple[str, ...]
             Files holding them.
         findings : int
@@ -270,7 +270,7 @@ class FixesBackend:
         if report is None:
             return SafeFixCount(0, (), 0)
         diagnostics = [item for item in report.result.diagnostics if not item.review]
-        fixable = [item for item in diagnostics if item.fix is FixApplicability.SAFE and get_fixer(item.fix_kind) is not None]
+        fixable = [item for item in report.result.diagnostics if item.fix is FixApplicability.SAFE and get_fixer(item.fix_kind) is not None]
         return SafeFixCount(len(fixable), tuple(sorted({item.location.path for item in fixable})), len(diagnostics))
 
     def rule_codes(self, report: CheckReport | None) -> dict[str, str]:

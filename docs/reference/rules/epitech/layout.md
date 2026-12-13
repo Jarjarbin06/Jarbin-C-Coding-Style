@@ -32,23 +32,23 @@ effects and blended statements are easy to miss in review and a frequent source 
 | Detection         | `automatic`                                                     |
 | Applies to        | `c`, `h`                                                        |
 | Epitech reference | `C-L1` (version 8)                                              |
-| Safe fix          | No                                                              |
+| Safe fix          | Yes                                                             |
 | Since             | 2.0.0                                                           |
 
 Left to manual review: other ways to blend several statements into one.
 
 Checks:
 
-| Check                      | Severity | Detection   | Fix    |
-|----------------------------|----------|-------------|--------|
-| `several_statements`       | `major`  | `automatic` | `none` |
-| `several_assignments`      | `major`  | `automatic` | `none` |
-| `assignment_in_condition`  | `major`  | `automatic` | `none` |
-| `assignment_in_expression` | `major`  | `automatic` | `none` |
-| `condition_and_statement`  | `major`  | `automatic` | `none` |
-| `for_part`                 | `major`  | `automatic` | `none` |
-| `side_effect`              | `major`  | `automatic` | `none` |
-| `logic_statement`          | `major`  | `automatic` | `none` |
+| Check                      | Severity | Detection   | Fix      |
+|----------------------------|----------|-------------|----------|
+| `several_statements`       | `major`  | `automatic` | `safe`   |
+| `several_assignments`      | `major`  | `automatic` | `unsafe` |
+| `assignment_in_condition`  | `major`  | `automatic` | `unsafe` |
+| `assignment_in_expression` | `major`  | `automatic` | `none`   |
+| `condition_and_statement`  | `major`  | `automatic` | `safe`   |
+| `for_part`                 | `major`  | `automatic` | `none`   |
+| `side_effect`              | `major`  | `automatic` | `none`   |
+| `logic_statement`          | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -116,7 +116,7 @@ Checks:
 |--------------|----------|-------------|--------|
 | `tabulation` | `minor`  | `automatic` | `safe` |
 | `unit`       | `minor`  | `automatic` | `safe` |
-| `level`      | `info`   | `heuristic` | `none` |
+| `level`      | `info`   | `heuristic` | `safe` |
 
 Arguments:
 
@@ -350,10 +350,10 @@ misleading lines where a star or an initialiser applies to only one name.
 
 Checks:
 
-| Check                   | Severity | Detection   | Fix    |
-|-------------------------|----------|-------------|--------|
-| `beginning_of_function` | `major`  | `automatic` | `none` |
-| `one_per_statement`     | `major`  | `automatic` | `none` |
+| Check                   | Severity | Detection   | Fix      |
+|-------------------------|----------|-------------|----------|
+| `beginning_of_function` | `major`  | `automatic` | `unsafe` |
+| `one_per_statement`     | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

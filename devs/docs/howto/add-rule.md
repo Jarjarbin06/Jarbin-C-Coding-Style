@@ -4,7 +4,7 @@ Code:    sources/rules/sets/, sources/rules/rulesets.py, sources/rules/loader.py
          sources/rules/template.py, sources/configs/presets/
 Plans:   devs/plans/03-rule-system.md, devs/plans/15-explanations.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/22-rulesets.md
-Checked: 2026-12-10
+Checked: 2026-12-13
 
 Recipe for a built-in rule of a ruleset, and for a new ruleset (section 5). A rule is data: one `.ini` file using
 existing primitives. When no primitive fits, add one first (`add-primitive.md`).
@@ -24,7 +24,7 @@ existing primitives. When no primitive fits, add one first (`add-primitive.md`).
    .venv/bin/python -c "from sources.rules.template import render_rule_skeleton; print(render_rule_skeleton('global_scope', 'my_rule'), end='')" > sources/rules/sets/linux/global_scope/my_rule.ini
    ```
 
-3. Fill `[rule]` (`schema = 4`, `id`, `title`, `summary`, `applies_to`, `severity`, `detection`, `status`) and the
+3. Fill `[rule]` (`schema = 5`, `id`, `title`, `summary`, `applies_to`, `severity`, `detection`, `status`) and the
    identity of the rule in its guide. `applies_to` names kinds of the language of the set only, or `other`
    (`c, h` for C, `make` for Make); the loader refuses the kinds of another language. `language` MAY stay empty:
    the rule takes the language of its set, and a different value is refused. Leave `requires` empty: a built-in rule

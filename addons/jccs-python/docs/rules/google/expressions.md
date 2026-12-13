@@ -38,10 +38,10 @@ The default iterators are simple and efficient, and express the operation direct
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `keys`      | `minor`  | `automatic` | `none` |
-| `readlines` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `keys`      | `minor`  | `automatic` | `unsafe` |
+| `readlines` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -86,9 +86,9 @@ A generator expression says the same thing without a function call and a lambda.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `lambda` | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `lambda` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -204,9 +204,9 @@ Implicit false is easier to read and less error-prone.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `length` | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `length` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

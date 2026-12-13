@@ -85,12 +85,12 @@ Select this ruleset for one run with `jccs check --ruleset core`, or for the pro
 | <a id="CPPCORE-NL7"></a>[`CPPCORE-NL7`](naming-and-layout.md#cppcore-nl7-name-length-follows-the-scope) | Name length follows the scope | `info` | `manual` | No |
 | <a id="CPPCORE-NL9"></a>[`CPPCORE-NL9`](naming-and-layout.md#cppcore-nl9-all_caps-for-macros-only) | ALL_CAPS for macros only | `minor` | `automatic` | No |
 | <a id="CPPCORE-NL10"></a>[`CPPCORE-NL10`](naming-and-layout.md#cppcore-nl10-underscore-style-names) | Underscore style names | `minor` | `automatic` | No |
-| <a id="CPPCORE-NL11"></a>[`CPPCORE-NL11`](naming-and-layout.md#cppcore-nl11-readable-literals) | Readable literals | `info` | `automatic` | No |
+| <a id="CPPCORE-NL11"></a>[`CPPCORE-NL11`](naming-and-layout.md#cppcore-nl11-readable-literals) | Readable literals | `info` | `automatic` | Yes |
 | <a id="CPPCORE-NL16"></a>[`CPPCORE-NL16`](naming-and-layout.md#cppcore-nl16-use-a-conventional-class-member-declaration-order) | Use a conventional class member declaration order | `info` | `automatic` | No |
 | <a id="CPPCORE-NL17"></a>[`CPPCORE-NL17`](naming-and-layout.md#cppcore-nl17-kr-derived-layout) | K&R-derived layout | `minor` | `automatic` | Yes |
 | <a id="CPPCORE-NL18"></a>[`CPPCORE-NL18`](naming-and-layout.md#cppcore-nl18-c-style-declarator-layout) | C++-style declarator layout | `info` | `automatic` | Yes |
 | <a id="CPPCORE-NL19"></a>[`CPPCORE-NL19`](naming-and-layout.md#cppcore-nl19-easily-misread-names) | Easily misread names | `info` | `heuristic` | No |
-| <a id="CPPCORE-NL20"></a>[`CPPCORE-NL20`](naming-and-layout.md#cppcore-nl20-one-statement-per-line) | One statement per line | `minor` | `automatic` | No |
+| <a id="CPPCORE-NL20"></a>[`CPPCORE-NL20`](naming-and-layout.md#cppcore-nl20-one-statement-per-line) | One statement per line | `minor` | `automatic` | Yes |
 | <a id="CPPCORE-NL21"></a>[`CPPCORE-NL21`](naming-and-layout.md#cppcore-nl21-one-name-per-declaration) | One name per declaration | `minor` | `automatic` | No |
 | <a id="CPPCORE-NL25"></a>[`CPPCORE-NL25`](naming-and-layout.md#cppcore-nl25-no-void-parameter-list) | No void parameter list | `minor` | `automatic` | No |
 | <a id="CPPCORE-NL26"></a>[`CPPCORE-NL26`](naming-and-layout.md#cppcore-nl26-conventional-const-notation) | Conventional const notation | `minor` | `automatic` | No |

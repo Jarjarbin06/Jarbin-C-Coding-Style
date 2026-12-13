@@ -40,10 +40,10 @@ message split over several string pieces can no longer be found by searching for
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `columns`      | `minor`  | `automatic` | `none` |
-| `split_string` | `info`   | `heuristic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `columns`      | `minor`  | `automatic` | `none`   |
+| `split_string` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 
@@ -307,11 +307,11 @@ name at a glance.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `parameter_names` | `minor`  | `automatic` | `none` |
-| `extern`          | `major`  | `automatic` | `none` |
-| `element_order`   | `info`   | `manual`    | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `parameter_names` | `minor`  | `automatic` | `unsafe` |
+| `extern`          | `major`  | `automatic` | `unsafe` |
+| `element_order`   | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 
@@ -333,8 +333,8 @@ line 2 (`parameter_names`).
 ## CLINUX-F6 Comments
 
 Comments tell what the code does and why, never how; they go at the head of a function rather than inside its body;
-kernel API functions use the kernel-doc format; long comments use the multi-line style with a column of asterisks and
-almost-blank first and last lines.
+kernel API functions, such as the exported ones, are documented in the kernel-doc format; long comments use the
+multi-line style with a column of asterisks and almost-blank first and last lines.
 
 Code that needs a comment to explain how it works should be rewritten until its working is obvious. A comment at the
 head of a function documents it once, while comments in the body drift as the code changes. One layout for long comments
@@ -353,11 +353,12 @@ makes them recognisable and easy to edit.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `in_body`    | `info`   | `heuristic` | `none` |
-| `multi_line` | `minor`  | `automatic` | `none` |
-| `kernel_doc` | `info`   | `manual`    | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `in_body`    | `info`   | `heuristic` | `none`   |
+| `multi_line` | `minor`  | `automatic` | `unsafe` |
+| `exported`   | `minor`  | `automatic` | `unsafe` |
+| `kernel_doc` | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 

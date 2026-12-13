@@ -5,7 +5,13 @@
 [Documentation](../../README.md) › Reference › [API](README.md) › `jccs_api.fixers`
 
 Fixers. An addon subclasses `Fixer`, sets `kind` and `description`, and returns `Edit`s from `propose`; fixers never
-write files. Every public name of `jccs_api.fixers`, generated from the docstrings: import them as `from jccs_api.fixers
+write files. A fixer may name its proofs (`Fixer.proofs`, `Fixer.proof`) and give an unsafe fallback for a safe check
+(`Fixer.fallback`, `Fixer.fallback_proof`); `FixContext.indent` (`IndentStyle`) and `FixContext.insert_line` give the
+indentation of the ruleset; `FixContext.project` (`FixProject`) is a read-only view of the project with its settings and
+hints, and `NameUse` the position of a use, call or definition it reports. An `Edit` whose `path` names another file of
+the project makes a multi-file fix: `propose` returns the edits of every file, `Fixer.proof` is called once per file
+with a `FixContext` of that file, and the fix is verified per file, then applied, shown, journalled and rolled back as
+one unit. Every public name of `jccs_api.fixers`, generated from the docstrings: import them as `from jccs_api.fixers
 import <name>`.
 
 ## Contents
@@ -14,7 +20,10 @@ import <name>`.
 - [`Edit`](#edit)
 - [`FixApplicability`](#fixapplicability)
 - [`FixContext`](#fixcontext)
+- [`FixProject`](#fixproject)
 - [`Fixer`](#fixer)
+- [`IndentStyle`](#indentstyle)
+- [`NameUse`](#nameuse)
 - [See also](#see-also)
 
 ## Names
@@ -23,25 +32,30 @@ import <name>`.
 |---|---|
 | [`Edit`](#edit) | One text replacement |
 | [`FixApplicability`](#fixapplicability) | Whether a check offers an automatic fix |
-| [`FixContext`](#fixcontext) | What a fixer receives: the file (text and, for C/H files, tokens and syntax tree), the diagnostic and the parameters of the check that produced it |
+| [`FixContext`](#fixcontext) | What a fixer receives: the file (text and, for C/H files, tokens and syntax tree), the diagnostic, the parameters of the check that produced it, the indentation of the ruleset and a read-only view of the project |
+| [`FixProject`](#fixproject) | Read-only view of the project that a fixer receives in `FixContext.project`: the files, their units and the cross-file index of each language (as `ProjectView` gives them to primitives), the project settings and frontend hints the check used, and the C indexes a fixer asks about (uses, calls, definitions, includes, macros) |
 | [`Fixer`](#fixer) | Turns one diagnostic into edits |
+| [`IndentStyle`](#indentstyle) | Indentation of the ruleset of a file, read from the bound parameters of its indentation rule: C-L2 `unit` (Epitech, spaces), CLINUX-L1 `tab_width` (Linux, tabs), CGNU-L2 `unit` and `brace_levels` (GNU) |
+| [`NameUse`](#nameuse) | Where a project file uses, calls or defines a name: what a fixer needs to tell whether a change is visible outside its file, and to edit the other places later (multi-file fixes, C6) |
 
 ## `Edit`
 
 ```text
 class Edit
-Edit(start: int, end: int, replacement: str) -> None
+Edit(start: int, end: int, replacement: str, path: str = '') -> None
 ```
 
-Dataclass. One text replacement.
+Dataclass. One text replacement. A fixer edits the file of its diagnostic; an edit whose `path` names another file of
+the project makes the fix a multi-file fix, applied, verified, journalled and shown as one unit.
 
 Attributes:
 
-| Name          | Type  | Description                                                                             |
-|---------------|-------|-----------------------------------------------------------------------------------------|
-| `start`       | `int` | Character offset of the first replaced character in the decoded text                    |
-| `end`         | `int` | Character offset just after the last replaced character (start == end for an insertion) |
-| `replacement` | `str` | New text                                                                                |
+| Name | Type | Description |
+|---|---|---|
+| `start` | `int` | Character offset of the first replaced character in the decoded text |
+| `end` | `int` | Character offset just after the last replaced character (start == end for an insertion) |
+| `replacement` | `str` | New text |
+| `path` | `str` | File the edit applies to, relative POSIX path as in the project ("" or the path of the diagnostic: the file of the diagnostic) |
 
 ## `FixApplicability`
 
@@ -63,27 +77,69 @@ Members:
 
 ```text
 class FixContext
-FixContext(source: SourceFile, unit: CUnit | None, diagnostic: Diagnostic, parameters: Mapping[str, Any] = <factory>) -> None
+FixContext(source: SourceFile, unit: CUnit | None, diagnostic: Diagnostic, parameters: Mapping[str, Any] = <factory>, root: str = '.', indent: IndentStyle = IndentStyle(...), project: FixProject = FixProject(...)) -> None
 ```
 
-Dataclass. What a fixer receives: the file (text and, for C/H files, tokens and syntax tree), the diagnostic and the
-parameters of the check that produced it.
+Dataclass. What a fixer receives: the file (text and, for C/H files, tokens and syntax tree), the diagnostic, the
+parameters of the check that produced it, the indentation of the ruleset and a read-only view of the project.
 
 Attributes:
 
-| Name         | Type                | Description                       |
-|--------------|---------------------|-----------------------------------|
-| `source`     | `SourceFile`        | The file                          |
-| `unit`       | `CUnit \| None`     | Its parsed form (C/H files only)  |
-| `diagnostic` | `Diagnostic`        | The diagnostic to resolve         |
+| Name | Type | Description |
+|---|---|---|
+| `source` | `SourceFile` | The file |
+| `unit` | `CUnit \| None` | Its parsed form (C/H files only) |
+| `diagnostic` | `Diagnostic` | The diagnostic to resolve |
 | `parameters` | `Mapping[str, Any]` | Effective parameters of the check |
+| `root` | `str` | Project root (`ProjectContext.root`: absolute path of the directory holding `.JCCS/`, or "." for an in-memory project) |
+| `indent` | `IndentStyle` | Indentation of the ruleset of the file |
+| `project` | `FixProject` | Read-only view of the project bound to the file: units, indexes, settings and hints of the run, C uses, calls, definitions, includes and macros. Empty when the context is built without a project |
 
 Methods and properties:
 
-| Member                              | Description                                                     |
-|-------------------------------------|-----------------------------------------------------------------|
-| `eol`                               | Dominant end of line of the file, used for inserted line breaks |
-| `line(number: int) -> Line \| None` | A line of the file                                              |
+| Member | Description |
+|---|---|
+| `eol` | Dominant end of line of the file, used for inserted line breaks |
+| `line(number: int) -> Line \| None` | A line of the file |
+| `insert_line(number: int, text: str, level: int, *, base: str = '', after: bool = False) -> Edit \| None` | Edit inserting a statement line `level` levels deeper than `base`, in the indentation of the ruleset (`indent`), with the end of line of the file |
+
+## `FixProject`
+
+```text
+class FixProject
+```
+
+Class. Read-only view of the project that a fixer receives in `FixContext.project`: the files, their units and the
+cross-file index of each language (as `ProjectView` gives them to primitives), the project settings and frontend hints
+the check used, and the C indexes a fixer asks about (uses, calls, definitions, includes, macros). Every answer comes
+from the project context of the run and is cached in its memo, so a view is cheap to build: the engine builds one per
+fix, bound to the file being fixed. A view without a project (the default of `FixContext`, used by unit tests) answers
+empty.
+
+Attributes:
+
+| Name   | Type  | Description                                                        |
+|--------|-------|--------------------------------------------------------------------|
+| `path` | `str` | Relative POSIX path of the file being fixed ("" without a project) |
+
+Methods and properties:
+
+| Member | Description |
+|---|---|
+| `path` | File the view is bound to |
+| `available` | Whether the view reads a project (False for the default view of a hand-built `FixContext`) |
+| `files(language: str \| None = None, kinds: Iterable[str] = ()) -> tuple[SourceFile, ...]` | Files of the project, optionally of one language or of some kinds (`ProjectView.files`) |
+| `unit(path: str \| None = None) -> Unit \| None` | Unit of a project file, as the check analysed it: the frontend of its language, configured with the project settings and given the project hints (`ProjectView.unit`) |
+| `index(language: str \| None = None) -> LanguageIndex \| None` | Cross-file index of a language (`LanguageFrontend.link` over the facts of its files), linked once per run |
+| `settings(addon: str \| None = None) -> Mapping[str, Any]` | Typed values of an `[addon:<name>]` section of the project configuration (`[addon:cpp] standard`, `[addon:python] known_first_party`...), as the frontends of the run received them |
+| `hints(language: str \| None = None) -> Mapping[str, Any]` | Hints the frontend of a language received when the files were checked (`LanguageFrontend.hints`: the C typedef names, the Python `target_version`, `first_party`, `third_party`...), computed once per run |
+| `analyse(source: SourceFile) -> Unit \| None` | Analyse a text (the file being fixed, or a candidate fixed text) with the frontend of its language as the check did: configured with the project settings and given the project hints. A fixer that re-analyses calls this instead of building a frontend of its own |
+| `is_used_outside(name: str) -> bool` | Whether another C translation unit than the file being fixed uses a name (called or referenced); a use in a header counts for every file, since a header is part of each file that includes it |
+| `uses(name: str) -> tuple[NameUse, ...]` | Every use of a name in a C expression of the project (calls included), with its position |
+| `callers(name: str) -> tuple[NameUse, ...]` | Every call to a C function of the project, with the position of the call and the calling function |
+| `definitions(name: str) -> tuple[NameUse, ...]` | Every C function definition and file-scope variable definition of a name in the project (static locals excluded), at the position of the declared name |
+| `resolve_include(target: str, from_path: str \| None = None) -> str \| None` | Project file an `#include "target"` refers to: relative to the including file first, then to the project root, then by unique file name (as the checks resolve it) |
+| `macro_names() -> frozenset[str]` | Names of the macros the C files of the project define |
 
 ## `Fixer`
 
@@ -101,12 +157,68 @@ Attributes:
 | `kind` | `str` | Name used in `fix.kind` |
 | `description` | `str` | What the fix does (shown in reports and diffs) |
 | `languages` | `tuple[str, ...]` | Languages whose files the fixer can fix. Empty means the languages of the addon that declares it (every language for an addon without one); vanilla fixers name theirs. A check whose `fix.kind` names a fixer that does not accept the rule's language is refused at load |
+| `proves_comments_only` | `bool` | Whether the fixer itself proves that its edits change comments and layout only (the documentation templates); its fixes are then also accepted in a language without a `Verifier` (Make), whose files are otherwise never changed by a fix. Kept for compatibility: it stands for `proofs = ("comments_only",)` |
+| `proofs` | `tuple[str, ...]` | Named proofs its edits pass, checked on each fix alone by `proof` before the fix is proposed (unsafe fixes, and safe fixes with a proof other than `whitespace_only`). The C stream proofs are `sources/fixers/verify.py:STREAM_PROOFS`; the verifier of C also accepts a batch of safe fixes under them ("safe with proof"). A fix of a language without a `Verifier` is accepted only with a proof |
 
 Methods and properties:
 
-| Member                                             | Description                                               |
-|----------------------------------------------------|-----------------------------------------------------------|
+| Member | Description |
+|---|---|
 | `propose(context: FixContext) -> tuple[Edit, ...]` | Compute the edits resolving the diagnostic of the context |
+| `declared_proofs() -> tuple[str, ...]` | Named proofs of the fixer: `proofs`, or `comments_only` for a fixer that only sets `proves_comments_only` |
+| `proof(context: FixContext, after: str) -> bool` | Per-fix proof hook: whether the edits of one fix, applied alone, pass the proofs of the fixer. The engine calls it on every unsafe fix and every safe fix with a proof other than `whitespace_only`, and does not propose a fix that fails. Default: the C stream proofs of `declared_proofs` on a C file (True without a declared proof, and for a file of another language, whose fixer overrides this method to prove its edits). A fixer with a proof that is not a stream normalisation overrides it |
+| `fallback(context: FixContext) -> tuple[Edit, ...]` | Unsafe fallback of a fixer of a `fix = safe` check: edits proposed only with `--unsafe-fixes`, when `propose` found no safe edit. The fix then carries the `unsafe` applicability. Default: none |
+| `fallback_proof(context: FixContext, after: str) -> bool` | Per-fix proof of a fallback fix, checked before it is proposed. Default: False, so a fallback is never proposed without a proof of its own: a fixer with a fallback overrides it |
+
+## `IndentStyle`
+
+```text
+class IndentStyle
+IndentStyle(unit: int = 4, tabs: bool = False, tab_width: int = 4, brace_levels: int = 0) -> None
+```
+
+Dataclass. Indentation of the ruleset of a file, read from the bound parameters of its indentation rule: C-L2 `unit`
+(Epitech, spaces), CLINUX-L1 `tab_width` (Linux, tabs), CGNU-L2 `unit` and `brace_levels` (GNU). Fixers that insert or
+re-indent a line build its whitespace here instead of using a fixed width.
+
+Attributes:
+
+| Name | Type | Description |
+|---|---|---|
+| `unit` | `int` | Columns per indentation level |
+| `tabs` | `bool` | Whether a level is one tab (otherwise `unit` spaces) |
+| `tab_width` | `int` | Columns between two tab stops, to measure and expand existing tabs |
+| `brace_levels` | `int` | Extra levels of the brackets of a control statement body, whose content is one level deeper (GNU: 1) |
+
+Methods and properties:
+
+| Member | Description |
+|---|---|
+| `step` | Whitespace of one level |
+| `width(whitespace: str) -> int` | Visual width of leading whitespace, tabs up to the next tab stop |
+| `indentation(level: int, base: str = '') -> str` | Whitespace of a line `level` levels deeper than `base` |
+| `brace(base: str = '') -> str` | Whitespace of a bracket of a control statement body on its own line (`brace_levels` deeper than `base`) |
+| `body(base: str = '') -> str` | Whitespace of a statement of a body whose owner is indented by `base` (one level deeper than its brackets) |
+
+## `NameUse`
+
+```text
+class NameUse
+NameUse(path: str, line: int, column: int, offset: int, function: str | None) -> None
+```
+
+Dataclass. Where a project file uses, calls or defines a name: what a fixer needs to tell whether a change is visible
+outside its file, and to edit the other places later (multi-file fixes, C6).
+
+Attributes:
+
+| Name       | Type          | Description                                                             |
+|------------|---------------|-------------------------------------------------------------------------|
+| `path`     | `str`         | Relative POSIX path of the file                                         |
+| `line`     | `int`         | 1-based line of the name (of the called expression for a call)          |
+| `column`   | `int`         | 1-based column of the name                                              |
+| `offset`   | `int`         | Character offset of the name in the decoded text of the file            |
+| `function` | `str \| None` | Function the use sits in (None outside functions, and for a definition) |
 
 ## See also
 

@@ -1,6 +1,6 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-3.3.0-1f6feb)
+![Version](https://img.shields.io/badge/version-3.4.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
@@ -50,6 +50,8 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   Style Guide**: see [its README](addons/jccs-cpp/README.md).
 - **Python addon.** The official addon `jccs-python` checks **Python** against **PEP 8**, the **Google Python
   Style Guide** or **PEP 257**: see [its README](addons/jccs-python/README.md).
+- **TypeScript addon.** The official addon `jccs-typescript` checks **TypeScript** against the **Google TypeScript
+  Style Guide** or the written guidance of the **TypeScript** team: see [its README](addons/jccs-typescript/README.md).
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page. Group the

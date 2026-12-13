@@ -27,9 +27,9 @@ pydoc and unit tests import modules; top-level code would run at import.
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `guard` | `minor`  | `heuristic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `guard` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -73,10 +73,10 @@ The line is used by the kernel to find the interpreter and is ignored when the m
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `module` | `info`   | `heuristic` | `none` |
-| `form`   | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `module` | `info`   | `heuristic` | `unsafe` |
+| `form`   | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

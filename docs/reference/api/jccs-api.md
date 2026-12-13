@@ -223,7 +223,7 @@ Methods and properties:
 ## `API_REVISION`
 
 ```text
-API_REVISION: int = 0
+API_REVISION: int = 1
 ```
 
 Constant. Additions made to API_VERSION since its first release; incremented with every new public name.

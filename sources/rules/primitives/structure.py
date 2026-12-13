@@ -328,7 +328,7 @@ class NodeForbid(Primitive):
         ArgumentSpec("pattern.fields", ArgumentType.LIST, default=(), description="Conditions on fields, e.g. empty=true, declarator_count>1, operator=&&."),
         ArgumentSpec("location", ArgumentType.ENUM, default="node", choices=("node", "operator", "name"), description="Where the finding is reported."),
     )
-    where_keys = frozenset({"name", "storage", "context", "not_context"})
+    where_keys = frozenset({"name", "storage", "context", "not_context", "field", "min_lines"})
     default_message = "{code}: forbidden construct"
     languages = ("*",)
     vocabulary_parameters = MappingProxyType({key: "node" for key in ("node", "pattern.parent", "pattern.not_parent", "pattern.ancestor", "pattern.not_ancestor")})
@@ -510,9 +510,7 @@ class NodeForbid(Primitive):
             not_parent: frozenset[str] = generic.expand_nodes(vocabulary, parameters["pattern.not_parent"])
             ancestor: frozenset[str] = generic.expand_nodes(vocabulary, parameters["pattern.ancestor"])
             not_ancestor: frozenset[str] = generic.expand_nodes(vocabulary, parameters["pattern.not_ancestor"])
-            for node, ancestors in generic.walk_nodes(unit.tree):
-                if node.kind not in kinds:
-                    continue
+            for node, ancestors in generic.nodes_of_kinds(run, unit, kinds):
                 parent_kind: str | None = str(ancestors[-1].kind) if ancestors else None
                 above: set[str] = {str(item.kind) for item in ancestors}
                 if (parameters["pattern.parent"] and parent_kind not in parent) or (parameters["pattern.not_parent"] and parent_kind in not_parent):
@@ -521,7 +519,7 @@ class NodeForbid(Primitive):
                     continue
                 if not all(_compare(node.fields.get(condition.field), condition.operator, condition.value) for condition in conditions):
                     continue
-                if not generic.node_selected(run, vocabulary, node, ancestors):
+                if not generic.node_selected(run, unit, vocabulary, node, ancestors):
                     continue
                 token: Any = node.fields.get("operator_token") if location == "operator" else generic.name_token(node) if location == "name" else None
                 if token is not None:

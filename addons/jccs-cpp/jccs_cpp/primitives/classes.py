@@ -33,10 +33,12 @@ __all__ = [
     "base_name",
     "cpp_units",
     "find_class",
+    "is_literal_constant",
     "is_header",
     "member_nodes",
     "node_tokens",
     "special_kind",
+    "uninitialised_type",
 ]
 
 
@@ -1197,7 +1199,7 @@ class ExplicitConstructor(Primitive):
 # cpp:member_init
 # ---------------------------------------------------------------------------
 
-def _uninitialised_type(field: CppNode, declarator: CppNode) -> bool:
+def uninitialised_type(field: CppNode, declarator: CppNode) -> bool:
     """
         Whether a data member is left uninitialised by default construction: built-in arithmetic types and pointers.
 
@@ -1221,7 +1223,7 @@ def _uninitialised_type(field: CppNode, declarator: CppNode) -> bool:
     return bool(words) and all(word in BUILTIN_TYPE_WORDS for word in words)
 
 
-def _is_constant(node: Any) -> bool:
+def is_literal_constant(node: Any) -> bool:
     """
         Whether an expression is a literal constant (number, string, character, `nullptr`, `true`, `false`, or an empty
         braced list).
@@ -1243,9 +1245,9 @@ def _is_constant(node: Any) -> bool:
     if node.kind == "identifier":
         return node.name in CONSTANT_KEYWORDS
     if node.kind == "unary" and node.fields.get("operator") in ("-", "+"):
-        return _is_constant(node.fields.get("operand"))
+        return is_literal_constant(node.fields.get("operand"))
     if node.kind == "braced_init":
-        return all(_is_constant(child) for child in node.children)
+        return all(is_literal_constant(child) for child in node.children)
     return False
 
 
@@ -1311,7 +1313,7 @@ class MemberInit(Primitive):
                     empty: bool = isinstance(body, CppNode) and all(child.kind == "comment" for child in body.children)
                     names: frozenset[str] = frozenset(str(item[1].name) for item in members)
                     if (not parameters_of(node) and empty and initializers and all(item.fields.get("simple_name") in names for item in initializers)
-                            and all(all(_is_constant(argument) for argument in item.fields.get("arguments", ())) for item in initializers)):
+                            and all(all(is_literal_constant(argument) for argument in item.fields.get("arguments", ())) for item in initializers)):
                         yield finding_at(source.path, node, f"default constructor of {class_name} only sets members to constants: use default member initializers",
                                          name=class_name)
                 elif check == "all_members_initialized":
@@ -1381,7 +1383,7 @@ class MemberInit(Primitive):
             return
         for field, declarator in members:
             name: str = str(declarator.name)
-            if is_static(field) or declarator.fields.get("initializer") is not None or name in initialised or not _uninitialised_type(field, declarator):
+            if is_static(field) or declarator.fields.get("initializer") is not None or name in initialised or not uninitialised_type(field, declarator):
                 continue
             yield finding_at(path, node, f"constructor of {class_name} leaves member {name} uninitialized", name=name)
 

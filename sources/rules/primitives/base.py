@@ -171,7 +171,7 @@ class CheckRun:
 
     def node_selected(self, unit: CUnit, node: Node, storage: frozenset[str] | None = None) -> bool:
         """
-            Whether a node passes the `where.*` filters (node kind, name, storage, context).
+            Whether a node passes the `where.*` filters (node kind, name, storage, fields, lines, context).
 
             Parameters
             ----------
@@ -192,6 +192,10 @@ class CheckRun:
         if not self.selection.name_matches(node.name):
             return False
         if not self.selection.storage_matches(storage if storage is not None else node.fields.get("storage", frozenset())):
+            return False
+        if self.selection.fields and not self.selection.fields_match(node.fields):
+            return False
+        if not self.selection.lines_match(node.line, node.end_line):
             return False
         return self.selection.contexts_match(unit.node_contexts(node), frozenset())
 

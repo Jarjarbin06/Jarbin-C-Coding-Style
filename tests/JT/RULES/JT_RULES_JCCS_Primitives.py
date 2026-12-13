@@ -13,7 +13,7 @@ from sources.engine.plan import build_plan
 from sources.engine.runner import run_plan
 from sources.rules.catalog import RuleCatalog
 from sources.rules.loader import load_rule_text
-from sources.rules.primitives.generic import WALK_MEMO_KEY, _group_by_kind, nodes_of_kinds, walk_nodes
+from sources.rules.primitives.generic import WALK_MEMO_KEY, _group_by_kind, node_contexts, node_label, nodes_of_kinds, walk_nodes
 from sources.rules.primitives.text import _bytes_pattern
 from tests.JT.helpers import suite_exit_code
 from tests.JT.LANG.demo_addon.addon import ADDON as DEMO
@@ -39,7 +39,7 @@ def _run(checks: str, files: dict[str, bytes], applies_to: str = "c, h", argumen
         list[Diagnostic]
             Diagnostics of the rule.
     """
-    text: str = f"[rule]\nschema = 2\nid = demo/sample\nseverity = minor\napplies_to = {applies_to}\n{arguments}{checks}"
+    text: str = f"[rule]\nschema = 5\nid = demo/sample\nseverity = minor\napplies_to = {applies_to}\n{arguments}{checks}"
     rule = load_rule_text(text, "demo", "sample")
     plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/sample",))
     result = run_plan(plan, build_project_context(files))
@@ -512,6 +512,169 @@ def JT_text_regex_bytes_pattern_cache() -> None:
     expected: list[str] = ["a.c:1:7:x", "a.c:2:7:x", "b.c:1:7:x"]
     Assertion.eq(_keys(_run(check, files)), expected, "invalid bytes findings")
     Assertion.eq(_keys(_run(check, files)), expected, "bytes findings changed on a second run")
+
+
+# ---------------------------------------------------------------------------
+# Generic selection: field and size filters, positional contexts (3.4.0)
+# ---------------------------------------------------------------------------
+
+# Custom rule of the `demo` language run by `_demo_codes`: one `{kind}` check with `{body}` lines.
+DEMO_RULE: str = "[rule]\nschema = 5\nid = team/ask\nlanguage = demo\nseverity = info\n[check:x]\nkind = {kind}\n{body}\n"
+
+# A demo file: a function `f` of 9 lines with an unknown call, a known call, a loop and a nested function `g`.
+DEMO_FILE: str = "fn f(a)\n    call g\n    call f\n    print a\n    while a\n        print a\n        call h\n    end\nend\nfn g()\nend\n"
+
+
+def _demo_codes(kind: str, body: str) -> list[str]:
+    """
+        Run a custom rule of the `demo` language on DEMO_FILE and give "line:column" of its diagnostics.
+
+        Parameters
+        ----------
+        kind : str
+            Primitive of the check.
+        body : str
+            Other lines of the check.
+
+        Returns
+        ----------
+        list[str]
+            "line:column" of each diagnostic, in report order.
+    """
+    files: dict[str, str] = {"a.demo": DEMO_FILE, ".JCCS/rules/team/ask.ini": DEMO_RULE.format(kind=kind, body=body)}
+    result: CheckResult = run_check(files, addons=(DEMO,), only=("project:team/ask",))
+    return [f"{item.location.line}:{item.location.column}" for item in result.diagnostics]
+
+
+def _review(body: str) -> list[str]:
+    """
+        `_demo_codes` of a `manual_review` check.
+
+        Parameters
+        ----------
+        body : str
+            Target and `where.*` lines.
+
+        Returns
+        ----------
+        list[str]
+            "line:column" of each review item.
+    """
+    return _demo_codes("manual_review", "detection = manual\n" + body)
+
+
+def JT_where_field_filters() -> None:
+    """
+        `where.field.<name>` keeps the nodes whose field, written as text, is one of the values: booleans
+        (`true`, `false`), strings as written, `none` for a missing field, several values for any of them; several
+        fields must all match.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    every: list[str] = ["2:5", "3:5", "4:5", "6:9", "7:9"]
+    Assertion.eq(_review("target = statement\n"), every, "no filter")
+    Assertion.eq(_review("target = statement\nwhere.field.unknown_call = true\n"), ["7:9"], "boolean true")
+    Assertion.eq(_review("target = statement\nwhere.field.unknown_call = false\n"), ["2:5", "3:5", "4:5", "6:9"], "boolean false")
+    Assertion.eq(_review("target = statement\nwhere.field.verb = print\n"), ["4:5", "6:9"], "string")
+    Assertion.eq(_review("target = statement\nwhere.field.verb = Print\n"), [], "string compared as written")
+    Assertion.eq(_review("target = statement\nwhere.field.verb = print, call\n"), every, "several values")
+    Assertion.eq(_review("target = statement\nwhere.field.verb = call\nwhere.field.unknown_call = false\n"), ["2:5", "3:5"], "several fields")
+    Assertion.eq(_review("target = statement\nwhere.field.missing = none\n"), every, "missing field is none")
+    Assertion.eq(_review("target = statement\nwhere.field.verb = none\n"), [], "present field is not none")
+    Assertion.eq(_demo_codes("node_forbid", "node = statement\nwhere.field.verb = call\n"), ["2:5", "3:5", "7:9"], "node_forbid")
+
+
+def JT_where_min_lines() -> None:
+    """
+        `where.min_lines` keeps the nodes that span at least that many lines, for `manual_review`, `node_forbid` and
+        the counted nodes of `node_metric`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(_review("target = function_definition\n"), ["1:1", "10:1"], "no filter")
+    Assertion.eq(_review("target = function_definition\nwhere.min_lines = 9\n"), ["1:1"], "nine lines")
+    Assertion.eq(_review("target = function_definition\nwhere.min_lines = 2\n"), ["1:1", "10:1"], "two lines")
+    Assertion.eq(_review("target = function_definition\nwhere.min_lines = 10\n"), [], "ten lines")
+    Assertion.eq(_demo_codes("node_forbid", "node = loop\nwhere.min_lines = 4\n"), ["5:5"], "node_forbid")
+    Assertion.eq(_demo_codes("node_forbid", "node = loop\nwhere.min_lines = 5\n"), [], "node_forbid too short")
+    Assertion.eq(_demo_codes("node_metric", "target = function\nmeasure = lines\nmax = 1\nwhere.min_lines = 3\n"), ["1:1"], "node_metric items")
+
+
+def JT_where_positional_contexts() -> None:
+    """
+        A unit with a `node_contexts(node)` method gives positional contexts (`in_loop` of the demo unit) that
+        `where.context` and `where.not_context` select, in union with the contexts of the ancestor kinds
+        (`function`); without the method, only the ancestor kinds count.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(_review("target = statement\nwhere.context = in_loop\n"), ["6:9", "7:9"], "positional context")
+    Assertion.eq(_review("target = statement\nwhere.not_context = in_loop\n"), ["2:5", "3:5", "4:5"], "positional not_context")
+    Assertion.eq(_review("target = statement\nwhere.context = function\n"), ["2:5", "3:5", "4:5", "6:9", "7:9"], "ancestor context")
+    Assertion.eq(_demo_codes("node_metric", "target = function\nmeasure = count:statement\nmax = 1\nwhere.context = in_loop\n"), ["1:1"], "node_metric counted nodes")
+    tree: Any = SimpleNamespace(kind="function", children=[])
+    vocabulary: Any = DEMO.languages[0].frontend.resolve().vocabulary
+    node: Any = SimpleNamespace(kind="statement")
+    Assertion.eq(node_contexts((tree,), vocabulary), frozenset({"function"}), "ancestor kinds only")
+    Assertion.eq(node_contexts((tree,), vocabulary, SimpleNamespace(), node), frozenset({"function"}), "unit without the method")
+    unit: Any = SimpleNamespace(node_contexts=lambda item: frozenset({"in_loop"}) if item is node else frozenset())
+    Assertion.eq(node_contexts((tree,), vocabulary, unit, node), frozenset({"function", "in_loop"}), "union with the unit contexts")
+
+
+def JT_where_filters_c_unchanged() -> None:
+    """
+        On C, the selection is unchanged without the new keys, and `where.field.<name>` / `where.min_lines` filter the
+        C nodes the same way (enumeration and string fields, lines).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    code: bytes = b"int f(void)\n{\n    return 0;\n}\nstatic char g(void)\n{\n    return 1;\n}\nint h(void) { return 2; }\n"
+    check: str = "[check:x]\nkind = manual_review\ntarget = function_definition\ndetection = manual\n"
+    Assertion.eq(_keys(_run(check, {"a.c": code})), ["a.c:1:1:x", "a.c:5:1:x", "a.c:9:1:x"], "no filter")
+    Assertion.eq(_keys(_run(check + "where.storage = static\n", {"a.c": code})), ["a.c:5:1:x"], "storage")
+    Assertion.eq(_keys(_run(check + "where.field.return_type = int\n", {"a.c": code})), ["a.c:1:1:x", "a.c:9:1:x"], "string field")
+    Assertion.eq(_keys(_run(check + "where.min_lines = 2\n", {"a.c": code})), ["a.c:1:1:x", "a.c:5:1:x"], "min_lines")
+    forbid: str = "[check:x]\nkind = node_forbid\nnode = return_statement\nwhere.context = function_body\n"
+    Assertion.eq(len(_run(forbid, {"a.c": code})), 3, "C contexts")
+
+
+def JT_manual_review_label() -> None:
+    """
+        On an addon language, `{name}` of `manual_review` is the name of the node, else its source text on one line,
+        cut at 40 characters with `...`; `node_label` reads the pattern a node binds (`binding`) before the node.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {
+        "a.demo": "fn f(a)\n    call   g\n    print " + "a" * 50 + "\nend\n",
+        ".JCCS/rules/team/ask.ini": DEMO_RULE.format(kind="manual_review", body="detection = manual\ntarget = statement\nquestion = <{name}>"),
+    }
+    result: CheckResult = run_check(files, addons=(DEMO,), only=("project:team/ask",))
+    long: str = ("print " + "a" * 50)[:37] + "..."
+    Assertion.eq([item.message.split(": ", 1)[1] for item in result.diagnostics], ["<call g>", f"<{long}>"], "labels")
+    Assertion.eq(len(long), 40, "label length")
+    token: Any = SimpleNamespace(offset=6, text="{a, b}")
+    pattern: Any = SimpleNamespace(first=token, last=token, fields={})
+    unit: Any = SimpleNamespace(source=SimpleNamespace(text="const {a, b} = x;"))
+    declarator: Any = SimpleNamespace(first=token, last=SimpleNamespace(offset=15, text="x"), fields={"binding": pattern})
+    Assertion.eq(node_label(unit, declarator), "{a, b}", "pattern label")
+    Assertion.eq(node_label(unit, SimpleNamespace(first=None, last=None, fields={})), "<anonymous>", "no text")
+    Assertion.eq(node_label(unit, SimpleNamespace(first=None, last=None, fields={"name": "named"})), "named", "name first")
 
 
 # ---------------------------------------------------------------------------

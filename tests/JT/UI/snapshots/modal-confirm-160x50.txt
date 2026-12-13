@@ -12,7 +12,7 @@
      REVIEW  C-O4:meaning    src/bad.c:1:1             Is the name of src/bad.c (and of its folders) English, clear, precise, explicit and
      REVIEW  C-F1            src/bad.c:8:1             Does 'main' do only one thing, at one level of abstraction, with a single reason to
      REVIEW  C-F2:meaning    src/bad.c:8:1             Does the name 'main' define the task the function executes, in English?
-     REVIEW  C-L2:level      src/bad.c:11:1            indentation of 0 space(s), expected 4
+     REVIEW  C-L2:level      src/bad.c:11:1            indentation of 0 space(s), expected 4                                                 safe
      REVIEW  C-O3:logical_e  src/main.c:1:1            Does src/main.c match a single logical entity, grouping only related functions?
      REVIEW  C-O4:meaning    src/main.c:1:1            Is the name of src/main.c (and of its folders) English, clear, precise, explicit and
      REVIEW  C-F1            src/main.c:8:1            Does 'add' do only one thing, at one level of abstraction, with a single reason to c

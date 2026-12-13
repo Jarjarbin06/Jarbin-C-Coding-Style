@@ -48,7 +48,7 @@ class CppFrontend(LanguageFrontend):
     """
 
     name = LANGUAGE
-    version = "1"
+    version = "2"
     layers = frozenset({Layer.REPOSITORY, Layer.TEXT, Layer.TOKENS, Layer.SYNTAX, Layer.PROJECT})
     vocabulary = VOCABULARY
     _digest_index: tuple[Any, LanguageIndex | None] | None = None

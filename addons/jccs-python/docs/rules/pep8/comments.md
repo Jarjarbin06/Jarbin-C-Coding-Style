@@ -155,9 +155,9 @@ PEP 8: each line of a block comment starts with a # and a single space; extra # 
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `hashes` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `hashes` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -196,9 +196,9 @@ PEP 8: comments should be complete sentences; a capitalized first word shows whe
 
 Checks:
 
-| Check     | Severity | Detection   | Fix    |
-|-----------|----------|-------------|--------|
-| `capital` | `info`   | `heuristic` | `none` |
+| Check     | Severity | Detection   | Fix      |
+|-----------|----------|-------------|----------|
+| `capital` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

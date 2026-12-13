@@ -2,8 +2,8 @@
 
 Code:    addons/jccs-python/
 Plans:   18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
-         25-inline-suppression.md
-Checked: 2026-12-11
+         25-inline-suppression.md, 28-fix-coverage.md
+Checked: 2026-12-13
 Status:  partial (1.0.0 implemented; step 7, native suppression forms of 1.1.0, left)
 Version: jccs-python 1.0.0
 Prefix:  PYTHON-
@@ -377,16 +377,22 @@ file maps to one guide statement.
 | `python:fix_blank_lines`              | safe   | Every `python:blank_lines` aspect                                                               | `nl` tokens only                                       |
 | `python:reindent`                     | safe   | `multiple`, `over_indented`, `tabs`, `mixed` (whole block, tab stops of 8 as Python reads them) | tree unchanged or refused                              |
 | `python:fix_continuation`             | safe   | Continuation aspects except `backslash`                                                         | whitespace inside brackets only                        |
-| `python:fix_comment`                  | safe   | `inline_gap`, `inline_start`, `block_start`, `block_hashes`                                     | comment text modulo whitespace unchanged               |
+| `python:fix_comment`                  | safe   | `inline_gap`, `inline_start`, `block_start` (not `block_hashes`: E266 has no fixer, PYTHON-25)  | comment text modulo whitespace unchanged               |
 | `python:triple_double_quotes`         | safe   | `'''` to `"""` when the string holds no `"""` and does not end with `"`                         | tree unchanged                                         |
 | `python:remove_trailing_comma`        | safe   | `same_line_redundant`                                                                           | tree unchanged                                         |
 | `python:split_imports`                | unsafe | `one_per_line`                                                                                  | tree changes (one `Import` per name)                   |
-| `python:compare_singleton`            | unsafe | `none_equality`, `bool_equality`, `not_is`                                                      | tree changes; `==` and `is` differ for custom `__eq__` |
-| `python:remove_semicolon`             | unsafe | `semicolon`                                                                                     | tree unchanged; kept unsafe, PYTHON-19                 |
+| `python:compare_singleton`            | unsafe | `none_equality`, `bool_equality`, `not_is`                                                      | tree changes; proven by its expected tree              |
+| `python:remove_semicolon`             | safe   | `semicolon`, `semicolon_compound`; compound statement bodies refused                            | tree unchanged                                         |
 
 - Safe means: listed `fix = safe` in the rule and proven by the verifier on every application (PYTHON-19). Fixes that
   change names, operators or statements are `unsafe` and never applied by `--fix` (plan 07).
 - No fixer for naming, docstring content, imports order, lambdas or line length: they need human choices.
+- `PYPEP8-E266` (`block_hashes`) has no fixer: `python:fix_comment` does not collapse a run of `#` (PYTHON-25). Its fix
+  is P-09 of plan 28.
+- `python:compare_singleton` keeps the parentheses an operand needs (`(a or b) == None` to `(a or b) is None`), puts the
+  singleton on the right (`None != a` to `a is not None`), and proposes an edit only when the new text parses to the
+  tree of the file with the comparison replaced (plan 28, D-04). `==` and `is` still differ for a custom `__eq__`, so
+  it stays unsafe.
 - Every fixer is idempotent and checked by `check_fixers` on the rule examples (plan 21 §6).
 
 ## 7. Rulesets
@@ -507,7 +513,7 @@ statements, trailing commas, strings
 |---------------|-------|---------------------------------------|-------------------------------------------------|-------|-----|-----------------------------------------|-----|
 | `PYPEP8-E701` | E701  | `statements/colon_compound`           | Other Recommendations ("generally discouraged") | info  | A   | `statements` `colon_compound`           | -   |
 | `PYPEP8-P401` | -     | `statements/multi_clause_one_line`    | Other Recommendations ("never")                 | minor | A   | `statements` `multi_clause_one_line`    | -   |
-| `PYPEP8-E702` | E702  | `statements/semicolon_compound`       | Other Recommendations                           | minor | A   | `statements` `semicolon_compound`       | -   |
+| `PYPEP8-E702` | E702  | `statements/semicolon_compound`       | Other Recommendations                           | minor | A   | `statements` `semicolon_compound`       | S   |
 | `PYPEP8-P501` | -     | `trailing_commas/singleton_parens`    | When to Use Trailing Commas                     | info  | A   | `trailing_commas` `singleton_parens`    | -   |
 | `PYPEP8-P502` | -     | `trailing_commas/one_item_per_line`   | When to Use Trailing Commas                     | info  | H   | `trailing_commas` `multiline_missing`   | -   |
 | `PYPEP8-P503` | -     | `trailing_commas/not_on_closing_line` | When to Use Trailing Commas                     | minor | A   | `trailing_commas` `same_line_redundant` | S   |
@@ -522,7 +528,7 @@ comments and docstrings
 | `PYPEP8-E261` | E261  | `comments/inline_gap`           | Comments > Inline Comments                           | minor | A   | `comments` `inline_gap`, min 2                    | S   |
 | `PYPEP8-E262` | E262  | `comments/inline_start`         | Comments > Inline Comments                           | minor | A   | `comments` `inline_start`                         | S   |
 | `PYPEP8-E265` | E265  | `comments/block_start`          | Comments > Block Comments                            | minor | A   | `comments` `block_start`                          | S   |
-| `PYPEP8-E266` | E266  | `comments/block_hashes`         | Comments > Block Comments                            | minor | A   | `comments` `block_hashes`                         | S   |
+| `PYPEP8-E266` | E266  | `comments/block_hashes`         | Comments > Block Comments                            | minor | A   | `comments` `block_hashes`                         | -   |
 | `PYPEP8-P701` | -     | `comments/sentences`            | Comments                                             | info  | H   | `comments` `sentence_case`                        | -   |
 | `PYPEP8-P702` | -     | `comments/up_to_date`           | Comments                                             | info  | M   | manual, target `file`                             | -   |
 | `PYPEP8-P703` | -     | `comments/english`              | Comments                                             | info  | M   | manual, target `file`                             | -   |
@@ -629,7 +635,7 @@ expressions, layout, whitespace
 | `PYGOOGLE-X7`  | `expressions/threading`         | 2.18 Threading                              | info  | M   | manual, target `file`                                                                                                | -   |
 | `PYGOOGLE-L1`  | `layout/line_length`            | 3.2 Line length                             | minor | A   | `line_length` `code`, `@max_line_length` 80, exempt `import`, `url_or_path_comment`, `long_string`, `pylint_comment` | -   |
 | `PYGOOGLE-L2`  | `layout/no_backslash`           | 3.2 Line length                             | minor | A   | `continuation` `backslash`, `with_backslash_min` 3                                                                   | -   |
-| `PYGOOGLE-L3`  | `layout/semicolons`             | 3.1 Semicolons                              | minor | A   | `statements` `semicolon`                                                                                             | U   |
+| `PYGOOGLE-L3`  | `layout/semicolons`             | 3.1 Semicolons                              | minor | A   | `statements` `semicolon`                                                                                             | S   |
 | `PYGOOGLE-L4`  | `layout/parentheses`            | 3.3 Parentheses                             | minor | A   | `statements` `redundant_parens`                                                                                      | -   |
 | `PYGOOGLE-L5`  | `layout/four_spaces`            | 3.4 Indentation                             | minor | A   | `indentation` `multiple`, size 4                                                                                     | S   |
 | `PYGOOGLE-L6`  | `layout/no_tabs`                | 3.4 Indentation                             | minor | A   | `indentation` `tabs`                                                                                                 | S   |
@@ -914,7 +920,7 @@ the target (`JT_RUNS_PYTHON_Performance`), loose enough to avoid timing flakines
 | `PYTHON-16` | Self-test            | Six cases shipped with the distribution (section 9)                                                                                                                                                                                                                                | implemented |
 | `PYTHON-17` | Interpreter          | Frontend `version` carries the interpreter minor; results depend on it                                                                                                                                                                                                             | implemented |
 | `PYTHON-18` | Cross-file           | No facts, no link, no `PROJECT` layer in 1.0.0; first-party detection from paths in `hints`                                                                                                                                                                                        | implemented |
-| `PYTHON-19` | Fix safety           | Safe only for layout fixers and tree-preserving quote and comma fixes; every application verified; others unsafe                                                                                                                                                                   | implemented |
+| `PYTHON-19` | Fix safety           | Safe only for layout fixers and tree-preserving quote, comma and semicolon fixes; every application verified; others unsafe                                                                                                                                                        | implemented |
 | `PYTHON-20` | Target version       | `auto`: lowest lower bound of `requires-python` in `pyproject.toml`, else the running interpreter; newer than the interpreter refused                                                                                                                                              | implemented |
 | `PYTHON-21` | Doc line length      | `PYPEP8-W505` active by default at 72 columns, as PEP 8 states                                                                                                                                                                                                                     | implemented |
 | `PYTHON-22` | Line length defaults | 79 for `pep8`, 80 for `google`; 99 only in `python:relaxed`                                                                                                                                                                                                                        | implemented |

@@ -11,13 +11,14 @@ from sources.configs.project import ProjectConfig
 from sources.constants import GLOB_STRENGTH
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import run_plan
-from sources.fixers.engine import collect_fixes, fix_file
+from sources.enums import FixApplicability
+from sources.fixers.engine import FixOptions, collect_fixes, fix_file, fix_project
 from sources.fixers.model import Fix
 from sources.fixers.verify import syntax_health, whitespace_only
 from sources.languages.c.frontend import CFrontend, CVerifier
 from sources.languages.frontend import Health, LanguageFrontend, TextUnit, TokenVerifier, Unit, Verifier
 from sources.languages.kinds import VANILLA_KINDS, Claim, KindRegistry, KindSpec
-from sources.languages.make.frontend import MakeFrontend
+from sources.languages.make.frontend import MakeFrontend, MakeVerifier, logical_lines, make_stream
 from sources.languages.registry import LanguageRegistry
 from sources.rules.catalog import RuleCatalog
 from tests.JT.helpers import suite_exit_code
@@ -276,7 +277,9 @@ def JT_token_verifier() -> None:
 def JT_no_verifier_no_fix() -> None:
     """
         Through the fix engine, a fix of a file whose language has no verifier is rejected with the language named
-        (Make, and a test-only language `demo`), while the same fix of a C file is applied (plan 20, LANG-09).
+        (a test-only language `demo`), while the same fix of a C file is applied (plan 20, LANG-09); the same fix of a
+        Makefile goes to the Make verifier (plan 28, C11), which refuses it: make keeps the trailing whitespace of a
+        line it reads.
 
         Returns
         ----------
@@ -289,7 +292,7 @@ def JT_no_verifier_no_fix() -> None:
     Assertion.eq((content, len(applied), rejected), (b"int a;\nint b;\n", 1, ()), "C fix not applied")
     make_project: ProjectContext = build_project_context({"Makefile": TRAILING})
     content, applied, rejected = fix_file(plan, make_project, "Makefile", [_trailing_fix(plan, "Makefile")])
-    Assertion.eq((content, applied, [item.reason for item in rejected]), (TRAILING, (), ["the make language has no fix verifier"]), "Make fix applied")
+    Assertion.eq((content, applied, [item.reason for item in rejected]), (TRAILING, (), ["the fix would change a line that make reads"]), "Make fix applied")
     demo: KindSpec = KindSpec("demo:text", "demo", "text", (Claim("*.demo", GLOB_STRENGTH),), package="other")
     languages: LanguageRegistry = LanguageRegistry((CFrontend(), MakeFrontend(), _DemoFrontend()), KindRegistry((*VANILLA_KINDS, demo)))
     demo_project: ProjectContext = build_project_context({"notes.demo": TRAILING, "a.c": TRAILING}, languages=languages)
@@ -299,6 +302,94 @@ def JT_no_verifier_no_fix() -> None:
     Assertion.eq((content, applied, [item.reason for item in rejected]), (TRAILING, (), ["the demo language has no fix verifier"]), "fix of a language without verifier applied")
     content, applied, _ = fix_file(plan, demo_project, "a.c", [_trailing_fix(plan, "a.c")])
     Assertion.eq((content, len(applied)), (b"int a;\nint b;\n", 1), "C fix in a project with the test language")
+
+
+# ---------------------------------------------------------------------------
+# Make verifier
+# ---------------------------------------------------------------------------
+
+# Makefile compared by the Make verifier: an assignment, a comment, a rule with a continued recipe, a define block.
+MAKEFILE: str = "NAME = prog\n# Build it.\n\nall:\n\tcc main.c \\\n\t-o $(NAME)\n\ndefine HELP\nUsage:\n\nmake all\nendef\n"
+
+
+def _make(text: str) -> TextUnit:
+    """
+        Text unit of a Makefile.
+
+        Parameters
+        ----------
+        text : str
+            Content.
+
+        Returns
+        ----------
+        TextUnit
+            The unit.
+    """
+    return TextUnit(build_source_file("Makefile", text.encode("utf-8")))
+
+
+def JT_make_verifier() -> None:
+    """
+        Plan 28, C11: the Make frontend has a verifier that compares logical lines. CRLF line ends, blank lines outside
+        `define` blocks and the trailing whitespace of comments may change; a recipe, an assignment (trailing whitespace
+        included), a line of a `define` block, a continuation or a lone carriage return may not. `comments_only` also
+        accepts a changed comment; health counts the logical lines that are not comments.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    verifier: Any = MakeFrontend().verifier()
+    Assertion(isinstance(verifier, MakeVerifier), "Make frontend verifier")
+    before: TextUnit = _make(MAKEFILE)
+    accepted: dict[str, str] = {
+        "unchanged": MAKEFILE,
+        "crlf": MAKEFILE.replace("\n", "\r\n"),
+        "blank line": MAKEFILE.replace("prog\n", "prog\n\n\n"),
+        "comment trailing space": MAKEFILE.replace("# Build it.", "# Build it.  "),
+    }
+    for label, text in accepted.items():
+        Assertion.eq(verifier.same_program(before, _make(text)), None, f"refused: {label}")
+        Assertion.eq(verifier.same_program(_make(text), before), None, f"refused back: {label}")
+    refused: dict[str, str] = {
+        "assignment trailing space": MAKEFILE.replace("= prog", "= prog "),
+        "recipe": MAKEFILE.replace("\tcc", "    cc"),
+        "joined continuation": MAKEFILE.replace(" \\\n\t-o", " -o"),
+        "define blank line": MAKEFILE.replace("Usage:\n\n", "Usage:\n"),
+        "lone carriage return": MAKEFILE.replace("prog\n", "prog\r"),
+        "comment": MAKEFILE.replace("Build it.", "Build all."),
+    }
+    for label, text in refused.items():
+        Assertion.eq(verifier.same_program(before, _make(text)), "the fix would change a line that make reads", f"accepted: {label}")
+    Assertion.eq(verifier.same_program(before, _make(refused["comment"]), proofs=("comments_only",)), None, "comments_only")
+    Assertion.eq(verifier.same_program(before, _make(refused["recipe"]), proofs=("comments_only", "unknown")), "the fix would change a line that make reads", "unknown proof")
+    Assertion.eq(verifier.health(before), Health(0, 8), "health")
+    Assertion.eq(logical_lines("a = 1 \\\r\n  2\r\nb:\n"), ["a = 1 \\\n  2", "b:"], "logical lines")
+    Assertion.eq([kind for kind, _ in make_stream(MAKEFILE)], ["line", "comment", "line", "recipe", "line", "define", "define", "define", "define"], "stream kinds")
+
+
+def JT_make_safe_fix() -> None:
+    """
+        Plan 28, V-60: through the fix engine, the safe C-G6 fix of the make set converts the CRLF line ends of a
+        Makefile, and with unsafe fixes the header comes in the next pass; a second run changes nothing.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    rules: tuple[str, ...] = ("jccs:make/global_scope/line_endings", "jccs:make/global_scope/file_header")
+    plan: ActivePlan = build_plan(CATALOG, ProjectConfig(), only=rules)
+    source: bytes = b"all:\r\n\tcc main.c\r\n"
+    safe: Any = fix_project(plan, {"Makefile": source})
+    Assertion.eq(safe.contents["Makefile"], b"all:\n\tcc main.c\n", "line endings")
+    both: Any = fix_project(plan, {"Makefile": source}, options=FixOptions(applicability=frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE})))
+    fixed: str = both.contents["Makefile"].decode("utf-8")
+    Assertion(fixed.startswith("##\n## EPITECH PROJECT, ") and fixed.endswith("##\n\nall:\n\tcc main.c\n") and "\r" not in fixed, f"header: {fixed!r}")
+    again: Any = fix_project(plan, {"Makefile": both.contents["Makefile"]}, options=FixOptions(applicability=frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE})))
+    Assertion(not any(file.changed for file in again.files), "a second run changed the Makefile")
 
 
 # ---------------------------------------------------------------------------

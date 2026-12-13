@@ -14,7 +14,7 @@ the official checker of any of them.
 | [**Epitech C Coding Style**](epitech/README.md) | `jccs:epitech` | `c` | `C-` | 42 | Yes |
 | [GNU Coding Standards](gnu/README.md) | `jccs:gnu` | `c` | `CGNU-` | 49 | No |
 | [Linux kernel coding style](linux/README.md) | `jccs:linux` | `c` | `CLINUX-` | 32 | No |
-| [Makefile rules of the **Epitech C Coding Style**](make/README.md) | `jccs:make` | `make` | `C-` | 2 | Yes |
+| [Makefile rules of the **Epitech C Coding Style**](make/README.md) | `jccs:make` | `make` | `C-` | 3 | Yes |
 
 ## Rule IDs and codes
 

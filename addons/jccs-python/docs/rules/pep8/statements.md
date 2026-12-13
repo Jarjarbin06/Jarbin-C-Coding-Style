@@ -21,14 +21,14 @@ One statement per line keeps the structure of the code visible in its indentatio
 | Detection     | `automatic`                                                      |
 | Applies to    | `python:source`, `python:stub`                                   |
 | Guide section | Whitespace in Expressions and Statements > Other Recommendations |
-| Safe fix      | No                                                               |
+| Safe fix      | Yes                                                              |
 | Since         | 2.0.0                                                            |
 
 Checks:
 
 | Check   | Severity | Detection   | Fix    |
 |---------|----------|-------------|--------|
-| `colon` | `info`   | `automatic` | `none` |
+| `colon` | `info`   | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -62,14 +62,14 @@ One statement per line makes each statement easy to read, to debug and to change
 | Detection     | `automatic`                                                      |
 | Applies to    | `python:source`, `python:stub`                                   |
 | Guide section | Whitespace in Expressions and Statements > Other Recommendations |
-| Safe fix      | No                                                               |
+| Safe fix      | Yes                                                              |
 | Since         | 2.0.0                                                            |
 
 Checks:
 
 | Check       | Severity | Detection   | Fix    |
 |-------------|----------|-------------|--------|
-| `semicolon` | `minor`  | `automatic` | `none` |
+| `semicolon` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -102,14 +102,14 @@ Folding several clauses on one line each hides the branches of the statement and
 | Detection     | `automatic`                                                      |
 | Applies to    | `python:source`, `python:stub`                                   |
 | Guide section | Whitespace in Expressions and Statements > Other Recommendations |
-| Safe fix      | No                                                               |
+| Safe fix      | Yes                                                              |
 | Since         | 2.0.0                                                            |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `clause` | `minor`  | `automatic` | `none` |
+| `clause` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 

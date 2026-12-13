@@ -1,5 +1,6 @@
 import os
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -1205,8 +1206,9 @@ def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, l
     for file in run.outcome.files:
         for rejected in file.rejected:
             _trace(services, settings, log, "WARNING", f"{file.path}: fix {rejected.fix.kind} rejected: {rejected.reason}")
+    counts: Counter[str] = Counter(path for file in run.outcome.files for fix in file.applied for path in fix.paths)
     for path in run.written:
-        count: int = sum(1 for record in run.report.fixes if record.path == path)
+        count: int = counts[path]
         _trace(services, settings, log, "INFO", f"fixed {path} ({count} fix(es))")
     for path, reason in run.failed:
         services.stderr.write(f"jccs: error: cannot rewrite {path}: {reason}\n")

@@ -76,15 +76,15 @@ invisible to them.
 | Detection     | `automatic`                            |
 | Applies to    | `c`, `h`                               |
 | Guide section | 5.1 Formatting Your Source Code        |
-| Safe fix      | No                                     |
+| Safe fix      | Yes                                    |
 | Since         | 2.0.0                                  |
 
 Checks:
 
 | Check          | Severity | Detection   | Fix    |
 |----------------|----------|-------------|--------|
-| `name_column`  | `major`  | `automatic` | `none` |
-| `brace_column` | `major`  | `automatic` | `none` |
+| `name_column`  | `major`  | `automatic` | `safe` |
+| `brace_column` | `major`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -140,10 +140,10 @@ reading the body, and upper-case names such as NODE_NUM tie each sentence to a p
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `missing`  | `minor`  | `automatic` | `none` |
-| `contents` | `info`   | `manual`    | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `missing`  | `minor`  | `automatic` | `unsafe` |
+| `contents` | `info`   | `manual`    | `none`   |
 
 Code that follows the rule:
 

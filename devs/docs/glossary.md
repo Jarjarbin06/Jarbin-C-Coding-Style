@@ -7,7 +7,7 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-13
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -124,7 +124,7 @@ One line per term used in the code, with the symbol that defines it.
 | fixer               | Turns a diagnostic into edits                                                                              | `sources/fixers/base.py:Fixer`                          |
 | conflict            | Two edits that overlap or touch ambiguously; the lower-priority fix is dropped                             | `sources/fixers/conflicts.py:conflicts`                 |
 | rejected fix        | A fix the verification refused; reported as `jccs/fix-rejected`                                            | `sources/fixers/engine.py:RejectedFix`                  |
-| pass                | One analyse-and-fix round; at most 5                                                                       | `sources/fixers/engine.py:MAX_PASSES`                   |
+| pass                | One analyse-and-fix round; at most 5, up to 20 while multi-file fixes still apply                          | `sources/fixers/engine.py:MAX_PASSES`                   |
 | journal             | Copy of the originals and a manifest saved before `--fix` writes                                           | `sources/fixers/journal.py:create_journal`              |
 | interactive session | `--fix -i`: one question per verified fix, file by file; only accepted fixes written                       | `sources/fixers/interactive.py:fix_project_interactive` |
 | declined fix        | Fix answered `n` (or refused alone); never asked again in the session                                      | `sources/fixers/interactive.py:fix_key`                 |
@@ -132,6 +132,7 @@ One line per term used in the code, with the symbol that defines it.
 | fix decision        | `pending`, `accepted` or `skipped` of one fix, of a file (`a`, `z`) or of every file (`A`, `Z`)            | `sources/enums.py:FixDecision`                          |
 | fix item state      | `pending`, `accepted`, `skipped` or `rejected` (refused by the verification or left out by a conflict)     | `sources/enums.py:FixItemState`                         |
 | hunk                | Unified diff of one fix alone, 3 lines of context, shown before the question                               | `sources/subcommands/check/interactive.py:fix_hunk`     |
+| multi-file fix      | Fix whose edits also change other files (`Edit.path`); verified per file, applied and rolled back whole    | `sources/fixers/model.py:Fix.extra_edits`               |
 
 ## 5. Commands and environment
 

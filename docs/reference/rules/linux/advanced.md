@@ -30,11 +30,11 @@ allocators check the size multiplication for overflow, which a hand-written prod
 
 Checks:
 
-| Check            | Severity | Detection   | Fix    |
-|------------------|----------|-------------|--------|
-| `structure_name` | `info`   | `heuristic` | `none` |
-| `cast`           | `info`   | `heuristic` | `none` |
-| `array`          | `info`   | `heuristic` | `none` |
+| Check            | Severity | Detection   | Fix      |
+|------------------|----------|-------------|----------|
+| `structure_name` | `info`   | `heuristic` | `unsafe` |
+| `cast`           | `info`   | `heuristic` | `unsafe` |
+| `array`          | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -87,11 +87,11 @@ shared macros keep one idea written one way across the code base.
 
 Checks:
 
-| Check           | Severity | Detection   | Fix    |
-|-----------------|----------|-------------|--------|
-| `array_size`    | `info`   | `heuristic` | `none` |
-| `sizeof_field`  | `info`   | `heuristic` | `none` |
-| `local_variant` | `info`   | `heuristic` | `none` |
+| Check           | Severity | Detection   | Fix      |
+|-----------------|----------|-------------|----------|
+| `array_size`    | `info`   | `heuristic` | `unsafe` |
+| `sizeof_field`  | `info`   | `heuristic` | `none`   |
+| `local_variant` | `info`   | `heuristic` | `none`   |
 
 Code that follows the rule:
 
@@ -142,12 +142,12 @@ conditions turn into crashes for users who ask the kernel to panic on any warnin
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `panic`        | `info`   | `heuristic` | `none` |
-| `bug`          | `major`  | `automatic` | `none` |
-| `warn_on_once` | `info`   | `heuristic` | `none` |
-| `warn_lightly` | `info`   | `heuristic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `panic`        | `info`   | `heuristic` | `none`   |
+| `bug`          | `major`  | `automatic` | `none`   |
+| `warn_on_once` | `info`   | `heuristic` | `unsafe` |
+| `warn_lightly` | `info`   | `heuristic` | `none`   |
 
 Code that follows the rule:
 

@@ -83,8 +83,9 @@ MAKE_FINDINGS: set[tuple[str, int, int, str, str]] = {
 
 def JT_make_set_rules() -> None:
     """
-        `jccs:make` (language make, prefix `C-`, default, follows `c=epitech`) holds C-G1 (`makefile_header`) and
-        C-F3 (`columns`) for Makefiles; the epitech C-G1 and C-F3 apply to C files only.
+        `jccs:make` (language make, prefix `C-`, default, follows `c=epitech`) holds C-G1 (`makefile_header`), C-F3
+        (`columns`) and C-G6 (`carriage_return`, safe fix, plan 28 V-60) for Makefiles; the epitech C-G1 and C-F3 apply
+        to C files only.
 
         Returns
         ----------
@@ -97,6 +98,9 @@ def JT_make_set_rules() -> None:
     columns = CATALOG.rules["jccs:make/functions/number_of_columns"]
     Assertion.eq((header.code, header.language, header.applies_to, [check.id for check in header.checks]), ("C-G1", "make", frozenset({"make"}), ["makefile_header"]), "make C-G1")
     Assertion.eq((columns.code, columns.language, columns.applies_to, [check.id for check in columns.checks]), ("C-F3", "make", frozenset({"make"}), ["columns"]), "make C-F3")
+    endings = CATALOG.rules["jccs:make/global_scope/line_endings"]
+    Assertion.eq((endings.code, endings.language, [(check.id, check.fix.value, check.fix_kind) for check in endings.checks]),
+                 ("C-G6", "make", [("carriage_return", "safe", "normalize_line_endings")]), "make C-G6")
     for rule_id in ("jccs:epitech/global_scope/file_header", "jccs:epitech/functions/number_of_columns"):
         Assertion.eq(CATALOG.rules[rule_id].applies_to, frozenset({"c", "h"}), f"{rule_id} applies to Makefiles")
     Assertion.eq([check.id for check in CATALOG.rules["jccs:epitech/global_scope/file_header"].checks], ["c_header"], "epitech C-G1 checks")
@@ -119,7 +123,8 @@ def JT_make_selectors() -> None:
         (SelectedRule("jccs:epitech/functions/number_of_columns", "columns"), SelectedRule("jccs:make/functions/number_of_columns", "columns")), "C-F3:columns",
     )
     Assertion.eq(CATALOG.resolve("C-G1:makefile_header"), (SelectedRule("jccs:make/global_scope/file_header", "makefile_header"),), "C-G1:makefile_header")
-    Assertion.eq(CATALOG.resolve("jccs:make/*"), (SelectedRule("jccs:make/functions/number_of_columns"), SelectedRule("jccs:make/global_scope/file_header")), "make set group")
+    Assertion.eq(CATALOG.resolve("jccs:make/*"), (SelectedRule("jccs:make/functions/number_of_columns"), SelectedRule("jccs:make/global_scope/file_header"),
+                                                  SelectedRule("jccs:make/global_scope/line_endings")), "make set group")
     multi: frozenset[str] = multi_check_rules(CATALOG.rules.values())
     Assertion({"jccs:epitech/global_scope/file_header", "jccs:make/global_scope/file_header"} <= multi, "C-G1 shown without its check")
     Assertion(not {"jccs:epitech/functions/number_of_columns", "jccs:make/functions/number_of_columns"} & multi, "C-F3 shown with its check")

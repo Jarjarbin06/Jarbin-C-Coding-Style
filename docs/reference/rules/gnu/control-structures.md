@@ -23,15 +23,15 @@ shows the chain of conditions as the compiler reads it.
 | Detection     | `automatic`                                        |
 | Applies to    | `c`, `h`                                           |
 | Guide section | 5.3 Clean Use of C Constructs                      |
-| Safe fix      | No                                                 |
+| Safe fix      | Yes                                                |
 | Since         | 2.0.0                                              |
 
 Checks:
 
-| Check            | Severity | Detection   | Fix    |
-|------------------|----------|-------------|--------|
-| `nested_if_else` | `major`  | `automatic` | `none` |
-| `else_if`        | `major`  | `automatic` | `none` |
+| Check            | Severity | Detection   | Fix      |
+|------------------|----------|-------------|----------|
+| `nested_if_else` | `major`  | `automatic` | `unsafe` |
+| `else_if`        | `major`  | `automatic` | `safe`   |
 
 Code that follows the rule:
 
@@ -97,9 +97,9 @@ the order things happen.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `assignment` | `minor`  | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `assignment` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

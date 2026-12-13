@@ -26,9 +26,9 @@ __all__ tells users and tools which names are supported, and which are internal 
 
 Checks:
 
-| Check | Severity | Detection   | Fix    |
-|-------|----------|-------------|--------|
-| `all` | `info`   | `heuristic` | `none` |
+| Check | Severity | Detection   | Fix      |
+|-------|----------|-------------|----------|
+| `all` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

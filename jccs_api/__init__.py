@@ -29,7 +29,7 @@ __all__ = [
 API_VERSION: int = 1
 
 # Additions made to API_VERSION since its first release; incremented with every new public name (API-S3).
-API_REVISION: int = 0
+API_REVISION: int = 1
 
 
 def require(revision: int | tuple[int, int]) -> None:

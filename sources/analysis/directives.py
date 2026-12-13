@@ -107,6 +107,56 @@ class MacroDefinition:
     body: tuple[Token, ...]
     directive: Directive
 
+    @property
+    def code(self) -> tuple[Token, ...]:
+        """
+            Significant tokens of the replacement list: neither trivia nor line splices (plan 28, C10).
+
+            Returns
+            ----------
+            tuple[Token, ...]
+                The tokens, in order.
+        """
+        return tuple(token for token in self.body if not token.is_trivia and token.kind is not TokenKind.LINE_SPLICE)
+
+    @property
+    def parameter_tokens(self) -> tuple[Token, ...]:
+        """
+            Tokens of the parameter names of a function-like macro, `...` included (plan 28, C10).
+
+            Returns
+            ----------
+            tuple[Token, ...]
+                The tokens, in order (empty for an object-like macro).
+        """
+        if self.parameters is None:
+            return ()
+        operand: tuple[Token, ...] = self.directive.operand_tokens
+        names: list[Token] = []
+        for token in operand[2:]:
+            if token.text == ")":
+                break
+            if token.text != ",":
+                names.append(token)
+        return tuple(names)
+
+    def parameter_uses(self, name: str | None = None) -> tuple[Token, ...]:
+        """
+            Identifier tokens of the replacement list that name a parameter (plan 28, C10).
+
+            Parameters
+            ----------
+            name : str | None
+                Only the uses of this parameter (None: of every parameter).
+
+            Returns
+            ----------
+            tuple[Token, ...]
+                The tokens, in order (empty for an object-like macro).
+        """
+        names: frozenset[str] = frozenset(self.parameters or ()) if name is None else frozenset({name}) & frozenset(self.parameters or ())
+        return tuple(token for token in self.code if token.kind is TokenKind.IDENTIFIER and token.text in names)
+
 
 @dataclass(frozen=True, slots=True)
 class Include:

@@ -8,6 +8,7 @@ from jccs_api.fixers import Edit, FixContext
 from jccs_api.testing import run_fix
 from jccs_cpp.addon import ADDON
 from jccs_cpp.fixers import FIXERS
+from jccs_cpp.fixers.common import whitespace_edits
 from jccs_cpp.fixers.tokens import guard_name
 from jccs_cpp.verifier import CppVerifier
 
@@ -17,7 +18,8 @@ from ..helpers import analyse, source, suite_exit_code
 def _fix(kind: str, text: str, line: int, column: int, parameters: Mapping[str, Any] | None = None, path: str = "sample.cpp",
          data: Mapping[str, Any] | None = None) -> str:
     """
-        Text after the edits one fixer proposes for a diagnostic at a position.
+        Text after the edits one fixer proposes for a diagnostic at a position, when the per-fix proof of the fixer
+        holds (`Fixer.proof`, run by JCCS before it proposes a fix of a fixer that names its proofs).
 
         Parameters
         ----------
@@ -45,9 +47,12 @@ def _fix(kind: str, text: str, line: int, column: int, parameters: Mapping[str, 
     diagnostic: Any = SimpleNamespace(location=SimpleNamespace(line=line, column=column), data=MappingProxyType(dict(data or {})))
     context: FixContext = FixContext(source(text, path), None, diagnostic, MappingProxyType(dict(parameters or {})))
     edits: tuple[Edit, ...] = fixer.propose(context)
+    fixed: str = text
     for edit in sorted(edits, reverse=True):
-        text = text[:edit.start] + edit.replacement + text[edit.end:]
-    return text
+        fixed = fixed[:edit.start] + edit.replacement + fixed[edit.end:]
+    if edits and fixer.declared_proofs() and not fixer.proof(context, fixed):
+        return text
+    return fixed
 
 
 def _safe(before: str, after: str) -> bool:
@@ -71,7 +76,8 @@ def _safe(before: str, after: str) -> bool:
 
 def JT_fixers_declared() -> None:
     """
-        Every fixer of plan 24 section 8 (the vanilla `strip_trailing_whitespace` aside) exists, for `cpp` only.
+        Every fixer of plan 24 section 8 (the vanilla `strip_trailing_whitespace` aside) and of plan 28 section 8 exists,
+        for `cpp` only.
 
         Returns
         ----------
@@ -80,7 +86,12 @@ def JT_fixers_declared() -> None:
     """
     Assertion.eq(sorted(item.kind for item in FIXERS), sorted([
         "reindent", "place_braces", "fix_spacing", "blank_lines", "use_nullptr", "remove_void_parameter", "move_const", "add_include_guard",
-        "namespace_comment", "use_preincrement", "add_braces", "sort_includes",
+        "namespace_comment", "use_preincrement", "add_braces", "sort_includes", "comment_template", "convert_comment_style", "split_statements",
+        "punctuation_operator", "float_literal", "virtual_specifiers", "add_explicit", "named_cast", "typedef_to_using", "split_declaration",
+        "simplify_condition", "return_parentheses", "rename", "digit_separators", "drop_enum_values", "order_initializers", "default_member_initializer",
+        "struct_to_class", "vexing_parse", "value_initialize", "leading_return_type", "make_smart_pointer", "make_inline", "add_default_case",
+        "include_form", "include_own_header", "add_undef", "wrap_comment", "const_reference_parameter", "mark_fallthrough", "virtual_destructor",
+        "add_constinit", "member_initializer_list", "default_member_initializers", "unnamed_namespace", "range_for", "move_include",
     ]), "kinds")
     Assertion(all(item.languages == ("cpp",) for item in FIXERS), "languages")
 
@@ -125,6 +136,65 @@ def JT_place_braces_and_spacing() -> None:
     Assertion.eq(_fix("fix_spacing", "int *p;\n", 1, 1, {"pointer_attach": "type"}), "int *p;\n", "wrong position")
     blank: str = "int f() {\n\n  return 0;\n}\n"
     Assertion.eq(_fix("blank_lines", blank, 2, 1, {"at_block_start": "forbid"}), "int f() {\n  return 0;\n}\n", "blank")
+
+
+def JT_split_statements() -> None:
+    """
+        `cpp:split_statements` moves a statement to a line of its own at the indentation of the first statement of the
+        line (tabs and CRLF kept, after a `/* */` comment too); it refuses the first statement, a one-line block, a
+        line that starts with a label or a comment spanning lines, and a position with no statement; idempotent and
+        accepted by the verifier.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = "void f()\n{\n    int x = 7; char* p = nullptr;\n}\n"
+    fixed: str = _fix("split_statements", text, 3, 16)
+    Assertion.eq(fixed, "void f()\n{\n    int x = 7;\n    char* p = nullptr;\n}\n", "split")
+    Assertion(_safe(text, fixed), "verifier")
+    Assertion.eq(_fix("split_statements", fixed, 4, 5), fixed, "idempotent")
+    Assertion.eq(_fix("split_statements", "void f()\r\n{\r\n\tf();f();\r\n}\r\n", 3, 6), "void f()\r\n{\r\n\tf();\r\n\tf();\r\n}\r\n", "tab, CRLF, no gap")
+    Assertion.eq(_fix("split_statements", "void f()\n{\n  f(); /* c */ g();\n}\n", 3, 16), "void f()\n{\n  f(); /* c */\n  g();\n}\n", "after a comment")
+    Assertion.eq(_fix("split_statements", "void f()\n{\n  /* c */ f(); g();\n}\n", 3, 16), "void f()\n{\n  /* c */ f();\n  g();\n}\n", "leading comment")
+    refused: dict[str, tuple[str, int, int]] = {
+        "first statement": ("void f()\n{\n  f(); g();\n}\n", 3, 3),
+        "one-line block": ("void f()\n{\n  if (a) { f(); g(); }\n}\n", 3, 17),
+        "one-line function body": ("void f() { f(); g(); }\n", 1, 17),
+        "closing brace on the line": ("void f()\n{\n  f(); g(); }\n", 3, 8),
+        "label first": ("void f(int x)\n{\n  switch (x) {\n  case 0: f(); g(); break;\n  }\n}\n", 4, 16),
+        "comment spanning lines": ("void f()\n{\n  /* a\n  */ f(); g();\n}\n", 4, 11),
+        "no statement there": ("void f()\n{\n  f(); g();\n}\n", 3, 6),
+        "macro body": ("#define M() do { f(); g(); } while (0)\n", 1, 23),
+    }
+    for name, (before, line, column) in refused.items():
+        Assertion.eq(_fix("split_statements", before, line, column), before, name)
+
+
+def JT_whitespace_edits_keep_words_apart() -> None:
+    """
+        A safe whitespace edit that leaves no whitespace between two word tokens (identifier, keyword, number,
+        alternative operator token) is refused: `a and b` never becomes `aand b`, `int bitand r` never `intbitand r`.
+        Gaps next to a punctuator, a gap kept as whitespace and adjacent removals are judged on the edited text.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = "if (a and b) b = 2;"
+    Assertion.eq(whitespace_edits(text, ((5, 6, ""),)), (), "a and b refused")
+    Assertion.eq(whitespace_edits(text, ((9, 10, ""),)), (), "and b refused")
+    Assertion.eq(whitespace_edits("x = 1 or 2;", ((5, 6, ""),)), (), "number and keyword refused")
+    Assertion.eq(whitespace_edits("int  x;", ((3, 4, ""), (4, 5, ""))), (), "adjacent removals refused")
+    Assertion.eq(whitespace_edits("a  and b", ((1, 2, ""), (2, 3, " "))), (Edit(1, 2, ""),), "one space kept")
+    Assertion.eq(whitespace_edits("int *p;", ((3, 4, ""), (4, 4, " "))), (Edit(3, 4, ""), Edit(4, 4, " ")), "punctuator gap")
+    Assertion.eq(whitespace_edits("f (x);", ((1, 2, ""),)), (Edit(1, 2, ""),), "call gap")
+    Assertion.eq(_fix("fix_spacing", "int bitand r = a;\n", 1, 5, {"pointer_attach": "type"}), "int bitand r = a;\n", "bitand declarator kept")
+    fixed: str = _fix("fix_spacing", "int & r = a;\n", 1, 5, {"pointer_attach": "type"})
+    Assertion.eq(fixed, "int& r = a;\n", "& declarator attached")
+    Assertion.eq(_fix("fix_spacing", fixed, 1, 4, {"pointer_attach": "type"}), fixed, "idempotent")
 
 
 def JT_unsafe_token_fixers() -> None:
@@ -173,7 +243,8 @@ def JT_include_guard() -> None:
 
 def JT_sort_includes() -> None:
     """
-        One block of includes sorted into the Google groups with blank lines between them.
+        One block of includes sorted into the Google groups with blank lines between them; the groups are those of
+        `cpp:include_order` (an angled `.h` header is a C system header, plan 28 C-49).
 
         Returns
         ----------
@@ -182,8 +253,8 @@ def JT_sort_includes() -> None:
     """
     text: str = '#include "foo/server/bar.h"\n#include <vector>\n#include "foo/server/fooserver.h"\n#include <sys/types.h>\n#include <absl/strings/str_cat.h>\n\nint x;\n'
     fixed: str = _fix("sort_includes", text, 2, 1, {}, "foo/server/fooserver.cc")
-    Assertion.eq(fixed, '#include "foo/server/fooserver.h"\n\n#include <sys/types.h>\n\n#include <vector>\n\n#include <absl/strings/str_cat.h>\n\n'
-                        '#include "foo/server/bar.h"\n\nint x;\n', "sorted")
+    Assertion.eq(fixed, '#include "foo/server/fooserver.h"\n\n#include <absl/strings/str_cat.h>\n#include <sys/types.h>\n\n#include <vector>\n\n'
+                        '#include "foo/server/bar.h"\n\nint x;\n', "sorted in the groups of cpp:include_order")
     Assertion.eq(_fix("sort_includes", fixed, 1, 1, {}, "foo/server/fooserver.cc"), fixed, "idempotent")
 
 
@@ -201,6 +272,98 @@ def JT_safe_fix_run() -> None:
     Assertion.eq(result.files["a.cc"], "int Sum(int a, int b) {\n  if (a)\n    return a+b;\n  return a;\n}\n", "fixed (a+b: same spacing on both sides is fine)")
     Assertion(result.converged, "converged")
 
+
+def JT_split_statements_run() -> None:
+    """
+        `jccs check --fix` splits the statements of CPPCORE-NL20 with the core ruleset and reaches a file without
+        NL20 findings; the one-line block is left as it is.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = "void g(int x)\n{\n    int y = 7; char* p = nullptr;\n    g(y); ++y; g(x);\n    if (x) { g(1); g(2); }\n}\n"
+    result = run_fix({"a.cpp": text}, "[rulesets]\ncpp = core\n", (ADDON,), ("cpp",), only=("CPPCORE-NL20",))
+    Assertion.eq(result.files["a.cpp"], "void g(int x)\n{\n    int y = 7;\n    char* p = nullptr;\n    g(y);\n    ++y;\n    g(x);\n"
+                 "    if (x) { g(1); g(2); }\n}\n", "fixed")
+    Assertion(result.converged, "converged")
+
+
+def JT_comment_whitespace_run() -> None:
+    """
+        `jccs check --fix` strips the trailing whitespace of `//` and `/* */` comments for CPPGOOGLE-L13 (C-43).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = "int Answer() {\n  // hello \t\n  /* a  \n   * b\t\n   */\n  return 42;\n}\n"
+    result = run_fix({"a.cc": text}, "[rulesets]\ncpp = google\n", (ADDON,), ("cpp",), only=("CPPGOOGLE-L13",))
+    Assertion.eq(result.files["a.cc"], "int Answer() {\n  // hello\n  /* a\n   * b\n   */\n  return 42;\n}\n", "fixed")
+    Assertion(result.converged, "converged")
+
+
+
+def _fallback(kind: str, text: str, line: int, column: int, data: Mapping[str, Any] | None = None) -> str:
+    """
+        Text after the unsafe fallback of a fixer of a safe check (plan 28, C4), when its proof holds.
+
+        Parameters
+        ----------
+        kind : str
+            Kind of the fixer.
+        text : str
+            The C++ text.
+        line : int
+            Line of the diagnostic.
+        column : int
+            Column of the diagnostic.
+        data : Mapping[str, Any] | None
+            Data of the diagnostic.
+
+        Returns
+        ----------
+        str
+            The fixed text (unchanged when the fixer proposes no fallback).
+    """
+    fixer: Any = next(item for item in FIXERS if item.kind == kind)
+    diagnostic: Any = SimpleNamespace(location=SimpleNamespace(line=line, column=column), data=MappingProxyType(dict(data or {})))
+    context: FixContext = FixContext(source(text), None, diagnostic, MappingProxyType({}))
+    edits: tuple[Edit, ...] = fixer.fallback(context)
+    fixed: str = text
+    for edit in sorted(edits, reverse=True):
+        fixed = fixed[:edit.start] + edit.replacement + fixed[edit.end:]
+    return fixed if edits and fixer.fallback_proof(context, fixed) else text
+
+
+def JT_layout_fallbacks() -> None:
+    """
+        C-44 and C-50: a tab in a comment becomes a space and a tab in a string `\\t` (raw strings kept), and a brace
+        after a `//` comment joins its header; each only as the unsafe fallback of its safe check.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(_fallback("reindent", "  // a\tb\n", 1, 7), "  // a b\n", "comment")
+    Assertion.eq(_fallback("reindent", 'const char* s = "x\ty";\n', 1, 19), 'const char* s = "x\\ty";\n', "string")
+    Assertion.eq(_fallback("reindent", "char c = '\t';\n", 1, 11), "char c = '\\t';\n", "character")
+    Assertion.eq(_fallback("reindent", 'auto r = R"(x\ty)";\n', 1, 14), 'auto r = R"(x\ty)";\n', "raw string")
+    Assertion.eq(_fallback("reindent", "\tint x;\n", 1, 1), "\tint x;\n", "whitespace has a safe fix")
+    Assertion.eq(_fix("reindent", "  // a\tb\n", 1, 7), "  // a\tb\n", "no safe edit")
+    brace: dict[str, str] = {"value": "same_line"}
+    text: str = "void f()  // note\n{\n}\n"
+    Assertion.eq(_fix("place_braces", text, 2, 1, data=brace), text, "no safe edit for the brace")
+    Assertion.eq(_fallback("place_braces", text, 2, 1, brace), "void f() {  // note\n}\n", "brace before the comment")
+    shared: str = "void f()  // note\n{ g(); }\n"
+    Assertion.eq(_fallback("place_braces", shared, 2, 1, brace), shared, "code after the brace")
+    run: Any = run_fix({"a.cc": "namespace n {\n\nvoid f()  // note\n{\n  // a\tb\n}\n\n}  // namespace n\n"}, "[rulesets]\ncpp = google\n", (ADDON,), ("cpp",),
+                       only=("CPPGOOGLE-L3", "CPPGOOGLE-L5"), unsafe=True)
+    Assertion.eq(run.files["a.cc"], "namespace n {\n\nvoid f() {  // note\n  // a b\n}\n\n}  // namespace n\n", "end to end")
+    Assertion(all(fix.applicability.value == "unsafe" for fix in run.applied), "unsafe fallbacks")
 
 # ---------------------------------------------------------------------------
 # Run

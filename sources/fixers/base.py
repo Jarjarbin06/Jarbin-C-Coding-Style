@@ -6,6 +6,17 @@ from sources.analysis.unit import CUnit
 from sources.constants import BREAK_KINDS
 from sources.enums import TokenKind
 from sources.fixers.model import Edit, FixContext
+from sources.fixers.verify import stream_proof
+
+
+# Name of the proof of the fixers that declare `proves_comments_only` without naming their proofs.
+COMMENTS_ONLY_PROOF: str = "comments_only"
+
+# Name recorded on a fallback fix that passed `Fixer.fallback_proof` (plan 28, C4).
+FALLBACK_PROOF: str = "fallback_proof"
+
+# Name of the default proof of a safe fix, which every verifier checks: it needs no per-fix check.
+WHITESPACE_PROOF: str = "whitespace_only"
 
 
 class Fixer(ABC):
@@ -24,11 +35,22 @@ class Fixer(ABC):
             Languages whose files the fixer can fix (`*`: every language; plan 21, REG-11). Empty means the languages
             of the addon that declares it (every language for an addon without one); vanilla fixers name theirs. A
             check whose `fix.kind` names a fixer that does not accept the rule's language is refused at load.
+        proves_comments_only : bool
+            Whether the fixer itself proves that its edits change comments and layout only (the documentation
+            templates); its fixes are then also accepted in a language without a `Verifier` (Make), whose files are
+            otherwise never changed by a fix. Kept for compatibility: it stands for `proofs = ("comments_only",)`.
+        proofs : tuple[str, ...]
+            Named proofs its edits pass (plan 28, C2), checked on each fix alone by `proof` before the fix is proposed
+            (unsafe fixes, and safe fixes with a proof other than `whitespace_only`). The C stream proofs are
+            `sources/fixers/verify.py:STREAM_PROOFS`; the verifier of C also accepts a batch of safe fixes under them
+            ("safe with proof"). A fix of a language without a `Verifier` is accepted only with a proof.
     """
 
     kind: str = ""
     description: str = ""
     languages: tuple[str, ...] = ()
+    proves_comments_only: bool = False
+    proofs: tuple[str, ...] = ()
 
     @abstractmethod
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -45,6 +67,81 @@ class Fixer(ABC):
             tuple[Edit, ...]
                 The edits (empty when the diagnostic cannot be fixed).
         """
+
+    def declared_proofs(self) -> tuple[str, ...]:
+        """
+            Named proofs of the fixer: `proofs`, or `comments_only` for a fixer that only sets `proves_comments_only`.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The names (empty: the verifier of the language is the only proof).
+        """
+        if self.proofs:
+            return self.proofs
+        return (COMMENTS_ONLY_PROOF,) if self.proves_comments_only else ()
+
+    def proof(self, context: FixContext, after: str) -> bool:
+        """
+            Per-fix proof hook (plan 28, C2): whether the edits of one fix, applied alone, pass the proofs of the fixer.
+            The engine calls it on every unsafe fix and every safe fix with a proof other than `whitespace_only`, and
+            does not propose a fix that fails. Default: the C stream proofs of `declared_proofs` on a C file (True
+            without a declared proof, and for a file of another language, whose fixer overrides this method to prove
+            its edits). A fixer with a proof that is not a stream normalisation overrides it.
+
+            Parameters
+            ----------
+            context : FixContext
+                File (text before the fix), diagnostic and check parameters.
+            after : str
+                Text of the file with the edits of the fix applied.
+
+            Returns
+            ----------
+            bool
+                True when the proof holds.
+        """
+        names: tuple[str, ...] = self.declared_proofs()
+        if not names or names == (WHITESPACE_PROOF,) or context.unit is None:
+            return True
+        return stream_proof(context.source.text, after, names)
+
+    def fallback(self, context: FixContext) -> tuple[Edit, ...]:
+        """
+            Unsafe fallback of a fixer of a `fix = safe` check (plan 28, C4): edits proposed only with
+            `--unsafe-fixes`, when `propose` found no safe edit. The fix then carries the `unsafe` applicability.
+            Default: none.
+
+            Parameters
+            ----------
+            context : FixContext
+                File, diagnostic and check parameters.
+
+            Returns
+            ----------
+            tuple[Edit, ...]
+                The edits (empty: no fallback).
+        """
+        return ()
+
+    def fallback_proof(self, context: FixContext, after: str) -> bool:
+        """
+            Per-fix proof of a fallback fix (plan 28, C2 and C4), checked before it is proposed. Default: False, so a
+            fallback is never proposed without a proof of its own (FIXES-02): a fixer with a fallback overrides it.
+
+            Parameters
+            ----------
+            context : FixContext
+                File (text before the fix), diagnostic and check parameters.
+            after : str
+                Text of the file with the fallback edits applied.
+
+            Returns
+            ----------
+            bool
+                True when the proof holds.
+        """
+        return False
 
 
 def leading_whitespace(line: Line) -> str:

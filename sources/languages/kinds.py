@@ -14,6 +14,9 @@ KIND_SEPARATOR: str = ":"
 # Value of `applies_to` meaning every kind of every language, `other` included.
 ANY_KIND: str = "any"
 
+# Characters with a special meaning in a glob: the rest of a pattern is literal (`Claim.specificity`).
+GLOB_SPECIAL_CHARACTERS: frozenset[str] = frozenset("*?[]")
+
 
 @dataclass(frozen=True, slots=True)
 class Claim:
@@ -51,11 +54,28 @@ class Claim:
         if self.strength == NAME_STRENGTH:
             return PurePosixPath(path).name == self.pattern
         if self.strength == GLOB_STRENGTH:
-            if self.pattern.startswith("*.") and "/" not in self.pattern and not set(self.pattern[2:]) & set("*?["):
-                return PurePosixPath(path).suffix.lower() == self.pattern[1:].lower()
+            if self.pattern.startswith("*.") and "/" not in self.pattern and not set(self.pattern[2:]) & GLOB_SPECIAL_CHARACTERS:
+                tail: str = self.pattern[1:].lower()
+                if "." not in tail[1:]:
+                    return PurePosixPath(path).suffix.lower() == tail
+                name: str = PurePosixPath(path).name.lower()
+                return len(name) > len(tail) and name.endswith(tail)
             return match_glob(path, self.pattern) or ("/" not in self.pattern and match_glob(PurePosixPath(path).name, self.pattern))
         line: bytes = head.split(b"\n", 1)[0]
         return line.startswith(b"#!") and self.pattern.encode("utf-8") in line.split(b"/")[-1].split()
+
+    @property
+    def specificity(self) -> int:
+        """
+            How specific the claim is: the number of literal characters of its pattern (`*.d.ts` is 5, `*.ts` is 3).
+            Between equal-strength claims of the kinds of one language, the most specific one wins (`assign_kind`).
+
+            Returns
+            ----------
+            int
+                The number of characters of the pattern that are not glob wildcards.
+        """
+        return sum(1 for character in self.pattern if character not in GLOB_SPECIAL_CHARACTERS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,7 +279,8 @@ def assign_kind(path: str, head: bytes = b"", *, registry: KindRegistry = VANILL
                 files: Iterable[tuple[str, str]] = ()) -> str:
     """
         Kind of a file (plan 20, section 3.3): the first matching `[files]` glob, else the strongest claim of the
-        checked languages (a vanilla kind wins a tie), else `other`.
+        checked languages (a vanilla kind wins a tie; between the kinds of one language, the most specific claim wins
+        a tie, so `*.d.ts` beats `*.ts`), else `other`.
 
         Parameters
         ----------
@@ -291,15 +312,16 @@ def assign_kind(path: str, head: bytes = b"", *, registry: KindRegistry = VANILL
             if resolved and len(resolved) == 1:
                 kind: str = next(iter(resolved))
                 return kind if registry.language_of(kind) in checked else OTHER_KIND
-    best: tuple[int, int, str] | None = None
-    for order, spec in enumerate(registry.kinds.values()):
+    best: tuple[int, int, int, str, str] | None = None
+    for spec in registry.kinds.values():
         if spec.language not in checked:
             continue
         for claim in spec.claims:
             if claim.strength == SHEBANG_STRENGTH and "." in PurePosixPath(path).name:
                 continue
             if claim.matches(path, head):
-                rank: tuple[int, int, str] = (claim.strength, 1 if spec.package == "jccs" else 0, spec.id)
-                if best is None or rank[:2] > best[:2]:
+                rank: tuple[int, int, int, str, str] = (claim.strength, 1 if spec.package == "jccs" else 0, claim.specificity, spec.language,
+                                                        spec.id)
+                if best is None or rank[:2] > best[:2] or (rank[:2] == best[:2] and rank[3] == best[3] and rank[2] > best[2]):
                     best = rank
-    return best[2] if best is not None else OTHER_KIND
+    return best[4] if best is not None else OTHER_KIND

@@ -27,9 +27,9 @@ but it is still needed when the preprocessor tests the value, so a match is a qu
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `define` | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `define` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

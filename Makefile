@@ -2,7 +2,8 @@
 # Jarbin-C-Coding-Style – Makefile
 # ============================================================
 # Usage:
-#   make install                         (venv + jccs launcher in ~/.local/bin)
+#   make install                         (venv + official addons + jccs launcher in ~/.local/bin)
+#   make install-addons                  (official addons only, editable, into .venv)
 #   make install PREFIX=/usr/local/bin   (launcher elsewhere; may need sudo)
 #   make install-bin / uninstall-bin     (launcher only)
 #   make tests                           (JCCS suite, then every official addon suite)
@@ -23,6 +24,11 @@ SCRIPT_NAME		:= Jarbin-C-Coding-Style
 # Default: ~/.local/bin for a user, /usr/local/bin when run as root (sudo), never root's own home.
 PREFIX			?= $(if $(filter 0,$(shell id -u)),/usr/local/bin,$(HOME)/.local/bin)
 
+# Official addons of the repository (plan 18, section 3.4): every addons/jccs-<name>/ folder with a pyproject.toml.
+ADDON_DIRS		:= $(patsubst %/pyproject.toml,%,$(wildcard addons/jccs-*/pyproject.toml))
+# Addons installed by `make install` and `make update`: every official addon but the sample, which is only a template.
+INSTALL_ADDON_DIRS	:= $(filter-out addons/jccs-sample,$(ADDON_DIRS))
+
 # Colors (safe for most terminals)
 GREEN           := \033[0;32m
 YELLOW          := \033[0;33m
@@ -40,20 +46,22 @@ NC              := \033[0m
 # ------------------------------------------------------------
 
 install:
-	@echo -e "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) Installing script$(NC)"
+	@echo -e "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) Installing package$(NC)"
 	@if ! command -v $(UV) >/dev/null 2>&1; then \
 		echo "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) UV not found. Installing it...$(NC)"; \
 		$(PYTHON) -m pip install --user uv || exit 1; \
 	fi
 	@$(UV) venv $(VENV)
 	@$(UV) sync
+	@make --no-print-directory install-addons
 	@make --no-print-directory install-bin
-	@echo -e "$(GREEN) [INSTALL] ($(SCRIPT_NAME)) Script installed$(NC)"
+	@echo -e "$(GREEN) [INSTALL] ($(SCRIPT_NAME)) Package installed$(NC)"
 
 update:
-	@echo -e "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) Updating script$(NC)"
+	@echo -e "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) Updating package$(NC)"
 	@$(UV) sync
-	@echo -e "$(GREEN) [INSTALL] ($(SCRIPT_NAME)) Script updated$(NC)"
+	@make --no-print-directory install-addons
+	@echo -e "$(GREEN) [INSTALL] ($(SCRIPT_NAME)) Package updated$(NC)"
 
 uninstall:
 	@echo -e "$(YELLOW) [UNINSTALL] ($(SCRIPT_NAME)) Uninstalling package$(NC)"
@@ -65,6 +73,13 @@ reinstall:
 	@echo -e "$(YELLOW) [REINSTALL] ($(SCRIPT_NAME)) Reinstalling package$(NC)"
 	@make --no-print-directory uninstall install
 	@echo -e "$(GREEN) [REINSTALL] ($(SCRIPT_NAME)) Package reinstalled$(NC)"
+
+# `uv sync` removes packages the lock file does not list, so `install` and `update` install the addons after it.
+# Editable installs follow the checkout; --no-deps because their only dependency is this checkout, already installed.
+install-addons:
+	@echo -e "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) Installing the official addons: $(notdir $(INSTALL_ADDON_DIRS))$(NC)"
+	@$(UV) pip install --quiet --python $(VENV)/bin/python --no-deps $(foreach dir,$(INSTALL_ADDON_DIRS),--editable $(dir))
+	@echo -e "$(GREEN) [INSTALL] ($(SCRIPT_NAME)) Official addons installed$(NC)"
 
 install-bin:
 	@echo -e "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) Installing the jccs launcher in $(PREFIX)$(NC)"
@@ -79,9 +94,6 @@ uninstall-bin:
 # ------------------------------------------------------------
 # TESTS
 # ------------------------------------------------------------
-
-# Official addons of the repository (plan 18, section 3.4): every addons/jccs-<name>/ folder with a pyproject.toml.
-ADDON_DIRS		:= $(patsubst %/pyproject.toml,%,$(wildcard addons/jccs-*/pyproject.toml))
 
 tests:
 	@echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running unit tests (JarTest)$(NC)"
@@ -134,6 +146,6 @@ clean:
 # ------------------------------------------------------------
 
 .PHONY: \
-	install update uninstall reinstall install-bin uninstall-bin \
+	install update uninstall reinstall install-addons install-bin uninstall-bin \
 	tests tests-addons docs \
 	clean

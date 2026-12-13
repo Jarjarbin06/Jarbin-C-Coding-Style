@@ -34,11 +34,11 @@ from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.engine.examples import ExampleResult, run_rule_examples
 from sources.engine.outcome import Outcome
-from sources.enums import Layer
+from sources.enums import FixApplicability, Layer
 from sources.errors.addons import AddonLoadError
 from sources.errors.base import JccsError, error_message
 from sources.fixers.base import Fixer
-from sources.fixers.engine import FixOutcome, analysis_of, fix_project
+from sources.fixers.engine import FixOptions, FixOutcome, analysis_of, fix_project
 from sources.fixers.model import Fix
 from sources.languages.frontend import Health, LanguageFrontend, LanguageIndex, Unit, Verifier, Vocabulary
 from sources.languages.kinds import VANILLA_KIND_REGISTRY
@@ -365,10 +365,10 @@ def run_check(files: Mapping[str, str | bytes], config: str = "", addons: Sequen
 
 
 def run_fix(files: Mapping[str, str | bytes], config: str = "", addons: Sequence[Addon] = (), languages: Sequence[str] | None = None,
-            *, only: Sequence[str] = ()) -> FixResult:
+            *, only: Sequence[str] = (), unsafe: bool = False) -> FixResult:
     """
-        Run `jccs check --fix` on files held in memory (safe fixes only); nothing is written outside a temporary
-        project. Addons and languages work as in `run_check`; the fixers of the addons fix the files of their languages.
+        Run `jccs check --fix` on files held in memory (safe fixes only), or `jccs check --fix --unsafe-fixes` with
+        `unsafe` (API revision 1); nothing is written outside a temporary project. Addons and languages work as in `run_check`; the fixers of the addons fix the files of their languages.
 
         Parameters
         ----------
@@ -382,6 +382,8 @@ def run_fix(files: Mapping[str, str | bytes], config: str = "", addons: Sequence
             Languages to check, written to `[jccs] languages` (None: the configuration decides).
         only : Sequence[str]
             Selectors replacing the active rules.
+        unsafe : bool
+            Whether the unsafe fixes are applied too (`--unsafe-fixes`).
 
         Returns
         ----------
@@ -402,7 +404,8 @@ def run_fix(files: Mapping[str, str | bytes], config: str = "", addons: Sequence
         root: Path = Path(directory)
         _write_project(root, contents, text)
         report: CheckReport = _check_in(root, only, chosen)
-    outcome: FixOutcome = fix_project(report.plan, contents, analysis=analysis_of(report))
+    options: FixOptions = FixOptions(applicability=frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE})) if unsafe else FixOptions()
+    outcome: FixOutcome = fix_project(report.plan, contents, analysis=analysis_of(report), options=options)
     texts: dict[str, str] = {path: content.decode("utf-8", "surrogateescape") for path, content in outcome.contents.items()}
     applied: tuple[Fix, ...] = tuple(fix for file in outcome.files for fix in file.applied)
     return FixResult(MappingProxyType(texts), applied, outcome.converged, tuple(outcome.result.diagnostics))

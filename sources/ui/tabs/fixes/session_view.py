@@ -695,7 +695,8 @@ class SessionView(Vertical):
 
     def _recompute(self, paths: list[str]) -> None:
         """
-            Verify the files of a decision again in a `fix` job (shared lock, ui/04 UIK-24).
+            Verify the files of a decision again in a `fix` job (shared lock, ui/04 UIK-24), with the files multi-file
+            fixes link to them (`FixSession.linked`, plan 28 C6).
 
             Parameters
             ----------
@@ -711,6 +712,7 @@ class SessionView(Vertical):
         if self.session is None or not paths:
             return
         session: Any = self.session
+        paths = sorted(session.linked(paths))
         for path in paths:
             self.versions[path] = self.versions.get(path, 0) + 1
             self.recomputing[path] = self.versions[path]

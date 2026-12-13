@@ -42,9 +42,9 @@ broken and the program fails to link.
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `definitions` | `major`  | `automatic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `definitions` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -103,9 +103,9 @@ the top show the dependencies of a file at a glance.
 
 Checks:
 
-| Check          | Severity | Detection   | Fix    |
-|----------------|----------|-------------|--------|
-| `late_include` | `minor`  | `automatic` | `none` |
+| Check          | Severity | Detection   | Fix      |
+|----------------|----------|-------------|----------|
+| `late_include` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -148,9 +148,9 @@ is an undefined symbol at link time, or worse, a silent overload.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `own_header` | `minor`  | `heuristic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `own_header` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -450,9 +450,9 @@ say that the file comes from an include path.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `form` | `info`   | `heuristic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `form` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -560,9 +560,9 @@ variables only.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `static` | `info`   | `heuristic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `static` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

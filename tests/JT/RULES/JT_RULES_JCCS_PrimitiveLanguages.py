@@ -19,8 +19,8 @@ from tests.JT.LANG.demo_addon.addon import ADDON as DEMO
 # Vanilla primitives that accept every language whose frontend provides the layer they need (plan 21, section 4.2).
 GENERIC_PRIMITIVES: frozenset[str] = frozenset({"manual_review", "token_forbid", "node_forbid", "node_metric", "naming"})
 
-# Header of a custom rule of the test-only `demo` language (schema 4).
-DEMO_HEADER: str = "[rule]\nschema = 4\nid = build/sample\nlanguage = demo\nseverity = minor\n"
+# Header of a custom rule of the test-only `demo` language (schema 5).
+DEMO_HEADER: str = "[rule]\nschema = 5\nid = build/sample\nlanguage = demo\nseverity = minor\n"
 
 
 # Header of a custom Make rule (schema 4).
@@ -178,8 +178,8 @@ def JT_primitive_languages_refused() -> None:
 
 def JT_primitive_languages_safe_fix() -> None:
     """
-        `fix = safe` on a Make rule is refused (no verifier for Make, LANG-09); `fix = unsafe` is accepted, and C
-        keeps its safe fixes.
+        `fix = safe` on a Make rule is accepted since Make has a verifier (plan 28, C11; a language without one is
+        refused, LANG-09, `JT_fixer_safe_needs_verifier`); `fix = unsafe` is accepted, and C keeps its safe fixes.
 
         Returns
         ----------
@@ -187,7 +187,7 @@ def JT_primitive_languages_safe_fix() -> None:
             Nothing.
     """
     check: str = "[check:trailing]\nkind = text_regex\npattern = [ \\t]+$\nfix = {fix}\nfix.kind = strip_trailing_whitespace\n"
-    _error(MAKE_HEADER + check.format(fix="safe"), "fix = safe, but language make has no fix verifier")
+    Assertion.eq(_load(MAKE_HEADER + check.format(fix="safe")).checks[0].fix.value, "safe", "safe fix refused for make")
     Assertion.eq(_load(MAKE_HEADER + check.format(fix="unsafe")).checks[0].fix.value, "unsafe", "unsafe fix refused for make")
     c_rule: RuleDefinition = _load(MAKE_HEADER.replace("language = make\n", "") + check.format(fix="safe"))
     Assertion.eq((c_rule.language, c_rule.checks[0].fix.value), ("c", "safe"), "safe fix refused for c")
@@ -256,6 +256,55 @@ def JT_primitive_languages_vocabulary_refused() -> None:
     _demo_error(DEMO_HEADER + "[check:used]\nkind = node_forbid\nnode = statement\npattern.fields = value_used=false\n", "the virtual field 'value_used' exists for C only")
     _demo_error(DEMO_HEADER + "[check:space]\nkind = spacing\n", "Primitive jccs:spacing does not support language demo")
     _error(MAKE_HEADER.replace("language = make\n", "") + "[check:size]\nkind = node_metric\nmeasure = count:nope\nmax = 1\n", "unknown node kind 'nope' in measure 'count:nope'")
+
+
+def JT_primitive_languages_where_filters_accepted() -> None:
+    """
+        `where.field.<name>` (values kept as written, fields sorted by name) and `where.min_lines` load for the generic
+        node primitives, on an addon language and on C; a positional context of the vocabulary (`in_loop`) loads.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    review: RuleDefinition = _demo(DEMO_HEADER + "[check:ask]\nkind = manual_review\ntarget = statement\ndetection = manual\n"
+                                   "where.field.verb = call, print\nwhere.field.unknown_call = true\nwhere.min_lines = 2\nwhere.context = in_loop\n")
+    selection: Any = review.checks[0].selection
+    Assertion.eq(selection.fields, (("unknown_call", frozenset({"true"})), ("verb", frozenset({"call", "print"}))), "fields")
+    Assertion.eq((selection.min_lines, selection.contexts), (2, frozenset({"in_loop"})), "min_lines and context")
+    for kind, body in (("node_forbid", "node = statement\n"), ("node_metric", "target = function\nmeasure = lines\nmax = 3\n")):
+        rule: RuleDefinition = _demo(DEMO_HEADER + f"[check:one]\nkind = {kind}\n{body}where.field.verb = none\nwhere.min_lines = 1\n")
+        Assertion.eq((rule.checks[0].selection.fields, rule.checks[0].selection.min_lines), ((("verb", frozenset({"none"})),), 1), f"{kind} filters")
+    c_rule: RuleDefinition = _load(MAKE_HEADER.replace("language = make\n", "").replace("schema = 4", "schema = 5") + "[check:ask]\nkind = manual_review\ntarget = function_definition\ndetection = manual\nwhere.field.return_type = int\n")
+    Assertion.eq(c_rule.checks[0].selection.fields, (("return_type", frozenset({"int"})),), "C fields")
+    Assertion.eq(_demo(DEMO_HEADER + "[check:ask]\nkind = manual_review\ndetection = manual\n").checks[0].selection.fields, (), "no filter")
+
+
+def JT_primitive_languages_where_filters_refused() -> None:
+    """
+        An unknown `where.*` key, a field name that is not an identifier, a `min_lines` that is not a positive
+        integer, a filter the primitive does not accept, and a context the vocabulary does not list (for
+        `manual_review` too) are refused at load.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    check: str = "[check:ask]\nkind = manual_review\ntarget = statement\ndetection = manual\n"
+    _demo_error(DEMO_HEADER + check + "where.fields.verb = call\n", "Unknown key 'where.fields.verb'")
+    _demo_error(DEMO_HEADER + check + "where.min_line = 2\n", "Did you mean 'min_lines'?")
+    _demo_error(DEMO_HEADER + check + "where.field.1st = x\n", "Invalid key 'where.field.1st': the field name must be an identifier")
+    _demo_error(DEMO_HEADER + check + "where.field.a.b = x\n", "Invalid key 'where.field.a.b': the field name must be an identifier")
+    _demo_error(DEMO_HEADER + check + "where.field = x\n", "Invalid key 'where.field': the field name must be an identifier")
+    _demo_error(DEMO_HEADER + check + "where.min_lines = 0\n", "Invalid value for 'where.min_lines': expected a positive integer, not '0'")
+    _demo_error(DEMO_HEADER + check + "where.min_lines = many\n", "expected a positive integer, not 'many'")
+    _demo_error(DEMO_HEADER + "[check:goto]\nkind = token_forbid\nvalues = goto\nwhere.field.verb = call\n", "'where.field.verb' is not supported by token_forbid")
+    _demo_error(DEMO_HEADER + "[check:goto]\nkind = token_forbid\nvalues = goto\nwhere.min_lines = 2\n", "'where.min_lines' is not supported by token_forbid")
+    _demo_error(DEMO_HEADER + check + "where.context = in_loops\n", "'in_loops' is not a context of language demo")
+    _demo_error(DEMO_HEADER + check + "where.not_context = condition\n", "'condition' is not a context of language demo")
+    _error(MAKE_HEADER.replace("language = make\n", "") + "[check:ask]\nkind = manual_review\ntarget = function_definition\ndetection = manual\nwhere.context = in_loop\n", "Invalid value for 'where.context'")
 
 
 # ---------------------------------------------------------------------------

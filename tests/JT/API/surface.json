@@ -2,7 +2,7 @@
   "jccs_api": {
     "API_REVISION": {
       "kind": "constant",
-      "value": 0
+      "value": 1
     },
     "API_VERSION": {
       "kind": "constant",
@@ -590,11 +590,13 @@
       "fields": [
         "start",
         "end",
-        "replacement"
+        "replacement",
+        "path"
       ],
       "kind": "class",
       "members": {
         "end": "attribute",
+        "path": "attribute",
         "replacement": "attribute",
         "start": "attribute"
       }
@@ -618,16 +620,45 @@
         "source",
         "unit",
         "diagnostic",
-        "parameters"
+        "parameters",
+        "root",
+        "indent",
+        "project"
       ],
       "kind": "class",
       "members": {
         "diagnostic": "attribute",
         "eol": "property (self) -> str",
+        "indent": "attribute",
+        "insert_line": "method (self, number: int, text: str, level: int, *, base: str = '', after: bool = False) -> sources.fixers.model.Edit | None",
         "line": "method (self, number: int) -> sources.analysis.source.Line | None",
         "parameters": "attribute",
+        "project": "attribute",
+        "root": "attribute",
         "source": "attribute",
         "unit": "attribute"
+      }
+    },
+    "FixProject": {
+      "bases": [
+        "builtins.object"
+      ],
+      "kind": "class",
+      "members": {
+        "analyse": "method (self, source: sources.analysis.source.SourceFile) -> sources.languages.frontend.Unit | None",
+        "available": "property (self) -> bool",
+        "callers": "method (self, name: str) -> tuple[sources.fixers.project.NameUse, ...]",
+        "definitions": "method (self, name: str) -> tuple[sources.fixers.project.NameUse, ...]",
+        "files": "method (self, language: str | None = None, kinds: collections.abc.Iterable[str] = ()) -> tuple[sources.analysis.source.SourceFile, ...]",
+        "hints": "method (self, language: str | None = None) -> collections.abc.Mapping[str, typing.Any]",
+        "index": "method (self, language: str | None = None) -> sources.languages.frontend.LanguageIndex | None",
+        "is_used_outside": "method (self, name: str) -> bool",
+        "macro_names": "method (self) -> frozenset[str]",
+        "path": "property (self) -> str",
+        "resolve_include": "method (self, target: str, from_path: str | None = None) -> str | None",
+        "settings": "method (self, addon: str | None = None) -> collections.abc.Mapping[str, typing.Any]",
+        "unit": "method (self, path: str | None = None) -> sources.languages.frontend.Unit | None",
+        "uses": "method (self, name: str) -> tuple[sources.fixers.project.NameUse, ...]"
       }
     },
     "Fixer": {
@@ -636,10 +667,59 @@
       ],
       "kind": "class",
       "members": {
+        "declared_proofs": "method (self) -> tuple[str, ...]",
         "description": "attribute",
+        "fallback": "method (self, context: sources.fixers.model.FixContext) -> tuple[sources.fixers.model.Edit, ...]",
+        "fallback_proof": "method (self, context: sources.fixers.model.FixContext, after: str) -> bool",
         "kind": "attribute",
         "languages": "attribute",
-        "propose": "method (self, context: sources.fixers.model.FixContext) -> tuple[sources.fixers.model.Edit, ...]"
+        "proof": "method (self, context: sources.fixers.model.FixContext, after: str) -> bool",
+        "proofs": "attribute",
+        "propose": "method (self, context: sources.fixers.model.FixContext) -> tuple[sources.fixers.model.Edit, ...]",
+        "proves_comments_only": "attribute"
+      }
+    },
+    "IndentStyle": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "unit",
+        "tabs",
+        "tab_width",
+        "brace_levels"
+      ],
+      "kind": "class",
+      "members": {
+        "body": "method (self, base: str = '') -> str",
+        "brace": "method (self, base: str = '') -> str",
+        "brace_levels": "attribute",
+        "indentation": "method (self, level: int, base: str = '') -> str",
+        "step": "property (self) -> str",
+        "tab_width": "attribute",
+        "tabs": "attribute",
+        "unit": "attribute",
+        "width": "method (self, whitespace: str) -> int"
+      }
+    },
+    "NameUse": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "path",
+        "line",
+        "column",
+        "offset",
+        "function"
+      ],
+      "kind": "class",
+      "members": {
+        "column": "attribute",
+        "function": "attribute",
+        "line": "attribute",
+        "offset": "attribute",
+        "path": "attribute"
       }
     }
   },
@@ -778,6 +858,87 @@
         "token_names": "property (self) -> frozenset[str]",
         "trivia_kinds": "attribute"
       }
+    }
+  },
+  "jccs_api.naming": {
+    "CASE_STYLES": {
+      "kind": "alias",
+      "value": "('snake_case', 'upper_snake', 'upper_camel', 'lower_camel', 'k_camel', 'capitalized', 'cap_words')"
+    },
+    "KNOWN_ACRONYMS": {
+      "kind": "constant",
+      "value": [
+        "API",
+        "ASCII",
+        "CPU",
+        "CSS",
+        "CSV",
+        "DB",
+        "DNS",
+        "FTP",
+        "GPU",
+        "GUI",
+        "HTML",
+        "HTTP",
+        "HTTPS",
+        "ID",
+        "IO",
+        "IP",
+        "JS",
+        "JSON",
+        "JWT",
+        "OS",
+        "PDF",
+        "RAM",
+        "RGB",
+        "SQL",
+        "SSH",
+        "SSL",
+        "TCP",
+        "TLS",
+        "UDP",
+        "UI",
+        "URI",
+        "URL",
+        "UTF",
+        "UUID",
+        "XML",
+        "YAML"
+      ]
+    },
+    "NameParts": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "prefix",
+        "words",
+        "suffix",
+        "acronyms"
+      ],
+      "kind": "class",
+      "members": {
+        "acronyms": "attribute",
+        "prefix": "attribute",
+        "suffix": "attribute",
+        "words": "attribute"
+      }
+    },
+    "convert_case": {
+      "kind": "function",
+      "signature": "(name: str, style: str, *, prefix: str = '', suffix: str = '', keep_affixes: bool = True, allow_reserved: bool = False, acronyms: frozenset[str] | None = None) -> str | None"
+    },
+    "is_reserved_name": {
+      "kind": "function",
+      "signature": "(name: str) -> bool"
+    },
+    "split_name": {
+      "kind": "function",
+      "signature": "(name: str, acronyms: frozenset[str] | None = None) -> sources.fixers.case.NameParts | None"
+    },
+    "split_words": {
+      "kind": "function",
+      "signature": "(name: str, acronyms: frozenset[str] | None = None) -> tuple[str, ...]"
     }
   },
   "jccs_api.primitives": {
@@ -1035,7 +1196,7 @@
     },
     "run_fix": {
       "kind": "function",
-      "signature": "(files: collections.abc.Mapping[str, str | bytes], config: str = '', addons: collections.abc.Sequence[jccs_api.addon.Addon] = (), languages: collections.abc.Sequence[str] | None = None, *, only: collections.abc.Sequence[str] = ()) -> jccs_api.testing.FixResult"
+      "signature": "(files: collections.abc.Mapping[str, str | bytes], config: str = '', addons: collections.abc.Sequence[jccs_api.addon.Addon] = (), languages: collections.abc.Sequence[str] | None = None, *, only: collections.abc.Sequence[str] = (), unsafe: bool = False) -> jccs_api.testing.FixResult"
     }
   }
 }

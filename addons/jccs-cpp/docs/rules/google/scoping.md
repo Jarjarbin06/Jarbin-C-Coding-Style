@@ -384,9 +384,9 @@ the compiler check it, so no dynamic initialization runs on each thread.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `constinit` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `constinit` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 
@@ -434,9 +434,9 @@ where it is introduced.
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `initialized` | `info`   | `heuristic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `initialized` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

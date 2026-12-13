@@ -21,14 +21,14 @@ A lone trailing comma is easy to miss; the technically redundant parentheses mak
 | Detection     | `automatic`                                    |
 | Applies to    | `python:source`, `python:stub`                 |
 | Guide section | When to Use Trailing Commas                    |
-| Safe fix      | No                                             |
+| Safe fix      | Yes                                            |
 | Since         | 2.0.0                                          |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `parens` | `info`   | `automatic` | `none` |
+| `parens` | `info`   | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -59,14 +59,14 @@ trailing comma and the closing bracket on the next line.
 | Detection     | `heuristic`                                     |
 | Applies to    | `python:source`, `python:stub`                  |
 | Guide section | When to Use Trailing Commas                     |
-| Safe fix      | No                                              |
+| Safe fix      | Yes                                             |
 | Since         | 2.0.0                                           |
 
 Checks:
 
 | Check     | Severity | Detection   | Fix    |
 |-----------|----------|-------------|--------|
-| `missing` | `info`   | `heuristic` | `none` |
+| `missing` | `info`   | `heuristic` | `safe` |
 
 Code that follows the rule:
 

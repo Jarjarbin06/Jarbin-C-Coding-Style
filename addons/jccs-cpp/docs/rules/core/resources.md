@@ -77,9 +77,9 @@ type from being written twice.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `shared_from_new` | `info`   | `automatic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `shared_from_new` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -128,9 +128,9 @@ every new left is a question for the reader.
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `unique_from_new` | `info`   | `automatic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `unique_from_new` | `info`   | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

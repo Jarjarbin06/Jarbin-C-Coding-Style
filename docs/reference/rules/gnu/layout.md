@@ -33,14 +33,14 @@ makes them cut the function in two.
 | Detection     | `automatic`                                          |
 | Applies to    | `c`, `h`                                             |
 | Guide section | 5.1 Formatting Your Source Code                      |
-| Safe fix      | No                                                   |
+| Safe fix      | Yes                                                  |
 | Since         | 2.0.0                                                |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `opener` | `major`  | `automatic` | `none` |
+| `opener` | `major`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -91,14 +91,14 @@ since continuation lines are only known roughly, lines are reported as questions
 | Detection     | `heuristic`                                           |
 | Applies to    | `c`, `h`                                              |
 | Guide section | 5.1 Formatting Your Source Code                       |
-| Safe fix      | No                                                    |
+| Safe fix      | Yes                                                   |
 | Since         | 2.0.0                                                 |
 
 Checks:
 
 | Check   | Severity | Detection   | Fix    |
 |---------|----------|-------------|--------|
-| `level` | `info`   | `heuristic` | `none` |
+| `level` | `info`   | `heuristic` | `safe` |
 
 Arguments:
 
@@ -182,15 +182,15 @@ closing brace leaves one construct per line, as GNU indent and Emacs lay it out.
 | Detection     | `automatic`                                              |
 | Applies to    | `c`, `h`                                                 |
 | Guide section | 5.1 Formatting Your Source Code                          |
-| Safe fix      | No                                                       |
+| Safe fix      | Yes                                                      |
 | Since         | 2.0.0                                                    |
 
 Checks:
 
 | Check     | Severity | Detection   | Fix    |
 |-----------|----------|-------------|--------|
-| `opening` | `minor`  | `automatic` | `none` |
-| `closing` | `minor`  | `automatic` | `none` |
+| `opening` | `minor`  | `automatic` | `safe` |
+| `closing` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -316,14 +316,14 @@ make the indentation follow the nesting, and Emacs keeps that indentation.
 | Detection     | `automatic`                                                    |
 | Applies to    | `c`, `h`                                                       |
 | Guide section | 5.1 Formatting Your Source Code                                |
-| Safe fix      | No                                                             |
+| Safe fix      | Yes                                                            |
 | Since         | 2.0.0                                                          |
 
 Checks:
 
 | Check                   | Severity | Detection   | Fix    |
 |-------------------------|----------|-------------|--------|
-| `break_before_operator` | `minor`  | `automatic` | `none` |
+| `break_before_operator` | `minor`  | `automatic` | `safe` |
 | `precedence`            | `info`   | `manual`    | `none` |
 
 Code that follows the rule:
@@ -372,10 +372,10 @@ while declarations at the top of the file or in a header are checked together.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `extern`    | `major`  | `automatic` | `none` |
-| `prototype` | `major`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `extern`    | `major`  | `automatic` | `unsafe` |
+| `prototype` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -429,9 +429,9 @@ line, or several names on a single line, keeps every type next to its names.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `spanning` | `major`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `spanning` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from jccs_python.constants import CLOSING_BRACKETS, ERROR_KIND, FUNCTION_CLASSES, LAYOUT_KINDS, OPENING_BRACKETS
+from jccs_python.parsing import quiet_parse
 from jccs_python.tokens import RawToken
 
 
@@ -965,7 +966,7 @@ def _parse(text: str, target: tuple[int, int]) -> ast.Module | BaseException:
             The module, or the error (`SyntaxError`, `RecursionError`, `MemoryError`, `ValueError`, ...).
     """
     try:
-        return ast.parse(text, feature_version=target)
+        return quiet_parse(text, feature_version=target)
     except (SyntaxError, RecursionError, MemoryError, ValueError, UnicodeError, OverflowError) as error:
         return error
 

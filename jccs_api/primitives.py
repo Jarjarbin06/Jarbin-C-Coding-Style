@@ -5,6 +5,7 @@
 """
 from typing import Any
 
+from sources.analysis.project import ProjectContext
 from sources.enums import ArgumentType, Layer
 from sources.languages.view import ContextView, ProjectView
 from sources.rules.arguments import ArgumentSpec
@@ -27,7 +28,9 @@ __all__ = [
 
 def project_view(run: CheckRun) -> ProjectView:
     """
-        Read-only view of the project of a check run (plan 19, section 5.3).
+        Read-only view of the project of a check run (plan 19, section 5.3). The concrete types are tested first: the
+        `isinstance` check against the runtime-checkable `ProjectView` protocol is slow and only runs for another
+        project object.
 
         Parameters
         ----------
@@ -40,6 +43,9 @@ def project_view(run: CheckRun) -> ProjectView:
             The view: `root`, `files`, `unit`, `index`, `settings`.
     """
     project: Any = run.project
-    if isinstance(project, ProjectView):
+    kind: type = type(project)
+    if kind is ContextView:
         return project
-    return ContextView(project)
+    if kind is ProjectContext or not isinstance(project, ProjectView):
+        return ContextView(project)
+    return project

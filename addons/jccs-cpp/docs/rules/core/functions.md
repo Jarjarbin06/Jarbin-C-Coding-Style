@@ -28,9 +28,9 @@ copy.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `by_value` | `info`   | `heuristic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `by_value` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 

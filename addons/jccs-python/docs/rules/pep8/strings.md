@@ -21,14 +21,14 @@ PEP 8 makes no recommendation between single and double quotes, but asks to pick
 | Detection     | `heuristic`                             |
 | Applies to    | `python:source`, `python:stub`          |
 | Guide section | String Quotes                           |
-| Safe fix      | No                                      |
+| Safe fix      | Yes                                     |
 | Since         | 2.0.0                                   |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `quotes` | `info`   | `heuristic` | `none` |
+| `quotes` | `info`   | `heuristic` | `safe` |
 
 Code that follows the rule:
 
@@ -62,14 +62,14 @@ PEP 8: use the other quote character to avoid backslashes in the string, which i
 | Detection     | `automatic`                                  |
 | Applies to    | `python:source`, `python:stub`               |
 | Guide section | String Quotes                                |
-| Safe fix      | No                                           |
+| Safe fix      | Yes                                          |
 | Since         | 2.0.0                                        |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `escape` | `minor`  | `automatic` | `none` |
+| `escape` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 

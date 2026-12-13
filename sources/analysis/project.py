@@ -294,6 +294,11 @@ class ProjectContext:
         project_files : Mapping[str, str]
             Text of the project files the languages of the run declare (`Language.project_files`), by relative path,
             read once from the project root; each frontend receives those of its language (`frontend`).
+        file_kinds : tuple[tuple[str, str], ...]
+            `[files]` entries the files were detected with, as (glob, value), kept so that a re-analysis of one file
+            (the fix verification) gives it the same kind and language.
+        checked : tuple[str, ...] | None
+            Languages checked (`[jccs] languages`), kept for the same reason (None: every language).
     """
 
     root: str
@@ -312,6 +317,8 @@ class ProjectContext:
     languages: Any = None
     addon_settings: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
     project_files: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    file_kinds: tuple[tuple[str, str], ...] = ()
+    checked: tuple[str, ...] | None = None
     _memo: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def file(self, path: str) -> SourceFile:
@@ -842,6 +849,7 @@ def build_project_context(
         addon_settings: Mapping[str, Mapping[str, Any]] | None = None,
         project_files: Mapping[str, str] | None = None,
         progress: Callable[[str, int, int], None] | None = None,
+        known_files: Mapping[str, SourceFile] | None = None,
 ) -> ProjectContext:
     """
         Load a whole project: decode every file, collect the typedef names of the whole project (lexing only),
@@ -877,6 +885,10 @@ def build_project_context(
         progress : Callable[[str, int, int], None] | None
             Called with (`PROGRESS_READING` or `PROGRESS_PARSING`, files done, files of the step) after each C/H file
             lexed, then parsed; a step with no file to process is not reported.
+        known_files : Mapping[str, SourceFile] | None
+            Files already loaded by path, used as they are instead of being decoded and detected again; they must come
+            from the same content, `[files]` entries, languages and checked languages (the fix verification replaces
+            one file of a project, `sources/fixers/scope.py`).
 
         Returns
         ----------
@@ -893,6 +905,10 @@ def build_project_context(
     known_names: Mapping[str, frozenset[str]] = lexical_names or {}
     files: dict[str, SourceFile] = {}
     for path in sorted(set(contents) | set(skipped or {})):
+        loaded: SourceFile | None = (known_files or {}).get(path)
+        if loaded is not None:
+            files[path] = loaded
+            continue
         reason: str | None = (skipped or {}).get(path)
         raw: bytes = b"" if reason else contents[path]
         kind: str = assign_kind(path, raw[:256], registry=registry.kinds, languages=checked_languages, files=entries)
@@ -942,4 +958,6 @@ def build_project_context(
         languages=registry,
         addon_settings=MappingProxyType(dict(addon_settings or {})),
         project_files=MappingProxyType(dict(project_files or {})),
+        file_kinds=entries,
+        checked=checked_languages,
     )

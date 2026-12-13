@@ -155,6 +155,7 @@ name or a glob. The sample language has one kind, `source`, for `*.smp` files; i
 - A file claimed by no language is `other`: it stays in the project, but no language checks it.
 - The first kind is the one `[files] *.x = <language>` gives; `shebangs` claim scripts without an extension.
 - An exact name (`SConstruct`) wins over a glob, and a glob wins over a shebang word.
+- Between two kinds of your language, the most specific glob wins: `*.d.ts` beats `*.ts` (**JCCS** 3.4.0 or later).
 
 `jccs addons --show <name>` prints the kinds with their patterns. An addon that only brings rulesets for C or
 Makefiles declares no language.
@@ -186,8 +187,9 @@ The hooks, the unit, the vocabulary and the verifier: [Frontend](frontend.md).
 
 ## Write the rules
 
-The rules of an addon are rule files in the [rule file format](../reference/rule-file-format.md), schema 4, grouped
-in rulesets under the `rulesets` folder of the manifest:
+The rules of an addon are rule files in the [rule file format](../reference/rule-file-format.md), schema 5, grouped
+in rulesets under the `rulesets` folder of the manifest. Schema 5 files need **JCCS** 3.4 or later: an addon that
+supports an older **JCCS** keeps schema 4 in the rules that do not use `where.field.<name>` or `where.min_lines`.
 
 ```text
 jccs_sample/rulesets/

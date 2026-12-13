@@ -119,7 +119,7 @@ Methods and properties:
 |---|---|
 | `units() -> Iterator[CUnit]` | Analysed C/H units of the files to analyse |
 | `language_units() -> Iterator[tuple[Any, Vocabulary]]` | Units of the files to analyse that are not C units, by the frontend of their language, with the vocabulary of that frontend |
-| `node_selected(unit: CUnit, node: Node, storage: frozenset[str] \| None = None) -> bool` | Whether a node passes the `where.*` filters (node kind, name, storage, context) |
+| `node_selected(unit: CUnit, node: Node, storage: frozenset[str] \| None = None) -> bool` | Whether a node passes the `where.*` filters (node kind, name, storage, fields, lines, context) |
 | `token_selected(unit: CUnit, token: Token, default_excluded: frozenset[CodeContext] = frozenset({CodeContext.COMMENT, CodeContext.STRING})) -> bool` | Whether a token passes the `where.*` filters (name and context; by default comments and strings are excluded unless `where.not_context` says otherwise) |
 
 ## `Finding`
@@ -250,7 +250,8 @@ Returns:
 def project_view(run: CheckRun) -> ProjectView
 ```
 
-Function. Read-only view of the project of a check run.
+Function. Read-only view of the project of a check run. The concrete types are tested first: the `isinstance` check
+against the runtime-checkable `ProjectView` protocol is slow and only runs for another project object.
 
 Parameters:
 

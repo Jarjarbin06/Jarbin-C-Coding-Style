@@ -76,7 +76,7 @@ class NodeMetric(Primitive):
         ArgumentSpec("min", ArgumentType.INT, minimum=0, description="Smallest accepted measure."),
     )
     targets = ("function_definition", "function_declarator", "struct_definition", "file")
-    where_keys = frozenset({"name", "storage", "node", "context", "not_context"})
+    where_keys = frozenset({"name", "storage", "node", "context", "not_context", "field", "min_lines"})
     default_message = "{code}: {value} is over the limit of {limit}"
     languages = ("*",)
 
@@ -264,7 +264,7 @@ class NodeMetric(Primitive):
                 else:
                     yield node_finding(unit.path, located, value=value, limit=limit)
 
-    def _generic_measure(self, run: CheckRun, vocabulary: Vocabulary, item: Any, measure: str) -> int:
+    def _generic_measure(self, run: CheckRun, unit: Any, vocabulary: Vocabulary, item: Any, measure: str) -> int:
         """
             Measure one item of a language other than C (generic `Node` protocol): `lines` (lines of the item),
             `body_lines` (lines strictly inside its `body` field node, else `lines`), `named_parameters` (its
@@ -275,6 +275,8 @@ class NodeMetric(Primitive):
             ----------
             run : CheckRun
                 The check run.
+            unit : Any
+                Unit of the item.
             vocabulary : Vocabulary
                 Vocabulary of the language.
             item : Any
@@ -301,7 +303,7 @@ class NodeMetric(Primitive):
         if measure == "fields":
             return sum(1 for child in item.children if child.kind in vocabulary.node_kinds_of("field_declaration"))
         kinds: frozenset[str] = vocabulary.node_kinds_of(measure[len(COUNT_MEASURE_PREFIX):])
-        return sum(1 for node, ancestors in generic.walk_nodes(item) if node is not item and node.kind in kinds and generic.node_selected(run, vocabulary, node, ancestors))
+        return sum(1 for node, ancestors in generic.walk_nodes(item) if node is not item and node.kind in kinds and generic.node_selected(run, unit, vocabulary, node, ancestors))
 
     def _generic(self, run: CheckRun, target: str, measure: str, counting: bool) -> Iterator[Finding]:
         """
@@ -331,9 +333,9 @@ class NodeMetric(Primitive):
                 items: list[Any] = [unit.tree]
             else:
                 kinds: frozenset[str] = vocabulary.node_kinds_of(target)
-                items = [node for node, ancestors in generic.walk_nodes(unit.tree) if node.kind in kinds and (counting or generic.node_selected(run, vocabulary, node, ancestors))]
+                items = [node for node, ancestors in generic.nodes_of_kinds(run, unit, kinds) if counting or generic.node_selected(run, unit, vocabulary, node, ancestors)]
             for item in items:
-                value: int = self._generic_measure(run, vocabulary, item, measure)
+                value: int = self._generic_measure(run, unit, vocabulary, item, measure)
                 limit: int | None = _over_limit(value, run.parameters)
                 if limit is None:
                     continue

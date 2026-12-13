@@ -69,14 +69,14 @@ Select this ruleset for one run with `jccs check --ruleset google`, or for the p
 | <a id="CPPGOOGLE-L5"></a>[`CPPGOOGLE-L5`](formatting.md#cppgoogle-l5-brace-placement) | Brace placement | `minor` | `automatic` | Yes |
 | <a id="CPPGOOGLE-L6"></a>[`CPPGOOGLE-L6`](formatting.md#cppgoogle-l6-braces-around-control-bodies) | Braces around control bodies | `minor` | `heuristic` | No |
 | <a id="CPPGOOGLE-L7"></a>[`CPPGOOGLE-L7`](formatting.md#cppgoogle-l7-pointer-and-reference-layout) | Pointer and reference layout | `minor` | `automatic` | Yes |
-| <a id="CPPGOOGLE-L8"></a>[`CPPGOOGLE-L8`](formatting.md#cppgoogle-l8-punctuation-operators) | Punctuation operators | `minor` | `automatic` | No |
+| <a id="CPPGOOGLE-L8"></a>[`CPPGOOGLE-L8`](formatting.md#cppgoogle-l8-punctuation-operators) | Punctuation operators | `minor` | `automatic` | Yes |
 | <a id="CPPGOOGLE-L9"></a>[`CPPGOOGLE-L9`](formatting.md#cppgoogle-l9-return-values) | Return values | `info` | `automatic` | No |
 | <a id="CPPGOOGLE-L10"></a>[`CPPGOOGLE-L10`](formatting.md#cppgoogle-l10-preprocessor-directives) | Preprocessor directives | `minor` | `automatic` | Yes |
 | <a id="CPPGOOGLE-L11"></a>[`CPPGOOGLE-L11`](formatting.md#cppgoogle-l11-blank-lines-around-access-specifiers) | Blank lines around access specifiers | `info` | `automatic` | Yes |
 | <a id="CPPGOOGLE-L12"></a>[`CPPGOOGLE-L12`](formatting.md#cppgoogle-l12-horizontal-whitespace) | Horizontal whitespace | `minor` | `automatic` | Yes |
 | <a id="CPPGOOGLE-L13"></a>[`CPPGOOGLE-L13`](formatting.md#cppgoogle-l13-trailing-whitespace) | Trailing whitespace | `minor` | `automatic` | Yes |
 | <a id="CPPGOOGLE-L14"></a>[`CPPGOOGLE-L14`](formatting.md#cppgoogle-l14-vertical-whitespace) | Vertical whitespace | `info` | `automatic` | Yes |
-| <a id="CPPGOOGLE-L15"></a>[`CPPGOOGLE-L15`](formatting.md#cppgoogle-l15-floating-point-literals) | Floating-point literals | `info` | `automatic` | No |
+| <a id="CPPGOOGLE-L15"></a>[`CPPGOOGLE-L15`](formatting.md#cppgoogle-l15-floating-point-literals) | Floating-point literals | `info` | `automatic` | Yes |
 | <a id="CPPGOOGLE-N1"></a>[`CPPGOOGLE-N1`](naming.md#cppgoogle-n1-file-names) | File names | `minor` | `automatic` | No |
 | <a id="CPPGOOGLE-N2"></a>[`CPPGOOGLE-N2`](naming.md#cppgoogle-n2-type-names) | Type names | `minor` | `automatic` | No |
 | <a id="CPPGOOGLE-N3"></a>[`CPPGOOGLE-N3`](naming.md#cppgoogle-n3-variable-names) | Variable names | `minor` | `automatic` | No |

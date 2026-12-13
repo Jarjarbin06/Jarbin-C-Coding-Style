@@ -67,7 +67,7 @@ def JT_manifest_frontend_identity() -> None:
     """
     Assertion.eq(PythonFrontend.name, "python", "name")
     Assertion.eq(PythonFrontend.version, f"1+py{sys.version_info.major}.{sys.version_info.minor}", "version")
-    Assertion.eq(PythonFrontend.layers, frozenset({Layer.REPOSITORY, Layer.TEXT, Layer.TOKENS, Layer.SYNTAX}), "layers")
+    Assertion.eq(PythonFrontend.layers, frozenset({Layer.REPOSITORY, Layer.TEXT, Layer.TOKENS, Layer.SYNTAX, Layer.PROJECT}), "layers")
 
 
 def JT_manifest_selftest_cases() -> None:

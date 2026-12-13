@@ -7,7 +7,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-13
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -282,7 +282,8 @@ conflicts with `--stdin`, `--diff` and `--rollback` in its `FlagSpec`.
 Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help
 ```
 
-`y`, `n`, `a`, `A` and `q` (`ANSWERS`) are returned; `?` prints `HELP` and asks again; any other line asks again; end
+A multi-file fix (plan 28, C6) is passed its other files (`ask(fix, source, others)`); `fix_hunk` then shows one hunk
+per file, the file of the diagnostic first. `y`, `n`, `a`, `A` and `q` (`ANSWERS`) are returned; `?` prints `HELP` and asks again; any other line asks again; end
 of input returns `q`. Ctrl-C raises `KeyboardInterrupt` inside the session. The journal and the report hold only the
 accepted fixes.
 

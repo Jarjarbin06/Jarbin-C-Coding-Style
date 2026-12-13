@@ -15,6 +15,7 @@ from sources.constants import (
     EXAMPLE_KEYS,
     INTERNAL_GROUP,
     RULE_KEYS,
+    WHERE_FIELD_PREFIX,
     WHERE_KEYS,
     WHERE_PREFIX,
 )
@@ -2701,7 +2702,7 @@ class RulesBackend:
             "rule": tuple(sorted(RULE_KEYS)),
             "epitech": tuple(sorted(EPITECH_KEYS)),
             "argument": tuple(sorted(ARGUMENT_KEYS)),
-            "check": tuple(sorted(CHECK_GENERIC_KEYS | {WHERE_PREFIX + key for key in WHERE_KEYS})),
+            "check": tuple(sorted(CHECK_GENERIC_KEYS | {WHERE_PREFIX + (WHERE_FIELD_PREFIX if key == "field" else key) for key in WHERE_KEYS})),
             "example": tuple(sorted(EXAMPLE_KEYS)),
             "example_file": tuple(sorted(EXAMPLE_FILE_KEYS)),
             "severity": tuple(level.value for level in SeverityLevel),

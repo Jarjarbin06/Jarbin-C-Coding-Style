@@ -190,6 +190,28 @@ A syntax tree is made of nodes with the shape of `jccs_api.analysis.Node`: `kind
 `children`, `fields`, and the positions derived from the tokens. The `SourceFile` given to `analyse` carries the
 `path`, the decoded `text`, its `lines`, the `language` and the qualified `kind` of the file (`sample:source`).
 
+### Positional contexts
+
+By default, the contexts of a node are the kinds of its ancestors that the vocabulary lists in `contexts`. A context
+that depends on where the node sits, such as `condition` (the condition of an `if`, not its body) or
+`type_annotation`, has no node kind of its own. Since 3.4.0, give the unit an optional `node_contexts` method that
+returns the contexts of a node; **JCCS** adds them to those of the ancestor kinds whenever a check of the generic
+primitives uses `where.context` or `where.not_context`:
+
+```python
+@dataclass(frozen=True, slots=True)
+class SampleUnit:
+    source: SourceFile
+    tokens: tuple[SampleToken, ...]
+    tree: Any = None
+
+    def node_contexts(self, node: Any) -> frozenset[str]:
+        return frozenset({"condition"}) if is_condition(node) else frozenset()
+```
+
+- List every context it returns in `Vocabulary.contexts`: a rule naming another one is refused when it loads.
+- The method is optional and duck-typed: a unit without it keeps the contexts of the ancestor kinds.
+
 ## Text-only languages
 
 A language that only needs lines returns a `jccs_api.frontend.TextUnit(source)`: the file, no token, no tree. Its
@@ -292,7 +314,7 @@ class LayoutOnlyFrontend(LanguageFrontend):
 
 - When the verifier refuses a fix, the file keeps its content and the fix is reported as rejected.
 - Without a verifier, a rule of the language with `fix = safe` is refused when it loads:
-  `Check 'forbidden_word' has fix = safe, but language make has no fix verifier.`
+  `Check 'forbidden_word' has fix = safe, but language <language> has no fix verifier.`
 
 See [Safe fixes](../concepts/safe-fixes.md) for how **JCCS** applies and verifies fixes.
 

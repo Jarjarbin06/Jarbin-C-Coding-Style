@@ -121,9 +121,9 @@ harmless and works with every compiler.
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `guard` | `major`  | `automatic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `guard` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -171,14 +171,14 @@ macro stays predictable, while hiding an expression behind a short name only obs
 | Detection         | `automatic`                        |
 | Applies to        | `c`, `h`                           |
 | Epitech reference | `C-H3` (version 8)                 |
-| Safe fix          | No                                 |
+| Safe fix          | Yes                                |
 | Since             | 2.0.0                              |
 
 Checks:
 
 | Check              | Severity | Detection   | Fix    |
 |--------------------|----------|-------------|--------|
-| `single_line`      | `major`  | `automatic` | `none` |
+| `single_line`      | `major`  | `automatic` | `safe` |
 | `single_statement` | `major`  | `automatic` | `none` |
 | `shortening`       | `info`   | `heuristic` | `none` |
 

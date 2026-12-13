@@ -41,9 +41,9 @@ description without searching, and tools can check it automatically.
 
 Checks:
 
-| Check      | Severity | Detection   | Fix    |
-|------------|----------|-------------|--------|
-| `c_header` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix      |
+|------------|----------|-------------|----------|
+| `c_header` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -325,7 +325,7 @@ Checks:
 | Check             | Severity | Detection   | Fix    |
 |-------------------|----------|-------------|--------|
 | `carriage_return` | `minor`  | `automatic` | `safe` |
-| `backslash_end`   | `minor`  | `automatic` | `none` |
+| `backslash_end`   | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 

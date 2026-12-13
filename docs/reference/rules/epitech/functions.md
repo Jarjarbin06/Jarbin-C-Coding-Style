@@ -89,11 +89,11 @@ Left to manual review: whether the name defines the task and is in English; tole
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `snake_case` | `minor`  | `automatic` | `none` |
-| `verb`       | `info`   | `heuristic` | `none` |
-| `meaning`    | `info`   | `manual`    | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `snake_case` | `minor`  | `automatic` | `unsafe` |
+| `verb`       | `info`   | `heuristic` | `none`   |
+| `meaning`    | `info`   | `manual`    | `none`   |
 
 Arguments:
 
@@ -327,9 +327,9 @@ compiler reject calls that pass arguments by mistake.
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `empty_list` | `major`  | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `empty_list` | `major`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -412,9 +412,9 @@ good names, documented once above its prototype, keeps the explanation in one pl
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `comment_in_body` | `minor`  | `automatic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `comment_in_body` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

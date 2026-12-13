@@ -161,6 +161,9 @@ Assertion.eq([fix.kind for fix in result.applied], ["lowercase_keyword", "lowerc
 Assertion.eq([diagnostic.rule_id for diagnostic in result.diagnostics], [LINE_LENGTH], "left")
 ```
 
+Add `unsafe=True` to apply the unsafe fixes too, as `jccs check --fix --unsafe-fixes` does. It needs **JCCS** 3.4.0
+or later: declare `api=(1, 1)` in the manifest, or call `jccs_api.require(1)` before using it.
+
 Both raise `ValueError` for a path that leaves the project, an addon given twice, or an argument that repeats a key
 of `config`, and the errors of **JCCS** for an invalid configuration, addon or rule.
 

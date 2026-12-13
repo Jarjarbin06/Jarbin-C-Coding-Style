@@ -4,7 +4,7 @@ Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGE
          VERSION, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-13
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -33,7 +33,7 @@ job, and a new push cancels the previous run.
 | Key                                | Value                                                     | Kept in sync with                                        |
 |------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `3.3.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `3.4.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -72,27 +72,29 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 
 `SHELL` is `/bin/bash`; the default goal is `install`.
 
-| Target          | Runs                                                                                            |
-|-----------------|-------------------------------------------------------------------------------------------------|
-| `install`       | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, then `install-bin`          |
-| `update`        | `uv sync` (dependencies only; not `jccs update`)                                                |
-| `uninstall`     | `uninstall-bin`, then removes `.venv/`                                                          |
-| `reinstall`     | `uninstall`, then `install`                                                                     |
-| `install-bin`   | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                |
-| `uninstall-bin` | Removes the launcher from `PREFIX`                                                              |
-| `tests`         | `uv run python -m tests` (`devs/docs/tests.md`), then `tests-addons`                            |
-| `tests-addons`  | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)      |
-| `docs`          | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                            |
-| `clean`         | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage` |
+| Target           | Runs                                                                                                                          |
+|------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| `install`        | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, `install-addons`, then `install-bin`                      |
+| `update`         | `uv sync`, then `install-addons` (dependencies only; not `jccs update`)                                                       |
+| `install-addons` | `uv pip install --no-deps --editable` of every `INSTALL_ADDON_DIRS` folder into `.venv` (after `uv sync`, which removes them) |
+| `uninstall`      | `uninstall-bin`, then removes `.venv/`                                                                                        |
+| `reinstall`      | `uninstall`, then `install`                                                                                                   |
+| `install-bin`    | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                                              |
+| `uninstall-bin`  | Removes the launcher from `PREFIX`                                                                                            |
+| `tests`          | `uv run python -m tests` (`devs/docs/tests.md`), then `tests-addons`                                                          |
+| `tests-addons`   | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                    |
+| `docs`           | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                          |
+| `clean`          | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                               |
 
-| Variable      | Default                                              | Use                               |
-|---------------|------------------------------------------------------|-----------------------------------|
-| `UV`          | `uv`                                                 | Package manager command           |
-| `VENV`        | `.venv`                                              | Virtual environment directory     |
-| `PYTHON`      | `python3.12`                                         | Only to install `uv` with `pip`   |
-| `PREFIX`      | `~/.local/bin`, or `/usr/local/bin` when run as root | Launcher directory                |
-| `SCRIPT_NAME` | `Jarbin-C-Coding-Style`                              | Name shown in the target messages |
-| `ADDON_DIRS`  | `addons/jccs-*/` folders with a `pyproject.toml`     | Suites run by `tests-addons`      |
+| Variable             | Default                                              | Use                                  |
+|----------------------|------------------------------------------------------|--------------------------------------|
+| `UV`                 | `uv`                                                 | Package manager command              |
+| `VENV`               | `.venv`                                              | Virtual environment directory        |
+| `PYTHON`             | `python3.12`                                         | Only to install `uv` with `pip`      |
+| `PREFIX`             | `~/.local/bin`, or `/usr/local/bin` when run as root | Launcher directory                   |
+| `SCRIPT_NAME`        | `Jarbin-C-Coding-Style`                              | Name shown in the target messages    |
+| `ADDON_DIRS`         | `addons/jccs-*/` folders with a `pyproject.toml`     | Suites run by `tests-addons`         |
+| `INSTALL_ADDON_DIRS` | `ADDON_DIRS` without `addons/jccs-sample`            | Addons installed by `install-addons` |
 
 Every target prints a coloured start and end line (`YELLOW`, `GREEN`). All targets are `.PHONY`.
 
@@ -123,7 +125,7 @@ without it, the API major follows the JCCS major and the revision is unknown. Wr
 
 ## 6. VERSION
 
-One line, the version as a tag name (`v3.3.0`). No code, script or test reads it; it records the current version for
+One line, the version as a tag name (`v3.4.0`). No code, script or test reads it; it records the current version for
 people and future release tooling.
 
 ## 7. .gitignore
@@ -194,14 +196,24 @@ addons/
       rulesets/<set>/...       sets sample (default) and strict, package data
       presets/<name>.ini       presets relaxed and strict (sample:relaxed, sample:strict)
     tests/                     its own JarTest suite (devs/docs/tests.md §11)
+  jccs-cpp/                    C++ addon (plan 24): sets core (default) and google; JCCS >=3.0,<4
+  jccs-python/                 Python addon (plan 23): sets pep8 (default), google, pep257; JCCS >=3.3,<4
+  jccs-typescript/             TypeScript addon (plan 27): sets google (default) and core; JCCS >=3.4,<4
+    jccs_typescript/           manifest, lexer, parser, scopes, facts, verifier, primitives, fixers, rulesets, presets
+    docs/rules/<set>/          rule pages generated by scripts/generate_docs.py (make docs; --check in the suite)
+    tests/                     its own JarTest suite: CONTRACT, UNITS, RUNS, DOCS
 ```
 
 - JCCS tests read these folders through `sources/addons/testing.py:fixture_addons` (`devs/docs/sources/addons.md`
   §3.8); a developer uses one with `JCCS_ADDON_PATH=addons/jccs-sample`.
-- `jccs-sample` depends on `jarbin-c-coding-style>=3.0,<4`, which the checkout (3.3.0) satisfies. The opt-in
+- `jccs-sample` depends on `jarbin-c-coding-style>=3.0,<4`, which the checkout (3.4.0) satisfies. The opt-in
   install test installs it offline with `--no-deps --target` (`devs/docs/tests.md` §5.11). `JCCS_ADDON_PATH` and the
   fixtures never check the dependency.
 - `uv build` of an addon folder writes `dist/` there unless `--out-dir` is given.
+- The language addons have the layout of `jccs-sample`, plus `docs/rules/` and `scripts/generate_docs.py`; their
+  READMEs describe their frontend and how to add a rule to a set.
+- `jccs-typescript` requires JCCS 3.4 (multi-dot claims such as `*.d.ts`); the checkout satisfies it once its
+  `VERSION` is 3.4.0. `JCCS_ADDON_PATH` and the fixtures never check the dependency, so the suite runs before.
 
 ## 11. Invariants and limits
 

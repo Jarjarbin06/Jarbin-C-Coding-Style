@@ -1,6 +1,7 @@
 """
     Primitives of the Python addon: code family (plan 23, section 5.2). Statements, imports, comparisons, constructs,
-    naming and metrics, all at the SYNTAX layer. Each primitive takes an `aspect` (or a `target` for naming) that maps
+    naming and metrics, at the SYNTAX layer, except `python:imports` `modules_only` (PYGOOGLE-I1), which reads the module
+    index of the project and declares the PROJECT layer (a check of project scope). Each primitive takes an `aspect` (or a `target` for naming) that maps
     one rule file to one statement of a guide; the guides differ by arguments, never by code (PYTHON-10).
 
     The checks read the standard `ast` tree of the file (the frontend tree keeps no `ast` field roles) and the tokens of
@@ -19,6 +20,7 @@ from typing import Any
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
 from jccs_python.constants import ADDON_NAME, CLOSING_BRACKETS, EOL_PATTERN, FUNCTION_CLASSES, LANGUAGE, LAYOUT_KINDS, LINE_BREAK_KINDS
 from jccs_python.frontend import FIRST_PARTY_HINT, ModuleIndex, PythonUnit, first_party_names, indexed_paths, project_index, relative_package, unit_memo
+from jccs_python.parsing import quiet_parse
 from jccs_python.settings import PythonSettings, read_settings
 
 
@@ -137,6 +139,10 @@ KNOWN_DUNDERS: frozenset[str] = frozenset({
     "__builtins__", "__annotations__", "__dict__", "__module__", "__qualname__", "__class__", "__weakref__", "__future__", "__main__",
     "__debug__", "__import__", "__abstractmethods__", "__orig_bases__", "__type_params__", "__dataclass_fields__",
 })
+
+# Operands of `not` whose parentheses are kept by `redundant_parens`: removing them reads as a different grouping
+# (`not (a or b)`), or needs them to parse (`not (x := f())`).
+NOT_GROUPED_OPERANDS: tuple[type[ast.AST], ...] = (ast.BoolOp, ast.Compare, ast.IfExp, ast.Lambda, ast.NamedExpr)
 
 # Names a dunder assignment of PEP 8 Module Level Dunder Names may take.
 DUNDER_PATTERN: re.Pattern[str] = re.compile(r"__\w+__")
@@ -608,7 +614,7 @@ def _parsed(unit: PythonUnit, blanks: tuple[tuple[int, int], ...]) -> Code:
     source: str = _blanked(text, blanks) if blanks else text
     module: ast.Module | None
     try:
-        module = ast.parse(source, feature_version=target if target[0] == 3 else None)
+        module = quiet_parse(source, feature_version=target if target[0] == 3 else None)
     except (SyntaxError, ValueError, RecursionError, MemoryError, OverflowError):
         module = None
     return Code(unit, module)
@@ -1406,7 +1412,8 @@ class Statements(_CodePrimitive):
         """
             Parentheses around the condition of `if`, `elif`, `while`, around a `return` value or a `for` target or
             iterable, or around the operand of `not` in a condition, when they neither continue a line nor build a tuple
-            (Google 3.3).
+            (Google 3.3). The operand of `not` keeps its parentheses when it is a boolean operation, a comparison, a
+            conditional expression, a lambda or an assignment expression (`not (a or b)`).
 
             Parameters
             ----------
@@ -1429,7 +1436,7 @@ class Statements(_CodePrimitive):
             if isinstance(node, ast.If | ast.While):
                 candidates.append((node.test, "condition"))
                 for item in ast.walk(node.test):
-                    if isinstance(item, ast.UnaryOp) and isinstance(item.op, ast.Not):
+                    if isinstance(item, ast.UnaryOp) and isinstance(item.op, ast.Not) and not isinstance(item.operand, NOT_GROUPED_OPERANDS):
                         candidates.append((item.operand, "operand of not"))
             elif isinstance(node, ast.Return):
                 if node.value is not None and not isinstance(node.value, ast.Tuple):
@@ -1472,6 +1479,10 @@ def import_key(node: ast.Import | ast.ImportFrom) -> str:
     if isinstance(node, ast.Import):
         return node.names[0].name
     return "." * node.level + (node.module or "")
+
+
+# Aspects of `python:imports` that read other files of the project: their checks are of project scope.
+PROJECT_ASPECTS: frozenset[str] = frozenset({"modules_only"})
 
 
 class Imports(_CodePrimitive):
@@ -1553,6 +1564,28 @@ class Imports(_CodePrimitive):
             comma: Any = code.token_after(code.offset(code.stop(node.names[0])), (",",))
             position: tuple[int, int] = token_position(comma) if comma is not None else code.start(node)
             yield finding(path, position, name=node.names[1].name, data={"detail": "multiple imports on one line"})
+
+    def required_layer(self, check: Any) -> Layer:
+        """
+            PROJECT for the aspects that read other files of the project (`modules_only`: the module index tells a
+            module from another name), so that the engine treats the check as one of project scope (the fixes count its
+            findings on the whole project, plan 28 C5), else SYNTAX.
+
+            Parameters
+            ----------
+            check : Any
+                The check definition.
+
+            Returns
+            ----------
+            Layer
+                The layer.
+        """
+        written: Any = check.parameters.get("aspect")
+        if written is not None and getattr(written, "reference", None) is not None:
+            return Layer.PROJECT
+        value: Any = getattr(written, "value", written)
+        return Layer.PROJECT if value in PROJECT_ASPECTS else Layer.SYNTAX
 
     def _top_of_file(self, code: Code, path: str, parameters: Mapping[str, Any], context: Mapping[str, Any]) -> Iterator[Finding]:
         """
@@ -3233,7 +3266,7 @@ class Constructs(_CodePrimitive):
                 return True
             if isinstance(annotation.value, str):
                 try:
-                    parsed: ast.Expression = ast.parse(annotation.value, mode="eval")
+                    parsed: Any = quiet_parse(annotation.value, mode="eval")
                 except SyntaxError:
                     return True
                 return Constructs._accepts_none(parsed.body)

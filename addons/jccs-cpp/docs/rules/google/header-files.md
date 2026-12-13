@@ -282,10 +282,10 @@ change meaning when a file moves.
 
 Checks:
 
-| Check                   | Severity | Detection   | Fix    |
-|-------------------------|----------|-------------|--------|
-| `relative_path`         | `minor`  | `automatic` | `none` |
-| `angled_project_header` | `minor`  | `automatic` | `none` |
+| Check                   | Severity | Detection   | Fix      |
+|-------------------------|----------|-------------|----------|
+| `relative_path`         | `minor`  | `automatic` | `unsafe` |
+| `angled_project_header` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

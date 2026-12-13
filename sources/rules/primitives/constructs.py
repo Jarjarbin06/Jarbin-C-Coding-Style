@@ -76,6 +76,35 @@ def _function_bodies(unit: CUnit) -> list[tuple[int, int]]:
     return [(function.node.fields["body"].start_offset, function.node.fields["body"].end_offset) for function in unit.functions]
 
 
+def export_calls(unit: CUnit, pattern: re.Pattern[str]) -> Iterator[tuple[Token, Token]]:
+    """
+        File-scope calls of the export macros, such as `EXPORT_SYMBOL(name);`, outside directives and function bodies.
+
+        Parameters
+        ----------
+        unit : CUnit
+            The file.
+        pattern : re.Pattern[str]
+            Full-match pattern of the export macro names.
+
+        Returns
+        ----------
+        Iterator[tuple[Token, Token]]
+            (macro name token, argument token) of each call with a single identifier argument.
+    """
+    bodies: list[tuple[int, int]] = _function_bodies(unit)
+    for token in unit.tokens:
+        if token.kind is not TokenKind.IDENTIFIER or token.in_directive or pattern.fullmatch(token.text) is None:
+            continue
+        if any(start <= token.offset < end for start, end in bodies):
+            continue
+        opening: Token | None = next_code(unit, token)
+        argument: Token | None = next_code(unit, opening) if opening is not None and opening.text == "(" else None
+        closing: Token | None = next_code(unit, argument) if argument is not None else None
+        if argument is not None and argument.kind is TokenKind.IDENTIFIER and closing is not None and closing.text == ")":
+            yield token, argument
+
+
 class TokenGap(Primitive):
     """
         Whitespace on each side of tokens given by text (`values`) or of the operator of syntax nodes (`node`,
@@ -892,17 +921,7 @@ class ExportPlacement(Primitive):
         pattern: re.Pattern[str] = run.parameters["macros"]
         for unit in run.units():
             definitions: dict[str, FunctionInfo] = {function.name: function for function in unit.functions}
-            bodies: list[tuple[int, int]] = _function_bodies(unit)
-            for token in unit.tokens:
-                if token.kind is not TokenKind.IDENTIFIER or token.in_directive or pattern.fullmatch(token.text) is None:
-                    continue
-                if any(start <= token.offset < end for start, end in bodies):
-                    continue
-                opening: Token | None = next_code(unit, token)
-                argument: Token | None = next_code(unit, opening) if opening is not None and opening.text == "(" else None
-                closing: Token | None = next_code(unit, argument) if argument is not None else None
-                if argument is None or closing is None or closing.text != ")":
-                    continue
+            for token, argument in export_calls(unit, pattern):
                 function: FunctionInfo | None = definitions.get(argument.text)
                 if function is not None and token.line != function.node.end_line + 1:
                     yield token_finding(unit.path, token, name=argument.text, value=token.text)

@@ -314,6 +314,33 @@ def JT_ambiguities() -> None:
     Assertion.eq(unit.errors, (), "no error")
 
 
+def JT_alternative_tokens_and_conditions() -> None:
+    """
+        An alternative token (`and`, `bitand`, `or`, `not_eq`, `xor`) after a name is an operator, never a pointer
+        operator, and a condition declaration that starts with a name needs one `=` or `{}` initialiser: `a and b`,
+        `a & b` and `a * b` in a condition are expressions. `int and_x`, `T&& m = make()`, `T* p = nullptr` in a
+        condition and an init-statement without initialiser stay declarations.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    unit: CppUnit = analyse(
+        "struct T {};\nT make();\nvoid f(int a, int b) {\n  int and_x = 1;\n  T&& m = make();\n  a and b;\n  a bitand b;\n"
+        "  if (a and b) b = 2;\n  if (a bitand b) {}\n  if (a & b) {}\n  if (a * b) {}\n  while (a not_eq b) {}\n  switch (a xor b) {}\n"
+        "  if (a or b) {}\n  for (; a and b;) {}\n  for (; a * b;) {}\n  if (a and b; a) {}\n"
+        "  if (T* p = nullptr) {}\n  if (T* p; p) {}\n  if (auto v{a}; v) {}\n  for (; T* p = nullptr;) {}\n}\n"
+    )
+    Assertion.eq([(node.line, node.fields["names"], bool(node.fields.get("condition"))) for node in kinds(unit, "variable_declaration")],
+                 [(4, ("and_x",), False), (5, ("m",), False), (18, ("p",), True), (19, ("p",), True), (20, ("v",), True), (21, ("p",), True)],
+                 "declarations")
+    Assertion.eq([(node.line, node.fields["operator"]) for node in kinds(unit, "binary") if node.fields["operator"] != "="],
+                 [(6, "&&"), (7, "&"), (8, "&&"), (9, "&"), (10, "&"), (11, "*"), (12, "!="), (13, "^"), (14, "||"), (15, "&&"), (16, "*"),
+                  (17, "&&")], "expressions")
+    Assertion.eq(unit.errors, (), "no error")
+
+
 def JT_macros_and_attributes() -> None:
     """
         Unknown all-caps macros: invocations at namespace and class scope (with a body for test macros), macro

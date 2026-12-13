@@ -3,7 +3,7 @@
 Code:    addons/jccs-cpp/
 Plans:   04-c-source-analysis.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
-         25-inline-suppression.md
+         25-inline-suppression.md, 28-fix-coverage.md
 Checked: 2026-12-11
 Status:  partial (left: real-world corpus and scripts/corpus.py, CPP-23, its test skipped;
          [files] of presets not rendered by jccs init, section 17)
@@ -493,10 +493,17 @@ Every primitive declares `languages = ("cpp",)`. Parameters are what makes one p
 | `cpp:use_preincrement`      | unsafe        | `i++;` becomes `++i;` when the value is unused              | `CPPGOOGLE-X4`                                     |
 | `cpp:add_braces`            | unsafe        | Braces around a one-statement body                          | `CPPGOOGLE-L6`                                     |
 | `cpp:sort_includes`         | unsafe        | Reorders one contiguous block of includes into the groups   | `CPPGOOGLE-H4`                                     |
+| `cpp:comment_template`      | unsafe        | `//` template above the item: name, parameters, result      | `CPPGOOGLE-D4`, `CPPGOOGLE-D5`, `CPPGOOGLE-D6`     |
+| `cpp:convert_comment_style` | unsafe        | `//` becomes `/* */`, or `/* */` becomes `//` lines         | `CPPGOOGLE-D1`                                     |
 
 - Safe fixers change whitespace and newlines only; the verifier (section 5.8) proves it on every fix (CPP-17).
 - Unsafe fixers change tokens: they are valid only with `fix = unsafe` and are never applied by `--fix` (FIX-08).
 - A tab or trailing space inside a raw string is never removed: the verifier refuses the edit (section 5.8).
+- The comment fixers (added after 1.0.2) change comments only and prove it themselves with `verifier.same_code` (same code
+  tokens, no new error node), since JCCS checks an unsafe fix by its parse-error count only. The template follows the
+  file's comment style (D1), wraps within 80 columns (L1), never writes `TODO` (D2), goes above `template<...>` lines
+  and a brace-less `extern "C"`, and is skipped where the rule skips (overrides, accessors). D3 (licence) gets no
+  template: the guide asks for the project's own licence boilerplate, which no placeholder can stand for.
 - `check_fixers` (plan 19) checks that every fixer is used by a rule of the addon and is idempotent on the examples.
 
 ## 9. Ruleset `core`: C++ Core Guidelines
@@ -731,12 +738,12 @@ as an argument, as for `linux` (plan 22 §10), and never a rule the guide does n
 | `CPPGOOGLE-N5`  | `naming/function_names`                 | `function-names`                                                                                         | minor    | heuristic            | `cpp:naming` (`upper_camel`; accessors `snake_case`)                                               | none                          |
 | `CPPGOOGLE-N6`  | `naming/namespace_names`                | `namespace-names`                                                                                        | minor    | automatic            | `cpp:naming` (`snake_case`)                                                                        | none                          |
 | `CPPGOOGLE-N7`  | `naming/macro_names`                    | `macro-names`                                                                                            | minor    | automatic            | `cpp:naming` (`upper_snake`, prefix `{PROJECT}_`)                                                  | none                          |
-| `CPPGOOGLE-D1`  | `comments/comment_style`                | `comment-style`                                                                                          | info     | automatic            | `cpp:comment_style` (`consistent`)                                                                 | none                          |
+| `CPPGOOGLE-D1`  | `comments/comment_style`                | `comment-style`                                                                                          | info     | automatic            | `cpp:comment_style` (`consistent`)                                                                 | unsafe `cpp:convert_comment_style`|
 | `CPPGOOGLE-D2`  | `comments/todo`                         | `todo-comments`                                                                                          | info     | heuristic            | `cpp:comment_regex`                                                                                | none                          |
 | `CPPGOOGLE-D3`  | `comments/license`                      | `legal-notice-and-author-line`                                                                           | info     | heuristic            | `text_regex` (`require`, `file_start`)                                                             | none                          |
-| `CPPGOOGLE-D4`  | `comments/function_comments`            | `function-declarations`                                                                                  | info     | heuristic            | `cpp:preceding_comment` (function declarations)                                                    | none                          |
-| `CPPGOOGLE-D5`  | `comments/class_comments`               | `struct-and-class-comments`                                                                              | info     | heuristic            | `cpp:preceding_comment` (class definitions)                                                        | none                          |
-| `CPPGOOGLE-D6`  | `comments/global_variable_comments`     | `global-variables`                                                                                       | info     | heuristic            | `cpp:preceding_comment` (namespace-scope variables)                                                | none                          |
+| `CPPGOOGLE-D4`  | `comments/function_comments`            | `function-declarations`                                                                                  | info     | heuristic            | `cpp:preceding_comment` (function declarations)                                                    | unsafe `cpp:comment_template` |
+| `CPPGOOGLE-D5`  | `comments/class_comments`               | `struct-and-class-comments`                                                                              | info     | heuristic            | `cpp:preceding_comment` (class definitions)                                                        | unsafe `cpp:comment_template` |
+| `CPPGOOGLE-D6`  | `comments/global_variable_comments`     | `global-variables`                                                                                       | info     | heuristic            | `cpp:preceding_comment` (namespace-scope variables)                                                | unsafe `cpp:comment_template` |
 | `CPPGOOGLE-D7`  | `comments/inclusive_language`           | `inclusive-language`                                                                                     | info     | heuristic            | `token_forbid` (identifiers and comments)                                                          | none                          |
 | `CPPGOOGLE-D8`  | `comments/comment_content`              | `implementation-comments`, `donts`, `punctuation-spelling-and-grammar--punctuation_spelling_and_grammar` | info     | manual               | `manual_review`                                                                                    | none                          |
 

@@ -84,14 +84,14 @@ Google 3.2: implicit line joining inside brackets is clearer and cannot be broke
 | Detection     | `automatic`                         |
 | Applies to    | `python:source`, `python:stub`      |
 | Guide section | 3.2 Line length                     |
-| Safe fix      | No                                  |
+| Safe fix      | Yes                                 |
 | Since         | 2.0.0                               |
 
 Checks:
 
 | Check       | Severity | Detection   | Fix    |
 |-------------|----------|-------------|--------|
-| `backslash` | `minor`  | `automatic` | `none` |
+| `backslash` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -126,14 +126,14 @@ A semicolon is noise in Python and hides a second statement at the end of a line
 | Detection     | `automatic`                       |
 | Applies to    | `python:source`, `python:stub`    |
 | Guide section | 3.1 Semicolons                    |
-| Safe fix      | No                                |
+| Safe fix      | Yes                               |
 | Since         | 2.0.0                             |
 
 Checks:
 
-| Check       | Severity | Detection   | Fix      |
-|-------------|----------|-------------|----------|
-| `semicolon` | `minor`  | `automatic` | `unsafe` |
+| Check       | Severity | Detection   | Fix    |
+|-------------|----------|-------------|--------|
+| `semicolon` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -167,14 +167,14 @@ Redundant parentheses add noise and suggest a grouping that does not exist.
 | Detection     | `automatic`                        |
 | Applies to    | `python:source`, `python:stub`     |
 | Guide section | 3.3 Parentheses                    |
-| Safe fix      | No                                 |
+| Safe fix      | Yes                                |
 | Since         | 2.0.0                              |
 
 Checks:
 
 | Check       | Severity | Detection   | Fix    |
 |-------------|----------|-------------|--------|
-| `redundant` | `minor`  | `automatic` | `none` |
+| `redundant` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -186,6 +186,8 @@ while x:
 if x and y:
     bar()
 if not x:
+    bar()
+if not (x or y):
     bar()
 for x, y in dict.items():
     pass
@@ -355,14 +357,14 @@ Google 3.4.1: the trailing comma tells the code formatter to put one item per li
 | Detection     | `automatic`                                 |
 | Applies to    | `python:source`, `python:stub`              |
 | Guide section | 3.4.1 Trailing commas in sequences of items |
-| Safe fix      | No                                          |
+| Safe fix      | Yes                                         |
 | Since         | 2.0.0                                       |
 
 Checks:
 
 | Check     | Severity | Detection   | Fix    |
 |-----------|----------|-------------|--------|
-| `missing` | `minor`  | `automatic` | `none` |
+| `missing` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -531,14 +533,14 @@ One statement per line keeps the structure of the code visible in its indentatio
 | Detection     | `automatic`                                   |
 | Applies to    | `python:source`, `python:stub`                |
 | Guide section | 3.14 Statements                               |
-| Safe fix      | No                                            |
+| Safe fix      | Yes                                           |
 | Since         | 2.0.0                                         |
 
 Checks:
 
 | Check      | Severity | Detection   | Fix    |
 |------------|----------|-------------|--------|
-| `compound` | `minor`  | `automatic` | `none` |
+| `compound` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -572,14 +574,14 @@ The clauses of the statement cannot all fit on one line, and folding some of the
 | Detection     | `automatic`                             |
 | Applies to    | `python:source`, `python:stub`          |
 | Guide section | 3.14 Statements                         |
-| Safe fix      | No                                      |
+| Safe fix      | Yes                                     |
 | Since         | 2.0.0                                   |
 
 Checks:
 
 | Check    | Severity | Detection   | Fix    |
 |----------|----------|-------------|--------|
-| `clause` | `minor`  | `automatic` | `none` |
+| `clause` | `minor`  | `automatic` | `safe` |
 
 Code that follows the rule:
 

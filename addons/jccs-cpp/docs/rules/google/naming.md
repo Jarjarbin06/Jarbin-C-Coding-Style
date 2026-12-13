@@ -84,11 +84,11 @@ A capital letter for each word and no underscore marks a name as a type at a gla
 
 Checks:
 
-| Check                 | Severity | Detection   | Fix    |
-|-----------------------|----------|-------------|--------|
-| `types`               | `minor`  | `automatic` | `none` |
-| `concepts`            | `minor`  | `automatic` | `none` |
-| `template_parameters` | `minor`  | `automatic` | `none` |
+| Check                 | Severity | Detection   | Fix      |
+|-----------------------|----------|-------------|----------|
+| `types`               | `minor`  | `automatic` | `unsafe` |
+| `concepts`            | `minor`  | `automatic` | `unsafe` |
+| `template_parameters` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -134,14 +134,14 @@ One style for every variable, plus a trailing underscore for class members, tell
 
 Checks:
 
-| Check                 | Severity | Detection   | Fix    |
-|-----------------------|----------|-------------|--------|
-| `variables`           | `minor`  | `automatic` | `none` |
-| `local_constants`     | `minor`  | `automatic` | `none` |
-| `parameters`          | `minor`  | `automatic` | `none` |
-| `class_members`       | `minor`  | `automatic` | `none` |
-| `struct_members`      | `minor`  | `automatic` | `none` |
-| `template_parameters` | `minor`  | `automatic` | `none` |
+| Check                 | Severity | Detection   | Fix      |
+|-----------------------|----------|-------------|----------|
+| `variables`           | `minor`  | `automatic` | `unsafe` |
+| `local_constants`     | `minor`  | `automatic` | `unsafe` |
+| `parameters`          | `minor`  | `automatic` | `unsafe` |
+| `class_members`       | `minor`  | `automatic` | `unsafe` |
+| `struct_members`      | `minor`  | `automatic` | `unsafe` |
+| `template_parameters` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -207,10 +207,10 @@ like macros.
 
 Checks:
 
-| Check         | Severity | Detection   | Fix    |
-|---------------|----------|-------------|--------|
-| `constants`   | `minor`  | `heuristic` | `none` |
-| `enumerators` | `minor`  | `heuristic` | `none` |
+| Check         | Severity | Detection   | Fix      |
+|---------------|----------|-------------|----------|
+| `constants`   | `minor`  | `heuristic` | `unsafe` |
+| `enumerators` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -260,10 +260,10 @@ they return.
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `functions` | `minor`  | `heuristic` | `none` |
-| `methods`   | `minor`  | `heuristic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `functions` | `minor`  | `heuristic` | `unsafe` |
+| `methods`   | `minor`  | `heuristic` | `unsafe` |
 
 Arguments:
 
@@ -323,9 +323,9 @@ Lower-case namespace names never collide with type names and read like the paths
 
 Checks:
 
-| Check        | Severity | Detection   | Fix    |
-|--------------|----------|-------------|--------|
-| `namespaces` | `minor`  | `automatic` | `none` |
+| Check        | Severity | Detection   | Fix      |
+|--------------|----------|-------------|----------|
+| `namespaces` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -366,9 +366,9 @@ libraries.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `macros` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `macros` | `minor`  | `automatic` | `unsafe` |
 
 Arguments:
 

@@ -30,9 +30,9 @@ Left to manual review: pointers whose data should not be modified, and local poi
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `const_candidate` | `info`   | `heuristic` | `none` |
+| Check             | Severity | Detection   | Fix      |
+|-------------------|----------|-------------|----------|
+| `const_candidate` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -173,9 +173,9 @@ helpers private to their file, documents the public interface and lets the compi
 
 Checks:
 
-| Check              | Severity | Detection   | Fix    |
-|--------------------|----------|-------------|--------|
-| `should_be_static` | `info`   | `heuristic` | `none` |
+| Check              | Severity | Detection   | Fix      |
+|--------------------|----------|-------------|----------|
+| `should_be_static` | `info`   | `heuristic` | `unsafe` |
 
 Arguments:
 

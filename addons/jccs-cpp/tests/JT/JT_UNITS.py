@@ -16,6 +16,12 @@ from .UNITS.JT_UNITS_CPP_Expressions import JTT_CPP_UNITS_Expressions
 from .UNITS.JT_UNITS_CPP_Declarations import JTT_CPP_UNITS_Declarations
 from .UNITS.JT_UNITS_CPP_Layout import JTT_CPP_UNITS_Layout
 from .UNITS.JT_UNITS_CPP_Fixers import JTT_CPP_UNITS_Fixers
+from .UNITS.JT_UNITS_CPP_CommentFixers import JTT_CPP_UNITS_CommentFixers
+from .UNITS.JT_UNITS_CPP_CodeFixers import JTT_CPP_UNITS_CodeFixers
+from .UNITS.JT_UNITS_CPP_RenameFixers import JTT_CPP_UNITS_RenameFixers
+from .UNITS.JT_UNITS_CPP_ClassFixers import JTT_CPP_UNITS_ClassFixers
+from .UNITS.JT_UNITS_CPP_IncludeFixers import JTT_CPP_UNITS_IncludeFixers
+from .UNITS.JT_UNITS_CPP_ScopeFixers import JTT_CPP_UNITS_ScopeFixers
 
 
 # ---------------------------------------------------------------------------

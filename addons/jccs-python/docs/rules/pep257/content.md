@@ -38,9 +38,9 @@ continues on the next line.
 
 Checks:
 
-| Check    | Severity | Detection   | Fix    |
-|----------|----------|-------------|--------|
-| `period` | `minor`  | `automatic` | `none` |
+| Check    | Severity | Detection   | Fix      |
+|----------|----------|-------------|----------|
+| `period` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -81,9 +81,9 @@ list of common verbs only, so a summary it does not recognise is not reported.
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `mood` | `info`   | `heuristic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `mood` | `info`   | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 

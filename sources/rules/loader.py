@@ -30,6 +30,9 @@ from sources.constants import (
     STANDARD_PLACEHOLDERS,
     SUPPORTED_RULE_SCHEMAS,
     VANILLA_FIXER_LANGUAGES,
+    WHERE_FIELD_NAME_PATTERN,
+    WHERE_FIELD_PREFIX,
+    WHERE_KEY_SCHEMAS,
     WHERE_KEYS,
     WHERE_PREFIX,
 )
@@ -166,7 +169,7 @@ def _join_specifiers(items: tuple[str, ...]) -> tuple[str, ...]:
 
 class RuleFileReader:
     """
-        Read and validate one rule file (schema 2 or 3) into a RuleDefinition.
+        Read and validate one rule file (schema 2 to 5) into a RuleDefinition.
 
         Attributes
         ----------
@@ -182,6 +185,8 @@ class RuleFileReader:
             Language of the rule being read (set by `read`).
         package : str
             Package of the rule being read (set by `read`).
+        schema : int
+            Schema of the rule being read (set by `read`); gates the `where.*` keys of WHERE_KEY_SCHEMAS.
         primitives : Registry[Primitive]
             Primitives of the run.
         fixers : Registry[str]
@@ -238,6 +243,7 @@ class RuleFileReader:
         self.kinds: KindRegistry = kinds
         self.language: str = "c"
         self.package: str = PROJECT_PACKAGE
+        self.schema: int = int(RULE_SCHEMA_VERSION)
         self.primitives: Registry[Primitive] = primitives
         self.fixers: Registry[str] = fixers
         if languages is None:
@@ -649,16 +655,29 @@ class RuleFileReader:
             hint: str = f"Expected one of: {', '.join(targets)}." if targets else f"{primitive.kind} takes no target."
             raise self._error(f"Invalid target '{target}' for check '{check_id}'.", section.entries["target"].line, hint)
         values: dict[str, Any] = {}
+        fields: dict[str, frozenset[str]] = {}
         for key, entry in section.entries.items():
             if not key.startswith(WHERE_PREFIX) or entry.is_empty:
                 continue
             where: str = key[len(WHERE_PREFIX):]
-            if where not in WHERE_KEYS:
-                raise self._error(f"Unknown key '{key}' in [{section.name}].", entry.line, _suggest(where, WHERE_KEYS))
-            if where != "file_kind" and where not in primitive.where_keys:
+            family: str = "field" if where == "field" or where.startswith(WHERE_FIELD_PREFIX) else where
+            if family not in WHERE_KEYS:
+                raise self._error(f"Unknown key '{key}' in [{section.name}].", entry.line, _suggest(where, WHERE_KEYS - {"field"} | {"field.<name>"}))
+            if family != "file_kind" and family not in primitive.where_keys:
                 raise self._error(f"'{key}' is not supported by {primitive.kind}.", entry.line)
+            if self.schema < WHERE_KEY_SCHEMAS.get(family, 0):
+                raise self._error(f"The key '{key}' needs schema {WHERE_KEY_SCHEMAS[family]}.", entry.line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")
             try:
-                match where:
+                match family:
+                    case "field":
+                        field: str = where[len(WHERE_FIELD_PREFIX):]
+                        if WHERE_FIELD_NAME_PATTERN.fullmatch(field) is None:
+                            raise self._error(f"Invalid key '{key}': the field name must be an identifier.", entry.line, "Write where.field.<name> = <value>[, <value>...].")
+                        fields[field] = frozenset(self._list(section, key))
+                    case "min_lines":
+                        if not entry.value.strip().isdigit() or int(entry.value) < 1:
+                            raise ValueError(f"expected a positive integer, not '{entry.value.strip()}'")
+                        values["min_lines"] = int(entry.value)
                     case "file_kind":
                         values["file_kinds"] = self._file_kinds(section, key)
                     case "context" | "not_context" if vocabulary is not None:
@@ -675,7 +694,7 @@ class RuleFileReader:
                         values["storage"] = StorageFilter(entry.value)
             except (ValueError, re.error) as error:
                 raise self._error(f"Invalid value for '{key}': {error}.", entry.line) from None
-        return Selection(target=target, **values)
+        return Selection(target=target, fields=tuple(sorted(fields.items())), **values)
 
     def _language_spec(self, primitive: Primitive, spec: ArgumentSpec | None) -> ArgumentSpec | None:
         """
@@ -1074,6 +1093,7 @@ class RuleFileReader:
                 rule.entries["schema"].line if "schema" in rule.entries else rule.line,
                 f"This JCCS reads schemas {', '.join(SUPPORTED_RULE_SCHEMAS)}.",
             )
+        self.schema = int(schema)
         for key, since in RULE_KEY_SCHEMAS.items():
             if key in rule.entries and int(schema) < since:
                 raise self._error(f"The key '{key}' needs schema {since}.", rule.entries[key].line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")

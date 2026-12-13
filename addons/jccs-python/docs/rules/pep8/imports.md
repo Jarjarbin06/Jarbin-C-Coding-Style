@@ -75,9 +75,9 @@ Imports at the top show the dependencies of a module at a glance and run before 
 
 Checks:
 
-| Check  | Severity | Detection   | Fix    |
-|--------|----------|-------------|--------|
-| `late` | `minor`  | `automatic` | `none` |
+| Check  | Severity | Detection   | Fix      |
+|--------|----------|-------------|----------|
+| `late` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -121,9 +121,9 @@ Grouped imports show at once what a module takes from Python, from installed pac
 
 Checks:
 
-| Check   | Severity | Detection   | Fix    |
-|---------|----------|-------------|--------|
-| `order` | `minor`  | `heuristic` | `none` |
+| Check   | Severity | Detection   | Fix      |
+|---------|----------|-------------|----------|
+| `order` | `minor`  | `heuristic` | `unsafe` |
 
 Code that follows the rule:
 
@@ -233,9 +233,9 @@ The metadata of a module sits in one place at its top, where readers and tools e
 
 Checks:
 
-| Check       | Severity | Detection   | Fix    |
-|-------------|----------|-------------|--------|
-| `placement` | `minor`  | `automatic` | `none` |
+| Check       | Severity | Detection   | Fix      |
+|-------------|----------|-------------|----------|
+| `placement` | `minor`  | `automatic` | `unsafe` |
 
 Code that follows the rule:
 

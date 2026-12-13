@@ -317,10 +317,10 @@ def JT_literal_helpers() -> None:
         None
             Nothing.
     """
-    Assertion.eq(L._longest_digit_run("1000000000"), 10, "decimal")
-    Assertion.eq(L._longest_digit_run("1'000'000"), 3, "separators")
-    Assertion.eq(L._longest_digit_run("0xFFFFFFFFul"), 8, "hex and suffix")
-    Assertion.eq(L._longest_digit_run("0.0000001e10"), 7, "fraction and exponent")
+    Assertion.eq(L.longest_digit_run("1000000000"), 10, "decimal")
+    Assertion.eq(L.longest_digit_run("1'000'000"), 3, "separators")
+    Assertion.eq(L.longest_digit_run("0xFFFFFFFFul"), 8, "hex and suffix")
+    Assertion.eq(L.longest_digit_run("0.0000001e10"), 7, "fraction and exponent")
     Assertion.eq([L._is_decimal_float(text) for text in ("1.0", "1e5", ".5", "2.f", "10", "0x1.8p3", "1_km")], [True, True, True, True, False, False, False], "floats")
 
 
