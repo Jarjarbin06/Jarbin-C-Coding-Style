@@ -659,7 +659,8 @@ class TsCommentForm(UnitPrimitive):
             if kind != "comment" and kind != "jsdoc":
                 continue
             if check == "block_comments":
-                if kind == "comment" and token.block and (own_line(tokens, token) or trailing_block(tokens, token)):
+                # A tool pragma keeps its block form: ESLint reads `eslint-disable` and `eslint-enable` in `/* */` only.
+                if kind == "comment" and token.block and not PRAGMA_PATTERN.match(token.text) and (own_line(tokens, token) or trailing_block(tokens, token)):
                     yield token_report(path, token, token.text[:2], expected="written with // line comments, not /* */")
             elif check == "boxes":
                 if self._box(token):

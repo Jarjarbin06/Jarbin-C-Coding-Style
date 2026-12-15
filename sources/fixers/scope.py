@@ -305,7 +305,7 @@ class ScopedCounter:
         if not wanted:
             return ()
         raw: list[Diagnostic] = execute_plan(self.plan, project, sorted(wanted), file_diagnostics=False)[0]
-        return tuple(item for item in finish_diagnostics(project, raw) if item.location.path in wanted)
+        return tuple(item for item in finish_diagnostics(project, raw, self.plan, sorted(wanted)) if item.location.path in wanted and item.suppressed is None)
 
     def _before_of(self, files: Iterable[str]) -> tuple[Diagnostic, ...]:
         """

@@ -4,8 +4,8 @@ Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md,
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md
-Checked: 2026-12-12
+         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -565,6 +565,19 @@ the project and result of the last fix pass, which are built without the cache. 
 it reopens the store, stores the lexical names and facts (`remember_project`) and the diagnostics (`store_results`,
 fresh checks left out, nothing when a check crashed). The fix verification never reads the cache.
 
+### 3.9 Inline suppression (plan 25)
+
+- `api.py:prepare_run` attaches `ActivePlan.suppressions` (`sources/diagnostics/suppression.py:build_context`): the
+  rules of the catalog by name and language, the `[suppressions]` policy, the native forms of the loaded addons, and
+  `honoured = not CheckOptions.no_suppressions`. A plan built by hand has none: its runs honour no directive.
+- `runner.py:finish_diagnostics(project, diagnostics, plan, files)` de-duplicates, applies the directives of the
+  analysed files (`apply_suppressions`), sorts and fingerprints; `RunResult.split` keeps the suppressed diagnostics in
+  `RunResult.suppressed`, out of `RunResult.diagnostics`, so every counter and the fix engine skip them.
+- `incremental.py:run_with_cache` applies them the same way after merging cached and fresh diagnostics;
+  `store_results` stores the suppressed diagnostics without their mark and never the hygiene codes, so the cache does
+  not depend on the directives.
+- `outcome.py:counts_toward_failure` returns false for a suppressed diagnostic and for `jccs/ignored-suppression`.
+
 ## 4. Examples
 
 `sources/engine/examples.py:run_example` builds an in-memory project from one `[example:*]` section, runs only that
@@ -606,6 +619,11 @@ INVARIANT: a rule of a language outside `CheckedLanguages.checked` is never boun
 `JT_ENGINE_JCCS_AddonPlan:JT_addon_plan_languages`).
 INVARIANT: selectors of an enabled addon that is not loaded never stop the run; a 2.x ID still does
 (`JT_ENGINE_JCCS_AddonPlan:JT_addon_skipped_selectors`).
+
+INVARIANT: the policy and `[suppressions] native` never change a cache key: directives apply after the cache
+(`incremental.py:store_results`, `JT_ENGINE_JCCS_Suppressions`).
+INVARIANT: a suppressed diagnostic is in `RunResult.suppressed`, never in `RunResult.diagnostics`
+(`runner.py:RunResult.split`).
 
 INVARIANT: diagnostics of a run are sorted and de-duplicated, so two runs on the same input give the same order
 (`runner.py:finish_diagnostics`).

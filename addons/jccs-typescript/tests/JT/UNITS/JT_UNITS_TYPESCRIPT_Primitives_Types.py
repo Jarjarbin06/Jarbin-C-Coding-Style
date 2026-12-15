@@ -265,7 +265,8 @@ def JT_any() -> None:
     """
         typescript:types any: every `any` without the exemption; with it, an `any` introduced by a suppression comment
         (line above the statement, line above the `any`, same line) is accepted; any_explanation reports only the
-        suppressed ones without an explaining comment or `--` reason.
+        suppressed ones without an explaining comment or `--` reason. A JCCS directive exempts nothing in the rule (JCCS
+        suppresses the finding itself) but still needs an explanation.
 
         Returns
         ----------
@@ -277,6 +278,9 @@ def JT_any() -> None:
     Assertion.eq(places(findings(Types(), text, check="any")), [(1, 8)], "suppressions accepted")
     Assertion.eq(places(findings(Types(), text, check="any", any_allow_with_suppression=False)), [(1, 8), (3, 8), (7, 11), (9, 8)], "every any")
     Assertion.eq(places(findings(Types(), text, check="any_explanation")), [(3, 8)], "unexplained suppression")
+    jccs: str = "// jccs: ignore-next[TSGOOGLE-T15]\nlet f: any;\nlet g: any; // jccs: ignore[TSGOOGLE-K20] -- not about any\n"
+    Assertion.eq(places(findings(Types(), jccs, check="any")), [(2, 8), (3, 8)], "a JCCS directive exempted an any in the rule")
+    Assertion.eq(places(findings(Types(), jccs, check="any_explanation")), [(2, 8)], "unexplained JCCS directive")
 
 
 def JT_named_types() -> None:

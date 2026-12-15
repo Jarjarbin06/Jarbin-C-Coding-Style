@@ -17,6 +17,7 @@ Run every `jccs` command from one full-screen terminal application, with the key
 - [The Rules tab](#the-rules-tab)
 - [Addons](#addons)
 - [Configurations from JCCS 2.x](#configurations-from-jccs-2x)
+- [Suppressed findings](#suppressed-findings)
 - [Fix files](#fix-files)
 - [Live mode](#live-mode)
 - [The command console](#the-command-console)
@@ -65,8 +66,8 @@ jccs ui ../other-project
   **Overview**, **Findings** and **Fixes** stay disabled until the file is valid.
 - **A configuration from JCCS 2.x:** see [Configurations from JCCS 2.x](#configurations-from-jccs-2x).
 
-The flags choose the first tab, start live mode, set the theme, turn the mouse off, choose a ruleset or turn the
-addons off:
+The flags choose the first tab, start live mode, set the theme, turn the mouse off, choose a ruleset, turn the
+addons off or honour no inline directive:
 
 ```bash
 jccs ui --screen findings
@@ -75,10 +76,12 @@ jccs ui --theme jccs-light
 jccs ui --no-mouse
 jccs ui --ruleset linux
 jccs ui --no-addons
+jccs ui --no-suppressions
 ```
 
 `--screen history` opens **Insights** > **History**. Every other tab than `projects` needs a project.
-`--ruleset` (since 3.0.0) is described in [Rulesets](#rulesets), `--no-addons` (since 3.0.0) in [Addons](#addons).
+`--ruleset` (since 3.0.0) is described in [Rulesets](#rulesets), `--no-addons` (since 3.0.0) in [Addons](#addons),
+`--no-suppressions` (since 3.5.0) in [Suppressed findings](#suppressed-findings).
 Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 
 ## The screen
@@ -191,7 +194,8 @@ Every table and list takes the same keys:
 | <kbd>x</kbd>                                               | Clear the filters             |
 
 In **Findings**, `F`, `M`, `W`, `i` and `v` show or hide the `fatal`, `major`, `minor` and `info` findings and the
-review items. `<` and `>` lower and raise the minimum severity, `b` cycles the grouping, `f` fixes the selection.
+review items, and `u` the suppressed findings. `<` and `>` lower and raise the minimum severity, `b` cycles the
+grouping, `f` fixes the selection.
 
 With the mouse, click a tab, a button, a row or a header part. Drag over text to select it, then press
 <kbd>Ctrl</kbd>+<kbd>C</kbd> to copy it. `--no-mouse` leaves the mouse to the terminal, for its own selection.
@@ -409,6 +413,22 @@ Configuration from JCCS 2.x: rule IDs changed in 3.0.0. See the migration guide.
 
 The **Open the migration guide** button opens [Migrate to JCCS 3](migrating-to-3.md), and a notice repeats the
 banner. The UI never rewrites the file: edit it, then save.
+
+## Suppressed findings
+
+Since 3.5.0, the findings that [inline directives](suppressing-findings.md) suppress stay out of **Findings**, as
+they stay out of `jccs check` without `--show-suppressed`. When the last check has some, the filter bar shows the
+toggle `suppressed <n>`:
+
+- **`u` or a click on the toggle:** lists them too, dimmed and struck through. They never count.
+- **Detail pane:** the reason reads `suppressed: never counted, never fixed`, and one more line names the directive,
+  for example `directive: jccs next line, line 8: name of the specification`.
+- **Fixes:** a suppressed row cannot be marked, and `f` never fixes it: remove its directive to work on it.
+- **New since the last run:** the banner adds `<n> suppressed` for the findings of the reference run that a
+  directive now suppresses; they are never counted as fixed.
+
+`jccs ui --no-suppressions` honours no directive in any check of the session, and the Run panel shows
+`--no-suppressions` in its command line. Those checks are not recorded in the history.
 
 ## Fix files
 

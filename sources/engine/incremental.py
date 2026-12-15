@@ -14,7 +14,7 @@ from sources.analysis.unit import CUnit, lex_unit
 from sources.cache.codec import decode_diagnostic, encode_diagnostic
 from sources.cache.fingerprint import run_fingerprint
 from sources.cache.store import CacheStore
-from sources.constants import C_LANGUAGE, CRASH_CODES, PROGRESS_READING
+from sources.constants import C_LANGUAGE, CRASH_CODES, PROGRESS_READING, SUPPRESSION_HYGIENE_CODES
 from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.engine.progress import StepCallback
@@ -807,8 +807,8 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
         spanning, _, _, spanning_crashes = execute_plan(plan, project, paths, include=signer.is_fresh, file_diagnostics=False,
                                                         selection=signer.selection, workers=workers, rebuild=rebuild)
         crashes += spanning_crashes
-    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning])
-    return RunResult(diagnostics, tuple(paths), len(used), crashes), len(paths) - len(misses)
+    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning], plan, paths)
+    return RunResult.split(diagnostics, tuple(paths), len(used), crashes), len(paths) - len(misses)
 
 
 def store_results(plan: ActivePlan, loaded: CachedProject, result: RunResult, store: CacheStore, settings: str) -> None:
@@ -839,4 +839,6 @@ def store_results(plan: ActivePlan, loaded: CachedProject, result: RunResult, st
     signer: PlanSigner = PlanSigner(plan, settings)
     keys, _ = _file_keys(signer, loaded, [path for path in result.files_analyzed if path in loaded.project.files])
     fresh_checks: set[tuple[str, str | None]] = {(signer.entries[index][1].rule.id, signer.entries[index][1].check.id) for index in signer.fresh}
-    _store_files(store, keys, (item for item in result.diagnostics if (item.rule_id, item.check_id) not in fresh_checks))
+    stored: Iterable[Diagnostic] = (dataclasses.replace(item, suppressed=None) for item in (*result.diagnostics, *result.suppressed)
+                                    if item.rule_id not in SUPPRESSION_HYGIENE_CODES)
+    _store_files(store, keys, (item for item in stored if (item.rule_id, item.check_id) not in fresh_checks))

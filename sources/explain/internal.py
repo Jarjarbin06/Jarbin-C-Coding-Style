@@ -1,6 +1,16 @@
 from types import MappingProxyType
 
-from sources.constants import ANALYSIS_ERROR_CODE, ENCODING_CODE, FILE_SKIPPED_CODE, FIX_REJECTED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE
+from sources.constants import (
+    ANALYSIS_ERROR_CODE,
+    ENCODING_CODE,
+    FILE_SKIPPED_CODE,
+    FIX_REJECTED_CODE,
+    IGNORED_SUPPRESSION_CODE,
+    INTERNAL_ERROR_CODE,
+    INVALID_SUPPRESSION_CODE,
+    SYNTAX_ERROR_CODE,
+    UNUSED_SUPPRESSION_CODE,
+)
 from sources.explain.model import InternalCode
 
 
@@ -44,5 +54,29 @@ INTERNAL_CODES: MappingProxyType[str, InternalCode] = MappingProxyType({
         "Report it with the output of jccs info --build and the smallest file that reproduces it, to the addon the "
         "message names (at the address it gives), else to JCCS. Until it is fixed, exclude the file or map it to none "
         "in [files].",
+    ),
+    INVALID_SUPPRESSION_CODE: InternalCode(
+        "Invalid suppression",
+        "An inline jccs directive cannot apply, so it suppresses nothing and its findings stay visible. It is "
+        "malformed, names an unknown rule or check, is an unpaired ignore-begin or ignore-end, is an ignore-file below "
+        "the first code line, targets a rule that cannot be suppressed, or lacks a reason under policy = "
+        "require-reason.",
+        "Correct the directive, for example: // jccs: ignore[C-L3] -- aligned with the table above (# jccs: in "
+        "Makefiles). [suppressions] policy = require-reason makes the reason after -- mandatory.",
+    ),
+    UNUSED_SUPPRESSION_CODE: InternalCode(
+        "Unused suppression",
+        "A selector of an inline jccs directive matched no finding of its active rule. The code was fixed since, or "
+        "the directive is on the wrong line; a stale directive would silently hide a future finding.",
+        "Remove the selector or the directive (jccs check --fix --unsafe-fixes does it), or move it to the line of "
+        "the finding: int value = 1+2; // jccs: ignore[C-L3] -- aligned. [suppressions] unused sets its severity.",
+    ),
+    IGNORED_SUPPRESSION_CODE: InternalCode(
+        "Ignored suppression",
+        "JCCS recognised a suppression comment but does not honour it, so the finding stays and counts. The "
+        "[suppressions] policy is forbid, or the comment is a native form without a rule list, a native form under "
+        "policy = require-reason, or a scoped pylint disable. This code never counts toward failure.",
+        "Fix the finding, or write a jccs directive with a reason where the project allows it: "
+        "// jccs: ignore[C-L3] -- aligned. [suppressions] policy and native decide what is honoured.",
     ),
 })

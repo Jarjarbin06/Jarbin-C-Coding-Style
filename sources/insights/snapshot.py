@@ -47,6 +47,8 @@ class SnapshotDiagnostic:
             Fingerprint of the diagnostic, for `check --since-last` ("" when the snapshot has none).
         language : str
             Language of its rule, or of its file for an internal code ("" when the snapshot has none).
+        suppressed : str
+            Kind of its suppression (`inline`, plan 25, section 7.6), "" when it is not suppressed.
     """
 
     rule_id: str
@@ -61,12 +63,13 @@ class SnapshotDiagnostic:
     fixable: bool
     fingerprint: str = ""
     language: str = ""
+    suppressed: str = ""
 
     def counts(self, fail_on: SeverityLevel, strict_heuristics: bool) -> bool:
         """
             Whether the diagnostic counts with another threshold (plan 13, section 6.3), with the rules of
-            `sources/engine/outcome.py:counts_toward_failure`: never a manual item nor a never-counted internal code, a
-            review item only with strict heuristics, else at or above `fail_on`.
+            `sources/engine/outcome.py:counts_toward_failure`: never a suppressed diagnostic, a manual item nor a
+            never-counted internal code, a review item only with strict heuristics, else at or above `fail_on`.
 
             Parameters
             ----------
@@ -80,7 +83,7 @@ class SnapshotDiagnostic:
             bool
                 True when it counts.
         """
-        if self.detection is Detection.MANUAL or self.rule_id in NEVER_COUNTED_CODES:
+        if self.suppressed or self.detection is Detection.MANUAL or self.rule_id in NEVER_COUNTED_CODES:
             return False
         if self.review and not strict_heuristics:
             return False
@@ -106,7 +109,7 @@ class Snapshot:
         files : dict[str, int]
             Lines of code of each analysed file, by path.
         diagnostics : tuple[SnapshotDiagnostic, ...]
-            Every diagnostic of the run, before `--min-severity`.
+            Every diagnostic of the run, before `--min-severity`, suppressed ones included (plan 25, section 7.6).
         titles : dict[str, str]
             Title of each rule that has a diagnostic, by rule ID (empty for an older snapshot).
     """
@@ -165,7 +168,9 @@ def build_snapshot(report: CheckReport, project: str, run_id: int, run: RunRecor
     """
         JSON document of the snapshot of a run (plan 13, section 4.4). It keeps the title, the code and the
         language of every rule with a diagnostic, so that `stats` still shows the rules of an addon uninstalled since
-        (plan 18, section 11.6); `run.addons` is written only for a run with addons.
+        (plan 18, section 11.6); `run.addons` is written only for a run with addons. Suppressed diagnostics are kept
+        with `suppressed` set to the kind of their suppression (plan 25, section 7.6); reasons and directive texts are
+        never stored.
 
         Parameters
         ----------
@@ -201,24 +206,45 @@ def build_snapshot(report: CheckReport, project: str, run_id: int, run: RunRecor
         "run": recorded,
         "totals": {
             "files": run.files, "lines": run.lines, "counted": run.counted, "review": run.review,
-            "fatal": run.fatal, "major": run.major, "minor": run.minor, "info": run.info,
+            "fatal": run.fatal, "major": run.major, "minor": run.minor, "info": run.info, "suppressed": run.suppressed,
         },
         "files": files,
         "rules": {
             rule_id: report.catalog.rules[rule_id].title
-            for rule_id in sorted({item.rule_id for item in report.result.diagnostics}) if rule_id in report.catalog.rules
+            for rule_id in sorted({item.rule_id for item in (*report.result.diagnostics, *report.result.suppressed)})
+            if rule_id in report.catalog.rules
         },
-        "diagnostics": [
-            {
-                "fingerprint": item.fingerprint, "rule_id": item.rule_id, "code": item.code, "check": item.check_id,
-                "severity": item.severity.value, "path": item.location.path, "line": item.location.line,
-                "counted": counts_toward_failure(item, report.fail_on, report.strict_heuristics),
-                "detection": item.detection.value, "review": item.review, "fixable": item.fix is FixApplicability.SAFE,
-                "language": diagnostic_language(report, item),
-            }
-            for item in report.result.diagnostics
-        ],
+        "diagnostics": [snapshot_entry(report, item) for item in (*report.result.diagnostics, *report.result.suppressed)],
     }
+
+
+def snapshot_entry(report: CheckReport, item: Any) -> dict[str, Any]:
+    """
+        One diagnostic of a snapshot document; a suppressed one gets `suppressed` (its kind), the others have no
+        such key.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+        item : Diagnostic
+            The diagnostic.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The entry.
+    """
+    entry: dict[str, Any] = {
+        "fingerprint": item.fingerprint, "rule_id": item.rule_id, "code": item.code, "check": item.check_id,
+        "severity": item.severity.value, "path": item.location.path, "line": item.location.line,
+        "counted": counts_toward_failure(item, report.fail_on, report.strict_heuristics),
+        "detection": item.detection.value, "review": item.review, "fixable": item.fix is FixApplicability.SAFE,
+        "language": diagnostic_language(report, item),
+    }
+    if item.suppressed is not None:
+        entry["suppressed"] = item.suppressed.kind
+    return entry
 
 
 def write_snapshot(global_directory: Path, project: str, document: dict[str, Any]) -> None:
@@ -291,7 +317,7 @@ def read_snapshot(global_directory: Path, project: str) -> Snapshot | None:
                 rule_id=item["rule_id"], code=item["code"], check=item["check"], severity=SeverityLevel(item["severity"]),
                 path=item["path"], line=int(item["line"]), counted=bool(item["counted"]), detection=Detection(item["detection"]),
                 review=bool(item["review"]), fixable=bool(item["fixable"]), fingerprint=str(item.get("fingerprint", "")),
-                language=str(item.get("language", "")),
+                language=str(item.get("language", "")), suppressed=str(item.get("suppressed") or ""),
             )
             for item in document["diagnostics"]
         )

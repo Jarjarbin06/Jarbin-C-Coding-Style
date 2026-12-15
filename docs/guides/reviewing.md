@@ -91,8 +91,8 @@ include/demo.h:1: C-O4:meaning (manual) Is the name of include/demo.h (and of it
 4. If the code follows the rule, leave it as it is. Nothing records the answer: the item shows up again next run.
 
 > [!NOTE]
-> **JCCS** has no inline suppression and no baseline yet: a review item cannot be marked as done. Keep your own
-> list, or turn the check off once the project is reviewed (see below).
+> To mark a review item as reviewed and accepted next to the code, suppress it with a `jccs:` directive and a reason:
+> see [Suppress findings in the code](suppressing-findings.md). **JCCS** has no baseline yet.
 
 ## Make heuristic items fail the run
 

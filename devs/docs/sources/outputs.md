@@ -3,8 +3,8 @@
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
-         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-12
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -35,14 +35,14 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 |---------------------------|--------------------------------------------------------------------------------------|
 | `report.py`               | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`           |
 | `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target` |
-| `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`                               |
+| `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`           |
 | `terminal/style.py`       | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles           |
 | `terminal/progress.py`    | `ProgressLine`: adapter for the progress line of `check` on stderr (erase line)      |
 | `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)       |
-| `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `JSON_SCHEMA_VERSION`                   |
-| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v2                          |
+| `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `shown_diagnostics`, `JSON_SCHEMA_VERSION` |
+| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v3                          |
 | `junit/renderer.py`       | `render_junit`                                                                       |
-| `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0)                                                         |
+| `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`               |
 | `github/renderer.py`      | `render_github`, `escape_data`, `escape_property`                                    |
 | `html/renderer.py`        | `render_html` (one self-contained page)                                              |
 
@@ -56,7 +56,8 @@ engine.api.hide_below                    --min-severity: min_severity, hidden (s
   |
   v
 outputs.report.ReportView.build          findings / review items split, multi-check rules,
-  |                                      explanations (explain.build.short_explanations, --explain)
+  |                                      explanations (explain.build.short_explanations, --explain),
+  |                                      show_suppressed (--show-suppressed)
   |
   +-- --format text --------------> outputs.terminal.renderer.render_text (TextOptions, Style)
   |
@@ -100,6 +101,10 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 | `languages_payload` | `{checked, skipped, reason}` of `CheckReport.languages`                |
 | `language_of`     | Language of a diagnostic's rule, else of its file (internal codes)        |
 | `addon_of`        | Addon name of a rule whose origin is `addon:<name>`, else None            |
+| `show_suppressed` | `--show-suppressed`: the renderers also list the suppressed diagnostics   |
+| `suppressed`      | `CheckReport.result.suppressed`: diagnostics an inline directive suppresses |
+| `suppression_counts` | `{total, by_form, unused, invalid, ignored}` (section 4.2)             |
+| `suppression_run` | `{policy, native, honoured}` of `CheckReport.plan.suppressions`           |
 
 `ruleset_of` returns `""` for an internal `jccs/*` code (no catalog entry). Every addon addition of section 6 is
 guarded by `has_addons`, `addons_disabled` or `languages_shown`, so a vanilla run gives the same bytes as before
@@ -127,6 +132,33 @@ rule without an entry gets no decoration.
 The two text lines are indented by `sources/constants.py:EXPLAIN_INDENT` (4 spaces), under each diagnostic in the
 grouped layout (after its excerpt) and in the flat layout. `<code>` is `ReportView.code`, so a diagnostic of a
 multi-check rule points to its check selector.
+
+### 4.2 Suppressions
+
+`CheckReport.result.diagnostics` never holds a suppressed diagnostic: the engine moves them to
+`CheckReport.result.suppressed` (diagnostics.md, plan 25). `ReportView.suppressed` reads that tuple; every count of
+the view (`findings`, `review_items`, `severity_totals`, `rule_totals`, `counted`) ignores it. The check handler
+passes `--show-suppressed` to `ReportView.build(report, explanations, show_suppressed)`.
+
+- `suppression_counts()`: `total` is `len(suppressed)`, `by_form` counts `Suppression.form` (`jccs`, or the native
+  tool), sorted; `unused`, `invalid` and `ignored` count the diagnostics of `result.diagnostics` whose rule is a code
+  of `SUPPRESSION_COUNT_CODES` (`UNUSED_SUPPRESSION_CODE`, `INVALID_SUPPRESSION_CODE`, `IGNORED_SUPPRESSION_CODE`).
+- `suppression_run()`: `policy` (`SuppressionPolicy` value), `native` (sorted tool names, or `all` when
+  `SuppressionContext.native` is None) and `honoured` (false under `--no-suppressions`). A plan without a context
+  gives `{"policy": "allow", "native": "all", "honoured": false}`.
+
+| Format | Default                                                       | `--show-suppressed`                                 |
+|--------|---------------------------------------------------------------|-----------------------------------------------------|
+| text   | `terminal/renderer.py:suppression_line` after the totals line | `_suppressed_part` after the findings (section 6.1) |
+| json   | `run.suppressions`, `summary.suppressed`                      | `shown_diagnostics` adds them to `diagnostics`      |
+| junit  | Left out                                                      | Skipped test cases, `_skipped_message`              |
+| sarif  | Always in `results`, `_suppressions` on every result          | Same                                                |
+| github | Never annotated; `jccs: <suppression_line>` after the summary | Same                                                |
+| html   | `suppression_line` paragraph, `_suppressed_section`           | Same                                                |
+
+`json/renderer.py:shown_diagnostics(view)` gives the diagnostics a machine report lists: `result.diagnostics`, or,
+with `show_suppressed` and suppressed diagnostics, both tuples merged and sorted by `Diagnostic.sort_key`. JSON and
+JUnit use it; SARIF merges both tuples itself, whatever `show_suppressed` says.
 
 ## 5. Registry
 
@@ -183,17 +215,28 @@ part of `LEVEL_NORMAL`, built by `_findings_part`:
   `... K more <GROUP_WORDS> hidden (--top N)`.
 - The rule summary, the totals line and the result line always count every diagnostic of the report.
 
+Suppressions (section 4.2): at `LEVEL_NORMAL` without `summary_only`, `_suppressed_part` follows the diagnostics
+part when `show_suppressed` is set and `ReportView.suppressed` is not empty: `Suppressed findings (N):` (styled by
+`Style.notice`), then one flat line per suppressed diagnostic (`_flat_line`) followed by
+`  [<form> <scope>, line <directive line>: <reason>]`, the scope with `_` replaced by a space and `: <reason>` left
+out without a reason, then a blank line. At `LEVEL_NORMAL` and `LEVEL_SILENT`, `suppression_line(view)` follows the
+totals line: `Suppressed: <total> inline`, plus ` (unused directives: N, invalid: N, ignored: N)` with the non-zero
+counts only; None, and no line, when every count of `suppression_counts` is `0`. The GitHub and HTML renderers reuse
+`suppression_line`.
+
 With `CheckReport.since_last` set (`--since-last`, engine.md, plan 13 §5), a line `New: N  Fixed: M` follows the
 fixed line, before the result; it ends with `  (no previous run)` when `SinceLast.reference` is None, or with
 `  (the previous run had other addons)` when the reference holds `addons_changed` (insights.md). The report already
-holds the new diagnostics only.
+holds the new diagnostics only. `  Suppressed: N` comes before that ending when `SinceLast.suppressed` is not `0`:
+findings of the reference run that a directive now suppresses, not counted as fixed (insights.md, plan 25).
 
 ### 6.2 JSON
 
-`sources/outputs/json/renderer.py:json_document` builds the contract v2 object (`schema_version`, `tool`, `run`,
+`sources/outputs/json/renderer.py:json_document` builds the contract v3 object (`schema_version`, `tool`, `run`,
 `summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. `JSON_SCHEMA_VERSION`
-is `2` since 3.0.0 (plan 22 §7.1): `diagnostics[].rule`, `summary.by_rule` and `fixes[].rule` hold qualified rule
-IDs, and `run.rulesets` (`ReportView.rulesets`, between `run.limits` and `run.cache`) is required by the schema. Each
+is `3` since 3.5.0 (plan 25 §8), after `2` from 3.0.0 to 3.4.x (plan 22 §7.1): `diagnostics[].rule`,
+`summary.by_rule` and `fixes[].rule` hold qualified rule IDs, and `run.rulesets` (`ReportView.rulesets`, between
+`run.limits` and `run.cache`) is required by the schema. Each
 diagnostic gains an `explanation` object (`rationale`, `advice`, `doc`) only when `ReportView.explanations` has its
 rule (section 4.1); `advice` is `""` when the rule has none. The schema declares `explanation` as an optional
 property whose three keys are required. `run.timing` is
@@ -206,11 +249,16 @@ limits, else `{name, status, exceeded, severities}`; the schema declares it as a
 With `CheckReport.since_last` set, `summary.since_last` is `{reference_run: SinceLast.reference | null, new, fixed}`;
 the schema declares it as an optional property (its three keys required). `json_data` makes diagnostic payloads
 JSON-safe (non-scalars become text). `jccs info` lists the written contract versions in `report_schema_versions`
-(`[2]`).
+(`[3]`, `sources/setup/info.py:REPORT_SCHEMA_VERSIONS`).
+Version 3 keys (section 4.2), all required by the schema: `run.suppressions` (`ReportView.suppression_run`, after
+`run.languages`, before `run.cache`), `summary.suppressed` (`ReportView.suppression_counts`, after `by_rule`) and
+`diagnostics[].suppressed`, `Suppression.to_dict()` (`kind`, `form`, `scope`, `line`, `column`, `reason`) or `null`.
+`diagnostics` is `shown_diagnostics(view)`, so suppressed diagnostics appear only with `show_suppressed`; `summary`
+counts never include them.
 Addon keys are additive optional keys, absent from a vanilla report (plan 18 §10.6): `tool.addons` (`[{name,
 version, api}]`, with `has_addons`), `run.addons` (`"disabled"`, with `addons_disabled`), `run.languages`
 (`languages_payload`, after `run.rulesets`) and `diagnostics[].language` (right after `path`), both with
-`languages_shown`. `_with_key_after` keeps the fixed key order. `schema_version` stays `2`.
+`languages_shown`. `_with_key_after` keeps the fixed key order. They do not change `schema_version`.
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -223,6 +271,12 @@ a `<properties>` element holding one `<property name="ruleset.<language>" value=
 `ReportView.rulesets` (`RULESET_PROPERTY_PREFIX`), then one `addon.<name>` property per loaded addon valued with its
 version (`ADDON_PROPERTY_PREFIX`), or `addons` = `disabled` (`ADDONS_PROPERTY`) with `addons_disabled`; the element
 is left out when there is nothing to list.
+
+The cases come from `shown_diagnostics(view)` (section 4.2). `_case` gives a suppressed diagnostic a
+`<skipped message="..."/>` element and its line in `system-out`, and returns `(failures, errors, skipped)`; the
+message is `_skipped_message(item)`: `suppressed (<form> <scope>): <reason>`, without `: <reason>` when the
+directive has none. Each `testsuite` has a `skipped` count; `testsuites` gets a `skipped` attribute only when the
+total is not `0`. Under `summary_only`, suppressed diagnostics are dropped before the `summary` case is decided.
 
 ### 6.4 SARIF
 
@@ -238,6 +292,15 @@ With addons, `tool.extensions` holds one component per loaded addon (`name`, `ve
 manifest `homepage` when set, `rules`): the descriptors of the rules whose origin is `addon:<name>` move there, the
 driver keeps built-in, custom and internal rules. A result of an addon rule has `rule: {id, index, toolComponent:
 {index}}` instead of `ruleIndex`. `run.properties.addons` is `"disabled"` with `addons_disabled`.
+
+`results` holds `result.diagnostics` and `ReportView.suppressed`, merged and sorted by `Diagnostic.sort_key`,
+whatever `show_suppressed` says: SARIF consumers filter suppressed results themselves (plan 25 §8, SUP-15). Every
+result has `suppressions`, after `partialFingerprints`, as SARIF 2.1.0 §3.27.23 asks for all results or none.
+`_suppressions(item)` returns `[]` without `Diagnostic.suppressed`, else one object: `kind` = `SUPPRESSION_KIND`
+(`inSource`), `status` = `SUPPRESSION_STATUS` (`accepted`), `justification` = the reason (left out when empty), and
+`location.physicalLocation` on the directive (`_physical_location`, `startLine` and `startColumn` only). The run
+`properties` counts come from `ReportView` and leave suppressed results out; a suppressed result has
+`properties.counted` false.
 
 Descriptors come from `_rule_descriptor(rule, short)` and `_internal_descriptor(code, short)`. Without `--explain`
 (`short` is `None`) a rule descriptor has `help.text` (the rationale, when the rule has one) and `helpUri` (the
@@ -262,7 +325,8 @@ limits, one more command follows: `::error` (rejected) or `::notice` (accepted),
 `PROPERTY_ESCAPES`). Past `max_annotations`, or past `GITHUB_ANNOTATIONS_PER_JOB` (50) emitted, a `::notice` says
 what GitHub does not show. The annotations never change with addons; the job summary
 (`sources/integrations/ci/github.py:step_summary`, integrations.md) adds an `Addons:` line read from the JSON
-report.
+report. Annotations come from `result.diagnostics` only, so a suppressed diagnostic is never annotated; when
+`suppression_line(view)` is not None, `jccs: <line>` follows the summary line, before the limits command.
 
 ### 6.6 HTML
 
@@ -288,6 +352,13 @@ the severity chips when the items belong to more than one language, and `page_sc
 `LANGUAGE_SCRIPT_PATCHES` to `SCRIPT` (the filter reads `select[name=language]`); a vanilla page keeps `SCRIPT`
 unchanged.
 
+Suppressions (section 4.2): a `<p class="suppressed-line">` paragraph holding `suppression_line(view)` follows the
+thresholds line when it is not None. Without `summary_only`, `_suppressed_section(view)` follows the items section when
+`ReportView.suppressed` is not empty, whatever `show_suppressed` says (the page is the complete artefact): a
+`<section aria-labelledby="suppressed-title">` with a closed `<details class="group" id="suppressed">` whose summary
+is `Suppressed findings` and `<n> suppressed`, and a table with one row per suppressed diagnostic (location, code,
+message, form, scope, directive line, reason). The cards, the rule table, the toolbar and `SCRIPT` ignore it.
+
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
 - `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind, ruleset), regrouping (file, rule, none)
   by moving the existing articles, expand and collapse, card and rule-code shortcuts, table sorting, copy, theme
@@ -306,7 +377,7 @@ by `jccs rule` and `jccs test` for their `--output` files.
 | Change         | Where                                                                                                                                                                           |
 |----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | New format     | `sources/enums.py:ReportFormat` (and `OutputFormat` for `--format`), `<format>/renderer.py`, `RENDERERS`, extension in `FORMAT_BY_EXTENSION` (see `howto/add-output-format.md`) |
-| New JSON field | `json_document` and `report.schema.json` in the same change; every change raises `JSON_SCHEMA_VERSION` once per release (`devs/docs/schemas.md`; `2` since 3.0.0)                              |
+| New JSON field | `json_document` and `report.schema.json` in the same change; every change raises `JSON_SCHEMA_VERSION` once per release (`devs/docs/schemas.md`; `3` since 3.5.0)                              |
 | New colour     | A method of `terminal/style.py:Style`                                                                                                                                           |
 
 ## 9. Invariants and limits
@@ -348,5 +419,17 @@ INVARIANT: `--group-by` and `--top` change the diagnostics part of the text form
 and the other formats are unchanged (`JT_APPLICATION_JCCS_Display`).
 LIMIT:     `group_by` and `top` reach only the text renderer; JSON, JUnit, SARIF, GitHub and HTML ignore them.
 LIMIT:     the HTML since-last paragraph appends " (no previous run)" with one space; the text line uses two.
+INVARIANT: every SARIF result has a `suppressions` array, `[]` when not suppressed, and suppressed results are in
+           `results` with or without `--show-suppressed`
+           (`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Suppressions.py:JT_suppressions_sarif`).
+INVARIANT: `--show-suppressed` changes the listed diagnostics only: JSON `summary.diagnostics`, `counted` and
+           `by_rule` stay those of the unsuppressed findings, JUnit failures do not change
+           (`JT_APPLICATION_JCCS_Suppressions:JT_suppressions_json`, `JT_suppressions_junit`).
+INVARIANT: under `--no-suppressions`, `run.suppressions.honoured` is false and every SARIF `suppressions` array is
+           empty (`JT_APPLICATION_JCCS_Suppressions:JT_suppressions_no_suppressions`).
+LIMIT:     `ReportView.suppressed` is not filtered by `--min-severity`: the text `Suppressed findings` part, the HTML
+           section and `summary.suppressed.total` include suppressed diagnostics below `CheckReport.min_severity`.
+LIMIT:     only the text `New` line carries `SinceLast.suppressed`; JSON `summary.since_last` and the HTML since-last
+           paragraph do not.
 TODO:      `gitlab`, `checkstyle`, `jsonl` and `markdown` formats are backlog (plan 08, OUT-06).
 TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).

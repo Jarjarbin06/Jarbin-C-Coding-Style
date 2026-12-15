@@ -2,8 +2,9 @@
 
 Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
-         devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-12
+         devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
+         devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -116,17 +117,18 @@ warning.
 
 `explain_rule(catalog, rule, view, check=, examples=)` fills `Explanation`:
 
-| Field       | Source                                                                                           |
-|-------------|--------------------------------------------------------------------------------------------------|
-| `severity`  | `[rule:<id>] severity`, else the rule file                                                       |
-| `enabled`   | Whether the rule is in `view.plan.rules`; `None` without a view                                  |
-| `rationale` | `one_line(rule.rationale)`, else the summary, else `NO_RATIONALE`; `rationale_origin` says which |
-| `advice`    | `one_line(rule.advice)` (rule schema 3, `devs/docs/sources/rules.md` §4.1)                       |
-| `doc`       | `links.py:reference_link` (rule `docs_url`, else the `docs_url` template of its addon manifest)  |
-| `arguments` | One `ArgumentValue` per `[argument:<name>]` (below)                                              |
-| `checks`    | One `CheckExplanation` per check (below)                                                         |
-| `examples`  | `_examples`: `ExampleMode.FIRST` = first bad then first good, `ALL`, or `NONE`; never truncated  |
-| `turn_off`  | `_turn_off`: snippets for `<code>` or `<code>:<check>`, and the project entries that disable it  |
+| Field             | Source                                                                                           |
+|-------------------|--------------------------------------------------------------------------------------------------|
+| `severity`        | `[rule:<id>] severity`, else the rule file                                                       |
+| `enabled`         | Whether the rule is in `view.plan.rules`; `None` without a view                                  |
+| `rationale`       | `one_line(rule.rationale)`, else the summary, else `NO_RATIONALE`; `rationale_origin` says which |
+| `advice`          | `one_line(rule.advice)` (rule schema 3, `devs/docs/sources/rules.md` §4.1)                       |
+| `doc`             | `links.py:reference_link` (rule `docs_url`, else the `docs_url` template of its addon manifest)  |
+| `arguments`       | One `ArgumentValue` per `[argument:<name>]` (below)                                              |
+| `checks`          | One `CheckExplanation` per check (below)                                                         |
+| `examples`        | `_examples`: `ExampleMode.FIRST` = first bad then first good, `ALL`, or `NONE`; never truncated  |
+| `turn_off`        | `_turn_off`: snippets for `<code>` or `<code>:<check>`, and the project entries that disable it  |
+| `suppressibility` | `sources/rules/suppressible.py:rule_suppressibility` with the project tightening (below)         |
 
 - `ArgumentValue.value` is the `[rule:<id>] <name>` value with `origin = "project"`, else the default written by
   `sources/configs/project.py:default_text` with `origin = "default"`.
@@ -138,12 +140,20 @@ warning.
 check), resolved with `RuleCatalog.resolve`, plus `[rule:<id>] enabled = false` and
 `[rule:<id>] check.<check>.enabled = false`.
 
+`suppressibility` is `rule_suppressibility(rule, tightened, catalog.addons)` (plan 25 §9.3), where `tightened` is
+`tightened_rules(catalog, view.config.rules.values())`, the rules a `[rule:<id>] suppressible = false` section
+covers (empty without a view). The rules of `rule_suppressibility` and the directive it writes are in
+`devs/docs/sources/rules.md`.
+
 `explain_internal(code)` takes the title, rationale and advice of `INTERNAL_CODES`; severity, detection, status and
-`turn_off` are `None`, and `doc` is `repository_link(TROUBLESHOOTING_PAGE)`.
+`turn_off` are `None`, `suppressibility` is `INTERNAL_SUPPRESSIBILITY` (never suppressible, source `internal`), and
+`doc` is `repository_link(TROUBLESHOOTING_PAGE)`.
 
 `INTERNAL_CODES` has one entry per `jccs/` code: `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`,
-`jccs/fix-rejected`, `jccs/internal-error` (a check crashed) and `jccs/analysis-error` (a frontend raised on a file,
-plan 20 §6.3); the last two name the addon to report to.
+`jccs/fix-rejected`, `jccs/internal-error` (a check crashed), `jccs/analysis-error` (a frontend raised on a file,
+plan 20 §6.3; these two name the addon to report to), and the directive codes of plan 25 §9:
+`jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression`. The advice of each directive
+code holds a valid directive and the `[suppressions]` key that applies (`policy`, `unused`, `native`).
 
 `short_explanations(catalog, rule_ids)` returns, for each distinct rule ID,
 `ShortExplanation(lead, rationale, advice, doc)`: the rationale (else the summary) on one line, its lead
@@ -160,23 +170,24 @@ panel.
 `render_text(explanations, mode, style, columns)` joins one block per explanation with `EXPLAIN_SEPARATOR` (40 `-`).
 Paragraphs are wrapped by `textwrap` at `min(columns, EXPLAIN_WRAP_WIDTH)` (100) with a 2-space indent (`TEXT_INDENT`).
 
-| Part        | Printed by        | Content                                                                                  |
-|-------------|-------------------|------------------------------------------------------------------------------------------|
-| Title       | `_one`            | `<code>  <title>  (<rule id>)`, the parenthesis omitted when the code is the rule ID     |
-| Status line | `_status_line`    | Severity, detection, status and project state (below)                                    |
-| Note        | `DETECTION_NOTES` | One line for heuristic and manual rules                                                  |
-| `Why`       | `_one`            | Rationale                                                                                |
-| `Rule`      | `_one`            | Summary, only when the rationale did not fall back to it                                 |
-| `Arguments` | `_one`            | Arguments no check references                                                            |
-| `Checks`    | `_check_line`     | ID, severity, detection, referenced arguments, `[disabled]`; `>` and dim with a selector |
-| `Fix`       | `_fix_lines`      | `Safe fix: jccs check --fix rewrites <ids>.` or `No safe fix.`, then the advice          |
-| `Example`   | `_example_lines`  | `<kind>  <path>  (<n> findings, lines a to b cut)`, numbered lines, `>` and caret marks  |
-| `Turn off`  | `_turn_off_lines` | Both snippets, then `Already disabled by: <entry>` lines                                 |
-| `See`       | `_one`            | `doc`, never wrapped                                                                     |
+| Part            | Printed by           | Content                                                                                  |
+|-----------------|----------------------|------------------------------------------------------------------------------------------|
+| Title           | `_one`               | `<code>  <title>  (<rule id>)`, the parenthesis omitted when the code is the rule ID     |
+| Status line     | `_status_line`       | Severity, detection, status and project state (below)                                    |
+| Note            | `DETECTION_NOTES`    | One line for heuristic and manual rules                                                  |
+| `Why`           | `_one`               | Rationale                                                                                |
+| `Rule`          | `_one`               | Summary, only when the rationale did not fall back to it                                 |
+| `Arguments`     | `_one`               | Arguments no check references                                                            |
+| `Checks`        | `_check_line`        | ID, severity, detection, referenced arguments, `[disabled]`; `>` and dim with a selector |
+| `Fix`           | `_fix_lines`         | `Safe fix: jccs check --fix rewrites <ids>.` or `No safe fix.`, then the advice          |
+| `Example`       | `_example_lines`     | `<kind>  <path>  (<n> findings, lines a to b cut)`, numbered lines, `>` and caret marks  |
+| `Turn off`      | `_turn_off_lines`    | Both snippets, then `Already disabled by: <entry>` lines                                 |
+| `Suppressible:` | `suppressible_lines` | `Suppressible: <Suppressibility.text()>`, then the directive indented; rules only        |
+| `See`           | `_one`               | `doc`, never wrapped                                                                     |
 
 The status line is `Severity: <s>` (plus `(rule file: <s>)` when the project changes it), `Detection:`, `Status:`
 and `, enabled in this project`, `, disabled in this project` or ` (built-in values)`; a custom rule adds `Source:`.
-An internal code prints `Detection: internal` alone.
+An internal code prints `Detection: internal` alone, and no `Suppressible:` line.
 
 `truncate` applies only to `ExampleMode.FIRST`: a file longer than `EXAMPLE_LINE_BUDGET` (12) keeps its first
 `EXAMPLE_HEAD_LINES` (5), every marked line with `EXAMPLE_CONTEXT_LINES` (2) around it, and its last
@@ -185,10 +196,11 @@ cut ranges in the header. The section is titled `Examples` with `--examples`.
 
 ### 3.4 JSON and list
 
-- `render_json(query, matched_by, project, explanations)`: `schema_version` (`EXPLAIN_SCHEMA_VERSION`, 2),
-  `jccs_version`, `query`, `matched_by`, `project` (`root`, `config`, `valid`, or `null`) and `explanations`, each
-  from `explanation_payload` (every `Explanation` field, `advice` included; `detection` is `"internal"` for an
-  internal code; examples untruncated with `elided` always `false`).
+- `render_json(query, matched_by, project, explanations)`: `schema_version` (`EXPLAIN_SCHEMA_VERSION`, 3; 3 adds
+  `suppressible`, plan 25), `jccs_version`, `query`, `matched_by`, `project` (`root`, `config`, `valid`, or `null`)
+  and `explanations`, each from `explanation_payload` (every `Explanation` field, `advice` included; `detection` is
+  `"internal"` for an internal code; examples untruncated with `elided` always `false`; `suppressible` is
+  `Suppressibility.to_dict()`, `{suppressible, source, directive}`, for internal codes too).
 - `list_entries(catalog, internal, selection, selected_only)`: per language, the selected set first, then the other
   sets by qualified name; in each set the rules with a code (natural order, `links.py:rule_order`), then the rules
   without one by ID; then the custom rules, then the internal codes. Each entry has `code`, `title`, `rule_id`,
@@ -198,7 +210,7 @@ cut ranges in the header. The section is titled `Examples` with `--examples`.
 - `render_list(entries, as_json)`: one group per language and set, under a `_group_header` line
   (`c: jccs:epitech, Epitech C Coding Style (selected)`, `Internal codes`) and separated by a blank line;
   `<code><TAB><title>` per entry, with `<TAB><rule id>` when several entries share a code; or
-  `{"schema_version": 2, "codes": [...]}`.
+  `{"schema_version": 3, "codes": [...]}`.
 
 ### 3.5 Links
 
@@ -233,6 +245,9 @@ INVARIANT: every built-in rule has a rationale and an advice that follow plan 15
 INVARIANT: every `jccs/` code of `sources/constants.py` has an entry in `INTERNAL_CODES`
 (`JT_RULES_JCCS_Rationales:JT_internal_codes_are_explained`).
 INVARIANT: the reference links and the generated reference pages share `links.py`, so anchors match.
+INVARIANT: `explain`, `rule --show` and both `--json` outputs answer whether a rule is suppressible with the same
+`rule_suppressibility` call (`JT_APPLICATION_JCCS_SuppressionInsights:JT_explain_rule_suppressible`,
+`JT_rule_suppressible`).
 LIMIT:     `render.py` imports `sources/outputs/terminal/style.py:Style`, and `outputs/report.py` and
 `outputs/sarif/renderer.py` import `model.py`:
 the two packages depend on each other at module level, without a cycle between modules.

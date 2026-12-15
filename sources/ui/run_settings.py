@@ -496,7 +496,8 @@ class RunSettings:
 
     # ------------------------------------------------------------------ command line
 
-    def to_argv(self, root: Path | str | None, config_file: Path | str | None = None, session_rulesets: tuple[str, ...] = ()) -> tuple[str, ...]:
+    def to_argv(self, root: Path | str | None, config_file: Path | str | None = None, session_rulesets: tuple[str, ...] = (), *,
+                no_suppressions: bool = False) -> tuple[str, ...]:
         """
             Equivalent `jccs check` command line (ui/04 section 2.2): `--no-history` unless `record_history`,
             `--no-log` unless `run_log`, and every display flag that differs from the command-line default. In
@@ -511,6 +512,8 @@ class RunSettings:
                 Configuration file (`-c`).
             session_rulesets : tuple[str, ...]
                 `--ruleset` values `jccs ui` was started with.
+            no_suppressions : bool
+                Whether `jccs ui` was started with `--no-suppressions` (added to every check, plan 25).
 
             Returns
             ----------
@@ -535,6 +538,8 @@ class RunSettings:
             argv += ["-e", pattern]
         for value in session_rulesets:
             argv += ["--ruleset", value]
+        if no_suppressions:
+            argv.append("--no-suppressions")
         for language, name in self.rulesets:
             argv += ["--ruleset", f"{language}{RULESET_SEPARATOR}{name}"]
         for selector in self.only or ():
@@ -596,7 +601,8 @@ class RunSettings:
             return None
         return ("\0" if self.list_nul else "\n").join(self.list_paths) + ("" if self.list_nul else "\n")
 
-    def command_line(self, root: Path | str | None, config_file: Path | str | None = None, *, program: str = "jccs", session_rulesets: tuple[str, ...] = ()) -> str:
+    def command_line(self, root: Path | str | None, config_file: Path | str | None = None, *, program: str = "jccs", session_rulesets: tuple[str, ...] = (),
+                     no_suppressions: bool = False) -> str:
         """
             The command line as shown and copied (shell quoting); in `list` mode it ends with `< <file>` when the
             list came from a file, or the note `(N paths on stdin)` when it was pasted.
@@ -611,13 +617,15 @@ class RunSettings:
                 Program name.
             session_rulesets : tuple[str, ...]
                 `--ruleset` values `jccs ui` was started with.
+            no_suppressions : bool
+                Whether `jccs ui` was started with `--no-suppressions`.
 
             Returns
             ----------
             str
                 The line.
         """
-        line: str = shlex.join([program, *self.to_argv(root, config_file, session_rulesets)])
+        line: str = shlex.join([program, *self.to_argv(root, config_file, session_rulesets, no_suppressions=no_suppressions)])
         if self.scope == SCOPE_LIST:
             if self.list_file:
                 line += f" < {shlex.quote(self.list_file)}"
@@ -901,7 +909,8 @@ def store(session: Any, settings: RunSettings) -> None:
 def check_argv(session: Any) -> tuple[str, ...]:
     """
         Command line of every check of the app (`JccsApp.check_argv`, ui/04 section 2.2): `check -r <root>`
-        [`-c <config>`], the `--ruleset` values of `jccs ui` and the run settings, `--no-history` unless `Record in history` is checked (ui/00 UIC-08).
+        [`-c <config>`], the `--ruleset` values of `jccs ui`, `--no-suppressions` when `jccs ui` was started with it (plan
+        25) and the run settings, `--no-history` unless `Record in history` is checked (ui/00 UIC-08).
 
         Parameters
         ----------
@@ -913,7 +922,8 @@ def check_argv(session: Any) -> tuple[str, ...]:
         tuple[str, ...]
             The arguments.
     """
-    return current(session).to_argv(session.root, session.config_file, tuple(getattr(session, "rulesets", ()) or ()))
+    return current(session).to_argv(session.root, session.config_file, tuple(getattr(session, "rulesets", ()) or ()),
+                                    no_suppressions=bool(getattr(session, "no_suppressions", False)))
 
 
 def persistable(settings: RunSettings) -> dict[str, Any]:

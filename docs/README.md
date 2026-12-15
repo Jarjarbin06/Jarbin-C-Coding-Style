@@ -43,6 +43,7 @@ How-to guides, one task per page.
 | [Fixing](guides/fixing.md)                        | Fix files safely, confirm each fix, and undo a fix run      |
 | [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
+| [Suppressions](guides/suppressing-findings.md)    | Mark one finding as intended with a comment in the code     |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
 | [Migrating to 3](guides/migrating-to-3.md)        | Update a project, its scripts and CI from **JCCS** 2.x      |
 | [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |

@@ -307,6 +307,7 @@ def options_builder(arguments: ParsedArguments, services: Services) -> Callable[
             no_addons=bool(arguments.value("no_addons")),
             parallel=parallel,
             services=services,
+            no_suppressions=flags["no_suppressions"].is_called,
         )
 
     return build

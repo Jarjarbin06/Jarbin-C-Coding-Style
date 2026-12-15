@@ -5,6 +5,7 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.constants import EXPLAIN_SCHEMA_VERSION
 from sources.enums import ExitCode
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
@@ -184,7 +185,7 @@ def JT_explain_examples_and_json() -> None:
         _, out, _ = run_main(["explain", "C-F4", "--examples"], cwd)
         Assertion("\nExamples\n" in out and "cut" not in out and "my_put_nbr(10);" in out, "untruncated examples")
         document = json.loads(run_main(["explain", "C-F4", "--json"], cwd)[1])
-        Assertion.eq((document["schema_version"], document["query"], document["project"]), (2, "C-F4", None), "JSON header")
+        Assertion.eq((document["schema_version"], document["query"], document["project"]), (EXPLAIN_SCHEMA_VERSION, "C-F4", None), "JSON header")
         explanation = document["explanations"][0]
         for key in ("kind", "code", "rule_id", "title", "severity", "rationale", "advice", "doc", "arguments", "checks", "examples", "turn_off"):
             Assertion(key in explanation, f"JSON key {key} missing")

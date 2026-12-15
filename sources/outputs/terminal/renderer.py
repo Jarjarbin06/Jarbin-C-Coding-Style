@@ -371,6 +371,58 @@ def _findings_part(view: ReportView, options: TextOptions) -> list[str]:
     return lines
 
 
+def suppression_line(view: ReportView) -> str | None:
+    """
+        Summary line of the suppressions of a run (plan 25, section 8): `Suppressed: 3 inline (unused directives: 1)`,
+        with the invalid and ignored directives when there are some; None when there is nothing to say.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+
+        Returns
+        ----------
+        str | None
+            The line, or None.
+    """
+    counts: dict[str, int | dict[str, int]] = view.suppression_counts()
+    notes: list[str] = [f"{label}: {counts[key]}" for key, label in (("unused", "unused directives"), ("invalid", "invalid"), ("ignored", "ignored"))
+                        if counts[key]]
+    if not counts["total"] and not notes:
+        return None
+    return f"Suppressed: {counts['total']} inline" + (f" ({', '.join(notes)})" if notes else "")
+
+
+def _suppressed_part(view: ReportView, style: Style) -> list[str]:
+    """
+        `Suppressed findings` section of `--show-suppressed` (plan 25, section 8): one line per suppressed
+        diagnostic, with the form, scope and reason of its directive.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        style : Style
+            Colour adapter.
+
+        Returns
+        ----------
+        list[str]
+            The lines (none when nothing is suppressed).
+    """
+    if not view.show_suppressed or not view.suppressed:
+        return []
+    lines: list[str] = [style.notice(f"Suppressed findings ({len(view.suppressed)}):")]
+    for item in view.suppressed:
+        record = item.suppressed
+        detail: str = f"{record.form} {record.scope.replace('_', ' ')}, line {record.line}" if record is not None else ""
+        reason: str = f": {record.reason}" if record is not None and record.reason else ""
+        lines.append(f"{_flat_line(view, item, item.review)}  [{detail}{reason}]")
+    lines.append("")
+    return lines
+
+
 def render_text(view: ReportView, options: TextOptions) -> str:
     """
         Render the text report.
@@ -397,6 +449,7 @@ def render_text(view: ReportView, options: TextOptions) -> str:
         lines.extend([*headers, ""])
     if options.level == LEVEL_NORMAL and not options.summary_only:
         lines.extend(_findings_part(view, options))
+        lines.extend(_suppressed_part(view, style))
     if options.level <= LEVEL_SILENT:
         rows = view.rule_totals()
         if rows:
@@ -410,6 +463,9 @@ def render_text(view: ReportView, options: TextOptions) -> str:
         counted_note: str = f" ({report.hidden_counted} counted)" if report.hidden_counted else ""
         hidden: str = f"  |  Hidden: {report.hidden} below {report.min_severity.value}{counted_note}" if report.hidden else ""
         lines.append(f"Files analysed: {len(report.result.files_analyzed)}  |  Findings: {len(view.findings)} ({summary})  |  To review: {len(view.review_items)}{hidden}")
+        suppression: str | None = suppression_line(view)
+        if suppression is not None:
+            lines.append(suppression)
         fixed: str | None = view.fixed_line()
         if fixed is not None:
             lines.append(fixed)
@@ -418,7 +474,8 @@ def render_text(view: ReportView, options: TextOptions) -> str:
             note: str = "  (no previous run)" if since.reference is None else ""
             if since.reference is not None and since.reference.get("addons_changed"):
                 note = "  (the previous run had other addons)"
-            lines.append(f"New: {since.new}  Fixed: {since.fixed}{note}")
+            suppressed_since: str = f"  Suppressed: {since.suppressed}" if since.suppressed else ""
+            lines.append(f"New: {since.new}  Fixed: {since.fixed}{suppressed_since}{note}")
     exit_code: ExitCode = report.exit_code
     if exit_code is ExitCode.OK:
         verdict: str = style.success("PASSED")

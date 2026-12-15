@@ -222,6 +222,10 @@ must finish. `--fix` alone never applies them. There are two kinds:
 The templates change comments only: **JCCS** refuses one that would change anything else, and never adds a second
 comment where one already stands.
 
+Since 3.5.0, an unsafe fix also removes the inline suppression directives that suppress nothing
+(`jccs/unused-suppression`): see [Remove unused directives](suppressing-findings.md#remove-unused-directives). No fix
+runs on a suppressed finding, and a fix that would change or move a directive is refused.
+
 The code changes of the C rulesets each prove their own edit before **JCCS** proposes it: the proof named in the
 table must hold on the fixed file, or the fix is left out. A case the fix cannot prove is left for you.
 

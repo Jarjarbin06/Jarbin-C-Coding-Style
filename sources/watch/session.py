@@ -91,9 +91,12 @@ class RunOutcome:
         new : int
             Shown findings new since the previous successful run.
         fixed : int
-            Shown findings gone since the previous successful run.
+            Shown findings gone since the previous successful run, those now suppressed left out.
         exit_code : ExitCode
             Exit code the check would have.
+        suppressed : int
+            Shown findings of the previous successful run that an inline directive now suppresses (plan 25,
+            section 7.6).
     """
 
     number: int
@@ -105,6 +108,7 @@ class RunOutcome:
     new: int
     fixed: int
     exit_code: ExitCode
+    suppressed: int = 0
 
 
 def _fingerprints(report: CheckReport) -> frozenset[str]:
@@ -194,6 +198,33 @@ def new_and_fixed(shown_before: frozenset[str] | None, shown: frozenset[str]) ->
     if shown_before is None:
         return 0, 0
     return len(shown - shown_before), len(shown_before - shown)
+
+
+def new_fixed_suppressed(shown_before: frozenset[str] | None, shown: frozenset[str], suppressed: frozenset[str]) -> tuple[int, int, int]:
+    """
+        New, fixed and suppressed counts since the previous successful run, with the rule of `--since-last` (plan 25,
+        section 7.6): a finding gone because a directive now suppresses it counts in `suppressed`, never in `fixed`;
+        all 0 on the first run.
+
+        Parameters
+        ----------
+        shown_before : frozenset[str] | None
+            Shown fingerprints of the previous successful run, None before the first one.
+        shown : frozenset[str]
+            Shown fingerprints of this run.
+        suppressed : frozenset[str]
+            Fingerprints of the suppressed diagnostics of this run.
+
+        Returns
+        ----------
+        tuple[int, int, int]
+            New, fixed and suppressed counts.
+    """
+    if shown_before is None:
+        return 0, 0, 0
+    gone: frozenset[str] = shown_before - shown
+    hidden: int = len(gone & suppressed)
+    return len(shown - shown_before), len(gone) - hidden, hidden
 
 
 def notification(root: Path, mode: NotifyOn, number: int, counted_before: frozenset[str] | None,
@@ -287,7 +318,7 @@ def hook_environment(base: Mapping[str, str], exit_code: ExitCode, counted: int,
 
 
 def run_json_line(number: int, started: float, duration: float, changed: tuple[str, ...], exit_code: ExitCode, new: int,
-                  fixed: int, report: CheckReport | None, error_text: str | None, check_settings: CheckSettings) -> dict[str, Any]:
+                  fixed: int, report: CheckReport | None, error_text: str | None, check_settings: CheckSettings, suppressed: int = 0) -> dict[str, Any]:
     """
         JSON object of a run (plan 14, section 2.10): `run` with the JSON report, or `error` with the message.
 
@@ -313,6 +344,8 @@ def run_json_line(number: int, started: float, duration: float, changed: tuple[s
             First line of the error of an error run.
         check_settings : CheckSettings
             Output settings (explanations, summary).
+        suppressed : int
+            Findings of the previous run now suppressed by an inline directive (plan 25, section 7.6).
 
         Returns
         ----------
@@ -327,7 +360,7 @@ def run_json_line(number: int, started: float, duration: float, changed: tuple[s
     rendered: dict[str, Any] = json.loads(render_report(view, ReportFormat.JSON, check_render_options(check_settings)))
     return {"schema_version": WATCH_JSON_SCHEMA_VERSION, "kind": "run", "run": number, "started_at": stamp,
             "duration_ms": int(duration * 1000), "changed": list(changed), "exit_code": int(exit_code),
-            "new": new, "fixed": fixed, "report": rendered}
+            "new": new, "fixed": fixed, "suppressed": suppressed, "report": rendered}
 
 
 def stop_json_line(runs: int) -> dict[str, Any]:
@@ -490,8 +523,8 @@ class WatchSession:
         report: CheckReport = hide_below(analysed, self.settings.min_severity)
         shown: frozenset[str] = _fingerprints(report)
         counted: frozenset[str] = _counted(analysed)
-        new, fixed = new_and_fixed(self.shown_before, shown)
-        outcome = RunOutcome(self.runs, started, time.monotonic() - clock, changed, report, None, new, fixed, analysed.exit_code)
+        new, fixed, suppressed = new_fixed_suppressed(self.shown_before, shown, frozenset(item.fingerprint for item in analysed.result.suppressed))
+        outcome = RunOutcome(self.runs, started, time.monotonic() - clock, changed, report, None, new, fixed, analysed.exit_code, suppressed)
         self.log.log("INFO", f"run {self.runs}: {analysed.outcome.reason} (workers: {analysed.workers})", scope="watch")
         write_run_status(analysed.root, options, self.check_settings, analysed)
         self._render(outcome)
@@ -523,7 +556,8 @@ class WatchSession:
 
     def frame(self, outcome: RunOutcome, footer: bool = True) -> str:
         """
-            Text of one frame (plan 14, section 2.7): header, report or error, `New/Fixed` line, footer.
+            Text of one frame (plan 14, section 2.7): header, report or error, `New/Fixed` line (with `Suppressed`
+            when a directive hid findings since the previous run, plan 25), footer.
 
             Parameters
             ----------
@@ -546,7 +580,8 @@ class WatchSession:
             body: str = render_check_report(outcome.report, self.check_settings, self.services)
             lines.append(body.rstrip("\n"))
             first: str = "  (first run)" if outcome.number == 1 or self.shown_before is None else ""
-            lines.append(f"New: {outcome.new}  Fixed: {outcome.fixed}{first}")
+            hidden: str = f"  Suppressed: {outcome.suppressed}" if outcome.suppressed else ""
+            lines.append(f"New: {outcome.new}  Fixed: {outcome.fixed}{hidden}{first}")
         if footer and self.terminal:
             lines.append(self.style.dim(FOOTER.format(count=self.watched)))
         return "\n".join(lines) + "\n"
@@ -588,7 +623,7 @@ class WatchSession:
         """
         error_text: str | None = error_message(outcome.error).splitlines()[0] if outcome.error is not None else None
         return run_json_line(outcome.number, outcome.started, outcome.duration, outcome.changed, outcome.exit_code, outcome.new,
-                             outcome.fixed, outcome.report, error_text, self.check_settings)
+                             outcome.fixed, outcome.report, error_text, self.check_settings, outcome.suppressed)
 
     def _write_reports(self, report: CheckReport) -> None:
         """

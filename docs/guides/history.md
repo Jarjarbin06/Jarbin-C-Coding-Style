@@ -8,9 +8,9 @@ change over time, and list every project you checked.
 ```text
 jccs history  /home/user/demo  (full runs, newest first)
 
-Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Score  Delta  Commit
-2026-12-10 22:52  3.0.0    full       2      0      0      1     9        1  91 A      -1  ec350a4
-2026-12-10 22:52  3.0.0    full       2      0      0      2     9        2  83 B       -  ec350a4
+Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Supp.  Score  Delta  Commit
+2026-12-15 16:15  3.5.0    full       1      0      0      0     4        0      2  100 A     -1  4c53290
+2026-12-15 16:15  3.5.0    full       1      0      0      1     5        1      0  91 A       -  a8d7ef3
 ```
 
 ## Contents
@@ -36,7 +36,8 @@ Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Sco
   3.0.0, the ruleset of each language. It never holds source code nor finding messages.
 - A run is **full** when it checks the whole project, and **partial** when it is limited by paths, `--changed-only`,
   `--stdin-filelist`, `--only` or `--include`. `jccs history` shows the full runs unless you ask for every run.
-- These runs are not recorded: `--no-history`, `--ci`, `--stdin`, `--fix --diff`, and runs that end with an error.
+- These runs are not recorded: `--no-history`, `--ci`, `--stdin`, `--fix --diff`, `--no-suppressions`, and runs that
+  end with an error.
 - The runs of [`jccs watch`](watch.md) are never recorded, and never replace the snapshot below.
 - Each project keeps its last 500 runs; older ones are removed.
 - A recorded full run also replaces the project's snapshot, `~/.JCCS-global/projects-3/<id>.json`, which
@@ -69,11 +70,13 @@ jccs history
 | Scope   | `full` or `partial`                                                       |
 | Fatal…  | Findings of each severity, shown or hidden by `--min-severity`            |
 | Counted | Findings that count toward failure                                        |
+| Supp.   | Findings an inline directive suppressed, outside the other counts         |
 | Score   | Score from 0 to 100 and its grade, from A (best) to F                     |
 | Delta   | Change of Counted since the previous row; `-` for other rulesets          |
 | Commit  | First 7 characters of the git commit, `-` outside git                     |
 
-A Delta of `-1` means one finding less. The oldest row has none.
+A Delta of `-1` means one finding less. The oldest row has none. Since 3.5.0, Supp. counts the findings that
+[inline directives](suppressing-findings.md) suppressed; it is `0` for the runs recorded before.
 
 Choose the rows:
 
@@ -213,6 +216,14 @@ run, becomes the reference of the next one. Without a snapshot (first run, `--fo
 new and the line ends with `(no previous run)`. [Show only what changed](reports.md#show-only-what-changed) describes
 the counts and the reports.
 
+Since 3.5.0, a finding of the reference run that an [inline directive](suppressing-findings.md) now suppresses is
+not counted as fixed but after `Suppressed:`, shown when it is not `0`. A finding whose directive is removed is new
+again. Like `New` and `Fixed`, it counts only the findings at or above `--min-severity`:
+
+```text
+New: 0  Fixed: 0  Suppressed: 1
+```
+
 ## Files of the global folder
 
 The global folder is `~/.JCCS-global`, or `JCCS_GLOBAL_DIR` when it is set. It is shared by every project and
@@ -258,13 +269,22 @@ jccs history --json --limit 1
 ```
 
 The object holds `schema_version`, the `project` (`id`, `root`), the `scopes` listed and the `runs`, each with its
-counts, score, `delta` and `git` branch and commit. Since 3.0.0, `schema_version` is `2`: each run also has
-`rulesets` (and `addons` when the run used any), and `delta` is `null` when the previous run used other rulesets:
+counts, score, `delta` and `git` branch and commit. Since 3.0.0, each run also has `rulesets` (and `addons` when
+the run used any), and `delta` is `null` when the previous run used other rulesets:
 
 ```json
 "rulesets": {
   "c": "jccs:linux"
 }
+```
+
+Since 3.5.0, `schema_version` is `3` (`2` from 3.0.0 to 3.4.x): each run also has `suppressed`, the findings
+inline directives suppressed, `0` for a run recorded before 3.5.0:
+
+```json
+"hidden": 4,
+"suppressed": 2,
+"score": 100,
 ```
 
 Set `JCCS_GLOBAL_DIR` to an absolute path to keep the history somewhere else than `~/.JCCS-global`, for example on a

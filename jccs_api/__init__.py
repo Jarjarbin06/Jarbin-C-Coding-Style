@@ -4,7 +4,7 @@
     Every name in `__all__` of a `jccs_api` module is public; nothing else is (API-S1). Within API version 1 (the whole
     JCCS 3.x series) no public name is removed or narrowed; additions increment `API_REVISION`.
 """
-from jccs_api.addon import Addon, ConfigKey, Language, LazyRef, ref
+from jccs_api.addon import Addon, ConfigKey, Language, LazyRef, NativeExample, NativePosition, NativeScope, NativeSuppression, NextLine, ref
 from sources.enums import ExitCode
 from sources.errors.addons import AddonApiError, AddonError
 from sources.errors.base import JccsError
@@ -20,6 +20,11 @@ __all__ = [
     "JccsError",
     "Language",
     "LazyRef",
+    "NativeExample",
+    "NativePosition",
+    "NativeScope",
+    "NativeSuppression",
+    "NextLine",
     "ref",
     "require",
 ]
@@ -28,8 +33,9 @@ __all__ = [
 # Major version of the public API: 1 for the whole JCCS 3.x series (plan 19, section 7; ADD-08).
 API_VERSION: int = 1
 
-# Additions made to API_VERSION since its first release; incremented with every new public name (API-S3).
-API_REVISION: int = 1
+# Additions made to API_VERSION since its first release; incremented with every new public name (API-S3). 2: native
+# suppression forms and their examples (plan 25, JCCS 3.5.0).
+API_REVISION: int = 2
 
 
 def require(revision: int | tuple[int, int]) -> None:

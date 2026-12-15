@@ -1578,9 +1578,10 @@ class LiveBackend:
         return fingerprints(hide_below(analysed, SeverityLevel(min_severity))), counted_fingerprints(analysed)
 
     @staticmethod
-    def new_and_fixed(shown_before: frozenset[str] | None, shown: frozenset[str]) -> tuple[int, int]:
+    def new_and_fixed(shown_before: frozenset[str] | None, shown: frozenset[str], suppressed: frozenset[str] = frozenset()) -> tuple[int, int]:
         """
-            New and fixed counts of `jccs watch`.
+            New and fixed counts of `jccs watch`: a finding of the previous run that an inline directive now suppresses
+            is not fixed (plan 25, section 7.6).
 
             Parameters
             ----------
@@ -1588,15 +1589,18 @@ class LiveBackend:
                 Shown fingerprints of the previous successful run.
             shown : frozenset[str]
                 Shown fingerprints of this run.
+            suppressed : frozenset[str]
+                Fingerprints this run suppresses.
 
             Returns
             ----------
             tuple[int, int]
                 New and fixed.
         """
-        from sources.watch.session import new_and_fixed
+        from sources.watch.session import new_fixed_suppressed
 
-        return new_and_fixed(shown_before, shown)
+        new, fixed, _ = new_fixed_suppressed(shown_before, shown, suppressed)
+        return new, fixed
 
     @staticmethod
     def notification(root: Path, mode: str, number: int, counted_before: frozenset[str] | None, counted: frozenset[str] | None,

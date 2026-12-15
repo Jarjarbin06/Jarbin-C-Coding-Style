@@ -17,6 +17,7 @@ Open the terminal user interface: every jccs command with mouse and keyboard. Ev
 - [`--no-mouse`](#--no-mouse)
 - [`--config`](#--config)
 - [`--ruleset`](#--ruleset)
+- [`--no-suppressions`](#--no-suppressions)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
@@ -119,6 +120,20 @@ Example:
 
 ```bash
 jccs ui --ruleset linux
+```
+
+## `--no-suppressions`
+
+| Syntax              | Default | Since |
+|---------------------|---------|-------|
+| `--no-suppressions` | off     | 3.5.0 |
+
+Every check of the session honours no inline suppression directive (audits); its runs are not recorded in the history.
+
+Example:
+
+```bash
+jccs ui --no-suppressions
 ```
 
 ## Global flags

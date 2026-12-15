@@ -111,8 +111,9 @@ def JT_valid_settings() -> None:
 
 def JT_presets_content() -> None:
     """
-        Each preset is schema 2, names its ruleset, keeps C out (`languages = cpp`), gives `*.h` to C++ and targets
-        C++20; nothing else (no rule argument: the conventions stay in the rulesets).
+        Each preset is schema 3, names its ruleset, keeps C out (`languages = cpp`), gives `*.h` to C++, targets C++20
+        and honours inline suppression with the NOLINT forms (`[suppressions]`, plan 25 section 10.3); nothing else
+        (no rule argument: the conventions stay in the rulesets).
 
         Returns
         ----------
@@ -121,12 +122,13 @@ def JT_presets_content() -> None:
     """
     for name, fail_on in (("core", "major"), ("google", "minor")):
         parser, _ = _preset(name)
-        Assertion.eq((parser["preset"]["name"], parser["preset"]["schema"]), (name, "2"), f"{name} [preset]")
+        Assertion.eq((parser["preset"]["name"], parser["preset"]["schema"]), (name, "3"), f"{name} [preset]")
         Assertion.eq(dict(parser["rulesets"]), {"cpp": name}, f"{name} [rulesets]")
         Assertion.eq(dict(parser["jccs"]), {"languages": "cpp", "fail_on": fail_on}, f"{name} [jccs]")
         Assertion.eq(dict(parser["files"]), {"*.h": "cpp:header"}, f"{name} [files]")
         Assertion.eq(dict(parser["addon:cpp"]), {"standard": "20"}, f"{name} [addon:cpp]")
-        Assertion.eq(sorted(parser.sections()), ["addon:cpp", "files", "jccs", "preset", "rules", "rulesets"], f"{name} sections")
+        Assertion.eq(dict(parser["suppressions"]), {"policy": "allow", "native": "all", "unused": "info"}, f"{name} [suppressions]")
+        Assertion.eq(sorted(parser.sections()), ["addon:cpp", "files", "jccs", "preset", "rules", "rulesets", "suppressions"], f"{name} sections")
 
 
 def JT_presets_run() -> None:

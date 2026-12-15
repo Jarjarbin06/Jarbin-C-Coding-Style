@@ -10,6 +10,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.application import main
 from sources.constants import (
     HISTORY_FILE_NAME,
+    HISTORY_SCHEMA_VERSION,
     HISTORY_RESTART_NOTE,
     LEGACY_HISTORY_FILE_NAME,
     LEGACY_SNAPSHOT_DIRECTORY_NAME,
@@ -239,7 +240,7 @@ def JT_history_listing() -> None:
         Assertion.eq(len(_run(["history", "--since", "1h"], root, env)[1].splitlines()), 5, "since duration")
         Assertion.eq(_run(["history", "--since", "2999-01-01"], root, env)[1], "no history yet\n", "since a future date")
         payload = json.loads(_run(["history", "--json", "--all-scopes"], root, env)[1])
-        Assertion.eq((payload["schema_version"], payload["project"]["root"], payload["scopes"]), (2, str(root), ["full", "partial"]), "JSON header")
+        Assertion.eq((payload["schema_version"], payload["project"]["root"], payload["scopes"]), (HISTORY_SCHEMA_VERSION, str(root), ["full", "partial"]), "JSON header")
         Assertion.eq([run["scope"] for run in payload["runs"]], ["partial", "full", "full"], "JSON runs")
         Assertion.eq((payload["runs"][1]["counted"], payload["runs"][1]["delta"], payload["runs"][2]["delta"]), (0, -2, None), "JSON deltas")
         Assertion("message" not in json.dumps(payload), "message stored")
@@ -305,7 +306,7 @@ def JT_history_restart_and_rulesets() -> None:
         root: Path = _project(base / "project")
         store: Path = base / "global"
         env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(store), "COLUMNS": "40"}
-        Assertion.eq((HISTORY_FILE_NAME, SNAPSHOT_DIRECTORY_NAME, SCHEMA_VERSION), ("history-3.sqlite", "projects-3", 3), "3.0.0 store names")
+        Assertion.eq((HISTORY_FILE_NAME, SNAPSHOT_DIRECTORY_NAME, SCHEMA_VERSION), ("history-3.sqlite", "projects-3", 4), "3.0.0 store names, schema 4 since 3.5.0")
         store.mkdir()
         legacy: Path = store / LEGACY_HISTORY_FILE_NAME
         legacy.write_bytes(b"2.x history kept as is" * 50)

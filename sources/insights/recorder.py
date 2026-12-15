@@ -276,8 +276,9 @@ def run_addons(report: CheckReport) -> dict[str, str]:
 
 def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int, started: float, duration_ms: int, selection: str) -> RunRecord:
     """
-        The history row of a check run (plan 13, section 3.1). The severity columns count every diagnostic, counted or
-        not, before --min-severity; no message nor source text is kept.
+        The history row of a check run (plan 13, section 3.1). The severity columns count every unsuppressed
+        diagnostic, counted or not, before --min-severity; `suppressed` counts the others (plan 25); no message nor
+        source text is kept.
 
         Parameters
         ----------
@@ -329,4 +330,5 @@ def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int
         selection=selection,
         rulesets=json.dumps(run_rulesets(report), sort_keys=True, separators=(",", ":")),
         addons=json.dumps(run_addons(report), sort_keys=True, separators=(",", ":")),
+        suppressed=len(report.result.suppressed),
     )

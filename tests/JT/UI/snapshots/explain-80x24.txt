@@ -7,7 +7,7 @@
 ║ Why                                                                          ║
 ║   Jumps with goto break the top-down reading of a function and quickly lea   ║
 ║   Loops, early returns and helper functions express the same logic in a fo   ║
-║   follow and to review.                                                   ▄▄ ║
+║   follow and to review.                                                   ▇▇ ║
 ║                                                                              ║
 ║ Rule                                                                         ║
 ║   Using the goto keyword is forbidden.                                       ║

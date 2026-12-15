@@ -28,9 +28,9 @@
                 ║   bad   bad.c  (1 finding)                                                                                                   ║
                 ║   1   int main(void)                                                                                                         ║
                 ║   2   {                                                                                                                      ║
-                ║   3 >     goto end;                                                                                                          ║
+                ║   3 >     goto end;                                                                                                       ▂▂ ║
                 ║           ^ goto                                                                                                             ║
-                ║   4   end:                                                                                                                ▆▆ ║
+                ║   4   end:                                                                                                                   ║
                 ║   5       return 0;                                                                                                          ║
                 ║   6   }                                                                                                                      ║
                 ║   good  ok.c                                                                                                                 ║

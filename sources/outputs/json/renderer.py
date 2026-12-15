@@ -10,8 +10,9 @@ from sources.outputs.report import ReportView
 
 
 # Version of the JSON report contract (plan 08, OUT-08); 2 since JCCS 3.0.0: qualified rule IDs, `run.rulesets`
-# (plan 22, section 7.1).
-JSON_SCHEMA_VERSION: int = 2
+# (plan 22, section 7.1); 3 since JCCS 3.5.0: `run.suppressions`, `summary.suppressed`, `diagnostics[].suppressed`
+# (plan 25, section 8).
+JSON_SCHEMA_VERSION: int = 3
 
 # `run.status` value of each exit code (plan 08, section 4).
 STATUS_BY_EXIT_CODE: dict[ExitCode, str] = {
@@ -37,7 +38,7 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
         ----------
         dict[str, Any]
             The object (fixed key order; `language` only when the report shows languages, `explanation` only with
-            `--explain`).
+            `--explain`; `suppressed` is null unless an inline directive suppresses the diagnostic, plan 25, section 8).
     """
     location = item.location
     document: dict[str, Any] = {
@@ -55,7 +56,7 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
         "end_column": location.end_column,
         "fingerprint": item.fingerprint,
         "data": json_data(item.data),
-        "suppressed": None,
+        "suppressed": item.suppressed.to_dict() if item.suppressed is not None else None,
         "fix": None if item.fix.value == "none" else {"applicability": item.fix.value, "kind": item.fix_kind},
     }
     if view.languages_shown():
@@ -94,9 +95,30 @@ def _with_key_after(document: dict[str, Any], after: str, key: str, value: Any) 
     return result
 
 
+def shown_diagnostics(view: ReportView) -> tuple[Diagnostic, ...]:
+    """
+        Diagnostics a machine-readable report lists: the unsuppressed ones, plus the suppressed ones under
+        `--show-suppressed`, sorted together (plan 25, section 8).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+
+        Returns
+        ----------
+        tuple[Diagnostic, ...]
+            The diagnostics, sorted by `Diagnostic.sort_key`.
+    """
+    diagnostics: tuple[Diagnostic, ...] = view.report.result.diagnostics
+    if not view.show_suppressed or not view.suppressed:
+        return diagnostics
+    return tuple(sorted((*diagnostics, *view.suppressed), key=lambda item: item.sort_key()))
+
+
 def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -> str:
     """
-        Render the JSON report, contract v2 (plan 08, section 4; plan 22, section 7.1).
+        Render the JSON report, contract v3 (plan 08, section 4; plan 22, section 7.1; plan 25, section 8).
 
         Parameters
         ----------
@@ -152,6 +174,8 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             project enables addons and they are disabled), `run.languages` and `diagnostics[].language` (with an
             addon, disabled addons or a skipped language) are additive optional keys: a vanilla report has none of
             them (plan 18, sections 6.1 and 10.6; ADD-13). `run.rulesets` lists the checked languages only.
+            `run.suppressions` and `summary.suppressed` are always written; the suppressed diagnostics join
+            `diagnostics` only with `--show-suppressed`, and never enter the other counts (plan 25, section 8).
     """
     report = view.report
     files = report.project.files
@@ -172,6 +196,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         run["addons"] = "disabled"
     if view.languages_shown():
         run["languages"] = view.languages_payload()
+    run["suppressions"] = view.suppression_run()
     run["cache"] = {"enabled": report.cache.enabled, "directory": str(report.cache.directory) if report.cache.directory is not None else None}
     if include_timing:
         run["timing"] = {"total_ms": round(sum(report.timing.values()), 3), "phases_ms": dict(report.timing)}
@@ -197,8 +222,9 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             "fixed": len(report.fixes),
             "fixed_unsafe": sum(1 for record in report.fixes if record.applicability == "unsafe"),
             "by_rule": dict(sorted(by_rule.items())),
+            "suppressed": view.suppression_counts(),
         },
-        "diagnostics": [] if summary_only else [_diagnostic(view, item) for item in report.result.diagnostics],
+        "diagnostics": [] if summary_only else [_diagnostic(view, item) for item in shown_diagnostics(view)],
         "fixes": [] if summary_only else [
             {"path": record.path, "rule": record.rule_id, "check": record.check_id, "code": record.code, "kind": record.kind, "line": record.line,
              "applicability": record.applicability}

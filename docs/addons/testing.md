@@ -15,6 +15,7 @@ the suite of the sample addon, `addons/jccs-sample/tests/`.
 - [Run checks in memory](#run-checks-in-memory)
 - [Test the parts directly](#test-the-parts-directly)
 - [Ship self-test cases](#ship-self-test-cases)
+- [Test native suppression forms](#test-native-suppression-forms)
 - [Run the tests](#run-the-tests)
 - [See also](#see-also)
 
@@ -37,7 +38,7 @@ the suite of the sample addon, `addons/jccs-sample/tests/`.
 | Run | Where it lives | Who runs it | What it checks |
 |---|---|---|---|
 | The suite of the addon | `tests/`, not installed | You and your CI | Contract of every part, in-memory checks, unit tests |
-| `jccs addons --test <name>` | The installed package | You, and users on their machine | Manifest, every rule example, the self-test cases |
+| `jccs addons --test <name>` | The installed package | You, and users on their machine | Manifest, every rule example, the native suppression examples, the self-test cases |
 
 The helpers of the kit never read the global directory of the user nor the installed addons: the addon under test
 is the manifest object you give them.
@@ -199,9 +200,9 @@ def cases() -> tuple[SelfTestCase, ...]:
 - **`run`:** a function without argument. It returns on success and raises `AssertionError` with a message on
   failure. Import the heavy modules inside it, so that listing the cases stays cheap.
 
-`jccs addons --test <name>` runs, in this order, the manifest check, every example of every rule of the addon, and
-the self-test cases. A failing test never stops the others. On a copy of the sample with a wrong example and a
-wrong self-test assertion:
+`jccs addons --test <name>` runs, in this order, the manifest check, every example of every rule of the addon, the
+examples of its native suppression forms, and the self-test cases. A failing test never stops the others. On a copy
+of the sample with a wrong example and a wrong self-test assertion:
 
 ```bash
 jccs addons --test sample
@@ -247,6 +248,45 @@ jccs addons --test --filter addons/sample/selftest
 [2/2] PASS  addons/sample/selftest/settings-error  (0.2 ms)
 
 Tests: 2 passed, 0 failed, 0 errors (2 total) in 0.000 s
+```
+
+## Test native suppression forms
+
+When your language honours the suppression comments of another tool (`NativeSuppression`, see
+[Manifest reference](manifest.md#nativesuppression)), give each form example comments. Each one is a test of
+`jccs addons --test`:
+
+```python
+NativeSuppression("clang-tidy", "NOLINT", NOLINT_PATTERN, names=CLANG_TIDY_NAMES, case_sensitive=True,
+                  examples=(NativeExample("// NOLINT(google-build-using-namespace, bugprone-x)", ("CPPGOOGLE-S1",)),
+                            NativeExample("// NOLINT")))
+```
+
+- **`comment`:** the comment as written in a file; a block comment keeps `/*` and `*/` and may span several lines.
+- **`codes`:** the codes its names suppress, in any order; empty for a bare form or for names of the other tool only.
+
+The test fails when no form reads the comment, when an earlier form of the language reads it first, or when the
+names resolve to other codes:
+
+```text
+'# demolint: disable=bad-name' reads bad-name, so it suppresses DEMO-N1; expected DEMO-N2
+```
+
+The test IDs are `addons/<name>/native/<language>/<tool>/<n>`, numbered from 1 per tool:
+
+```bash
+jccs addons --test --filter addons/cpp/native cpp
+```
+
+```text
+[1/6] PASS  addons/cpp/native/cpp/clang-tidy/1  (0.3 ms)
+[2/6] PASS  addons/cpp/native/cpp/clang-tidy/2  (0.2 ms)
+[3/6] PASS  addons/cpp/native/cpp/clang-tidy/3  (0.3 ms)
+[4/6] PASS  addons/cpp/native/cpp/clang-tidy/4  (0.2 ms)
+[5/6] PASS  addons/cpp/native/cpp/clang-tidy/5  (0.1 ms)
+[6/6] PASS  addons/cpp/native/cpp/clang-tidy/6  (0.1 ms)
+
+Tests: 6 passed, 0 failed, 0 errors (6 total) in 0.001 s
 ```
 
 ## Run the tests

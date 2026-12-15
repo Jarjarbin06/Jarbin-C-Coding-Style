@@ -121,6 +121,8 @@ def _header(stats: ProjectStats, style: Style) -> list[str]:
         _labelled(style, "failing", stats.counted, style.dim(f"at or above {threshold}: these make jccs check fail")),
         _labelled(style, "to review", stats.review, style.dim("heuristic or manual checks: never fail, read them by hand")),
     ]
+    if stats.suppressed:
+        lines.append(_labelled(style, "suppressed", stats.suppressed, style.dim("hidden by inline directives: never fail, not in the totals above")))
     addons: Any = stats.run.get("addons")
     if isinstance(addons, dict) and addons:
         lines.append(_labelled(style, "addons", ", ".join(f"{name} {version}" for name, version in addons.items()),
@@ -163,7 +165,8 @@ def _severity_note(row: StatsRow, stats: ProjectStats) -> str:
 
 def _table(section: SectionStats, stats: ProjectStats, style: Style) -> list[str]:
     """
-        Text table of a section: failing and all findings, and their density for files and folders.
+        Text table of a section: failing and all findings, their density for files and folders, and the suppressed
+        findings of each rule when the run has any (plan 25, section 9.3).
 
         Parameters
         ----------
@@ -186,6 +189,10 @@ def _table(section: SectionStats, stats: ProjectStats, style: Style) -> list[str
         headers.append("per kLOC")
         for cells, row in zip(rows, section.rows):
             cells.append(_density_text(row.density))
+    if section.section is StatsSection.RULE and stats.suppressed:
+        headers.append("suppressed")
+        for cells, row in zip(rows, section.rows):
+            cells.append(str(row.suppressed))
     right: frozenset[int] = frozenset(range(names, len(headers)))
     lines: list[str] = text_table(headers, [[TEXT_INDENT + cells[0], *cells[1:]] for cells in rows], right)
     lines[0] = style.bold(lines[0])
@@ -244,6 +251,8 @@ def _bars(section: SectionStats, stats: ProjectStats, style: Style, width: int, 
             extra = f"  {_density_text(row.density)} per kLOC"
         elif section.section is StatsSection.SEVERITY and _severity_note(row, stats):
             extra = "  " + style.dim(_severity_note(row, stats))
+        elif section.section is StatsSection.RULE and row.suppressed:
+            extra = "  " + style.dim(f"{row.suppressed} suppressed")
         lines.append(f"{TEXT_INDENT}{label:<{label_width}}  {bar}{padding}  {number:>{number_width}}{extra}".rstrip())
     return lines
 

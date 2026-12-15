@@ -5,7 +5,7 @@ Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-15
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
 the domain side of `jccs doctor`; the planning and file operations of `jccs init`: steps, backups, atomic writes,
@@ -297,8 +297,8 @@ stops before the first write when the `signature` differs from the reviewed plan
   `custom` from the `RuleDefinition` properties), and three mappings sorted by name: `by_ruleset`, rules per
   qualified set (`RuleDefinition.qualified_set`, custom rules under `PROJECT_PACKAGE`); `by_package`, rules per
   `RuleDefinition.package` (`jccs`, `project`); `by_language`, rules per `RuleDefinition.language` (plan 21 §8).
-- `REPORT_SCHEMA_VERSIONS` is `(2,)`: the JSON report contract versions this program writes, listed as
-  `report_schema_versions` (plan 22 §7.1).
+- `REPORT_SCHEMA_VERSIONS` is `(3,)`: the JSON report contract versions this program writes, listed as
+  `report_schema_versions` (plan 22 §7.1; version 3 since 3.5.0, plan 25 §8).
 - `environment_checks(services, dependencies=)` gives the `EnvironmentCheck` lines of `info --check-env` (plan 08
   §8): Python version, pinned dependencies (`RUNTIME_DEPENDENCIES`) and built-in rule catalog fail (`STATUS_FAIL`);
   git and the project config only warn (`STATUS_WARN`).

@@ -9,7 +9,9 @@ def compare_since_last(shown: CheckReport, analysed: CheckReport, reference: Sna
     """
         `check --since-last` (plan 13, section 5.3): keep the shown diagnostics whose fingerprint is not in the reference
         run, and count the reference diagnostics (at or above the shown severity) that no longer appear among the
-        analysed files. The exit code is not changed. When the reference run had other addons or addon versions,
+        analysed files. Only unsuppressed findings are compared: a reference finding that an inline directive now
+        suppresses counts in `suppressed`, never in `fixed`, and a finding whose directive was removed is new (plan 25,
+        section 7.6). The exit code is not changed. When the reference run had other addons or addon versions,
         the reference summary gets `addons_changed: true` (plan 18, section 10.5; absent otherwise, so vanilla
         reports do not change).
 
@@ -33,15 +35,19 @@ def compare_since_last(shown: CheckReport, analysed: CheckReport, reference: Sna
     """
     if reference is None:
         return replace(shown, since_last=SinceLast(None, len(shown.result.diagnostics), 0))
-    known: set[str] = {item.fingerprint for item in reference.diagnostics if item.fingerprint}
+    known: set[str] = {item.fingerprint for item in reference.diagnostics if item.fingerprint and not item.suppressed}
     now: set[str] = {item.fingerprint for item in analysed.result.diagnostics}
+    hidden_now: set[str] = {item.fingerprint for item in analysed.result.suppressed}
     analysed_paths: set[str] = set(analysed.result.files_analyzed)
     new = tuple(item for item in shown.result.diagnostics if item.fingerprint not in known)
     minimum: int = SEVERITY_RANK[shown.min_severity]
-    fixed: int = sum(
-        1 for item in reference.diagnostics
-        if item.fingerprint and SEVERITY_RANK[item.severity] >= minimum and item.fingerprint not in now and (not partial or item.path in analysed_paths)
-    )
+    gone: list[str] = [
+        item.fingerprint for item in reference.diagnostics
+        if item.fingerprint and not item.suppressed and SEVERITY_RANK[item.severity] >= minimum and item.fingerprint not in now
+        and (not partial or item.path in analysed_paths)
+    ]
+    suppressed: int = sum(1 for fingerprint in gone if fingerprint in hidden_now)
+    fixed: int = len(gone) - suppressed
     run = reference.run
     summary: dict[str, object] = {
         "id": run.get("id"), "started_at": run.get("started_at"), "version": run.get("version"),
@@ -49,4 +55,4 @@ def compare_since_last(shown: CheckReport, analysed: CheckReport, reference: Sna
     }
     if dict(run.get("addons") or {}) != dict(analysed.addons.versions):
         summary["addons_changed"] = True
-    return replace(shown, result=replace(shown.result, diagnostics=new), since_last=SinceLast(summary, len(new), fixed))
+    return replace(shown, result=replace(shown.result, diagnostics=new), since_last=SinceLast(summary, len(new), fixed, suppressed))

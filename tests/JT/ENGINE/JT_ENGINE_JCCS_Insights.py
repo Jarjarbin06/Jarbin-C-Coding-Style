@@ -269,7 +269,8 @@ def JT_store_rulesets() -> None:
         version: str = connection.execute("SELECT value FROM meta WHERE name = 'schema_version'").fetchone()[0]
         columns: list[str] = [row[1] for row in connection.execute("PRAGMA table_info(runs)")]
         connection.close()
-        Assertion.eq((version, SCHEMA_VERSION, columns[-2:]), ("3", 3, ["rulesets", "addons"]), "schema 3 with runs.rulesets and runs.addons")
+        Assertion.eq((version, SCHEMA_VERSION, columns[-3:]), (str(SCHEMA_VERSION), 4, ["rulesets", "addons", "suppressed"]),
+                     "schema 4 with runs.rulesets, runs.addons and runs.suppressed")
         reader = HistoryStore.open_reader(directory)
         assert reader is not None
         runs = reader.runs("p1")

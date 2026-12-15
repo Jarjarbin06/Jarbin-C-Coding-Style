@@ -4,6 +4,25 @@ All notable changes to `jccs-cpp` are documented in this file. The format follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
+## [1.2.0] - 2026-12-15
+
+### Changed
+
+- The manifest needs `jccs_api` 1.2 (`api = (1, 2)`, JCCS 3.5.0) for its native suppression forms.
+- The presets `cpp:core` and `cpp:google` are schema 3 and add `[suppressions]` with `policy = allow`, `native = all`
+  and `unused = info`.
+
+### Added
+
+- Inline suppression in C++ files (JCCS 3.5.0, plan 25): the clang-tidy forms `// NOLINT(<checks>)`,
+  `// NOLINTNEXTLINE(<checks>)` and `// NOLINTBEGIN(<checks>)` / `// NOLINTEND(<checks>)` are honoured as the native
+  tool `clang-tidy` (`[suppressions] native`). A check counts only when it tests the statement of a rule of the addon
+  (32 checks, such as `cppcoreguidelines-avoid-goto` for `CPPCORE-ES76` and `google-readability-casting` for
+  `CPPGOOGLE-X3`); codes and aliases work in the list too. Other checks and globs (`google-*`) are skipped silently;
+  bare forms are reported as `jccs/ignored-suppression`. A check list wrapped over several lines of a `/* */`
+  comment is read whole. Every form ships example comments, run by `jccs addons --test`. The JCCS form `// jccs: ignore[<code>] -- <reason>` works in
+  C++ files with no addon change.
+
 ## [1.1.0] - 2026-12-13
 
 ### Changed

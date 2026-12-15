@@ -92,7 +92,7 @@ def JT_mixed_settings_reach_frontend() -> None:
     configured: CheckResult = run_check(files, "[jccs]\nversion = 3\n\n[addon:demo]\nkeyword = def\n", addons=(DEMO,), only=(NAMES,))
     Assertion.eq(configured.codes, (f"a.demo:1:{NAMES}",), "keyword = def")
     languages: Any = addon_set((DEMO,)).languages
-    Assertion.eq(languages.origin("demo"), LanguageOrigin("demo", "0", "https://example.org/demo/issues", ("demo.toml",)), "origin")
+    Assertion.eq(languages.origin("demo"), LanguageOrigin("demo", "0", "https://example.org/demo/issues", ("demo.toml",), ("#",)), "origin")
     Assertion(languages.origin("c") is None, "vanilla language has an origin")
     project: ProjectContext = build_project_context({"a.demo": b"def Big(a)\nend\n", "m.c": b"int x;\n"}, languages=languages, addon_settings={"demo": {"keyword": "def"}})
     frontend: Any = project.frontend("demo")

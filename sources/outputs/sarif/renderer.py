@@ -6,12 +6,15 @@ from sources.constants import (
     ANALYSIS_ERROR_CODE,
     ENCODING_CODE,
     FILE_SKIPPED_CODE,
+    IGNORED_SUPPRESSION_CODE,
     INTERNAL_ERROR_CODE,
+    INVALID_SUPPRESSION_CODE,
     PROGRAM_NAME,
     PROGRAM_URL,
     PROGRAM_VERSION,
     PROJECT_PACKAGE,
     SYNTAX_ERROR_CODE,
+    UNUSED_SUPPRESSION_CODE,
 )
 from sources.diagnostics.model import Diagnostic
 from sources.engine.outcome import limits_payload
@@ -42,6 +45,12 @@ LEVEL_BY_SEVERITY: dict[SeverityLevel, str] = {
     SeverityLevel.FATAL: "error",
 }
 
+# `kind` of the SARIF suppression object of an inline directive (SARIF 2.1.0, section 3.35.2; plan 25, SUP-15).
+SUPPRESSION_KIND: str = "inSource"
+
+# `status` of the SARIF suppression object of an honoured directive (SARIF 2.1.0, section 3.35.3).
+SUPPRESSION_STATUS: str = "accepted"
+
 # Description of the internal `jccs/*` codes (plan 06, section 4), for `tool.driver.rules`.
 INTERNAL_RULES: dict[str, str] = {
     INTERNAL_ERROR_CODE: "A rule or analysis step crashed",
@@ -49,6 +58,9 @@ INTERNAL_RULES: dict[str, str] = {
     SYNTAX_ERROR_CODE: "File only partially parsed",
     ENCODING_CODE: "File is not valid UTF-8",
     FILE_SKIPPED_CODE: "File not analysed",
+    INVALID_SUPPRESSION_CODE: "Suppression directive that does not parse or cannot apply",
+    UNUSED_SUPPRESSION_CODE: "Suppression directive selector that suppresses nothing",
+    IGNORED_SUPPRESSION_CODE: "Suppression directive the project does not honour",
 }
 
 
@@ -142,6 +154,51 @@ def _internal_descriptor(code: str, short: ShortExplanation | None = None) -> di
     return descriptor
 
 
+def _physical_location(path: str, region: dict[str, int]) -> dict[str, Any]:
+    """
+        SARIF physical location of a region of a project file.
+
+        Parameters
+        ----------
+        path : str
+            File, relative POSIX path.
+        region : dict[str, int]
+            The region (`startLine`, `startColumn`, ...).
+
+        Returns
+        ----------
+        dict[str, Any]
+            The physical location.
+    """
+    return {"artifactLocation": {"uri": quote(path), "uriBaseId": SOURCE_ROOT}, "region": region}
+
+
+def _suppressions(item: Diagnostic) -> list[dict[str, Any]]:
+    """
+        `suppressions` array of a result (plan 25, section 8; SARIF 2.1.0, section 3.27.23): one `inSource`,
+        `accepted` object located on the directive when an inline directive suppresses the diagnostic, else empty.
+        Every result carries the array, since SARIF requires all results of a run to have it or none.
+
+        Parameters
+        ----------
+        item : Diagnostic
+            The diagnostic.
+
+        Returns
+        ----------
+        list[dict[str, Any]]
+            The array.
+    """
+    record = item.suppressed
+    if record is None:
+        return []
+    suppression: dict[str, Any] = {"kind": SUPPRESSION_KIND, "status": SUPPRESSION_STATUS}
+    if record.reason:
+        suppression["justification"] = record.reason
+    suppression["location"] = {"physicalLocation": _physical_location(item.location.path, {"startLine": record.line, "startColumn": record.column})}
+    return [suppression]
+
+
 def _result(view: ReportView, item: Diagnostic, index: int, component: int | None = None) -> dict[str, Any]:
     """
         SARIF result of one diagnostic. Review items get `kind: review` (SARIF then requires `level: none`). A rule of
@@ -179,13 +236,9 @@ def _result(view: ReportView, item: Diagnostic, index: int, component: int | Non
         "kind": "review" if item.review else "fail",
         "level": "none" if item.review else LEVEL_BY_SEVERITY[item.severity],
         "message": {"text": f"{view.code(item)}: {view.message(item)}"},
-        "locations": [{
-            "physicalLocation": {
-                "artifactLocation": {"uri": quote(location.path), "uriBaseId": SOURCE_ROOT},
-                "region": region,
-            },
-        }],
+        "locations": [{"physicalLocation": _physical_location(location.path, region)}],
         "partialFingerprints": {FINGERPRINT_KEY: item.fingerprint},
+        "suppressions": _suppressions(item),
         "properties": {
             "severity": item.severity.value,
             "code": view.code(item),
@@ -201,7 +254,9 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
     """
         Render the SARIF 2.1.0 report (plan 08, section 5). Deterministic: no timestamp, rules sorted by ID. With
         addons, `tool.extensions` holds one component per addon (name, version, homepage, the rules of that addon);
-        the driver keeps the built-in, custom and internal rules (plan 18, section 10.6).
+        the driver keeps the built-in, custom and internal rules (plan 18, section 10.6). Suppressed diagnostics are
+        always in `results`, with a non-empty `suppressions` array, whatever `--show-suppressed` says: SARIF
+        consumers filter them themselves (plan 25, section 8).
 
         Parameters
         ----------
@@ -216,7 +271,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             The SARIF document, with a final newline.
     """
     report = view.report
-    diagnostics: tuple[Diagnostic, ...] = report.result.diagnostics
+    diagnostics: tuple[Diagnostic, ...] = tuple(sorted((*report.result.diagnostics, *view.suppressed), key=lambda item: item.sort_key()))
     rule_ids: set[str] = {bound.rule.id for bound in report.plan.rules} | {item.rule_id for item in diagnostics}
     components: dict[str, int] = {entry.name: position for position, entry in enumerate(view.addon_entries())}
     extensions: list[dict[str, Any]] = []

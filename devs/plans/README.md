@@ -47,7 +47,7 @@ and this table is a bug.
 | `22-rulesets.md`                      | `SET-`   | accepted    | 3.0.0   | Rulesets per language (`epitech`, `linux`, `gnu`), qualified rule IDs, migration |
 | `23-python-addon.md`                  | `PY-`    | accepted    | -       | Addon `jccs-python`: rulesets `pep8`, `google`, `pep257` on `tokenize` and `ast`  |
 | `24-cpp-addon.md`                     | `CPP-`   | accepted    | -       | Addon `jccs-cpp`: rulesets `core` (C++ Core Guidelines) and `google`              |
-| `25-inline-suppression.md`            | `SUP-`   | accepted    | 3.1.0   | `jccs: ignore[...]` directives for every language, tool forms, policy, hygiene    |
+| `25-inline-suppression.md`            | `SUP-`   | implemented | 3.5.0   | `jccs: ignore[...]` directives for every language, tool forms, policy, hygiene    |
 | `26-check-speed.md`                   | `SPEED-` | implemented | 3.3.0   | Per-file memoisation, cheaper selection, process pool, cache keys of large runs   |
 | `27-typescript-addon.md`              | `TS-`    | partial     | -       | Addon `jccs-typescript`: rulesets `google` (default) and `core` (TS team)         |
 | `28-fix-coverage.md`                  | `FIXES-` | implemented | 3.4.0   | New safe and unsafe fixes for every scope, fix infrastructure, fixer defects      |

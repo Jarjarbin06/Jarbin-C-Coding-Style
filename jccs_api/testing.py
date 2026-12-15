@@ -161,6 +161,33 @@ class CheckResult:
         """
         return tuple(f"{diagnostic.location.path}:{diagnostic.location.line}:{diagnostic.rule_id}" for diagnostic in self.diagnostics)
 
+    @property
+    def suppressed(self) -> tuple[Diagnostic, ...]:
+        """
+            Diagnostics an inline directive suppresses (plan 25; API revision 2): each has `suppressed` set, with the
+            form (`jccs` or the tool of a native form), the scope, the line of the directive and its reason. They are
+            not in `diagnostics`.
+
+            Returns
+            ----------
+            tuple[Diagnostic, ...]
+                The suppressed diagnostics, sorted like a report.
+        """
+        return tuple(getattr(self.report.result, "suppressed", ()))
+
+    @property
+    def suppressed_codes(self) -> tuple[str, ...]:
+        """
+            `path:line:rule@form` of every suppressed diagnostic, for compact assertions on native forms.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The keys, in report order.
+        """
+        return tuple(f"{item.location.path}:{item.location.line}:{item.rule_id}@{item.suppressed.form if item.suppressed is not None else ''}"
+                     for item in self.suppressed)
+
 
 @dataclass(frozen=True, slots=True)
 class FixResult:
@@ -993,6 +1020,7 @@ def check_fixers(addon: Addon | None = None, *, rules: Sequence[str] = ()) -> tu
         tuple[str, ...]
             Problems.
     """
+    from sources.constants import INTERNAL_FIXER_KINDS
     from sources.fixers.registry import FIXERS
 
     fixers, problems = _package_items(addon, "fixers", FIXERS)
@@ -1019,7 +1047,9 @@ def check_fixers(addon: Addon | None = None, *, rules: Sequence[str] = ()) -> tu
         return tuple(problems)
     package: str = addon.name if addon is not None else BUILTIN_PACKAGE
     every: tuple[RuleDefinition, ...] = tuple(catalog.rules.values())
-    problems.extend(f"fixer '{kind}' is used by no rule of the package" for kind in kinds if not any(_uses(rule, frozenset({kind}), package, "fix_kind") for rule in every))
+    internal: frozenset[str] = INTERNAL_FIXER_KINDS if addon is None else frozenset()
+    problems.extend(f"fixer '{kind}' is used by no rule of the package" for kind in kinds
+                    if kind not in internal and not any(_uses(rule, frozenset({kind}), package, "fix_kind") for rule in every))
     for rule in _selected(every, rules):
         if not _uses(rule, frozenset(kinds), package, "fix_kind"):
             continue

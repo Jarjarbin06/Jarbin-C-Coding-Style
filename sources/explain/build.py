@@ -24,6 +24,7 @@ from sources.explain.resolve import Resolution
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import CheckDefinition, ExampleDefinition, RuleDefinition
 from sources.rules.rulesets import RulesetSelection
+from sources.rules.suppressible import INTERNAL_SUPPRESSIBILITY, rule_suppressibility, tightened_rules
 
 
 # Why section of a rule that has neither a rationale nor a summary (a fresh `rule --create` skeleton).
@@ -442,6 +443,7 @@ def explain_rule(
         examples=_examples(rule, examples),
         selected_check=check,
         turn_off=_turn_off(catalog, rule, check, view),
+        suppressibility=rule_suppressibility(rule, tightened_rules(catalog, view.config.rules.values()) if view is not None else frozenset(), catalog.addons),
     )
 
 
@@ -464,7 +466,7 @@ def explain_internal(code: str) -> Explanation:
         kind=ExplanationKind.INTERNAL, code=code, rule_id=None, title=entry.title, severity=None, default_severity=None,
         detection=None, status=None, builtin=True, source=None, enabled=None, rationale=entry.rationale,
         rationale_origin="rationale", summary="", advice=entry.advice, doc=repository_link(TROUBLESHOOTING_PAGE),
-        arguments=(), checks=(), examples=(), selected_check=None, turn_off=None,
+        arguments=(), checks=(), examples=(), selected_check=None, turn_off=None, suppressibility=INTERNAL_SUPPRESSIBILITY,
     )
 
 

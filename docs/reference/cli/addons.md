@@ -93,8 +93,9 @@ jccs addons --check
 |----------|---------|-------|
 | `--test` | off     | 3.0.0 |
 
-Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, self-test cases; exit
-84 when one fails. Cannot be combined with [`--show`](#--show), [`--check`](#--check) (one of them per run).
+Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, native suppression
+examples, self-test cases; exit 84 when one fails. Cannot be combined with [`--show`](#--show), [`--check`](#--check)
+(one of them per run).
 
 Example:
 

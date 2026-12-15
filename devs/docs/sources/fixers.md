@@ -3,8 +3,8 @@
 Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
-         devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md
-Checked: 2026-12-13
+         devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -917,6 +917,20 @@ file and the decisions:
 - A rebuild keeps the decisions by `FixKey` (ui/04 UIK-23).
 - Writing goes through `run_fixes`, the same path as `check --fix --interactive`: journal first, then atomic writes.
 
+### 6.10 Inline suppression (plan 25)
+
+- No fix runs on a suppressed diagnostic: `run_plan` leaves them out of `RunResult.diagnostics`, which
+  `collect_fixes` reads.
+- `engine.py:_directives_kept` runs beside `_health` in `_try` and `fix_multi`: a safe fix must keep every directive
+  (verb, form, selectors, reason and the code it covers, whitespace aside); an unsafe fix may change a reason and the
+  covered code, not the number of covered lines; a batch that mixes the unused-directive fixer with other fixes is
+  refused, so `_split` verifies it apart.
+- `suppression.py:RemoveUnusedSuppression` (`remove_unused_suppression`, unsafe, `comments_only` proof, every
+  language) applies the edits planned in `data["edits"]` by `sources/diagnostics/suppression.py:_removal_edits`. It is
+  in `INTERNAL_FIXER_KINDS`: no rule names it (`jccs_api.testing.check_fixers` skips it).
+- `_regression` leaves `SUPPRESSION_HYGIENE_CODES` out of the counts: the directives are verified by
+  `_directives_kept`, so a fix that leaves a directive unused is not refused.
+
 ## 7. Extension points
 
 | Change                  | Where                                                                                                                                                                                                                                                                           |
@@ -950,6 +964,9 @@ V-08, V-10 with `splice_only`, V-49 to V-51, V-57 to V-59). `JT_LANG_JCCS_Verifi
 Make line-ending fix (C11, V-60).
 
 ## 8. Invariants and limits
+
+INVARIANT: a fix never changes or moves a directive, except the unused-directive fixer, which only removes selectors
+or whole directives (`engine.py:_directives_kept`, `JT_FIXERS_JCCS_Suppressions`).
 
 INVARIANT: a safe fix never changes the significant token stream, also next to unsafe fixes; the batch or the fix is
 rejected otherwise (`CVerifier.same_program`, `verify.py:whitespace_only`, `engine.py:_health`, `_safe_part`).

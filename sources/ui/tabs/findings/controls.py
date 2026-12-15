@@ -13,4 +13,6 @@ CONTROLS: tuple[Control, ...] = (
     Control("check", "output", "findings.export", "Export dialog: path of each target"),
     Control("check", "report", "findings.export", "Export dialog: several targets"),
     Control("check", "max_annotations", "findings.export.github", "Export dialog: max annotations of github targets"),
+    Control("check", "show_suppressed", "findings.suppressed", "Findings Suppressed toggle (u); the detail line names the directive"),
+    Control("check", "no_suppressions", "findings.suppressed", "jccs ui --no-suppressions: every check of the session honours no directive"),
 )

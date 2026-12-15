@@ -61,9 +61,11 @@ Attributes:
 
 Methods and properties:
 
-| Member  | Description                                                  |
-|---------|--------------------------------------------------------------|
+| Member | Description |
+|---|---|
 | `codes` | `path:line:rule` of every diagnostic, for compact assertions |
+| `suppressed` | Diagnostics an inline directive suppresses: each has `suppressed` set, with the form (`jccs` or the tool of a native form), the scope, the line of the directive and its reason. They are not in `diagnostics` |
+| `suppressed_codes` | `path:line:rule@form` of every suppressed diagnostic, for compact assertions on native forms |
 
 ## `FixResult`
 

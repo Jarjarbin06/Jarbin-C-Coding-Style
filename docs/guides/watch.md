@@ -77,10 +77,24 @@ watching 4 files - q + Enter to quit, Ctrl-C to stop
 | Header             | Project root, run number from 1, local start time, duration in seconds                      |
 | Report             | The text report of `jccs check`, with the same flags (`-s`, `--summary-only`, `--group-by`) |
 | `New` and `Fixed`  | Shown findings that appeared or went away since the previous run; `(first run)` on run 1    |
+| `Suppressed`       | Shown findings of the previous run that an inline directive now suppresses; when not `0`    |
 | Footer             | Number of watched files and how to stop; on a terminal only                                 |
 
 `New` and `Fixed` compare each run with the previous run that ended without an error, never with the
 [history](history.md).
+
+Since 3.5.0, a finding that goes away because you add an [inline directive](suppressing-findings.md) is not fixed:
+it is counted after `Suppressed:`, and the summary gets the `Suppressed:` line of `jccs check`:
+
+```text
+Files analysed: 1  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Suppressed: 2 inline
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
+New: 0  Fixed: 0  Suppressed: 1
+```
+
+Removing the directive makes the finding new again. The summary counts every suppressed diagnostic, the last line
+only the shown ones.
 
 **Frames one after the other.** Each run is printed below the previous one, without the alternate screen, when:
 
@@ -253,23 +267,24 @@ jccs watch -f json
 The output looks like this, with each `report` object replaced by `{}` to keep the lines short:
 
 ```text
-{"schema_version": 2, "kind": "run", "run": 1, "started_at": "2026-12-10T21:52:49Z", "duration_ms": 89, "changed": [], "exit_code": 0, "new": 0, "fixed": 0, "report": {}}
-{"schema_version": 2, "kind": "run", "run": 2, "started_at": "2026-12-10T21:52:52Z", "duration_ms": 12, "changed": ["src/main.c"], "exit_code": 84, "new": 1, "fixed": 0, "report": {}}
-{"schema_version": 2, "kind": "error", "run": 3, "started_at": "2026-12-10T21:52:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/jccs.ini:22: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
-{"schema_version": 2, "kind": "run", "run": 4, "started_at": "2026-12-10T21:52:58Z", "duration_ms": 9, "changed": [".JCCS/jccs.ini"], "exit_code": 84, "new": 0, "fixed": 0, "report": {}}
-{"schema_version": 2, "kind": "stop", "runs": 4}
+{"schema_version": 3, "kind": "run", "run": 1, "started_at": "2026-12-15T15:16:48Z", "duration_ms": 161, "changed": [], "exit_code": 84, "new": 0, "fixed": 0, "suppressed": 0, "report": {}}
+{"schema_version": 3, "kind": "run", "run": 2, "started_at": "2026-12-15T15:16:52Z", "duration_ms": 19, "changed": ["src/table.c"], "exit_code": 0, "new": 0, "fixed": 0, "suppressed": 1, "report": {}}
+{"schema_version": 3, "kind": "error", "run": 3, "started_at": "2026-12-15T15:16:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
+{"schema_version": 3, "kind": "run", "run": 4, "started_at": "2026-12-15T15:16:58Z", "duration_ms": 16, "changed": [".JCCS/jccs.ini"], "exit_code": 0, "new": 0, "fixed": 0, "suppressed": 0, "report": {}}
+{"schema_version": 3, "kind": "stop", "runs": 4}
 ```
 
 | `kind`  | Written                    | Fields                                                                           |
 |---------|----------------------------|----------------------------------------------------------------------------------|
-| `run`   | After each run             | `run`, `started_at` (UTC), `duration_ms`, `changed`, `exit_code`, `new`, `fixed`, `report` |
+| `run`   | After each run             | `run`, `started_at` (UTC), `duration_ms`, `changed`, `exit_code`, `new`, `fixed`, `suppressed`, `report` |
 | `error` | After a run with an error  | `run`, `started_at`, `exit_code` (the code of `jccs check`), `message`           |
 | `stop`  | When `jccs watch` stops    | `runs`                                                                           |
 
 - `report` is the full JSON report of `jccs check -f json`, described in [Report formats](../reference/report-formats.md).
 - `changed` lists the paths seen changed since the previous run, relative to the project root; it is empty for run 1.
 - Each line is flushed at once. There is no header, footer or colour.
-- Since 3.0.0, `schema_version` is `2`: the embedded `report` is the JSON report of contract version `2`.
+- Since 3.5.0, `schema_version` is `3` (`2` from 3.0.0 to 3.4.x): a `run` line has `suppressed`, the findings of
+  the previous run that an inline directive now suppresses, and the embedded `report` is of contract version `3`.
 
 ## Report files
 
@@ -316,7 +331,8 @@ The values are read when `jccs watch` starts; restart it after you change them. 
 
 These flags of `jccs check` work the same way and apply to every run: `-r`, `-c`, `-e`, `--include`, `-R`,
 `--ruleset`, `--cache`, `--no-cache`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`,
-`--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by` and `--top`. The global flag
+`--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by`, `--top`, and since 3.5.0
+`--show-suppressed` and `--no-suppressions`. The global flag
 `--no-color` works too.
 
 `--group-by` and `--top` keep the same layout for every run, so the largest groups stay on screen while you fix

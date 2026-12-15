@@ -519,6 +519,23 @@ def JT_kit_contract_suite() -> None:
         Assertion.eq(sorted(suite.get_tests()), ["JT_fixers", "JT_frontend_fake", "JT_manifest", "JT_primitives", "JT_rules"], "addon tests")
 
 
+def JT_kit_suppressed() -> None:
+    """
+        `CheckResult.suppressed` and `suppressed_codes` give the diagnostics an inline directive suppresses, apart
+        from `diagnostics` (plan 25, API revision 2).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from jccs_api.testing import run_check
+    header: str = "/*\n** EPITECH PROJECT, 2026\n** demo\n** File description:\n** demo\n*/\n\n"
+    result = run_check({"a.c": header + "// jccs: ignore-next[C-F2] -- spec\nstatic int lookupValue(int i)\n{\n    return i;\n}\n"})
+    Assertion.eq(set(result.suppressed_codes), {"a.c:9:jccs:epitech/functions/naming_functions@jccs"}, "suppressed codes")
+    Assertion("C-F2" not in [item.code for item in result.diagnostics], "a suppressed diagnostic is in diagnostics")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

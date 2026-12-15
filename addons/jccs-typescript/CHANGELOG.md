@@ -4,6 +4,28 @@ All notable changes to `jccs-typescript` are documented in this file. The format
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
+## [1.1.0] - 2026-12-15
+
+### Added
+
+- Native inline suppression forms of JCCS 3.5.0 (tool `eslint`): `// eslint-disable-next-line <rules>` (next
+  physical line), `// eslint-disable-line <rules>` (its line), `/* eslint-disable <rules> */` ...
+  `/* eslint-enable <rules> */` (block, same list); tool `tslint`: `// tslint:disable-next-line:<rules>`. ESLint,
+  typescript-eslint and TSLint rule names map to the rules that check the same statement (`eqeqeq` -> `TSGOOGLE-K20`,
+  `one-var` -> `TSGOOGLE-V4` and `TSCORE-S7`); other names are skipped. A form without a rule list, with a glob, and
+  `tslint:disable` without a rule are reported as `jccs/ignored-suppression`. A rule list wrapped over several lines
+  of a `/* */` comment is read whole. Every form ships example comments, run by `jccs addons --test`. The manifest
+  needs `jccs_api` 1.2.
+- Presets `typescript:google` and `typescript:core`: `[suppressions] policy = allow`, `native = all`,
+  `unused = info` (preset schema 3).
+
+### Changed
+
+- `TSGOOGLE-T15`: a `// jccs: ignore` directive no longer exempts an `any` in the rule itself; the finding is
+  suppressed by JCCS when the directive names it, and a directive for another code exempts nothing.
+- `TSGOOGLE-J3`: a tool pragma in a `/* */` comment on its own line (`/* eslint-disable eqeqeq */`, which ESLint reads
+  in block comments only) is no longer reported.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added

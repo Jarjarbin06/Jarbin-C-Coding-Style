@@ -221,7 +221,7 @@ def JT_formats_report_artifacts() -> None:
         Assertion(code == 2 and "same destination" in err, "K9 not enforced with --output")
         Assertion.eq(run_main(["check", "--no-log", "--report", "json:-"], root)[0], 2, "K9 not enforced with stdout")
         code, out, _ = run_main(["check", "--no-log", "-o", str(out_dir / "main.txt"), "--report", "json:-"], root)
-        Assertion(code == 84 and json.loads(out)["schema_version"] == 2, "--report - not written to a free stdout")
+        Assertion(code == 84 and json.loads(out)["schema_version"] == 3, "--report - not written to a free stdout")
         Assertion.eq(run_main(["check", "--no-log", "--report", "r.pdf"], root)[0], 2, "unknown extension accepted")
 
 
@@ -292,7 +292,7 @@ def JT_formats_rulesets() -> None:
         code, out, _ = run_main(["check", "--no-log", "--super-silent", "--ruleset", "linux"], root)
         Assertion(code == 84 and out.startswith("Result: FAILED") and "Rulesets:" not in out, f"header at --super-silent: {out}")
         document: dict = json.loads(run_main(["check", "--no-log", "-f", "json"], root)[1])
-        Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (2, {"c": "jccs:epitech", "make": "jccs:make"}), "default json run")
+        Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (3, {"c": "jccs:epitech", "make": "jccs:make"}), "default json run")
         Assertion("jccs:epitech/control_structures/goto" in {item["rule"] for item in document["diagnostics"]}, "rule ID not qualified")
         Assertion("jccs:epitech/control_structures/goto" in document["summary"]["by_rule"], "by_rule not qualified")
         argv: list[str] = ["check", "--no-log", "--ruleset", "linux", "--only", "CLINUX-G1", "--only", "C-C3"]

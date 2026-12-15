@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from sources.enums import Detection, ExampleKind, ExplanationKind, RuleStatus, SeverityLevel
 from sources.rules.definition import ExpectedFinding
+from sources.rules.suppressible import Suppressibility
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +187,8 @@ class Explanation:
             Check named by a check selector.
         turn_off : TurnOff | None
             How to disable it (None for an internal code).
+        suppressibility : Suppressibility | None
+            Whether inline directives may suppress it, and the directive (plan 25, section 9.3); None when unknown.
     """
 
     kind: ExplanationKind
@@ -209,6 +212,7 @@ class Explanation:
     examples: tuple[ExampleExcerpt, ...]
     selected_check: str | None
     turn_off: TurnOff | None
+    suppressibility: Suppressibility | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,8 +29,8 @@ from sources.utils.build_info import collect_build_info
 
 
 # Versions of the `check --format json` report contract this program writes (plan 08, section 8); 3.0.0 writes 2 only
-# (plan 22, section 7.1).
-REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (2,)
+# (plan 22, section 7.1), 3.5.0 writes 3 only (plan 25, section 12.1).
+REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (3,)
 
 # License file of the installation.
 LICENSE_FILE: Path = INSTALL_ROOT / "LICENSE"

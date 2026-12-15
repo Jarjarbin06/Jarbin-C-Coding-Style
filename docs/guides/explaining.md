@@ -72,7 +72,10 @@ Turn off
     [override:<glob>]
     disable = C-F4
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.4.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
+Suppressible: yes
+  // jccs: ignore[C-F4] -- <reason>
+
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.5.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
@@ -80,23 +83,58 @@ file.
 
 ## Read the explanation
 
-| Section   | Content                                                                                       |
-|-----------|-----------------------------------------------------------------------------------------------|
-| Title     | Code, title and qualified rule ID                                                             |
-| Status    | Severity, detection, status, and whether the rule is enabled in the project                   |
-| Why       | Why the rule exists                                                                           |
-| Rule      | What the rule requires                                                                        |
-| Arguments | Arguments not shown under Checks, with their value and where it comes from                    |
-| Checks    | One line per check: severity, detection, effective arguments; `>` marks the selected check    |
-| Fix       | Whether `jccs check --fix` fixes it safely, then how to fix it by hand                        |
-| Example   | The first bad example, with a mark under each finding, then the first good example            |
-| Turn off  | The configuration that turns the rule off, and the project entries that already do            |
-| See       | Link to the reference page of the rule, for the version of **JCCS** you run                   |
+| Section      | Content                                                                                    |
+|--------------|--------------------------------------------------------------------------------------------|
+| Title        | Code, title and qualified rule ID                                                          |
+| Status       | Severity, detection, status, and whether the rule is enabled in the project                |
+| Why          | Why the rule exists                                                                        |
+| Rule         | What the rule requires                                                                     |
+| Arguments    | Arguments not shown under Checks, with their value and where it comes from                 |
+| Checks       | One line per check: severity, detection, effective arguments; `>` marks the selected check |
+| Fix          | Whether `jccs check --fix` fixes it safely, then how to fix it by hand                     |
+| Example      | The first bad example, with a mark under each finding, then the first good example         |
+| Turn off     | The configuration that turns the rule off, and the project entries that already do         |
+| Suppressible | Whether an inline directive may suppress one finding, and that directive (since 3.5.0)     |
+| See          | Link to the reference page of the rule, for the version of **JCCS** you run                |
 
 - Sections without content are left out: a rule without arguments has no **Arguments** section.
 - Long example files are cut in the middle; the header says which lines, for example `lines 6 to 20 cut`.
 - A heuristic or manual rule adds a line under the status, such as
   `Manual: JCCS cannot check this rule; it is listed for review.`
+
+### Suppressible
+
+Since 3.5.0, **Suppressible** says whether a finding of the rule can be hidden with an
+[inline directive](suppressing-findings.md). When it can, the next line is a directive in the language of the rule:
+replace `<reason>` with why the code is right as it is. When it cannot, the reason follows `no`:
+
+| Value             | Why                                                                       |
+|-------------------|---------------------------------------------------------------------------|
+| `yes`             | A directive suppresses the finding                                        |
+| `no (fatal)`      | The rule is `fatal`: a `fatal` finding is never suppressed                |
+| `no (rule file)`  | The rule file sets `suppressible = false`                                 |
+| `no (project)`    | `[rule:<id>] suppressible = false` in the project configuration           |
+
+```bash
+jccs explain C-G10 --no-examples
+```
+
+The section looks like this:
+
+```text
+Suppressible: no (fatal)
+```
+
+The value takes the project into account, as the severity does: see
+[See the values of a project](#see-the-values-of-a-project). `jccs rule --show <rule>` prints the same value on one
+line:
+
+```text
+suppressible: yes   // jccs: ignore[C-F2] -- <reason>
+```
+
+The JSON of `jccs rule --show --json` and `jccs rule --list --json` holds it as the `suppressible` object described
+in [List the codes and use JSON](#list-the-codes-and-use-json); their `schema_version` is `3` since 3.5.0.
 
 ## Codes you can explain
 
@@ -114,7 +152,10 @@ A rule of a ruleset that the project does not select is explained too. A 2.x rul
 `functions/number_of_lines` is refused with exit code `2` and the qualified ID to use.
 
 The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected`,
-`jccs/internal-error` and `jccs/analysis-error`. Their explanation gives the reason and the fix:
+`jccs/internal-error` and `jccs/analysis-error`, and since 3.5.0 the three codes of the inline directives:
+`jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression` (see
+[Read the directive diagnostics](suppressing-findings.md#read-the-directive-diagnostics)). Their explanation gives
+the reason and the fix:
 
 ```bash
 jccs explain jccs/syntax-error
@@ -131,7 +172,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.4.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.5.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -217,6 +258,9 @@ jccs/syntax-error	Syntax error
 jccs/fix-rejected	Fix rejected
 jccs/internal-error	Internal error
 jccs/analysis-error	Analysis error
+jccs/invalid-suppression	Invalid suppression
+jccs/unused-suppression	Unused suppression
+jccs/ignored-suppression	Ignored suppression
 ```
 
 `--json` prints one JSON object instead of the text, for scripts and editors:
@@ -227,8 +271,8 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 
 ```json
 {
-  "schema_version": 2,
-  "jccs_version": "3.4.0",
+  "schema_version": 3,
+  "jccs_version": "3.5.0",
   "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {
@@ -242,7 +286,7 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 
 | Field            | Content                                                                                      |
 |------------------|----------------------------------------------------------------------------------------------|
-| `schema_version` | Always `2`                                                                                   |
+| `schema_version` | `3` since 3.5.0 (`2` from 3.0.0 to 3.4.x)                                                    |
 | `jccs_version`   | Version of **JCCS**                                                                          |
 | `query`          | The code as you typed it                                                                     |
 | `matched_by`     | `epitech_code`, `rule_code`, `rule_id`, `check_selector`, `alias`, `custom_code`, `internal` |
@@ -252,11 +296,21 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 Each explanation holds `kind` (`rule` or `internal`), `code`, `rule_id`, `title`, `severity`, `default_severity`,
 `detection`, `status`, `builtin`, `source`, `enabled`, `rationale`, `rationale_origin` (`rationale`; `summary` when the
 rule has no rationale; `none` when it has neither), `summary`, `advice`, `doc`, `selected_check`, `arguments`, `checks`,
-`examples` and `turn_off`. JSON examples are never cut. `jccs explain --list --json` prints the list as `codes`, each
-with `code`, `title`, `rule_id`, `kind`, `builtin`, and since 3.0.0 `language`, `ruleset`, `ruleset_title` and
-`selected`.
+`examples`, `suppressible` and `turn_off`. JSON examples are never cut. `jccs explain --list --json` prints the list as
+`codes`, each with `code`, `title`, `rule_id`, `kind`, `builtin`, and since 3.0.0 `language`, `ruleset`, `ruleset_title`
+and `selected`.
 
-Since 3.0.0, `schema_version` is `2`: `rule_id` is a qualified ID, and the `--list` entries gain the fields above.
+Since 3.0.0, `rule_id` is a qualified ID, and the `--list` entries gain the fields above. Since 3.5.0,
+`schema_version` is `3`: each explanation has `suppressible`, with `suppressible` (`true` or `false`), `source`
+(`rule`, `fatal`, `project`, or `internal` for an internal code) and `directive` (`null` when not suppressible):
+
+```json
+"suppressible": {
+  "suppressible": true,
+  "source": "rule",
+  "directive": "// jccs: ignore[C-F4] -- <reason>"
+},
+```
 
 ## Explain every finding of a check
 

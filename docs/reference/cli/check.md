@@ -40,6 +40,8 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--timeout`](#--timeout)
 - [`--cache`](#--cache)
 - [`--no-cache`](#--no-cache)
+- [`--show-suppressed`](#--show-suppressed)
+- [`--no-suppressions`](#--no-suppressions)
 - [`--explain`](#--explain)
 - [`--since-last`](#--since-last)
 - [`--group-by`](#--group-by)
@@ -525,6 +527,36 @@ Example:
 
 ```bash
 jccs check --no-cache
+```
+
+## `--show-suppressed`
+
+| Syntax              | Default | Since |
+|---------------------|---------|-------|
+| `--show-suppressed` | off     | 3.5.0 |
+
+Also list the findings an inline jccs: directive (or an honoured native form) suppresses, with its reason; they never
+count. Cannot be combined with [`--no-suppressions`](#--no-suppressions).
+
+Example:
+
+```bash
+jccs check --show-suppressed
+```
+
+## `--no-suppressions`
+
+| Syntax              | Default | Since |
+|---------------------|---------|-------|
+| `--no-suppressions` | off     | 3.5.0 |
+
+Honour no inline suppression directive: every finding counts as if none existed (audits); the run is not recorded in the
+history. Cannot be combined with [`--show-suppressed`](#--show-suppressed).
+
+Example:
+
+```bash
+jccs check --no-suppressions
 ```
 
 ## `--explain`

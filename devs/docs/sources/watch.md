@@ -2,8 +2,8 @@
 
 Code:    sources/watch/
 Plans:   devs/plans/14-watch-and-shell.md, devs/plans/02-cli-specification.md, devs/plans/17-terminal-ui.md,
-         devs/plans/ui/05-live-mode.md
-Checked: 2026-12-10
+         devs/plans/ui/05-live-mode.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 The session of `jccs watch`: what is polled, the loop and its debounce, one run, the frames, the JSON lines, the
 report files, the `--on-change` hook and the alternate screen.
@@ -25,14 +25,14 @@ settings and builds the objects of this package; `run_watch` drives them.
 
 ## 2. Files
 
-| File         | Holds                                                                                         |
-|--------------|-----------------------------------------------------------------------------------------------|
-| `poller.py`  | `Stamp`, `Snapshot`, `Poller` (`snapshot`, `_walk`, `_stat`, `_excluded`), `changed_paths`    |
-| `loop.py`    | `Polling`, `Running` (protocols), `Keyboard` (`wait`), `WatchStepper`, `watch_loop`           |
-| `session.py` | `WatchSettings`, `RunOutcome`, `WatchSession` (`run`, `frame`, `json_line`, `stop`), `FOOTER` |
-| `session.py` | Helpers: `fingerprints`, `counted_fingerprints`, `new_and_fixed`, `notification`, `hook_runs` |
-| `session.py` | Helpers: `hook_environment`, `run_json_line`, `stop_json_line`, `write_report_targets`        |
-| `screen.py`  | `Screen` (`start`, `draw`, `stop`): alternate screen through `jarbin_toolkit_console`         |
+| File         | Holds                                                                                                                 |
+|--------------|-----------------------------------------------------------------------------------------------------------------------|
+| `poller.py`  | `Stamp`, `Snapshot`, `Poller` (`snapshot`, `_walk`, `_stat`, `_excluded`), `changed_paths`                            |
+| `loop.py`    | `Polling`, `Running` (protocols), `Keyboard` (`wait`), `WatchStepper`, `watch_loop`                                   |
+| `session.py` | `WatchSettings`, `RunOutcome`, `WatchSession` (`run`, `frame`, `json_line`, `stop`), `FOOTER`                         |
+| `session.py` | Helpers: `fingerprints`, `counted_fingerprints`, `new_and_fixed`, `new_fixed_suppressed`, `notification`, `hook_runs` |
+| `session.py` | Helpers: `hook_environment`, `run_json_line`, `stop_json_line`, `write_report_targets`                                |
+| `screen.py`  | `Screen` (`start`, `draw`, `stop`): alternate screen through `jarbin_toolkit_console`                                 |
 
 ## 3. Data flow
 
@@ -117,9 +117,11 @@ its worker (`sources/ui/backend/live.py`).
 | Notify | `_notify(counted, outcome)`                                          | `_notify(None, outcome)`                          |
 | Hook   | `_hook(outcome, counted)` when the exit code is `0` or `84`          | Skipped                                           |
 
-- New and fixed: the shown fingerprints (after `hide_below`) are compared with `shown_before`, the shown set of the
-  previous successful run; the first run gives `0` and `0`. `counted_before` keeps the counted set for the
-  notifications (`sources/engine/outcome.py:counts_toward_failure`).
+- New, fixed and suppressed: `new_fixed_suppressed` compares the shown fingerprints (after `hide_below`) with
+  `shown_before`, the shown set of the previous successful run, and with the fingerprints of
+  `analysed.result.suppressed`; the first run gives `0`, `0` and `0`. A gone fingerprint now suppressed counts in
+  `RunOutcome.suppressed`, never in `fixed` (plan 25 §7.6), as `--since-last` does. `counted_before` keeps the
+  counted set for the notifications (`sources/engine/outcome.py:counts_toward_failure`).
 - An error run keeps both reference sets and sets `last_error`, so the next successful run compares with the last
   successful one.
 - The session log is one `RunLog` in `.JCCS/logs/` (scope `watch`): one line per run, one at stop.
@@ -134,6 +136,7 @@ The decisions of a run are module-level functions of `session.py`, called by `Wa
 | `fingerprints`         | Fingerprints of the shown diagnostics of a report                               |
 | `counted_fingerprints` | Fingerprints of the diagnostics that count toward failure                       |
 | `new_and_fixed`        | `(new, fixed)` against the previous shown set; `(0, 0)` on the first run        |
+| `new_fixed_suppressed` | `(new, fixed, suppressed)`: gone fingerprints now suppressed leave `fixed`      |
 | `notification`         | `(title, body, critical)` of a run, or None when `--notify-on` sends nothing    |
 | `hook_runs`            | Whether `--on-change` runs: after exit `0` or `84` only                         |
 | `hook_environment`     | The base environment plus `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW`, `JCCS_FIXED` |
@@ -151,7 +154,7 @@ The decisions of a run are module-level functions of `session.py`, called by `Wa
 jccs watch  <root>  run #<n>  <HH:MM:SS>  <duration> s
 
 <render_check_report output, or "error: <first line>" and "waiting for a change...">
-New: <n>  Fixed: <m>[  (first run)]
+New: <n>  Fixed: <m>[  Suppressed: <k>][  (first run)]
 <FOOTER, on a terminal only>
 ```
 
@@ -176,14 +179,14 @@ New: <n>  Fixed: <m>[  (first run)]
 
 With `-f json` (`WatchSession.json_lines`), `_render` writes one object per run and flushes:
 
-| `kind`  | Keys                                                                                                       |
-|---------|------------------------------------------------------------------------------------------------------------|
-| `run`   | `schema_version`, `run`, `started_at` (UTC), `duration_ms`, `changed`, `exit_code`, `new`, `fixed`, `report` |
-| `error` | `schema_version`, `run`, `started_at`, `exit_code`, `message`                                              |
-| `stop`  | `schema_version`, `runs`                                                                                   |
+| `kind`  | Keys                                                                                                                       |
+|---------|----------------------------------------------------------------------------------------------------------------------------|
+| `run`   | `schema_version`, `run`, `started_at` (UTC), `duration_ms`, `changed`, `exit_code`, `new`, `fixed`, `suppressed`, `report` |
+| `error` | `schema_version`, `run`, `started_at`, `exit_code`, `message`                                                              |
+| `stop`  | `schema_version`, `runs`                                                                                                   |
 
 `report` is the `check -f json` document of the shown report (`check_report_view`, `render_report`). The schema
-version is `WATCH_JSON_SCHEMA_VERSION` (`2`).
+version is `WATCH_JSON_SCHEMA_VERSION` (`3`: `suppressed` of a `run` line, plan 25).
 
 ### 7.3 Report files and hook
 
@@ -218,6 +221,10 @@ INVARIANT: `jccs watch` and the live mode of `jccs ui` share the polling states 
 INVARIANT: with `-f json`, stdout holds JSON lines only; the hook's stdout goes to stderr (`WatchSession._hook`).
 INVARIANT: watch never records history nor writes the snapshot: the session never calls the recording step of
 `check` (`JT_watch_first_run_and_quit` checks that no history file is created).
+INVARIANT: a finding gone because a directive now suppresses it is counted as suppressed, never as fixed, in the
+frame, the JSON line and `JCCS_FIXED` (`JT_ENGINE_JCCS_SuppressionInsights:JT_watch_new_fixed_suppressed`).
+INVARIANT: the live mode of `jccs ui` counts Fixed like `jccs watch`: a finding a directive now suppresses is not fixed
+(`sources/ui/backend/live.py:LiveBackend.new_and_fixed`, `sources/ui/tabs/live/session.py`).
 LIMIT:     a change that keeps the same size within the same `st_mtime_ns` tick is not seen.
 LIMIT:     a poll stats every source file; its cost grows with the number of files.
 LIMIT:     the hook and the notification command block polling while they run.

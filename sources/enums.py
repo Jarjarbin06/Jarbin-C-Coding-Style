@@ -1589,3 +1589,159 @@ class PoolStart(StrEnum):
     FORKSERVER = "forkserver"
     # No worker process.
     SERIAL = "serial"
+
+
+class DirectiveVerb(StrEnum):
+    """
+        Verb of a JCCS suppression directive, `jccs: <verb>[<selectors>]` (plan 25, section 4.1).
+        (StrEnum)
+
+        Attributes
+        ----------
+        IGNORE : str
+            The line of the directive.
+        IGNORE_NEXT : str
+            The next line that holds code.
+        IGNORE_BEGIN : str
+            Opens a block, closed by `ignore-end` with the same selectors.
+        IGNORE_END : str
+            Closes the block opened by `ignore-begin`.
+        IGNORE_FILE : str
+            The whole file; stands before the first code token.
+    """
+
+    # The line of the directive.
+    IGNORE = "ignore"
+    # The next line that holds code.
+    IGNORE_NEXT = "ignore-next"
+    # Opens a block.
+    IGNORE_BEGIN = "ignore-begin"
+    # Closes a block.
+    IGNORE_END = "ignore-end"
+    # The whole file.
+    IGNORE_FILE = "ignore-file"
+
+
+class SuppressionScope(StrEnum):
+    """
+        Lines a suppression directive covers (plan 25, section 3.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        LINE : str
+            The line of the directive (every line of a multi-line token that ends there).
+        NEXT_LINE : str
+            The next line that holds code.
+        BLOCK : str
+            The lines between `ignore-begin` and its `ignore-end`.
+        FILE : str
+            Every line of the file.
+    """
+
+    # The line of the directive.
+    LINE = "line"
+    # The next line that holds code.
+    NEXT_LINE = "next_line"
+    # Between a begin and its end.
+    BLOCK = "block"
+    # The whole file.
+    FILE = "file"
+
+
+class SuppressionPolicy(StrEnum):
+    """
+        `[suppressions] policy` of a project: which inline directives are honoured (plan 25, section 10.1).
+        (StrEnum)
+
+        Attributes
+        ----------
+        ALLOW : str
+            Every valid directive is honoured.
+        REQUIRE_REASON : str
+            Only directives with a reason after `--` are honoured; native forms carry none.
+        FORBID : str
+            No directive is honoured; each one is reported as `jccs/ignored-suppression`.
+    """
+
+    # Every valid directive is honoured.
+    ALLOW = "allow"
+    # Only directives with a reason.
+    REQUIRE_REASON = "require-reason"
+    # No directive is honoured.
+    FORBID = "forbid"
+
+
+class NativeScope(StrEnum):
+    """
+        Lines a native suppression form of a tool covers (plan 25, section 6.2), declared by an addon in
+        `jccs_api.NativeSuppression.scope`.
+        (StrEnum)
+
+        Attributes
+        ----------
+        LINE : str
+            The line of the comment (`# noqa: E501`).
+        NEXT_LINE : str
+            The next line (`// NOLINTNEXTLINE(...)`), physical or code line per `NextLine`.
+        BEGIN : str
+            Opens a block (`// NOLINTBEGIN(...)`), closed by the END form with the same names.
+        END : str
+            Closes a block.
+        FILE : str
+            The whole file (`# ruff: noqa: E501` in the module header).
+    """
+
+    # The line of the comment.
+    LINE = "line"
+    # The next line.
+    NEXT_LINE = "next_line"
+    # Opens a block.
+    BEGIN = "begin"
+    # Closes a block.
+    END = "end"
+    # The whole file.
+    FILE = "file"
+
+
+class NextLine(StrEnum):
+    """
+        Which line a NEXT_LINE native form covers (plan 25, section 6.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PHYSICAL : str
+            The very next line, the meaning of the tool (ESLint, clang-tidy, pylint).
+        CODE : str
+            The next line that holds code, the meaning of `jccs: ignore-next`.
+    """
+
+    # The very next line.
+    PHYSICAL = "physical"
+    # The next line that holds code.
+    CODE = "code"
+
+
+class NativePosition(StrEnum):
+    """
+        Where a native form may stand to be honoured (plan 25, section 6.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        ANY : str
+            Anywhere.
+        HEADER : str
+            Before the first code token only (file forms such as `# ruff: noqa: E501`); after it, the form is
+            recognised and never honoured.
+        TRAILING : str
+            After code on the same line only (`x = 1  # pylint: disable=...`); an own-line comment is not this form.
+    """
+
+    # Anywhere.
+    ANY = "any"
+    # Before the first code token.
+    HEADER = "header"
+    # After code on the same line.
+    TRAILING = "trailing"

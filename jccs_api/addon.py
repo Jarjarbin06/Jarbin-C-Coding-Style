@@ -14,11 +14,11 @@ from pathlib import Path, PurePosixPath
 from types import MappingProxyType, ModuleType
 from typing import Any
 
-from sources.enums import ArgumentType
+from sources.enums import ArgumentType, NativePosition, NativeScope, NextLine
 from sources.errors.addons import AddonLoadError
 
 
-__all__ = ["Addon", "ConfigKey", "Language", "LazyRef", "RESERVED_NAMES", "ref"]
+__all__ = ["Addon", "ConfigKey", "Language", "LazyRef", "NativeExample", "NativePosition", "NativeScope", "NativeSuppression", "NextLine", "RESERVED_NAMES", "ref"]
 
 
 # Names an addon or a language can never take: keywords, aliases and selector prefixes of JCCS (plan 18, ADD-03),
@@ -333,6 +333,174 @@ def ref(target: str) -> LazyRef:
     return LazyRef(target)
 
 
+# Tool name of a native suppression form (`noqa`, `clang-tidy`): lower-case letters, digits, `-` and `_`.
+TOOL_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_-]*")
+
+
+@dataclass(frozen=True)
+class NativeExample:
+    """
+        An example comment of a native suppression form, run by `jccs addons --test` (plan 25, section 6.2): the
+        form must be the first of its language that reads the comment, and its names must resolve to the codes given.
+        (dataclass)
+
+        Attributes
+        ----------
+        comment : str
+            The comment as written in a file: a line comment with its marker (`# noqa: E501`), or a block comment
+            with its opener and closer (`/* eslint-disable eqeqeq */`), on one line or several.
+        codes : tuple[str, ...]
+            JCCS codes of the language its names suppress, in any order; empty for a bare form, or for names that
+            belong to the other tool only.
+    """
+
+    comment: str
+    codes: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        """
+            Validate the example: a non-empty comment and a tuple of codes.
+
+            Returns
+            ----------
+            None
+                Nothing.
+
+            Raises
+            ----------
+            AddonLoadError
+                A field is invalid.
+        """
+        if not isinstance(self.comment, str) or not self.comment.strip():
+            raise _invalid("native suppression example", "'comment' must be the non-empty text of a comment.")
+        codes: Any = (self.codes,) if isinstance(self.codes, str) else self.codes
+        if not isinstance(codes, (tuple, list)) or any(not isinstance(code, str) or not code for code in codes):
+            raise _invalid(f"native suppression example {self.comment!r}", "'codes' must be a tuple of JCCS codes.")
+        object.__setattr__(self, "codes", tuple(codes))
+
+
+@dataclass(frozen=True)
+class NativeSuppression:
+    """
+        A suppression comment of another tool that JCCS honours in the files of a language (plan 25, section 6.2):
+        `# noqa: E501`, `// NOLINT(...)`, `// eslint-disable-next-line ...`. Each project chooses the honoured tools
+        with `[suppressions] native`.
+        (dataclass)
+
+        Attributes
+        ----------
+        tool : str
+            Tool name used by `[suppressions] native` (`noqa`, `pylint`, `clang-tidy`).
+        marker : str
+            Literal the pre-scan looks for in the file text (`noqa`, `NOLINT`).
+        pattern : str
+            Regular expression searched in one comment segment, marker included (`# noqa: E501`); the named group
+            `names` holds the list of names. A match whose `names` group is empty is a bare (blanket) form: recognised,
+            never honoured (`jccs/ignored-suppression`).
+        scope : NativeScope
+            LINE, NEXT_LINE, BEGIN, END or FILE.
+        next_line : NextLine
+            For NEXT_LINE: the very next line (PHYSICAL, the tool's meaning) or the next code line (CODE).
+        separator : str
+            Regular expression that separates the names (`,`; `[ \t]*,[ \t]*|[ \t]+` for commas or spaces, as ruff
+            reads `# noqa: E501 W291`); spaces around each name are trimmed. It never matches an empty string.
+        names : Mapping[str, str | tuple[str, ...]]
+            Native name -> JCCS code of the language (`line-too-long` -> `PYPEP8-E501`), or several codes when rules
+            of different rulesets check the same statement (one per set: the active set decides); a name absent from
+            it is looked up among the codes and aliases of the language, and is skipped when unknown (it belongs to
+            the other tool).
+        case_sensitive : bool
+            Whether the pattern and the names match with case (flake8 `noqa`: no; clang-tidy `NOLINT`: yes).
+        header_file : bool
+            For a BEGIN form: a begin never closed that stands before the first code token covers the whole file
+            (ESLint `/* eslint-disable rule */` at the top of a file); otherwise it is reported as not honoured.
+        position : NativePosition
+            ANY; HEADER for a file form that stands before the first code token (after it, the form is reported as
+            never honoured); TRAILING for a form honoured only after code on the same line. Forms are tried in
+            declaration order: the first that matches (and whose position allows the comment) wins.
+        examples : tuple[NativeExample, ...]
+            Example comments, each one a test of `jccs addons --test` (a TRAILING form's examples stand after code).
+    """
+
+    tool: str
+    marker: str
+    pattern: str
+    scope: NativeScope = NativeScope.LINE
+    next_line: NextLine = NextLine.PHYSICAL
+    separator: str = ","
+    names: Mapping[str, str | tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
+    case_sensitive: bool = False
+    position: NativePosition = NativePosition.ANY
+    header_file: bool = False
+    examples: tuple[NativeExample, ...] = ()
+
+    def __post_init__(self) -> None:
+        """
+            Validate the form: tool name, marker, pattern that compiles with a `names` group, enumerations, names.
+
+            Returns
+            ----------
+            None
+                Nothing.
+
+            Raises
+            ----------
+            AddonLoadError
+                A field is invalid.
+        """
+        owner: str = f"native suppression form {self.tool!r}"
+        if not isinstance(self.tool, str) or not TOOL_NAME_PATTERN.fullmatch(self.tool):
+            raise _invalid(owner, "'tool' must be a lower-case name such as 'noqa' or 'clang-tidy'.")
+        if not isinstance(self.marker, str) or not self.marker.strip() or "\n" in self.marker:
+            raise _invalid(owner, "'marker' must be a non-empty one-line literal.")
+        if not isinstance(self.separator, str) or not self.separator:
+            raise _invalid(owner, "'separator' must be a non-empty regular expression.")
+        try:
+            separator: re.Pattern[str] = re.compile(self.separator)
+        except re.error as error:
+            raise _invalid(owner, f"'separator' does not compile: {error}.") from None
+        if separator.fullmatch(""):
+            raise _invalid(owner, "'separator' must not match an empty string.", "Write `,` or `[ \\t]*,[ \\t]*|[ \\t]+`.")
+        try:
+            compiled: re.Pattern[str] = re.compile(self.pattern, 0 if self.case_sensitive else re.IGNORECASE)
+        except (re.error, TypeError) as error:
+            raise _invalid(owner, f"'pattern' does not compile: {error}.") from None
+        if "names" not in compiled.groupindex:
+            raise _invalid(owner, "'pattern' needs a named group 'names' that holds the list of names.", "Write (?P<names>...).")
+        for name, kind in (("scope", NativeScope), ("next_line", NextLine), ("position", NativePosition)):
+            value: Any = getattr(self, name)
+            try:
+                object.__setattr__(self, name, kind(value))
+            except ValueError:
+                raise _invalid(owner, f"'{name}' must be one of: " + ", ".join(item.value for item in kind) + ".") from None
+        if not isinstance(self.header_file, bool) or self.header_file and self.scope is not NativeScope.BEGIN:
+            raise _invalid(owner, "'header_file' is a boolean, for a BEGIN form only.")
+        if not isinstance(self.names, Mapping):
+            raise _invalid(owner, "'names' must map native names to JCCS codes.")
+        names: dict[str, tuple[str, ...]] = {}
+        for key, value in self.names.items():
+            codes: tuple[Any, ...] = (value,) if isinstance(value, str) else tuple(value) if isinstance(value, (list, tuple)) else (None,)
+            if not isinstance(key, str) or not key or not codes or any(not isinstance(code, str) or not code for code in codes):
+                raise _invalid(owner, "'names' must map native names to a JCCS code or a tuple of codes.")
+            names[key] = codes
+        object.__setattr__(self, "names", MappingProxyType(names))
+        examples: Any = tuple(self.examples) if isinstance(self.examples, (tuple, list)) else None
+        if examples is None or any(not isinstance(example, NativeExample) for example in examples):
+            raise _invalid(owner, "'examples' must be a tuple of NativeExample.")
+        object.__setattr__(self, "examples", examples)
+
+    def compiled(self) -> re.Pattern[str]:
+        """
+            The pattern, compiled with the case rule of the form.
+
+            Returns
+            ----------
+            re.Pattern[str]
+                The compiled pattern.
+        """
+        return re.compile(self.pattern, 0 if self.case_sensitive else re.IGNORECASE)
+
+
 @dataclass(frozen=True)
 class Language:
     """
@@ -360,6 +528,9 @@ class Language:
             Small text files of the project the frontend reads to resolve a setting (`pyproject.toml`), relative to the
             project root: JCCS reads them once per run and gives their text to the frontend
             (`LanguageFrontend.project_files`), and their content enters the cache keys of the files of the language.
+        native_suppressions : tuple[NativeSuppression, ...]
+            Suppression comments of other tools honoured in the files of the language (plan 25, section 6; API
+            revision 2).
     """
 
     name: str
@@ -369,6 +540,7 @@ class Language:
     vocabulary: Any = None
     comment_syntax: tuple[str, ...] | None = None
     project_files: tuple[str, ...] = ()
+    native_suppressions: tuple[NativeSuppression, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -418,6 +590,12 @@ class Language:
                 raise _invalid(owner, "'comment_syntax' must hold one-line, non-empty markers.")
             object.__setattr__(self, "comment_syntax", markers)
         object.__setattr__(self, "project_files", _project_files(owner, self.project_files))
+        forms: tuple[Any, ...] = tuple(self.native_suppressions) if isinstance(self.native_suppressions, (list, tuple)) else (None,)
+        if any(not isinstance(form, NativeSuppression) for form in forms):
+            raise _invalid(owner, "'native_suppressions' must be a tuple of NativeSuppression.")
+        if forms and not self.comment_syntax:
+            raise _invalid(owner, "native suppression forms need 'comment_syntax'.", "Declare the line comment markers of the language.")
+        object.__setattr__(self, "native_suppressions", forms)
 
     def kind_ids(self) -> tuple[str, ...]:
         """

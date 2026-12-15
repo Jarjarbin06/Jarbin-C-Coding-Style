@@ -3,7 +3,7 @@
 Code:    sources/addons/, sources/subcommands/addons/, sources/errors/addons.py, sources/services.py
 Plans:   devs/plans/18-addon-system.md, devs/plans/19-public-api.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/22-rulesets.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-12
+Checked: 2026-12-15
 
 The addon loader: discovery of the installed and path addons, validation of their manifests, the `AddonSet` that
 extends the registries of a run, the two-phase loading of a project, and `jccs addons`.
@@ -194,9 +194,13 @@ Without addons, `run_addon_example` is `run_example`.
 |--------------------------------------------------------|-------------------------------------------------------------------------------------------|
 | `addons/<name>/manifest`                               | `inspection.py:check_candidate`, then `jccs_api.testing.check_manifest`                   |
 | `addons/<name>/rules/<set>/<category>/<rule>/<example>` | `run_addon_example`, the addon and its `requires` loaded by `load_addons`                 |
+| `addons/<name>/native/<language>/<tool>/<n>`           | `_native_test`: one `NativeExample` of a native suppression form, numbered from 1 per tool |
 | `addons/<name>/selftest/<case id>`                     | `SelfTestCase.run` of the manifest `selftest` function, through `runner.py:plain_call`    |
 
 - A manifest that cannot be imported gives the failing `manifest` test only.
+- A native example passes when `diagnostics/directives.py:read_native_comment` gives its own form (not an earlier
+  one) and the names it reads resolve to the example's codes: the `names` tables of the tool's forms, then the codes
+  and aliases of the language's rules in the addon catalog. The example of a `TRAILING` form is read after code.
 - Rules that cannot be loaded give one failing `addons/<name>/rules` test; a `selftest` function that raises gives
   one `addons/<name>/selftest` error.
 - The tests are `TestCase`s of the suite `addons`. `subcommands/addons/handler.py:_run_tests` collects them for every

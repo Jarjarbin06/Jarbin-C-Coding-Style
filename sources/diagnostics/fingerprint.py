@@ -1,4 +1,5 @@
 import hashlib
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 
@@ -7,6 +8,29 @@ from sources.diagnostics.model import Diagnostic, Location
 
 # Number of hexadecimal characters kept from the SHA-256 digest (plan 06, DIAG-03).
 FINGERPRINT_LENGTH: int = 32
+
+
+# A comment that holds a JCCS directive, in any comment syntax JCCS reads (`//`, `#`, `/* */`): removed from the line
+# text before hashing, so adding a trailing directive keeps the fingerprint (plan 25, SUP-18). The grammar is fixed in
+# the core, so this does not depend on the configuration.
+DIRECTIVE_COMMENT: re.Pattern[str] = re.compile(r"[ \t]*(?://+|#+|/\*+)[ \t]*jccs[ \t]*:.*?(?:\*/|$)", re.IGNORECASE)
+
+
+def strip_directive_comments(text: str) -> str:
+    """
+        Remove the comments that hold a JCCS directive from a line (plan 25, SUP-18).
+
+        Parameters
+        ----------
+        text : str
+            Raw line text.
+
+        Returns
+        ----------
+        str
+            The text without them.
+    """
+    return DIRECTIVE_COMMENT.sub("", text) if "jccs" in text.casefold() else text
 
 
 def normalize_line_text(text: str) -> str:
@@ -79,12 +103,12 @@ def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[
         place: tuple[str, int] = (location.path, location.line)
         text: str | None = texts.get(place)
         if text is None:
-            text = texts[place] = normalize_line_text(line_text(*place))
+            text = texts[place] = normalize_line_text(strip_directive_comments(line_text(*place)))
         triple: tuple[str, str, str] = (item.rule_id, location.path, text)
         occurrence: int = seen[triple]
         seen[triple] = occurrence + 1
         result.append(Diagnostic(
             item.rule_id, item.check_id, item.code, item.severity, item.message, location, item.detection, item.review, item.data, item.fix,
-            item.fix_kind, item.tags, compute_fingerprint(*triple, occurrence),
+            item.fix_kind, item.tags, compute_fingerprint(*triple, occurrence), item.suppressed,
         ))
     return tuple(result)

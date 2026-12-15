@@ -16,6 +16,11 @@ generated from the docstrings: import them as `from jccs_api.addon import <name>
 - [`ConfigKey`](#configkey)
 - [`Language`](#language)
 - [`LazyRef`](#lazyref)
+- [`NativeExample`](#nativeexample)
+- [`NativePosition`](#nativeposition)
+- [`NativeScope`](#nativescope)
+- [`NativeSuppression`](#nativesuppression)
+- [`NextLine`](#nextline)
 - [`RESERVED_NAMES`](#reserved_names)
 - [`ref`](#ref)
 - [See also](#see-also)
@@ -28,6 +33,11 @@ generated from the docstrings: import them as `from jccs_api.addon import <name>
 | [`ConfigKey`](#configkey) | One key of the `[addon:<name>]` section of `jccs.ini`, typed like a rule argument |
 | [`Language`](#language) | A language an addon provides: its file kinds with the patterns that claim files, its shebang words and its frontend |
 | [`LazyRef`](#lazyref) | A lazy reference to a module or a module attribute, imported on first `resolve` only, so that importing a manifest stays cheap |
+| [`NativeExample`](#nativeexample) | An example comment of a native suppression form, run by `jccs addons --test`: the form must be the first of its language that reads the comment, and its names must resolve to the codes given |
+| [`NativePosition`](#nativeposition) | Where a native form may stand to be honoured |
+| [`NativeScope`](#nativescope) | Lines a native suppression form of a tool covers, declared by an addon in `jccs_api.NativeSuppression.scope` |
+| [`NativeSuppression`](#nativesuppression) | A suppression comment of another tool that **JCCS** honours in the files of a language: `# noqa: E501`, `// NOLINT(...)`, `// eslint-disable-next-line ...` |
+| [`NextLine`](#nextline) | Which line a NEXT_LINE native form covers |
 | [`RESERVED_NAMES`](#reserved_names) | Names an addon or a language can never take: keywords, aliases and selector prefixes of **JCCS**, the vanilla languages, and the packages of built-in and custom rules |
 | [`ref`](#ref) | Lazy reference to `module:attribute` (or to a module), resolved on first use |
 
@@ -105,7 +115,7 @@ Methods and properties:
 
 ```text
 class Language
-Language(name: str, kinds: Mapping[str, tuple[str, ...]], frontend: Any, shebangs: tuple[str, ...] = (), vocabulary: Any = None, comment_syntax: tuple[str, ...] | None = None, project_files: tuple[str, ...] = ()) -> None
+Language(name: str, kinds: Mapping[str, tuple[str, ...]], frontend: Any, shebangs: tuple[str, ...] = (), vocabulary: Any = None, comment_syntax: tuple[str, ...] | None = None, project_files: tuple[str, ...] = (), native_suppressions: tuple[NativeSuppression, ...] = ()) -> None
 ```
 
 Dataclass. A language an addon provides: its file kinds with the patterns that claim files, its shebang words and its
@@ -122,6 +132,7 @@ Attributes:
 | `vocabulary` | `Any` | `Vocabulary`, `ref(...)` to one, or None to take the frontend's |
 | `comment_syntax` | `tuple[str, ...] \| None` | Line comment markers of the language (`#`), or None when unknown |
 | `project_files` | `tuple[str, ...]` | Small text files of the project the frontend reads to resolve a setting (`pyproject.toml`), relative to the project root: **JCCS** reads them once per run and gives their text to the frontend (`LanguageFrontend.project_files`), and their content enters the cache keys of the files of the language |
+| `native_suppressions` | `tuple[NativeSuppression, ...]` | Suppression comments of other tools honoured in the files of the language |
 
 Methods and properties:
 
@@ -154,6 +165,104 @@ Methods and properties:
 | `attribute`        | Attribute part of the target                                                        |
 | `resolved`         | Whether the reference was already imported                                          |
 | `resolve() -> Any` | Import the module and fetch the attribute, once; later calls return the same object |
+
+## `NativeExample`
+
+```text
+class NativeExample
+NativeExample(comment: str, codes: tuple[str, ...] = ()) -> None
+```
+
+Dataclass. An example comment of a native suppression form, run by `jccs addons --test`: the form must be the first of
+its language that reads the comment, and its names must resolve to the codes given.
+
+Attributes:
+
+| Name | Type | Description |
+|---|---|---|
+| `comment` | `str` | The comment as written in a file: a line comment with its marker (`# noqa: E501`), or a block comment with its opener and closer (`/* eslint-disable eqeqeq */`), on one line or several |
+| `codes` | `tuple[str, ...]` | **JCCS** codes of the language its names suppress, in any order; empty for a bare form, or for names that belong to the other tool only |
+
+## `NativePosition`
+
+```text
+class NativePosition(StrEnum)
+```
+
+Enum. Where a native form may stand to be honoured.
+
+Members:
+
+| Member     | Value        |
+|------------|--------------|
+| `ANY`      | `'any'`      |
+| `HEADER`   | `'header'`   |
+| `TRAILING` | `'trailing'` |
+
+## `NativeScope`
+
+```text
+class NativeScope(StrEnum)
+```
+
+Enum. Lines a native suppression form of a tool covers, declared by an addon in `jccs_api.NativeSuppression.scope`.
+
+Members:
+
+| Member      | Value         |
+|-------------|---------------|
+| `LINE`      | `'line'`      |
+| `NEXT_LINE` | `'next_line'` |
+| `BEGIN`     | `'begin'`     |
+| `END`       | `'end'`       |
+| `FILE`      | `'file'`      |
+
+## `NativeSuppression`
+
+```text
+class NativeSuppression
+NativeSuppression(tool: str, marker: str, pattern: str, scope: NativeScope = NativeScope.LINE, next_line: NextLine = NextLine.PHYSICAL, separator: str = ',', names: Mapping[str, str | tuple[str, ...]] = <factory>, case_sensitive: bool = False, position: NativePosition = NativePosition.ANY, header_file: bool = False, examples: tuple[NativeExample, ...] = ()) -> None
+```
+
+Dataclass. A suppression comment of another tool that **JCCS** honours in the files of a language: `# noqa: E501`, `//
+NOLINT(...)`, `// eslint-disable-next-line ...`. Each project chooses the honoured tools with `[suppressions] native`.
+
+Attributes:
+
+| Name | Type | Description |
+|---|---|---|
+| `tool` | `str` | Tool name used by `[suppressions] native` (`noqa`, `pylint`, `clang-tidy`) |
+| `marker` | `str` | Literal the pre-scan looks for in the file text (`noqa`, `NOLINT`) |
+| `pattern` | `str` | Regular expression searched in one comment segment, marker included (`# noqa: E501`); the named group `names` holds the list of names. A match whose `names` group is empty is a bare (blanket) form: recognised, never honoured (`jccs/ignored-suppression`) |
+| `scope` | `NativeScope` | LINE, NEXT_LINE, BEGIN, END or FILE |
+| `next_line` | `NextLine` | For NEXT_LINE: the very next line (PHYSICAL, the tool's meaning) or the next code line (CODE) |
+| `separator` | `str` | Regular expression that separates the names (`,`; `[ ]*,[ ]*\|[ ]+` for commas or spaces, as ruff reads `# noqa: E501 W291`); spaces around each name are trimmed. It never matches an empty string |
+| `names` | `Mapping[str, str \| tuple[str, ...]]` | Native name -> **JCCS** code of the language (`line-too-long` -> `PYPEP8-E501`), or several codes when rules of different rulesets check the same statement (one per set: the active set decides); a name absent from it is looked up among the codes and aliases of the language, and is skipped when unknown (it belongs to the other tool) |
+| `case_sensitive` | `bool` | Whether the pattern and the names match with case (flake8 `noqa`: no; clang-tidy `NOLINT`: yes) |
+| `header_file` | `bool` | For a BEGIN form: a begin never closed that stands before the first code token covers the whole file (ESLint `/* eslint-disable rule */` at the top of a file); otherwise it is reported as not honoured |
+| `position` | `NativePosition` | ANY; HEADER for a file form that stands before the first code token (after it, the form is reported as never honoured); TRAILING for a form honoured only after code on the same line. Forms are tried in declaration order: the first that matches (and whose position allows the comment) wins |
+| `examples` | `tuple[NativeExample, ...]` | Example comments, each one a test of `jccs addons --test` (a TRAILING form's examples stand after code) |
+
+Methods and properties:
+
+| Member                       | Description                                          |
+|------------------------------|------------------------------------------------------|
+| `compiled() -> Pattern[str]` | The pattern, compiled with the case rule of the form |
+
+## `NextLine`
+
+```text
+class NextLine(StrEnum)
+```
+
+Enum. Which line a NEXT_LINE native form covers.
+
+Members:
+
+| Member     | Value        |
+|------------|--------------|
+| `PHYSICAL` | `'physical'` |
+| `CODE`     | `'code'`     |
 
 ## `RESERVED_NAMES`
 

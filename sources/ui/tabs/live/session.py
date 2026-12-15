@@ -1040,12 +1040,13 @@ class LiveController:
         min_severity: Any = run_setting(session, "min_severity", "info")
         shown, counted = backend.references(analysed, min_severity)
         first: bool = self.shown_before is None
-        new, fixed = backend.new_and_fixed(self.shown_before, shown)
+        suppressed: frozenset[str] = frozenset(item.fingerprint for item in getattr(analysed.result, "suppressed", ()))
+        new, fixed = backend.new_and_fixed(self.shown_before, shown, suppressed)
         exit_code: int = int(analysed.exit_code)
         passed: bool = exit_code == 0
         items: dict[str, tuple[str, str, str]] = self._items(analysed, shown)
         new_set: frozenset[str] = frozenset() if first else shown - (self.shown_before or frozenset())
-        gone: frozenset[str] = frozenset() if first else (self.shown_before or frozenset()) - shown
+        gone: frozenset[str] = frozenset() if first else (self.shown_before or frozenset()) - shown - suppressed
         row: RunRow = RunRow(flight.number, flight.wall, self.app.clock() - flight.clock, flight.trigger.value,
                              "PASSED" if passed else "FAILED", counted=len(counted), new=None if first else new,
                              fixed=None if first else fixed, changed=flight.changed, session=self.session_number,

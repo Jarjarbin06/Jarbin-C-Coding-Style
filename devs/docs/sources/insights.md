@@ -3,8 +3,8 @@
 Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-12
+         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
 the last-full-run snapshot of the global directory, the statistics `jccs stats` builds from that snapshot, and the
@@ -190,8 +190,8 @@ resolved absolute root.
 
 ### 5.2 Schema
 
-`SCHEMA_STATEMENTS` creates schema version `SCHEMA_VERSION` (`3`, plan 13 INS-25; the store file is new, so no
-2.x file is ever migrated to it):
+`SCHEMA_STATEMENTS` creates schema version `SCHEMA_VERSION` (`4`: `3` is plan 13 INS-25, `4` adds `runs.suppressed`,
+plan 25 §7.6; the 3.0.0 store file is new, so no 2.x file is ever migrated to it):
 
 | Table      | Columns                                                                                          |
 |------------|--------------------------------------------------------------------------------------------------|
@@ -200,17 +200,19 @@ resolved absolute root.
 | `runs`     | `id` (autoincrement, newer is greater), `project_id` (cascade on delete), then `RUN_COLUMNS`     |
 
 `RUN_COLUMNS` are the fields of `RunRecord`, in table order: `started_at`, `version`, `scope`, `files`, `lines`,
-`counted`, `review`, `fatal`, `major`, `minor`, `info`, `hidden`, `score`, `grade`, `exit_code`, `fail_on`,
-`strict`, `duration_ms`, `git_branch`, `git_commit`, `selection`, `rulesets` (compact JSON object, default `'{}'`;
+`counted`, `review`, `fatal`, `major`, `minor`, `info`, `hidden`, `score`, `grade`, `exit_code`, `fail_on`, `strict`,
+`duration_ms`, `git_branch`, `git_commit`, `selection`, `rulesets` (compact JSON object, default `'{}'`;
 `RunRecord.ruleset_map` decodes it, `{}` when unreadable), `addons` (compact JSON object `{name: version}`, default
-`'{}'`; `RunRecord.addon_map`). `CHECK` constraints limit `scope` to `full` and
+`'{}'`; `RunRecord.addon_map`), `suppressed` (integer, default `0`). `CHECK` constraints limit `scope` to `full` and
 `partial`, `grade` to `A`..`F` and `exit_code` to `0` and `84`. Indexes: `runs_project_id (project_id, id DESC)` and
 `runs_project_scope (project_id, scope, id DESC)`. Times are UTC ISO 8601 text with `Z`, second precision.
 
-`MIGRATIONS` maps a version `n` to the statements that bring the schema to `n + 1`; it is empty: the 3.0.0 store is
-created at schema `3`. `LATE_COLUMNS` (`addons`) were added to schema `3` while 3.0.0 was developed: `open_writer`
-adds the missing ones to an existing store (`_add_late_columns`, `ALTER TABLE runs ADD COLUMN`), and `_run_from_row`
-leaves a column the row lacks at its `RunRecord` default, so a reader of such a store gives `'{}'`.
+`MIGRATIONS` maps a version `n` to the statements that bring the schema to `n + 1`. Its only step is `3`, which
+adds `runs.suppressed` (`INTEGER NOT NULL DEFAULT 0`), so the runs recorded before plan 25 read `0`. The 3.0.0 store
+is created at schema `3`, so no earlier step exists. `LATE_COLUMNS` (`addons`) were added to schema `3` while 3.0.0
+was developed: `open_writer` adds the missing ones to an existing store (`_add_late_columns`,
+`ALTER TABLE runs ADD COLUMN`), and `_run_from_row` leaves a column the row lacks at its `RunRecord` default, so a
+reader of such a store gives `'{}'`.
 
 ### 5.3 HistoryStore
 
@@ -260,7 +262,7 @@ forgotten projects.
 | `scope`                                | `run_scope(options)` (section 4.1)                                             |
 | `files`, `lines`                       | Analysed files; `Score.lines` (non-blank lines)                                |
 | `counted`, `review`                    | `Outcome.counted`; review items among all diagnostics                          |
-| `fatal`, `major`, `minor`, `info`      | Every diagnostic of each severity, counted or not, before `--min-severity`     |
+| `fatal`, `major`, `minor`, `info`      | Unsuppressed diagnostics of each severity, counted or not, all severities      |
 | `hidden`                               | Diagnostics removed by `--min-severity` (`CheckReport.hidden`)                 |
 | `score`, `grade`                       | `report_score(report)`                                                         |
 | `exit_code`                            | Exit code of the report, `0` or `84`, before `--exit-zero`                     |
@@ -270,6 +272,7 @@ forgotten projects.
 | `selection`                            | `selection_signature(...)`                                                     |
 | `rulesets`                             | `run_rulesets(report)` as compact, key-sorted JSON: `{"c":"jccs:linux"}`       |
 | `addons`                               | `run_addons(report)` as compact, key-sorted JSON: `{"python":"1.0.0"}`         |
+| `suppressed`                           | `len(report.result.suppressed)`: diagnostics inline directives suppressed      |
 
 No message, path of a diagnostic or source text is stored. `recorder.py:run_rulesets(report)` reads
 `CheckReport.plan.rulesets` (`{language: qualified set}`, sorted by language, `{}` for a plan built by hand) and keeps
@@ -318,29 +321,33 @@ not comparable (plan 18 §6.1, ADD-16). Disabling addons in a project that enabl
 `<global directory>/projects-3/<id>.json` (`SNAPSHOT_DIRECTORY_NAME`). It is what `jccs stats` reads (section 7).
 
 `build_snapshot(report, project, run_id, run, selection)` builds the document from the report before
-`hide_below`, so it holds every diagnostic, whatever `--min-severity`:
+`hide_below`, so it holds every diagnostic, whatever `--min-severity`, the suppressed ones
+(`report.result.suppressed`) after the others:
 
 | Key              | Value                                                                                                  |
 |------------------|--------------------------------------------------------------------------------------------------------|
-| `schema_version` | `SNAPSHOT_SCHEMA_VERSION` (`2`)                                                                        |
+| `schema_version` | `SNAPSHOT_SCHEMA_VERSION` (`3`: suppressed diagnostics, plan 25 §7.6)                                  |
 | `project`        | `id` (project id), `root` (resolved root)                                                              |
 | `run`            | `id` (history row), `started_at`, `version`, `scope`, `selection`, `fail_on`, `strict`, `exit_code`,   |
 |                  | `score`, `grade`, `rulesets` (`RunRecord.ruleset_map()`), `addons` (`RunRecord.addon_map()`, only     |
 |                  | when not empty), from the `RunRecord`                                                                  |
-| `totals`         | `files`, `lines`, `counted`, `review`, `fatal`, `major`, `minor`, `info`, from the `RunRecord`         |
+| `totals`         | `files`, `lines`, `counted`, `review`, `fatal`, `major`, `minor`, `info`, `suppressed`, from the      |
+|                  | `RunRecord`                                                                                            |
 | `files`          | Path of each analysed file in `report.project.files` to its `count_code_lines`                         |
 | `rules`          | Qualified rule ID of each rule with a diagnostic to its catalog `title` (missing rules skipped)        |
 | `diagnostics`    | One object per diagnostic: `fingerprint`, qualified `rule_id`, `code` (no check ID), `check` (check    |
 |                  | ID or `null`), `severity`, `path`, `line`, `counted`, `detection`, `review`, `fixable`, `language`     |
-|                  | (`diagnostic_language`: language of the rule, else of the file)                                        |
+|                  | (`diagnostic_language`: language of the rule, else of the file); `snapshot_entry` adds `suppressed`    |
+|                  | (`Suppression.kind`, `inline`) to a suppressed diagnostic only                                         |
 
 `counted` is `counts_toward_failure(item, report.fail_on, report.strict_heuristics)`; `fixable` is `fix`
 `FixApplicability.SAFE`. No message, column, source text or explanation is stored. The title (`rules`), the code
 and the language of every rule with a diagnostic stay in the snapshot, so `stats` shows the rules of an addon
 uninstalled since the check without loading any addon (plan 18 §11.6). `rules` and `run.rulesets` are
 optional for readers: without `rules`, `read_snapshot` gives empty `Snapshot.titles`; without `run.rulesets`, the
-trend of `jccs score` compares with runs without sets only. The schema version stays `1`: the folder name
-(`projects-3`) separates 3.0.0 snapshots from 2.x ones.
+trend of `jccs score` compares with runs without sets only. The folder name (`projects-3`) separates 3.0.0 snapshots
+from 2.x ones. The reason and the text of a directive are never stored (plan 25, DIAG-11); a suppressed diagnostic
+stays `counted: false`.
 
 | Function                        | Behaviour                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------|
@@ -354,14 +361,15 @@ trend of `jccs score` compares with runs without sets only. The schema version s
 - `read_snapshot` raises `HistoryStoreError` (exit `4`) for a newer `schema_version` (hint `Update JCCS.`) and for an
   unreadable or malformed file (hint `Run jccs check again to rewrite it.`).
 - `SnapshotDiagnostic.counts(fail_on, strict_heuristics)` mirrors `sources/engine/outcome.py:counts_toward_failure`:
-  never a manual item nor a `NEVER_COUNTED_CODES` code, a review item only with strict heuristics, else at or above
-  `fail_on`.
+  never a suppressed item, a manual item nor a `NEVER_COUNTED_CODES` code, a review item only with strict
+  heuristics, else at or above `fail_on`.
 - `store.py:forget_projects` calls `delete_snapshots` for the forgotten projects, after the store transaction.
 - `snapshot_score(snapshot, strict)` is the score of `jccs score` and of the UI: `snapshot_counts` at the recorded
   `fail_on` and heuristics (`--strict`: `info` and strict heuristics), then `compute_score` with the summed `files`
   lines.
-- `read_snapshot` fills `SnapshotDiagnostic.fingerprint` from `fingerprint` and `SnapshotDiagnostic.language` from
-  `language` (`""` when the key is missing).
+- `read_snapshot` fills `SnapshotDiagnostic.fingerprint` from `fingerprint`, `SnapshotDiagnostic.language` from
+  `language` and `SnapshotDiagnostic.suppressed` from `suppressed` (`""` when the key is missing, as in a schema `2`
+  snapshot).
 
 ### 6.6 Since last
 
@@ -369,20 +377,25 @@ trend of `jccs score` compares with runs without sets only. The schema version s
 (plan 13 §5). `shown` is the report after `hide_below`, `analysed` the report before it; `reference` is the snapshot
 read by `sources/subcommands/check/handler.py:read_reference` before the analysis (subcommands.md §4.6).
 
-| Value                 | Computation                                                                                         |
-|-----------------------|-----------------------------------------------------------------------------------------------------|
-| New diagnostics       | Shown diagnostics whose fingerprint is not among the non-empty fingerprints of the snapshot         |
-| `SinceLast.new`       | Number of new diagnostics; the returned report holds only them                                      |
-| `SinceLast.fixed`     | Snapshot items with a fingerprint, at or above `shown.min_severity`, absent from `analysed`         |
-| Partial run           | `fixed` counts only snapshot items whose path is in `analysed.result.files_analyzed`                |
-| `SinceLast.reference` | `{id, started_at, version, selection_changed}` from `Snapshot.run`; `selection_changed` compares    |
-|                       | `run.selection` with the `selection_signature` of the current run (section 6.3); `addons_changed`   |
-|                       | (`true`, only when it holds) when `Snapshot.run["addons"]` differs from `AddonSet.versions` of the  |
-|                       | analysed report (plan 18 §10.5); the text report then ends its `New/Fixed` line with a note         |
+| Value                  | Computation                                                                                        |
+|------------------------|----------------------------------------------------------------------------------------------------|
+| New diagnostics        | Shown diagnostics whose fingerprint is not among those of the unsuppressed snapshot items          |
+| `SinceLast.new`        | Number of new diagnostics; the returned report holds only them                                     |
+| Gone items             | Unsuppressed snapshot items with a fingerprint, at or above `shown.min_severity`, absent from the  |
+|                        | diagnostics of `analysed`                                                                          |
+| `SinceLast.suppressed` | Gone items whose fingerprint is in `analysed.result.suppressed` (plan 25 §7.6)                     |
+| `SinceLast.fixed`      | Gone items minus `SinceLast.suppressed`                                                            |
+| Partial run            | Gone items are only snapshot items whose path is in `analysed.result.files_analyzed`               |
+| `SinceLast.reference`  | `{id, started_at, version, selection_changed}` from `Snapshot.run`; `selection_changed` compares   |
+|                        | `run.selection` with the `selection_signature` of the current run (section 6.3); `addons_changed`  |
+|                        | (`true`, only when it holds) when `Snapshot.run["addons"]` differs from `AddonSet.versions` of the |
+|                        | analysed report (plan 18 §10.5); the text report then ends its `New/Fixed` line with a note        |
 
-Without a snapshot, `reference` is None, every shown diagnostic is new and `fixed` is `0`. The function returns a new
-`CheckReport` (`dataclasses.replace`); the outcome and the exit code are unchanged. A reference run with other
-rulesets has another selection signature, so `selection_changed` is true and the check prints its selection note.
+Without a snapshot, `reference` is None, every shown diagnostic is new and `fixed` and `suppressed` are `0`. A finding
+whose directive was removed is not among the unsuppressed snapshot items, so it is new. The text report adds `
+Suppressed: <n>` to its `New/Fixed` line when `suppressed` is not `0` (`devs/docs/sources/outputs.md`). The function
+returns a new `CheckReport` (`dataclasses.replace`); the outcome and the exit code are unchanged. A reference run with
+other rulesets has another selection signature, so `selection_changed` is true and the check prints its selection note.
 
 ### 6.7 Comparable runs
 
@@ -416,10 +429,10 @@ directory sections.
 | Symbol         | Holds                                                                                              |
 |----------------|----------------------------------------------------------------------------------------------------|
 | `ProjectStats` | Root, files, lines, diagnostics, counted, review, per severity, `fail_on`, density, fixable, rows, |
-|                | `run` (the `run` object of the snapshot), `top_rule`, `top_file`                                   |
+|                | `run` (the `run` object of the snapshot), `top_rule`, `top_file`, `suppressed`                     |
 | `SectionStats` | One `StatsSection`, its kept rows, `dropped` (rows cut by `--top`), `clean` (rows left out by      |
 |                | `failing_only`)                                                                                    |
-| `StatsRow`     | Name, counted, total, density (files and directories), rule ID and `title` (rules)                 |
+| `StatsRow`     | Name, counted, total, density (files and directories), rule ID, `title` and `suppressed` (rules)   |
 
 `ProjectStats.fixable_share` is `fixable / diagnostics`, `0` without diagnostics. `top_rule` and `top_file` are the
 rule code and the path with the most counted findings over every diagnostic of the snapshot (the `_rows` order,
@@ -438,8 +451,9 @@ whatever `sections`, `top` and `min_severity`), `None` when nothing counts; the 
 | `density` | `density(counted, lines)`: `counted * LINES_PER_KLOC / lines`, two decimals, `None` when `lines` is `0`  |
 | directory | `directory_of(path)`: first component of the relative path, `STATS_ROOT_DIRECTORY` (`.`) for a root file |
 
-The totals (`diagnostics`, `counted`, `review`, `severities`, `fixable`, `density`) count every diagnostic of the
-snapshot. The section tables count only the diagnostics at or above
+The totals (`diagnostics`, `counted`, `review`, `severities`, `fixable`, `density`) count every unsuppressed
+diagnostic of the snapshot; `ProjectStats.suppressed` counts the suppressed ones (plan 25 §9.3). The section tables
+count only the unsuppressed diagnostics at or above
 `sources/engine/api.py:effective_min_severity(min_severity, fail_on)`, with the effective threshold.
 
 ### 7.3 Sections
@@ -464,12 +478,17 @@ snapshot. The section tables count only the diagnostics at or above
 - Sections are built in `StatsSection` order, whatever the order and repeats of `sections`.
 - `_rows` sorts by counted (descending), total (descending), then name. With `failing_only`, the rows with `counted`
   `0` are removed first and `clean` counts them. Then `top` keeps the first rows and `dropped` counts the others.
+- `RULE` rows come from `_rule_rows`: the `_rows` of the shown diagnostics, each with `StatsRow.suppressed` (the
+  suppressed diagnostics of its code at or above the effective minimum severity), then one row per code whose
+  diagnostics are all suppressed (`0`/`0`, by suppressed count descending, then code). `failing_only` removes those
+  rows too.
 - `SEVERITY` is never cut nor filtered by `failing_only`: one row per level of `SEVERITY_ORDER`, `0`/`0` for a
   level without diagnostic.
 
 The text and `--graph` renderings live in `sources/subcommands/stats/render.py` (`devs/docs/sources/subcommands.md`
 §12). `stats.py:stats_payload(stats, project_id)` builds the `--json` object (`STATS_SCHEMA_VERSION`); rows of the
-`STATS_DENSITY_SECTIONS` (`FILE`, `DIRECTORY`) carry a `density`, rows of `RULE` a `rule_id` and a `title`.
+`STATS_DENSITY_SECTIONS` (`FILE`, `DIRECTORY`) carry a `density`, rows of `RULE` a `rule_id`, a `title` and
+`suppressed`, and `totals` always holds `suppressed` (`STATS_SCHEMA_VERSION` `3`, plan 25).
 
 ## 8. Data flow
 
@@ -576,7 +595,8 @@ LIMIT:     `--min-severity` does not change the status: it is written before `hi
 LIMIT:     no status is written for a usage error (exit `2`), an error raised before `check_project` or by `--fix`,
 or `--rollback` (`sources/subcommands/check/handler.py:run_check`).
 LIMIT:     a moved or renamed project gets a new project id; its old runs stay under the old root until forgotten.
-LIMIT:     `open_reader` does not migrate: an older schema is read as is, which holds while `MIGRATIONS` is empty.
+LIMIT:     `open_reader` does not migrate: an older schema is read as is, and `_run_from_row` leaves a column it
+lacks at its `RunRecord` default (`suppressed` `0`; `JT_ENGINE_JCCS_SuppressionInsights:JT_store_migration_3_to_4`).
 INVARIANT: 3.0.0 never opens the 2.x `history.sqlite` nor reads `projects/`: it writes `history-3.sqlite` and
 `projects-3/` (`HISTORY_FILE_NAME`, `SNAPSHOT_DIRECTORY_NAME`;
 `JT_APPLICATION_JCCS_History:JT_history_restart_and_rulesets`).
@@ -601,8 +621,16 @@ INVARIANT: `stats` never analyses: a file changed since the last check does not 
 (`JT_APPLICATION_JCCS_Stats:JT_stats_text`).
 INVARIANT: `stats` writes nothing: no `.JCCS/`, no history row, no snapshot
 (`sources/subcommands/stats/handler.py:run_stats`).
-INVARIANT: the stats totals count every diagnostic; only the section tables follow `--min-severity`
+INVARIANT: the stats totals count every unsuppressed diagnostic; only the section tables follow `--min-severity`
 (`stats.py:build_stats`; `JT_APPLICATION_JCCS_Stats:JT_stats_thresholds_and_refusals`).
+INVARIANT: a suppressed diagnostic is in no severity column, total, density or score; only `runs.suppressed`, the
+snapshot `totals.suppressed` and the stats `suppressed` count it
+(`JT_ENGINE_JCCS_SuppressionInsights:JT_stats_suppressed_counts`).
+INVARIANT: a reference finding now suppressed counts in `suppressed`, never in `fixed`, for `--since-last`, `watch`
+and the UI (`JT_APPLICATION_JCCS_SuppressionInsights:JT_since_last_suppressed`, `JT_watch_suppressed_between_runs`).
+INVARIANT: a snapshot keeps the kind of a suppression, never its reason nor the directive text
+(`JT_APPLICATION_JCCS_SuppressionInsights:JT_history_and_snapshot_record_suppressed`).
+LIMIT:     a `--no-suppressions` run is not recorded, so `history`, `stats` and `--since-last` never see the raw counts.
 INVARIANT: `SnapshotDiagnostic.counts` gives the recorded `counted` at the recorded threshold, as
 `counts_toward_failure` does (`JT_APPLICATION_JCCS_Stats:JT_stats_thresholds_and_refusals`).
 LIMIT:     an analysed file whose text is not in `report.project.files` is missing from the snapshot `files`, so it

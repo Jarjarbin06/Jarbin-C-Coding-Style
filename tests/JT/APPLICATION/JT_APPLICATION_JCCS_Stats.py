@@ -6,6 +6,7 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.constants import SNAPSHOT_SCHEMA_VERSION, STATS_SCHEMA_VERSION
 from sources.application import main
 from sources.enums import ExitCode
 from sources.insights.snapshot import snapshot_path
@@ -102,7 +103,7 @@ def JT_stats_snapshot() -> None:
         path: Path = snapshot_path(Path(env["JCCS_GLOBAL_DIR"]), project_id(root))
         Assertion(path.is_file(), "no snapshot after a full check")
         document = json.loads(path.read_text(encoding="utf-8"))
-        Assertion.eq((document["schema_version"], document["run"]["scope"]), (2, "full"), "snapshot header")
+        Assertion.eq((document["schema_version"], document["run"]["scope"]), (SNAPSHOT_SCHEMA_VERSION, "full"), "snapshot header")
         Assertion.eq(sorted(document["files"]), ["src/add.c", "src/main.c", "tests/t.c"], "files and their lines")
         Assertion(all("message" not in item and "column" not in item for item in document["diagnostics"]), "snapshot holds messages")
         first: str = document["run"]["started_at"]
@@ -199,7 +200,7 @@ def JT_stats_json() -> None:
         code, out, _ = _run(["stats", "--json", "--by", "file", "--by", "directory"], root, env)
         document = json.loads(out)
         Assertion.eq(code, int(ExitCode.OK), "exit code")
-        Assertion.eq((document["schema_version"], document["source"], document["run"]["scope"]), (2, "last", "full"), "header")
+        Assertion.eq((document["schema_version"], document["source"], document["run"]["scope"]), (STATS_SCHEMA_VERSION, "last", "full"), "header")
         Assertion.eq(document["totals"]["files"], 3, "files")
         Assertion.eq(sorted(document["sections"]), ["directory", "file"], "selected sections")
         Assertion.eq([row["name"] for row in document["sections"]["directory"]], ["src", "tests"], "directory rows")

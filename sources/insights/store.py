@@ -33,7 +33,7 @@ CREATION_UMASK: int = 0o077
 VACUUM_PAGES: int = 64
 
 # Statements creating the current schema (plan 13, section 3.1; schema 3 adds `runs.rulesets`, plan 13, INS-25, and
-# `runs.addons`, plan 18, section 10.5).
+# `runs.addons`, plan 18, section 10.5; schema 4 adds `runs.suppressed`, plan 25, section 7.6).
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     "CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "CREATE TABLE projects (id TEXT PRIMARY KEY, root TEXT NOT NULL, name TEXT NOT NULL, first_seen TEXT NOT NULL, "
@@ -46,14 +46,18 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
     "score INTEGER NOT NULL, grade TEXT NOT NULL CHECK (grade IN ('A', 'B', 'C', 'D', 'E', 'F')), "
     "exit_code INTEGER NOT NULL CHECK (exit_code IN (0, 84)), fail_on TEXT NOT NULL, strict INTEGER NOT NULL, "
     "duration_ms INTEGER NOT NULL, git_branch TEXT NOT NULL DEFAULT '-', git_commit TEXT NOT NULL DEFAULT '-', "
-    "selection TEXT NOT NULL, rulesets TEXT NOT NULL DEFAULT '{}', addons TEXT NOT NULL DEFAULT '{}')",
+    "selection TEXT NOT NULL, rulesets TEXT NOT NULL DEFAULT '{}', addons TEXT NOT NULL DEFAULT '{}', "
+    "suppressed INTEGER NOT NULL DEFAULT 0)",
     "CREATE INDEX runs_project_id ON runs (project_id, id DESC)",
     "CREATE INDEX runs_project_scope ON runs (project_id, scope, id DESC)",
 )
 
 # Statements that bring the schema from version n to n + 1 (forward only; plan 13, section 3.3). The 3.0.0 store is a new
-# file created at schema 3 (plan 22, SET-12), so no step exists yet.
-MIGRATIONS: MappingProxyType[int, tuple[str, ...]] = MappingProxyType({})
+# file created at schema 3 (plan 22, SET-12); 3 -> 4 adds the suppressed count of each run (plan 25, section 7.6), 0 for
+# the runs recorded before it.
+MIGRATIONS: MappingProxyType[int, tuple[str, ...]] = MappingProxyType({
+    3: ("ALTER TABLE runs ADD COLUMN suppressed INTEGER NOT NULL DEFAULT 0",),
+})
 
 # Columns of `runs` added to schema 3 while 3.0.0 was developed, with their definition: a writer adds the missing ones
 # to a store created before them (no schema step: 3.0.0 is the first release of schema 3); readers use the default.
@@ -115,6 +119,8 @@ class RunRecord:
             JSON object of the qualified set of each language (`{"c": "jccs:linux"}`, plan 22, section 9).
         addons : str
             JSON object of the version of each enabled addon (`{"python": "1.0.0"}`, plan 18, section 10.5).
+        suppressed : int
+            Diagnostics an inline directive suppressed, never counted in the severity columns (plan 25, section 7.6).
     """
 
     started_at: str
@@ -140,6 +146,7 @@ class RunRecord:
     selection: str
     rulesets: str = "{}"
     addons: str = "{}"
+    suppressed: int = 0
 
     def ruleset_map(self) -> dict[str, str]:
         """

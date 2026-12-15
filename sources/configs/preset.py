@@ -19,6 +19,7 @@ from sources.constants import (
     MIGRATION_GUIDE,
     MIN_PRESET_SCHEMA_VERSION,
     PRESET_SCHEMA_VERSION,
+    PRESET_SECTION_SCHEMAS,
     PRESET_SECTION,
     PROGRAM_VERSION,
 )
@@ -592,6 +593,10 @@ def load_preset_file(path: Path, source: PresetSource, global_directory: Path | 
             f"Rule IDs are qualified since 3.0.0. See the migration guide: {MIGRATION_GUIDE}", path=text_path,
             line=meta.entries["schema"].line if "schema" in meta.entries else meta.line,
         )
+    for section_name, needed in PRESET_SECTION_SCHEMAS.items():
+        if section_name in sections and schema < needed:
+            raise PresetError(f"[{section_name}] needs the preset schema {needed} (this preset declares schema = {schema}).", f"Set schema = {needed} in [preset].",
+                              path=text_path, line=sections[section_name].line)
     minimum: str = str(values["min_jccs_version"])
     if minimum:
         try:

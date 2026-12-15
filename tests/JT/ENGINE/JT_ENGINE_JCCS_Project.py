@@ -6,7 +6,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.configs.project import ensure_project_directory, find_project_root, load_project_config
-from sources.constants import CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
+from sources.constants import CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME, PROJECT_CONFIG_VERSION
 from sources.engine.api import CheckOptions, check_project
 from sources.engine.scanner import PROJECT_FILE_MAX_SIZE, discover_files, load_files, read_project_files
 from sources.enums import ExitCode, SeverityLevel
@@ -177,7 +177,7 @@ def JT_project_directory_creation() -> None:
         Assertion.eq(created, root / PROJECT_DIRECTORY_NAME, "invalid directory")
         Assertion((created / "rules").is_dir() and (created / ".gitignore").is_file(), "missing parts")
         text = (created / CONFIG_FILE_NAME).read_text(encoding="utf-8")
-        for key in ("fail_on = minor", "max_errors = 0", "rules_dir = rules", "version = 3", "custom_prefix = PRJ-", "\n[rulesets]\n",
+        for key in ("fail_on = minor", "max_errors = 0", "rules_dir = rules", f"version = {PROJECT_CONFIG_VERSION}", "custom_prefix = PRJ-", "\n[rulesets]\n",
                     "# [rule:jccs:epitech/functions/number_of_lines]", "# [rule:jccs:linux/functions/line_length]", "# max_lines = 20"):
             Assertion(key in text, f"'{key}' missing from the template")
         (created / CONFIG_FILE_NAME).write_text("[jccs]\nmax_errors = 3\n", encoding="utf-8")
@@ -259,7 +259,7 @@ def JT_project_config_errors() -> None:
         "[jccs]\n[jccs]\n": "INI",
         "[jccs]\nversion = 1\n[limits]\nmajor = 4\n": "configuration schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.",
         "[jccs]\nversion = 2\n": "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.",
-        "[jccs]\nversion = 4\n": "version",
+        f"[jccs]\nversion = {PROJECT_CONFIG_VERSION + 1}\n": "version",
         "[limits]\nmajor = -1\n": "major",
         "[limits]\nmaximum = 4\n": "Unknown key 'maximum'",
     }
@@ -287,7 +287,7 @@ def JT_project_config_limits() -> None:
         created = ensure_project_directory(Path(directory), RuleCatalog.load().rules.values())
         Assertion(not load_project_config(created).limits.active, "no limit by default")
         text: str = (created / CONFIG_FILE_NAME).read_text(encoding="utf-8")
-        Assertion("version = 3" in text and "\n[limits]\n" in text, "template at schema 3 with [limits]")
+        Assertion(f"version = {PROJECT_CONFIG_VERSION}" in text and "\n[limits]\n" in text, "template at the current schema with [limits]")
         (created / CONFIG_FILE_NAME).write_text(text.replace("\nmajor =\n", "\nmajor = 4\n").replace("\nfatal =\n", "\nfatal = 0\n").replace("[limits]\n# Name", "[limits]\nname = Epitech TA\n# Name", 1).replace("\nname =\n", "\n"), encoding="utf-8")
         limits = load_project_config(created).limits
         Assertion.eq((limits.name, dict(limits.maxima)), ("Epitech TA", {SeverityLevel.FATAL: 0, SeverityLevel.MAJOR: 4}), "limits read")

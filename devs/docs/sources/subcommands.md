@@ -7,7 +7,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-13
+Checked: 2026-12-15
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -262,7 +262,9 @@ never raises an error; with those flags it has nothing to decorate.
    `sources/insights/since_last.py:compare_since_last(shown, analysed, reference, partial, selection)`; `partial` is
    `run_scope(options) is not RunScope.FULL`. A reference with `selection_changed` gives the notice
    `jccs: note: the previous run used a different rule selection; new and fixed may include rule changes`.
-3. The renderers read `CheckReport.since_last` (`devs/docs/sources/outputs.md` §6.1, §6.2, §6.6).
+3. The renderers read `CheckReport.since_last` (`devs/docs/sources/outputs.md` §6.1, §6.2, §6.6). A reference finding
+   that a directive now suppresses counts in `SinceLast.suppressed`, never in `fixed`; the text line ends with
+   `Suppressed: <n>` when it is not 0 (plan 25).
 
 The exit code, the status file and the history row use the report before `since_last_report`. K22: the flag
 conflicts with `--stdin`, `--diff` and `--rollback` in its `FlagSpec`.
@@ -292,6 +294,10 @@ accepted fixes.
 `rule/handler.py:run_rule` selects one action (`_selected_action`, `list` by default), checks the modifiers
 (`--category` only with `list`/`search`, `--language` only with `create` (`LANGUAGE_ACTIONS`), `--json` only with
 `list`, `show`, `search`, `validate`), then:
+
+- `--show` prints `suppressible: yes` with the directive of the rule's language, or `no (fatal)`, `no (rule file)`,
+  `no (project)` (`sources/rules/suppressible.py:rule_suppressibility`, plan 25); `--json` carries `suppressible`
+  with its source (rule JSON schema 3).
 
 - `--validate <path>` runs without a project: `RuleActions.validate` calls
   `sources/rules/validation.py:validate_rule_file` (load, then `run_rule_examples`); exit `3` when there are problems.
@@ -488,7 +494,8 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
 ### 10.2 Outputs
 
 - `render_runs`: a title line (`jccs history  <root>  (full runs, newest first)` or `all runs`), then a table of
-  date (local time), version, scope, files, the four severities, counted, score and grade, delta and the commit
+  date (local time), version, scope, files, the four severities, counted, `Supp.` (the suppressed findings of the run,
+  history store schema 4), score and grade, delta and the commit
   shortened to 7 characters (`SHORT_COMMIT_LENGTH`). The delta (`history_view.py:deltas`) is the counted findings
   minus those of the next older listed run, `-` for the oldest and when the two runs are not `comparable` (other
   rulesets, `devs/docs/sources/insights.md` §6.7). When the listed runs hold more than one set of rulesets, a blank
@@ -618,7 +625,8 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
   `_labelled` line each (label, value, dim explanation): `files`, `lines of code` (`non-blank lines`), `diagnostics`
   (the four severities in their colours), `failing` (`ProjectStats.counted`, `at or above <fail_on>: these make jccs
   check fail`), `to review` (`heuristic or manual checks: never fail, read them by hand`) and `score`
-  (`<score>/100 (<grade>)` from `ProjectStats.run`, only when the run holds both). Then the `Density` line
+  (`<score>/100 (<grade>)` from `ProjectStats.run`, only when the run holds both), and `suppressed` when the run holds
+  suppressed findings (the rule table then gains a `suppressed` column; `stats --json` always carries both). Then the `Density` line
   (`failing findings per 1000 lines of code (lower is better)`) and the `Fixable` line
   (`<n> of <diagnostics> diagnostics have a safe fix`, with `; jccs check --fix applies them` when `n > 0`).
 - Then one block per section titled by `STATS_SECTION_TITLES` (`Rulesets` for `RULESET`, between `Categories` and

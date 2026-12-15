@@ -3,8 +3,9 @@
 Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md,
          devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md, devs/plans/21-extension-registries.md,
-         devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md
-Checked: 2026-12-13
+         devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md,
+         devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
 run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
@@ -35,19 +36,20 @@ Dependencies today:
 
 ## 2. Files
 
-| File             | Holds                                                                                                   |
-|------------------|---------------------------------------------------------------------------------------------------------|
-| `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers                     |
-| `rulesets.py`    | `Ruleset`, `StandardInfo`, `RulesetRegistry`, `RulesetSelection`, `parse_ruleset_values`                |
-| `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`                    |
-| `loader.py`      | `RuleFileReader` (schema 2 to 5 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`          |
-| `catalog.py`     | `RuleCatalog` (load, ID/code lookup, selector resolution), `rule_in_scope`, `matches_keyword`           |
-| `template.py`    | `render_rule_skeleton` (skeleton: `sources/constants.py:RULE_SKELETON`) (used by `jccs rule --create`)  |
-| `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`                    |
-| `validation.py`  | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`                 |
-| `data/verbs.txt` | English verbs, word set of `jccs:epitech/functions/naming_functions` (`C-F2`)                           |
-| `primitives/`    | Base class, `CheckRun`, `Finding`, `PRIMITIVE_REGISTRY`, every primitive, `node_fields`, `generic` (§5) |
-| `sets/<set>/`    | Built-in rulesets: `ruleset.ini` and one folder per category (section 6)                                |
+| File              | Holds                                                                                                   |
+|-------------------|---------------------------------------------------------------------------------------------------------|
+| `arguments.py`    | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers                     |
+| `rulesets.py`     | `Ruleset`, `StandardInfo`, `RulesetRegistry`, `RulesetSelection`, `parse_ruleset_values`                |
+| `definition.py`   | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`                    |
+| `loader.py`       | `RuleFileReader` (schema 2 to 5 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`          |
+| `catalog.py`      | `RuleCatalog` (load, ID/code lookup, selector resolution), `rule_in_scope`, `matches_keyword`           |
+| `template.py`     | `render_rule_skeleton` (skeleton: `sources/constants.py:RULE_SKELETON`) (used by `jccs rule --create`)  |
+| `payload.py`      | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`                    |
+| `suppressible.py` | `Suppressibility`, `rule_suppressibility`, `tightened_rules`, `directive_for`, `comment_markers` (§4.7) |
+| `validation.py`   | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`                 |
+| `data/verbs.txt`  | English verbs, word set of `jccs:epitech/functions/naming_functions` (`C-F2`)                           |
+| `primitives/`     | Base class, `CheckRun`, `Finding`, `PRIMITIVE_REGISTRY`, every primitive, `node_fields`, `generic` (§5) |
+| `sets/<set>/`     | Built-in rulesets: `ruleset.ini` and one folder per category (section 6)                                |
 
 ## 3. Data flow
 
@@ -305,9 +307,35 @@ moved out of `sources/subcommands/rule/render.py` so that the UI copies the same
 `sources/configs/rule_settings.py:rule_states`. `rule_object(state, detailed)` gives the object of one rule (checks,
 examples and texts only when `detailed`); `render_rules_json` and `render_rule_json` wrap it with
 `RULE_JSON_SCHEMA_VERSION` (`2`: `package`, `ruleset`, `language`, `selected`, `origin`, and with `detailed`
-`rulesets` and `standard`). `origin` was added without a schema change; `builtin` stays. `RuleState.selected` is
-False for a rule outside the selected sets (`rule --list` shows `not selected`). `argument_text` writes an argument
-value as an INI file would.
+`rulesets` and `standard`; `3`: `suppressible`, plan 25). `origin` was added without a schema change; `builtin`
+stays. `RuleState.selected` is False for a rule outside the selected sets (`rule --list` shows `not selected`).
+`argument_text` writes an argument value as an INI file would.
+
+`RuleState.suppressibility` is the project answer set by `sources/subcommands/rule/handler.py:_states`;
+`RuleState.suppression()` returns it, else `rule_suppressibility(rule)` (no project tightening). Every rule object,
+detailed or not, holds `suppressible`: `Suppressibility.to_dict()`, `{suppressible, source, directive}`.
+`sources/subcommands/rule/render.py:render_rule_text` prints it as `suppressible: <text>   <directive>` after
+`applies to:`.
+
+`sources/rules/suppressible.py:rule_suppressibility(rule, tightened, addons)` (plan 25 §9.3) applies the order of
+the engine context: a `fatal` rule is never suppressible (source `fatal`), then `RuleDefinition.suppressible` of the
+rule file (source `rule`), then the project tightening (source `project`); else it is suppressible (source `rule`)
+with `directive_for(rule, addons)`:
+
+| Source     | `Suppressibility.text()` | Cause                                                                      |
+|------------|--------------------------|----------------------------------------------------------------------------|
+| `rule`     | `yes`                    | Suppressible; the directive is `<marker> jccs: ignore[<code>] -- <reason>` |
+| `fatal`    | `no (fatal)`             | `RuleDefinition.severity` is `fatal`                                       |
+| `rule`     | `no (rule file)`         | `[rule] suppressible = false` in the rule file                             |
+| `project`  | `no (project)`           | The rule is in `tightened_rules(catalog, config.rules.values())`           |
+| `internal` | `no (internal code)`     | `INTERNAL_SUPPRESSIBILITY`, for a `jccs/*` code (`explain` only)           |
+
+- `tightened_rules` resolves the `RuleSettings.rule_id` of every `[rule:<id>]` section with `suppressible = false`
+  through `RuleCatalog.resolve`; an unknown ID is skipped (the plan reports it).
+- `comment_markers(language, addons)` gives `VANILLA_COMMENT_MARKERS` (`//` for `c`, `#` for `make`), else the
+  `comment_syntax` of the addon manifest that declares the language, without loading its frontend.
+  `directive_for` writes the first marker, `<comment>` (`UNKNOWN_COMMENT_MARKER`) when none is known, and the rule
+  code (else its ID).
 `sources/subcommands/rule/render.py` re-exports these names (`__all__`).
 
 ### 4.8 Validation
@@ -622,5 +650,9 @@ its old rule until the process ends; a word file or fixture of an addon rule is 
 treated as fixed for the life of the process, like its Python modules).
 INVARIANT: `Validate a file` of `jccs ui` gives the result of `rule --validate`, both through `validate_rule_file`
 (`JT_UI_JCCS_Rules:JT_rules_import_export_validate`).
+INVARIANT: `rule_suppressibility` decides in the order of the engine context, so `explain` and `rule` never call a
+rule suppressible when `check` would refuse its directive
+(`JT_ENGINE_JCCS_SuppressionInsights:JT_rule_suppressibility`).
+LIMIT:     `rule --show` of a rule of a language without known comment markers writes `<comment>` before `jccs:`.
 INVARIANT: the JSON copies of the Rules tab equal the output of `rule --list --json` and `--show --json`
 (`JT_UI_JCCS_Rules:JT_rules_json_copies_equal_cli`).

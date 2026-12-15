@@ -80,6 +80,8 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--show-suppressed`](cli/check.md#--show-suppressed) | - | off | Also list the findings an inline jccs: directive (or an honoured native form) suppresses, with its reason; they never count |
+| [`--no-suppressions`](cli/check.md#--no-suppressions) | - | off | Honour no inline suppression directive: every finding counts as if none existed (audits); the run is not recorded in the history |
 | [`--explain`](cli/check.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |
 | [`--since-last`](cli/check.md#--since-last) | - | off | Show only the findings new since the last recorded full check, with New and Fixed counts |
 | [`--group-by`](cli/check.md#--group-by) | `<file\|rule\|severity>` | - | Group the text report by file, rule or severity (default: [jccs] group_by, file) |
@@ -123,6 +125,8 @@ watch`](cli/watch.md).
 | [`-p`, `--parallel`](cli/watch.md#--parallel) | `<n>` | auto | Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
 | [`--cache`](cli/watch.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/watch.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--show-suppressed`](cli/watch.md#--show-suppressed) | - | off | Also list the findings an inline jccs: directive (or an honoured native form) suppresses, with its reason; they never count |
+| [`--no-suppressions`](cli/watch.md#--no-suppressions) | - | off | Honour no inline suppression directive: every finding counts as if none existed (audits); the run is not recorded in the history |
 | [`--explain`](cli/watch.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |
 | [`--group-by`](cli/watch.md#--group-by) | `<file\|rule\|severity>` | - | Group the text report by file, rule or severity (default: [jccs] group_by, file) |
 | [`--top`](cli/watch.md#--top) | `<n>` | - | Show only the N largest groups of the text report (counted findings first) |
@@ -321,6 +325,7 @@ Open the terminal user interface: every jccs command with mouse and keyboard. De
 | [`--no-mouse`](cli/ui.md#--no-mouse) | - | off | Disable mouse support (the terminal keeps its own text selection) |
 | [`-c`, `--config`](cli/ui.md#--config) | `<path>` | - | Use a specific .ini config file/dir instead of the project one |
 | [`--ruleset`](cli/ui.md#--ruleset) | `<[language=]set>` | none | Ruleset of a language for the runs of this session (repeatable): linux, or c=linux; wins over [rulesets] |
+| [`--no-suppressions`](cli/ui.md#--no-suppressions) | - | off | Every check of the session honours no inline suppression directive (audits); its runs are not recorded in the history |
 
 ## `jccs addons`
 
@@ -331,7 +336,7 @@ List, show, check and test the installed addons (read-only). Details: [`jccs add
 | [`--list`](cli/addons.md#--list) | - | off | List every installed addon with its version, source, API and state for this project (default); with --test, list the test cases without running them |
 | [`--show`](cli/addons.md#--show) | `<name>` | - | Show the manifest of one installed addon: languages, config keys, rulesets, presets, rules count, install command |
 | [`--check`](cli/addons.md#--check) | - | off | Load every installed addon (or the one named as operand) fully: references, rulesets, presets; exit 3 on a broken addon |
-| [`--test`](cli/addons.md#--test) | - | off | Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, self-test cases; exit 84 when one fails |
+| [`--test`](cli/addons.md#--test) | - | off | Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, native suppression examples, self-test cases; exit 84 when one fails |
 | [`--json`](cli/addons.md#--json) | - | off | Print the result as JSON (with --test: the JSON test report, like --format json) |
 | [`--filter`](cli/addons.md#--filter) | `<pattern>` | - | With --test: run only the tests whose ID matches a glob, or a group (addons/sample/rules) |
 | [`-f`, `--format`](cli/addons.md#--format) | `<text\|json\|junit>` | `text` | With --test: report format, text (each test printed as soon as it has run, then a summary), json or junit |

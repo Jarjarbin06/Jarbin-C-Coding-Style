@@ -87,7 +87,8 @@ def _signed(value: int) -> str:
 
 def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
     """
-        Text table of the runs (plan 13, section 9.1).
+        Text table of the runs (plan 13, section 9.1); `Supp.` is the number of findings inline directives suppressed
+        (plan 25, section 9.3).
 
         Parameters
         ----------
@@ -103,7 +104,7 @@ def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
         str
             The text.
     """
-    headers: tuple[str, ...] = ("Date", "Version", "Scope", "Files", "Fatal", "Major", "Minor", "Info", "Counted", "Score", "Delta", "Commit")
+    headers: tuple[str, ...] = ("Date", "Version", "Scope", "Files", "Fatal", "Major", "Minor", "Info", "Counted", "Supp.", "Score", "Delta", "Commit")
     rows: list[list[str]] = []
     for run, delta in zip(runs, deltas(runs)):
         record: RunRecord = run.record
@@ -111,11 +112,11 @@ def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
         rows.append([
             local_time(record.started_at).strftime(LOCAL_TIME_FORMAT), record.version, record.scope, str(record.files),
             str(record.fatal), str(record.major), str(record.minor), str(record.info), str(record.counted),
-            f"{record.score} {record.grade}", "-" if delta is None else _signed(delta), commit,
+            str(record.suppressed), f"{record.score} {record.grade}", "-" if delta is None else _signed(delta), commit,
         ])
     kind: str = "all runs" if all_scopes else "full runs"
     lines: list[str] = [f"jccs history  {root}  ({kind}, newest first)", ""]
-    lines.extend(text_table(headers, rows, frozenset({3, 4, 5, 6, 7, 8, 10})))
+    lines.extend(text_table(headers, rows, frozenset({3, 4, 5, 6, 7, 8, 9, 11})))
     sets: list[str] = list(dict.fromkeys(rulesets_text(run) for run in runs))
     if len(sets) > 1:
         lines.extend(["", RULESETS_NOTE.format(sets="; ".join(sets))])

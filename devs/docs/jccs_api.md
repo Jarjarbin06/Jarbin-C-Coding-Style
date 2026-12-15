@@ -4,7 +4,7 @@ Code:    jccs_api/, sources/errors/addons.py, sources/languages/model.py, source
          sources/fixers/project.py, sources/fixers/case.py, tests/JT/API/
 Plans:   devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md
-Checked: 2026-12-13
+Checked: 2026-12-15
 
 The public Python API of JCCS for addons: the `jccs_api` package, its modules, its stability rule and the snapshot
 that guards its surface.
@@ -56,7 +56,7 @@ manifest in the addon's own tests catches it.
 | Class       | Main fields                                                                                                                                                              |
 |-------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `Addon`     | `name`, `api`, `title`, `summary`, `languages`, `primitives`, `fixers`, `rulesets`, `presets`, `config`, `errors`, `selftest`, `requires`, `validate_settings`, `module` |
-| `Language`  | `name`, `kinds` (kind name -> patterns), `frontend`, `shebangs`, `vocabulary`, `comment_syntax`, `project_files`                                                         |
+| `Language`  | `name`, `kinds` (kind name -> patterns), `frontend`, `shebangs`, `vocabulary`, `comment_syntax`, `project_files`, `native_suppressions`                                  |
 | `ConfigKey` | `name`, `type` (`ArgumentType` or its string), `default`, `minimum`, `maximum`, `choices`, `description`                                                                 |
 | `LazyRef`   | `target` (`package.module` or `package.module:attribute`), imported on the first `resolve` only                                                                          |
 
@@ -73,6 +73,13 @@ manifest in the addon's own tests catches it.
 - `Language.project_files` holds relative POSIX file paths (no glob, no `..`, no leading `/`, each once,
   `_project_files`); `check_project` reads them and the frontend receives their text (`devs/docs/sources/languages.md`
   §4.6).
+- `Language.native_suppressions` holds `NativeSuppression` forms (revision 2, plan 25 §6): `tool`, `marker`,
+  `pattern` (compiled at load, with a named group `names`), `scope` (`NativeScope`), `next_line` (`NextLine`),
+  `separator` (a regular expression that never matches an empty string), `names` (native name -> one code or a tuple
+  of codes), `case_sensitive`, `position` (`NativePosition`: `ANY`, `HEADER`, `TRAILING`), `header_file`, `examples`
+  (`NativeExample(comment, codes)`, run by `sources/addons/selftest.py:_native_cases`). Forms need `comment_syntax`. The enums live in `sources/enums.py`
+  and are re-exported; `sources/diagnostics/directives.py:_native` reads the forms, `suppression.py:_resolve_native`
+  their names.
 - `Language.kind_specs(package)` gives the `sources/languages/kinds.py:KindSpec` of each kind: an exact file name is
   a claim of strength 3, a glob of strength 2, a shebang word of strength 1 (`devs/docs/sources/languages.md` §3).
 
@@ -164,12 +171,13 @@ leave the ruleset folder are rewritten to the JCCS documentation online (`JCCS_D
 | Name           | Value | Meaning                                                                                 |
 |----------------|------:|-----------------------------------------------------------------------------------------|
 | `API_VERSION`  | `1`   | Major version of the API, for the whole JCCS 3.x series (plan 19 §7)                    |
-| `API_REVISION` | `1`   | Additions made to `API_VERSION` since its first release; one more per addition (API-S3) |
+| `API_REVISION` | `2`   | Additions made to `API_VERSION` since its first release; one more per addition (API-S3) |
 
 Revisions: `1` (3.4.0) adds the keyword parameter `unsafe` of `testing.run_fix`, the fixer hooks `Fixer.proofs`,
 `proof`, `fallback`, `fallback_proof`, `fixers.IndentStyle` and `FixContext.indent`, `insert_line`, the project view
 `FixContext.project` (`fixers.FixProject`, `NameUse`) and the module `naming`. 3.4.0 is unpublished, so they share
-one revision.
+one revision. `2` (3.5.0) adds `NativeSuppression`, `NativeScope`, `NextLine`, `NativePosition` and
+`Language.native_suppressions` (plan 25).
 
 Within one `API_VERSION`, a public name is never removed or renamed, a parameter never removed and a return type
 never narrowed (API-S2); abstract methods are never added to a public base class (API-S5). A removal or a narrowing

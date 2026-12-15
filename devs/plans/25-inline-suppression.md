@@ -6,15 +6,23 @@ Code:    sources/diagnostics/directives.py, sources/diagnostics/suppression.py, 
 Plans:   03-rule-system.md, 05-configuration-system.md, 06-diagnostic-system.md, 07-automatic-fixing.md,
          08-output-and-reporting.md, 09-performance.md, 13-insights.md, 14-watch-and-shell.md, 15-explanations.md,
          16-project-setup.md, 17-terminal-ui.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
-         23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md
-Checked: 2026-12-12
-Status:  accepted
-Version: 3.1.0
+         23-python-addon.md, 24-cpp-addon.md, 26-check-speed.md, 27-typescript-addon.md, 28-fix-coverage.md
+Checked: 2026-12-15
+Status:  implemented (released with JCCS 3.5.0 on 2026-12-15; TODO lines of section 18 left)
+Version: 3.5.0 (core), jccs-python 1.3.0, jccs-cpp 1.2.0, jccs-typescript 1.1.0
 Prefix:  SUP-
 
 How a finding is suppressed by a comment in the source, in every language JCCS checks: one JCCS directive form
 inside the comment syntax of the language, the tool-native forms that addons declare (`# noqa: E501`,
-`// NOLINT(...)`), what a suppressed finding still is in reports, the hygiene diagnostics, and the project policy.
+`// NOLINT(...)`, `// eslint-disable-next-line ...`), what a suppressed finding still is in reports, the hygiene
+diagnostics, and the project policy.
+
+Re-targeted on 2026-12-15. The plan was written for JCCS 3.1.0 and not implemented; 3.1.0 to 3.4.0 shipped
+without it. Its design is unchanged; what moved is the release (JCCS 3.5.0, SUP-22), the addon API revision
+(`API_REVISION` 2, since 3.4.0 used revision 1), the schema baseline (the published 3.4.0, section 12.1), the
+rule codes of the examples (the addon codes of 3.4.0: `PYPEP8-`, `CPPCORE-`, `CPPGOOGLE-`, `TSGOOGLE-`), the
+third official addon (`jccs-typescript`, ESLint forms, section 6.3) and the interaction with the fix engine of
+plan 28 (multi-file and unsafe fixes, section 7.5).
 
 ## 1. Purpose and scope
 
@@ -29,7 +37,8 @@ User decisions taken as input:
 
 - Inline suppression MUST exist for every language: vanilla C and Make, and every addon language.
 - Tool-native forms are accepted, configurable per project in `.JCCS/.jccs.ini`, with per-tool granularity (SUP-08).
-- Delivery in JCCS 3.1.0 (SUP-22); the official addons declare their native forms in their 1.1.0 releases.
+- Delivery in JCCS 3.5.0 (SUP-22, re-targeted from 3.1.0); the official addons declare their native forms in
+  `jccs-python` 1.3.0, `jccs-cpp` 1.2.0 and `jccs-typescript` 1.1.0.
 - The `epitech` preset forbids directives and reports each one (SUP-21); the default policy is `allow` (SUP-20).
 - Manual review items MAY be suppressed inline, as "reviewed and accepted" (SUP-11).
 
@@ -45,6 +54,7 @@ In scope:
 | Semantics    | Counting, outcome, limits, score, history, `--since-last`, fixes, cache, fingerprints (section 7) |
 | Reports      | text, JSON, SARIF `suppressions`, JUnit, github, HTML (section 8)                                 |
 | Hygiene      | Unused, invalid and ignored directives as `jccs/*` diagnostics (section 9)                        |
+| Cleanup      | Unsafe fixer that removes unused JCCS directives (section 9.4, SUP-23)                            |
 | Policy       | `[suppressions]` section, `[rule:<id>] suppressible`, rule file key, presets (section 10)         |
 | Surface      | Flags, commands, schemas, API, documentation, tests, delivery (sections 11 to 15)                 |
 
@@ -55,7 +65,6 @@ Out of scope:
 | Project-wide suppression                                    | That is configuration (`[rules] disable`, `[override:<glob>]`)                         |
 | Baselines (`--baseline`, `--write-baseline`)                | Plan 06 §6.5; external suppression, same model (`suppressed = baseline`), built apart  |
 | Writing directives automatically (Ruff `--add-noqa` style)  | Adoption of a legacy code base is the baseline's job, not thousands of comments        |
-| Removing unused directives with `--fix`                     | A later unsafe fixer (TODO in section 18)                                              |
 | Directives that change rule arguments or severities         | Configuration only; a comment never re-configures a rule (ESLint `/* eslint rule: */`) |
 | Path-scoped policy (`[override:<glob>] suppressions = ...`) | Not needed for the first version (LIMIT in section 18)                                 |
 
@@ -137,7 +146,7 @@ ws        = space or tab
 
 - The directive is the body of one comment: it starts right after the comment opener and optional whitespace (and,
   in a block comment, an optional leading `*` of a continuation line), or right after a line-comment marker of the
-  language inside the same comment (`# type: ignore  # jccs: ignore[PY-E501]`). Text before it is prose and makes
+  language inside the same comment (`# type: ignore  # jccs: ignore[PYPEP8-E501]`). Text before it is prose and makes
   the comment a non-directive.
 - One directive per comment segment. Text after `]` that is not `-- <reason>` is `jccs/invalid-suppression`.
 - `ignore-end` repeats the selector list of its `ignore-begin` (same set, order free), as clang-tidy requires for
@@ -149,7 +158,7 @@ ws        = space or tab
 
 | Form                          | Example                                                                    | Resolution                                    |
 |-------------------------------|----------------------------------------------------------------------------|-----------------------------------------------|
-| Code                          | `C-F4`, `CLINUX-L1`, `PY-E501`, `CPP-ES47`, `GOOG-L1`                      | Codes of the file's language (plan 22 §4.2)   |
+| Code                          | `C-F4`, `CLINUX-L1`, `PYPEP8-E501`, `CPPCORE-ES47`, `TSGOOGLE-K20`         | Codes of the file's language (plan 22 §4.2)   |
 | Alias                         | `E501`, `ES.47`                                                            | Aliases of the file's language (plan 21 §5.4) |
 | Qualified rule ID             | `jccs:epitech/functions/number_of_lines`, `python:pep8/layout/line_length` | Plan 22 §4.1                                  |
 | Any of the above with a check | `C-L3:spacing`, `jccs:epitech/layout_inside_a_function_scope/spaces:comma` | Plan 03 §5.1                                  |
@@ -177,8 +186,10 @@ ws        = space or tab
   capitals.
 - Spaces are allowed after `jccs:` and around selectors; none between the verb and `[` (`ignore [C-F4]` is invalid,
   never a bare form: the clang-tidy trap of section 2.2 becomes an error, not a wider scope).
-- A comment whose body starts with `jccs` followed by `:` or a space and that does not parse is
-  `jccs/invalid-suppression`: typos are reported instead of being ignored as prose.
+- A comment whose body starts with `jccs` followed by `:`, or by a space and a word right before `[`
+  (`jccs ignore[C-F4]`), and that does not parse is `jccs/invalid-suppression`: typos are reported instead of being
+  ignored as prose. A sentence that starts with the word `JCCS` is prose (found by the 3.5.0 release hook on
+  `sources/constants.py`).
 
 ### 4.5 Examples per language
 
@@ -195,8 +206,9 @@ int parse(char const *input)
 ```
 
 ```text
-url = "https://example.org/a/very/long/path"  # jccs: ignore[PY-E501] -- URL
-// jccs: ignore-next[CPP-ES47, GOOG-L1] -- legacy interface
+url = "https://example.org/a/very/long/path"  # jccs: ignore[PYPEP8-E501] -- URL
+// jccs: ignore-next[CPPCORE-ES47, CPPGOOGLE-C1] -- legacy interface
+if (value == null) { /* jccs: ignore[TSGOOGLE-K20] -- matches undefined too, on purpose */ }
 ```
 
 Makefiles are checked by the Make ruleset, whose header rule keeps the Epitech code `C-G1`.
@@ -258,24 +270,31 @@ not `pylint`".
 ### 6.2 Declaration by addons
 
 `jccs_api.Language` gains one optional field, `native_suppressions: tuple[NativeSuppression, ...] = ()` (an
-addition to API 1, `API_REVISION` 1: section 12.2). JCCS core declares none for C and Make in 3.1.0.
+addition to API 1, `API_REVISION` 2: section 12.2). JCCS core declares none for C and Make in 3.5.0.
 
 | Field of `NativeSuppression` | Type               | Meaning                                                                                         |
 |------------------------------|--------------------|-------------------------------------------------------------------------------------------------|
 | `tool`                       | str                | Tool name used by `[suppressions] native` (`noqa`, `pylint`, `clang-tidy`); snake or kebab case |
 | `marker`                     | str                | Literal searched by the pre-scan (`noqa`, `pylint:`, `NOLINT`)                                  |
 | `pattern`                    | str                | Regular expression applied to one comment segment; named group `names` holds the selector list  |
-| `scope`                      | `SuppressionScope` | `LINE`, `NEXT_LINE`, `BEGIN`, `END`, `FILE`                                                     |
+| `scope`                      | `NativeScope`      | `LINE`, `NEXT_LINE`, `BEGIN`, `END`, `FILE`                                                     |
 | `next_line`                  | `NextLine`         | `PHYSICAL` (the tool's meaning, default) or `CODE` (JCCS meaning); used by `NEXT_LINE` only     |
 | `separator`                  | str                | Separator of `names` (default `,`; spaces trimmed)                                              |
-| `names`                      | Mapping[str, str]  | Native name -> JCCS code of the language (`line-too-long` -> `PY-E501`); empty by default       |
+| `names`                      | Mapping            | Native name -> JCCS code, or a tuple of codes (one per ruleset that checks the same statement)  |
 | `case_sensitive`             | bool               | Whether the marker and names match with case (flake8 `noqa`: no; clang-tidy `NOLINT`: yes)      |
-| `position`                   | `NativePosition`   | `ANY` (default) or `HEADER` (before the first significant token, for file forms)                |
+| `position`                   | `NativePosition`   | `ANY` (default), `HEADER` (before the first code token), `TRAILING` (after code on the line)    |
 
-- The loader validates every pattern at addon load (compiles, has the group `names`, no group that can match an
-  empty `names` unless the form is listed as bare in section 6.4); an invalid declaration is an `AddonLoadError`.
+- The loader validates every pattern at addon load (compiles, has the group `names`); an invalid declaration is an
+  `AddonLoadError`. A match whose `names` group is empty is a bare form (section 6.4): addons write the group
+  optional so that bare comments are recognised.
+- Implemented 2026-12-15: the scope enumeration is `NativeScope` (the core already had a `SuppressionScope` for the
+  scopes of directives); `NativePosition.TRAILING` lets pylint tell a line-end `disable` from an own-line one; `names`
+  accepts a tuple of codes so that one tool name reaches the rule of each ruleset (pylint `line-too-long` ->
+  `PYPEP8-E501` and `PYGOOGLE-L1`); forms are tried in declaration order, the first match whose position allows the
+  comment wins (a HEADER form after the code falls through); `header_file` makes a BEGIN form never closed before the
+  first code token cover the whole file (ESLint `/* eslint-disable rule */` at the top of a file).
 - Resolution of one native name, in order: the `names` table of the form; the codes and aliases of the language
-  (`E501` is already the alias of `PY-E501`, so flake8 codes need no table); otherwise the name is foreign.
+  (`E501` is already the alias of `PYPEP8-E501`, so flake8 codes need no table); otherwise the name is foreign.
 - A foreign name (a tool code JCCS has no rule for, `F401`, `cppcoreguidelines-owning-memory` without a mapping) is
   skipped silently: it belongs to the other tool. A native directive whose names are all foreign does nothing.
 - Native directives never yield `jccs/unused-suppression`: the other tool still needs them, and its own check
@@ -285,19 +304,31 @@ addition to API 1, `API_REVISION` 1: section 12.2). JCCS core declares none for 
 
 ### 6.3 Mapping table
 
-Forms the official addons declare in their 1.1.0 releases, which require `jarbin-c-coding-style>=3.1,<4` (plan 23
-§4.7, plan 24 §11.3); their 1.0.0 releases work with JCCS 3.0.0 without inline suppression:
+Forms the official addons declare in `jccs-python` 1.3.0, `jccs-cpp` 1.2.0 and `jccs-typescript` 1.1.0, which
+require `jarbin-c-coding-style>=3.5,<4` (plan 23 §4.7, plan 24 §11.3, plan 27 §11.3); their earlier releases work
+with JCCS 3.4.0 without inline suppression:
 
-| Addon         | Tool         | Native form                                                  | Scope                               | Names resolved through                                                     |
-|---------------|--------------|--------------------------------------------------------------|-------------------------------------|----------------------------------------------------------------------------|
-| `jccs-python` | `noqa`       | `# noqa: E501,W291`                                          | `LINE`                              | Aliases (`E501` -> `PY-E501`, `D100` -> `PYD-D100`)                        |
-| `jccs-python` | `noqa`       | `# ruff: noqa: E501`, own line                               | `FILE`, position `HEADER`           | Aliases                                                                    |
-| `jccs-python` | `pylint`     | `# pylint: disable=line-too-long` at line end                | `LINE`                              | `names` table (symbolic names and `C0301` -> `PY-E501`)                    |
-| `jccs-python` | `pylint`     | `# pylint: disable-next=...`                                 | `NEXT_LINE`, `PHYSICAL`             | `names` table                                                              |
-| `jccs-python` | `pylint`     | `# pylint: disable=...` own line, before the first statement | `FILE`, position `HEADER`           | `names` table                                                              |
-| `jccs-cpp`    | `clang-tidy` | `// NOLINT(google-readability-casting)`                      | `LINE`                              | `names` table (clang-tidy check -> `CPP-`/`GOOG-` code); aliases (`ES.47`) |
-| `jccs-cpp`    | `clang-tidy` | `// NOLINTNEXTLINE(...)`                                     | `NEXT_LINE`, `PHYSICAL`             | Same                                                                       |
-| `jccs-cpp`    | `clang-tidy` | `// NOLINTBEGIN(...)` / `// NOLINTEND(...)`                  | `BEGIN` / `END`, same list required | Same                                                                       |
+| Addon         | Tool         | Native form                                                  | Scope                               | Names resolved through                                                   |
+|---------------|--------------|--------------------------------------------------------------|-------------------------------------|--------------------------------------------------------------------------|
+| `jccs-python` | `noqa`       | `# noqa: E501,W291`                                          | `LINE`                              | Aliases (`E501` -> `PYPEP8-E501`, `D100` -> `PYPEP257-D100`)             |
+| `jccs-python` | `noqa`       | `# ruff: noqa: E501`, own line                               | `FILE`, position `HEADER`           | Aliases                                                                  |
+| `jccs-python` | `pylint`     | `# pylint: disable=line-too-long` at line end                | `LINE`                              | `names` table (symbolic names and `C0301` -> `PYPEP8-E501`)              |
+| `jccs-python` | `pylint`     | `# pylint: disable-next=...`                                 | `NEXT_LINE`, `PHYSICAL`             | `names` table                                                            |
+| `jccs-python` | `pylint`     | `# pylint: disable=...` own line, before the first statement | `FILE`, position `HEADER`           | `names` table                                                            |
+| `jccs-cpp`    | `clang-tidy` | `// NOLINT(google-readability-casting)`                      | `LINE`                              | `names` table (check -> `CPPCORE-`/`CPPGOOGLE-` code); aliases (`ES.47`) |
+| `jccs-cpp`    | `clang-tidy` | `// NOLINTNEXTLINE(...)`                                     | `NEXT_LINE`, `PHYSICAL`             | Same                                                                     |
+| `jccs-cpp`    | `clang-tidy` | `// NOLINTBEGIN(...)` / `// NOLINTEND(...)`                  | `BEGIN` / `END`, same list required | Same                                                                     |
+| `jccs-ts`     | `eslint`     | `// eslint-disable-line <rules>`                             | `LINE`                              | `names` table (ESLint rule -> `TSCORE-`/`TSGOOGLE-` code), then codes    |
+| `jccs-ts`     | `eslint`     | `// eslint-disable-next-line <rules>`                        | `NEXT_LINE`, `PHYSICAL`             | Same                                                                     |
+| `jccs-ts`     | `eslint`     | `/* eslint-disable <r> */` / `/* eslint-enable <r> */`       | `BEGIN` / `END`, same list required | Same                                                                     |
+| `jccs-ts`     | `eslint`     | `/* eslint-disable <rules> */` before the first statement    | `FILE`, position `HEADER`           | Same                                                                     |
+| `jccs-ts`     | `tslint`     | `// tslint:disable-next-line:<rule>`                         | `NEXT_LINE`, `PHYSICAL`             | Same                                                                     |
+
+`jccs-ts` is `jccs-typescript`. Its `names` table and the exact list of forms are owned by plan 27 §11.3: an ESLint
+rule maps to a rule of the addon only when it checks the same statement (`eqeqeq` -> `TSGOOGLE-K20`, `no-var` ->
+`TSGOOGLE-V1`). An `/* eslint-disable <rules> */` with no matching `eslint-enable` after the first statement covers
+nothing and is `jccs/ignored-suppression` (ESLint would read it to the end of the file; JCCS keeps file scope at the
+top, SUP-02).
 
 - pylint's own-line `disable` lasts to the end of the enclosing block (section 2.1). JCCS honours it only in the
   module header, as a file scope; elsewhere it is not honoured and is reported as `jccs/ignored-suppression` with
@@ -366,10 +397,16 @@ would break the trend. `ESLint --no-inline-config` and `flake8 --disable-noqa` a
 
 - A fix never runs on a suppressed finding (plan 07 §4 step 2, FIX table row "Inline suppression").
 - Directives are re-read on every fix pass, since passes re-analyse the touched files.
-- A safe fix MUST NOT change the set of directives of a file (verb, selectors, reason, form; lines MAY shift): the
-  check runs beside the verifier of plan 07 §6, and a fix that changes a directive is rejected with
-  `jccs/fix-rejected`. A comment-spacing fixer that would turn `#jccs: ignore[...]` into `# jccs: ignore[...]` does
-  not change the directive and is accepted.
+- A safe fix MUST NOT change the set of directives of a file (verb, selectors, reason, form; lines MAY shift): the check
+  runs beside the verifier of plan 07 §6, and a fix that changes a directive is rejected with `jccs/fix-rejected`. A
+  comment-spacing fixer that would turn `#jccs: ignore[...]` into `# jccs: ignore[...]` does not change the directive
+  and is accepted.
+- Unsafe fixes (plan 28) follow the same rule for verb, selectors and form, except the fixer of section 9.4, whose job
+  is to remove directives; only the reason MAY change, when a rename rewrites a backticked name in comment text (plan 28
+  C12 and the addon renames). A multi-file fix (plan 28 C6) checks the directives of every file it touches; one rejected
+  file rejects the whole fix, as its journal rollback already does.
+- A rename never runs when the finding that triggers it is suppressed. It MAY still rename uses on lines whose own
+  findings are suppressed: suppression hides findings, it does not freeze code.
 
 ### 7.6 Fingerprints, `--since-last`, history, `watch`
 
@@ -458,6 +495,40 @@ JSON (report schema 2):
 - `doctor` is unchanged: it checks the environment and the configuration, not the code; invalid `[suppressions]`
   values are already reported by its configuration check.
 
+### 9.4 Removing unused directives
+
+Decided on 2026-12-15 (SUP-23, open question 1): an unsafe fixer removes what `jccs/unused-suppression` reports,
+on the model of Ruff `RUF100 --fix`, in 3.5.0.
+
+- Fixer `remove_unused_suppression` (vanilla, `INTERNAL_FIXER_KINDS`: no rule names it). The engine finds a fixer
+  through `Diagnostic.fix_kind`, so the first unused selector of each directive carries `fix = unsafe`,
+  `fix_kind = remove_unused_suppression` and the planned edits in `data["edits"]` (no `code -> fixers` table was
+  needed).
+- Unsafe (`--unsafe-fixes`, plan 07 FIX-08 and plan 28): a selector unused in this run can be meant for another
+  configuration of the same rule set (a check turned off locally, a `[limits]` value that differs in CI), and a
+  directive is the developer's written intent. `--fix` alone never removes one; `--fix --unsafe-fixes` and
+  `--fix -i` do.
+- Edits, per directive, all in one fix:
+
+| Case                                                                                   | Edit                                                                                                                |
+|----------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| Some selectors unused, others used                                                     | Remove the unused selectors and one adjacent `,` with its spaces; keep the reason                                   |
+| Every selector unused, the comment holds only the directive                            | Remove the comment; an own-line comment removes its line, a trailing one its leading spaces                         |
+| Every selector unused, a line comment after other text (`# type: ignore  # jccs: ...`) | Remove the directive segment and the marker before it                                                               |
+| Every selector unused, block comment with other text                                   | Never: the fix is not offered (LIMIT); the finding stays for a manual edit                                          |
+| `ignore-begin` selector unused                                                         | The same selector is removed from the matching `ignore-end` in the same fix; both lines go when no selector is left |
+
+- Never offered for: native forms (they are never reported unused, SUP-12), a directive in a file with
+  `jccs/syntax-error` (unused detection is skipped there, section 9.2), a run under `--no-suppressions` or
+  `policy = forbid` (no `unused` diagnostic is emitted), `[suppressions] unused = off`.
+- Verification: the code proof of the file is unchanged (only comment text and blank lines move); the directive set
+  after the fix equals the set before minus the removed selectors; the ruleset-wide regression check of plan 28 (C3)
+  runs as for every fix. This fixer is the only one allowed to change directives: the rule of section 7.5 exempts it.
+- A removed own-line comment can leave two blank lines in a row; the fix collapses them only where a blank-line rule
+  of the active ruleset would report it, so the fix does not introduce a new finding.
+- `jccs explain jccs/unused-suppression` names the fixer and the flag; the interactive prompt of `--fix -i` shows the
+  diff like any unsafe fix.
+
 ## 10. Policy and configuration
 
 ### 10.1 `[suppressions]` section
@@ -486,7 +557,7 @@ crowding `[jccs]`. It replaces the draft keys `allow_inline_suppression`, `requi
   to false for `fatal` rules (plan 03 §6, INVARIANT of plan 03 §18). This plan gives it effect; the rule schema does
   not change, so rule schema 4 stays 4 whatever the release. Addon rule files use the same key.
 - Configuration: `[rule:<id>] suppressible = false` (project only) MAY tighten a rule; it can never make a
-  non-suppressible rule suppressible. New key of the project schema 3 (section 12.1).
+  non-suppressible rule suppressible. New key of the project schema 4 (section 12.1).
 
 ### 10.3 Presets
 
@@ -497,9 +568,10 @@ crowding `[jccs]`. It replaces the draft keys `allow_inline_suppression`, `requi
 | `gnu`                         | `require-reason` | `none`   | `info`   | Same                                                                         |
 | `python:*` (plan 23)          | `allow`          | `all`    | `info`   | `noqa` is common practice; native forms carry no reason                      |
 | `cpp:*` (plan 24)             | `allow`          | `all`    | `info`   | `NOLINT` is common practice                                                  |
+| `typescript:*` (plan 27)      | `allow`          | `all`    | `info`   | `eslint-disable` is common practice                                          |
 
-The addon presets set these keys from their 1.1.0 releases (plans 23 and 24); with JCCS 3.0.0 they have no
-`[suppressions]` section.
+The addon presets set these keys from `jccs-python` 1.3.0, `jccs-cpp` 1.2.0 and `jccs-typescript` 1.1.0 (plans 23,
+24 and 27); their earlier releases have no `[suppressions]` section.
 
 ### 10.4 Epitech
 
@@ -538,19 +610,19 @@ No environment variable: `--no-suppressions` and `[suppressions]` cover the CI a
 ### 12.1 Schemas
 
 Rule (`devs/docs/schemas.md` §1): a format that changes is bumped once per release compared with the last published
-release. The plan ships in 3.1.0, so every format it changes is bumped once compared with the published 3.0.0. The
-bumps are recorded in `devs/docs/schemas.md` (a 3.1.0 column and a row per schema) when the plan is implemented,
-together with the constants and the `CHANGELOG.md` entry; the values below assume no other 3.1.0 change has already
-bumped the same schema, in which case that bump is shared.
+release. The plan ships in 3.5.0, so every format it changes is bumped once compared with the published 3.4.0. The
+bumps are recorded in `devs/docs/schemas.md` (a 3.5.0 column and a row per schema) when the plan is implemented,
+together with the constants and the `CHANGELOG.md` entry; the values below assume no other 3.5.0 change has already
+bumped the same schema, in which case that bump is shared. The 3.4.0 values are those of `devs/docs/schemas.md` §2.
 
-| Schema                      | Change                                                                   | 3.0.0                                 | 3.1.0                                 |
+| Schema                      | Change                                                                   | 3.4.0                                 | 3.5.0                                 |
 |-----------------------------|--------------------------------------------------------------------------|---------------------------------------|---------------------------------------|
 | JSON report                 | `run.suppressions`, `summary.suppressed`, `diagnostics[].suppressed` set | `2`                                   | `3`                                   |
 | `.jccs.ini`                 | `[suppressions]`, `[rule:<id>] suppressible`                             | `3`                                   | `4`                                   |
 | Presets                     | Same keys                                                                | `2`                                   | `3`                                   |
-| Rule files                  | None: `suppressible` exists                                              | `4`                                   | `4`                                   |
-| Result cache                | Directives in file entries                                               | `2`                                   | `3`                                   |
-| Cache file keys             | `DIRECTIVE_GRAMMAR_VERSION`, native forms digest                         | `2`                                   | `3`                                   |
+| Rule files                  | None: `suppressible` exists                                              | `5`                                   | `5`                                   |
+| Result cache                | None: directives are not cached (TODO of section 18)                     | `2`                                   | `2`                                   |
+| Cache file keys             | None: directives apply after the cache                                   | `2`                                   | `2`                                   |
 | History store               | `suppressed` column                                                      | `3`                                   | `4`                                   |
 | History snapshots           | `suppressed` per diagnostic                                              | `2`                                   | `3`                                   |
 | `stats --json`              | `suppressed` counts                                                      | `2`                                   | `3`                                   |
@@ -558,39 +630,44 @@ bumped the same schema, in which case that bump is shared.
 | `watch -f json`             | `suppressed` counts                                                      | `2`                                   | `3`                                   |
 | `explain --json`            | `suppressible` source                                                    | `2`                                   | `3`                                   |
 | `rule --list/--show --json` | `suppressible` source                                                    | `2`                                   | `3`                                   |
-| Addon API                   | `NativeSuppression` and `Language.native_suppressions`                   | `API_VERSION` `1`, `API_REVISION` `0` | `API_VERSION` `1`, `API_REVISION` `1` |
+| Addon API                   | `NativeSuppression` and `Language.native_suppressions`                   | `API_VERSION` `1`, `API_REVISION` `1` | `API_VERSION` `1`, `API_REVISION` `2` |
 
-- `.jccs.ini` 4: a project that uses `[suppressions]` is refused by JCCS 3.0.0 (newer schema version, validation
-  of plan 05 §7); a 3.0.0 project file is read by 3.1.0 unchanged.
-- The fingerprint normalisation change (SUP-18) is not a schema; it is listed in `CHANGELOG.md` under 3.1.0.
+- `.jccs.ini` 4: a project that uses `[suppressions]` is refused by JCCS 3.4.0 and older (newer schema version,
+  validation of plan 05 §7); a 3.4.0 project file is read by 3.5.0 unchanged.
+- The fingerprint normalisation change (SUP-18) is not a schema; it is listed in `CHANGELOG.md` under 3.5.0.
 
 ### 12.2 API
 
-- `jccs_api`: `NativeSuppression`, `SuppressionScope`, `NextLine`, `NativePosition` and the field
-  `Language.native_suppressions` are additions of `API_REVISION` 1 in 3.1.0 (plan 19 §7, API-S3); the surface
-  snapshot and the `### API` subsection of `CHANGELOG.md` change with it.
-- An addon that declares native forms calls `jccs_api.require(1)` and depends on `jarbin-c-coding-style>=3.1,<4`.
-- `jccs_api.testing` gains a helper that runs the directives of a sample file and returns what each one suppresses,
-  for addon tests (same revision).
+- `jccs_api`: `NativeSuppression`, `NativeScope`, `NextLine`, `NativePosition` and the field
+  `Language.native_suppressions` are additions of `API_REVISION` 2 in 3.5.0 (plan 19 §7, API-S3); the surface
+  snapshot, the `Addon API: 1.2` line and the `### API` subsection of `CHANGELOG.md` change with it.
+- An addon that declares native forms calls `jccs_api.require(2)` and depends on `jarbin-c-coding-style>=3.5,<4`.
+- `jccs_api.testing.CheckResult` gains `suppressed` and `suppressed_codes` (`path:line:rule@form`) for addon tests
+  (same revision).
 
 ## 13. Documentation
 
-| Page                                                                                                                                              | Change                                                                              |
-|---------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| `docs/guides/suppressing-findings.md`                                                                                                             | New guide: forms, scopes, selectors, reasons, native forms, policy, Epitech, audits |
-| `docs/guides/selecting-rules.md`                                                                                                                  | Table: configuration versus inline suppression; link to the new guide               |
-| `docs/reference/configuration-file.md`, `docs/guides/configuration.md`                                                                            | `[suppressions]`, `[rule:<id>] suppressible`                                        |
-| `docs/reference/rule-file-format.md`                                                                                                              | `suppressible` now has an effect                                                    |
-| `docs/reference/report-formats.md`, `docs/guides/reports.md`                                                                                      | Keys and sections of section 8                                                      |
-| `docs/concepts/findings-and-review-items.md`                                                                                                      | Suppressed state, counting                                                          |
-| `docs/guides/fixing.md`, `docs/concepts/safe-fixes.md`                                                                                            | Suppressed findings never fixed; directives preserved                               |
-| `docs/guides/history.md`, `statistics.md`, `watch.md`, `ui.md`, `explaining.md`, `init.md`                                                        | Counts, flags, toggles, presets                                                     |
-| `docs/addons/manifest.md`, `docs/addons/frontend.md`                                                                                              | `native_suppressions`, comment tokens                                               |
-| `docs/troubleshooting.md`, `docs/faq.md`                                                                                                          | Real messages of the three codes; "my noqa is not honoured"                         |
-| `docs/README.md`, root `README.md`                                                                                                                | Index entry; feature list                                                           |
-| `docs/reference/flags.md`, `cli/`, `api/`                                                                                                         | `make docs`                                                                         |
-| `devs/docs/sources/diagnostics.md`, `engine.md`, `outputs.md`, `configs.md`, `fixers.md`, `cache.md`, `insights.md`, `languages.md`, `explain.md` | Data flow, tables, INVARIANT and LIMIT lines                                        |
-| `devs/docs/jccs_api.md`, `schemas.md`, `glossary.md`, `tests.md`                                                                                  | API names, schema rows, terms `directive` and `native form`, new tests              |
+| Page                                                                                                                                              | Change                                                                                                        |
+|---------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| `docs/guides/suppressing-findings.md`                                                                                                             | New guide: forms, scopes, selectors, reasons, native forms, policy, Epitech, audits                           |
+| `docs/guides/selecting-rules.md`                                                                                                                  | Table: configuration versus inline suppression; link to the new guide                                         |
+| `docs/reference/configuration-file.md`, `docs/guides/configuration.md`                                                                            | `[suppressions]`, `[rule:<id>] suppressible`                                                                  |
+| `docs/reference/rule-file-format.md`                                                                                                              | `suppressible` now has an effect                                                                              |
+| `docs/reference/report-formats.md`, `docs/guides/reports.md`                                                                                      | Keys and sections of section 8                                                                                |
+| `docs/concepts/findings-and-review-items.md`                                                                                                      | Suppressed state, counting                                                                                    |
+| `docs/guides/fixing.md`, `docs/concepts/safe-fixes.md`                                                                                            | Suppressed findings never fixed; directives preserved                                                         |
+| `docs/guides/history.md`, `statistics.md`, `watch.md`, `ui.md`, `explaining.md`, `init.md`                                                        | Counts, flags, toggles, presets                                                                               |
+| `docs/addons/manifest.md`, `docs/addons/frontend.md`                                                                                              | `native_suppressions`, comment tokens                                                                         |
+| `docs/guides/reviewing.md`                                                                                                                        | Line 94 says JCCS has no inline suppression: a review item can now be accepted inline                         |
+| `docs/guides/fixing.md`, `docs/reference/rules/` generated pages                                                                                  | The unused-directive fixer (9.4) in the unsafe fixes table                                                    |
+| `addons/jccs-python/README.md`                                                                                                                    | Replace the stale Limits line (`# noqa` "comes in 1.1.0, with JCCS 3.1.0") with a section on its native forms |
+| `addons/jccs-cpp/README.md`                                                                                                                       | A section on the `NOLINT` forms                                                                               |
+| `addons/jccs-typescript/README.md`                                                                                                                | Replace the Limits line (ESLint forms "come in 1.1.0") with a section on its native forms                     |
+| `docs/troubleshooting.md`, `docs/faq.md`                                                                                                          | Real messages of the three codes; "my noqa is not honoured"                                                   |
+| `docs/README.md`, root `README.md`                                                                                                                | Index entry; feature list                                                                                     |
+| `docs/reference/flags.md`, `cli/`, `api/`                                                                                                         | `make docs`                                                                                                   |
+| `devs/docs/sources/diagnostics.md`, `engine.md`, `outputs.md`, `configs.md`, `fixers.md`, `cache.md`, `insights.md`, `languages.md`, `explain.md` | Data flow, tables, INVARIANT and LIMIT lines                                                                  |
+| `devs/docs/jccs_api.md`, `schemas.md`, `glossary.md`, `tests.md`                                                                                  | API names, schema rows, terms `directive` and `native form`, new tests                                        |
 
 ## 14. Tests
 
@@ -598,7 +675,7 @@ bumped the same schema, in which case that bump is shared.
 |---------------|-------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `ANALYSIS`    | `JT_ANALYSIS_JCCS_Directives.py`          | Grammar, case, spacing, reasons, selectors, near misses, strings never read, text fallback                                                                   |
 | `ENGINE`      | `JT_ENGINE_JCCS_Suppressions.py`          | Scopes, block pairing, multi-line tokens, policy values, unused per selector, inactive rules, outcome, limits, cache, fingerprints with a trailing directive |
-| `FIXERS`      | `JT_FIXERS_JCCS_Suppressions.py`          | Suppressed never fixed; directive-changing fix rejected; directives re-read across passes                                                                    |
+| `FIXERS`      | `JT_FIXERS_JCCS_Suppressions.py`          | Suppressed never fixed; directive-changing fix rejected; directives re-read across passes; every case of the 9.4 table, unsafe only, never on native forms   |
 | `APPLICATION` | `JT_APPLICATION_JCCS_Suppressions.py`     | `--show-suppressed`, `--no-suppressions`, conflict exit 2, `[suppressions]` errors exit 3, every format, `--since-last`, history not recorded                |
 | `API`         | `JT_API_JCCS_Surface` snapshot            | New names and field                                                                                                                                          |
 | `ADDONS`      | `JT_ADDONS_JCCS_NativeSuppressions.py`    | Sample addon form: resolution through `names` and aliases, foreign names, bare forms, tool selection                                                         |
@@ -610,23 +687,25 @@ Self-test (`bin/jccs test`): one case per vanilla language with a line, a block 
 
 ## 15. Delivery
 
-JCCS 3.1.0 (SUP-22). JCCS 3.0.0 ships without inline suppression; `jccs-python` 1.0.0 and `jccs-cpp` 1.0.0 depend on
-`jarbin-c-coding-style>=3.0,<4` and declare no native form; their 1.1.0 releases declare the forms of section 6.3
-and depend on `>=3.1,<4`.
+JCCS 3.5.0 (SUP-22). JCCS 3.0.0 to 3.4.0 ship without inline suppression; `jccs-python` 1.2.0, `jccs-cpp` 1.1.0 and
+`jccs-typescript` 1.0.0 depend on `jarbin-c-coding-style>=3.0,<4` (or `>=3.4`) and declare no native form; their next
+releases (`jccs-python` 1.3.0, `jccs-cpp` 1.2.0, `jccs-typescript` 1.1.0) declare the forms of section 6.3 and depend
+on `>=3.5,<4`. They are released together with JCCS 3.5.0 (`/release` with the addons).
 
-| Step | Content                                                                                             | Gate                          |
-|------|-----------------------------------------------------------------------------------------------------|-------------------------------|
-| 1    | Directive parser, text fallback, pre-scan; `Suppression` model                                      | `ANALYSIS` group              |
-| 2    | `apply_suppressions`, hygiene codes, outcome, `[suppressions]`, `[rule:<id>] suppressible`, presets | `ENGINE` group                |
-| 3    | Reports (all formats), flags, summary, fingerprint normalisation, cache                             | `APPLICATION` group           |
-| 4    | Fixes, history, snapshots, `--since-last`, `watch`, `stats`, `explain`, `ui` toggle                 | `FIXERS`, targeted `UI` test  |
-| 5    | `jccs_api` native forms (`API_REVISION` 1), sample addon form, `addons --test` cases                | `API`, `ADDONS` groups        |
-| 6    | Documentation, `make docs`, schema bumps in `devs/docs/schemas.md`, `CHANGELOG.md`; release 3.1.0   | `make tests`, `bin/jccs test` |
-| 7    | `jccs-python` 1.1.0 and `jccs-cpp` 1.1.0 with their native forms                                    | `make tests-addons`           |
+| Step | Content                                                                                                           | Gate                          |
+|------|-------------------------------------------------------------------------------------------------------------------|-------------------------------|
+| 1    | Directive parser, text fallback, pre-scan; `Suppression` model                                                    | `ANALYSIS` group              |
+| 2    | `apply_suppressions`, hygiene codes, outcome, `[suppressions]`, `[rule:<id>] suppressible`, presets               | `ENGINE` group                |
+| 3    | Reports (all formats), flags, summary, fingerprint normalisation, cache                                           | `APPLICATION` group           |
+| 4    | Fixes, unused-directive fixer (9.4), history, snapshots, `--since-last`, `watch`, `stats`, `explain`, `ui` toggle | `FIXERS`, targeted `UI` test  |
+| 5    | `jccs_api` native forms (`API_REVISION` 2), sample addon form, `addons --test` cases                              | `API`, `ADDONS` groups        |
+| 6    | Documentation, `make docs`, schema bumps in `devs/docs/schemas.md`, `CHANGELOG.md`                                | `make tests`, `bin/jccs test` |
+| 7    | `jccs-python` 1.3.0, `jccs-cpp` 1.2.0, `jccs-typescript` 1.1.0 with their native forms                            | `make tests-addons`           |
+| 8    | Release JCCS 3.5.0 and the three addons together                                                                  | `/release`                    |
 
 ## 16. Plans updated
 
-Updated on 2026-12-11 with this plan:
+Updated on 2026-12-11 with this plan, and on 2026-12-15 for the 3.5.0 re-targeting:
 
 | Plan                         | Change                                                                                        |
 |------------------------------|-----------------------------------------------------------------------------------------------|
@@ -636,8 +715,10 @@ Updated on 2026-12-11 with this plan:
 | `07-automatic-fixing.md`     | Pipeline step 2 and the inline suppression row: SUP-17                                        |
 | `08-output-and-reporting.md` | §5.1 `suppressed`, §6 SARIF row: SUP-14, SUP-15                                               |
 | `13-insights.md`             | Pointer to the `suppressed` column, snapshot field and `--since-last` count of section 7.6    |
-| `23-python-addon.md`         | Section 4.7, PYTHON-14, delivery: `noqa` and `pylint` forms in `jccs-python` 1.1.0                |
-| `24-cpp-addon.md`            | Section 11.3, CPP-25, delivery: `NOLINT` forms in `jccs-cpp` 1.1.0                            |
+| `23-python-addon.md`         | Section 4.7, PYTHON-14, delivery: `noqa` and `pylint` forms in `jccs-python` 1.3.0 (was 1.1.0)    |
+| `24-cpp-addon.md`            | Section 11.3, CPP-25, delivery: `NOLINT` forms in `jccs-cpp` 1.2.0 (was 1.1.0)                |
+| `27-typescript-addon.md`     | Section 11.3, TS-15: ESLint forms in `jccs-typescript` 1.1.0 with JCCS 3.5.0 (2026-12-15)      |
+| `README.md` (plans index)    | Row of this plan: version 3.5.0 (2026-12-15)                                                  |
 | `README.md` (plans index)    | Row of this plan                                                                              |
 
 ## 17. Decisions
@@ -665,7 +746,8 @@ Updated on 2026-12-11 with this plan:
 | `SUP-19` | Configuration              | `[suppressions]` section (`policy`, `native`, `unused`), project-only; `[rule:<id>] suppressible = false` tightens                                                                                      | accepted |
 | `SUP-20` | Default policy             | `allow` when unset                                                                                                                                                                                      | accepted |
 | `SUP-21` | Epitech preset             | `forbid`, `native = none`, directives reported as ignored                                                                                                                                               | accepted |
-| `SUP-22` | Release                    | JCCS 3.1.0, every changed format bumped once against 3.0.0 (section 12.1); addons declare native forms in 1.1.0                                                                                         | accepted |
+| `SUP-22` | Release                    | JCCS 3.5.0 (re-targeted from 3.1.0), formats bumped once against 3.4.0 (section 12.1); addons released together                                                                                         | accepted |
+| `SUP-23` | Unused-directive fixer     | Unsafe fixer `jccs:remove_unused_suppression` on `jccs/unused-suppression`, shipped in 3.5.0 (section 9.4)                                                  | accepted |
 
 ## 18. Invariants and limits
 
@@ -685,11 +767,23 @@ LIMIT:     adding a native comment (`# noqa`) changes the fingerprint of the lin
 LIMIT:     clang-tidy globs and pylint block-scoped `disable` are not honoured.
 LIMIT:     unused detection on partial runs covers only the analysed files.
 LIMIT:     no path-scoped policy: a project cannot allow directives in `tests/` only.
+LIMIT:     the unused-directive fixer is not offered for a block comment that holds other text than the directive.
 LIMIT:     GitHub code scanning's treatment of SARIF `suppressions` is not verified; results stay in the file.
-TODO:      unsafe fixer that removes unused JCCS directives (`RUF100 --fix` model), after this plan.
 TODO:      `[override:<glob>]` support for `[suppressions] policy` if users ask for it.
+LIMIT:     a name list wrapped over several line comments is read on its first line only (a wrapped list in one
+           block comment is read whole since the lift of 2026-12-15, IDEAS 1.10, with the separator as a regex).
+LIMIT:     the hygiene diagnostics are left out of the regression check of the fix engine (plan 28, C3): the directives
+           are verified by `_directives_kept` instead, so a fix that leaves a directive unused is accepted.
+TODO:      the parsed directives are not stored in the result cache (section 7.7): a cached run reads them again from
+           the files that hold `jccs` or a native marker (the pre-scan keeps it cheap).
+TODO:      the warning of section 5.2 is not given by `jccs addons --test` (a pattern that does not compile is already
+           refused when the manifest loads); the examples of each form (`NativeExample`, IDEAS 1.9) are its test cases.
 
 ## 19. Open questions
 
-None. Decided on 2026-12-11: delivery in 3.1.0 (SUP-22), `epitech` preset `forbid` with every directive reported
-(SUP-21), default policy `allow` (SUP-20), manual review items suppressible inline (SUP-11).
+Decided on 2026-12-11: `epitech` preset `forbid` with every directive reported (SUP-21), default policy `allow`
+(SUP-20), manual review items suppressible inline (SUP-11). Re-targeted on 2026-12-15: delivery in 3.5.0 with the
+three addons (SUP-22).
+
+None. Closed on 2026-12-15: the unsafe fixer that removes unused JCCS directives ships in 3.5.0 (SUP-23,
+section 9.4).

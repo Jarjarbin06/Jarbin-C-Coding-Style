@@ -63,6 +63,8 @@ jccs check
 [x] --no-history - Do not record this run in the history (2.2.0)
 [x] --ruleset <[language=]set> - Ruleset of a language for this run, repeatable (epitech, linux, gnu for C) (3.0.0)
 [x] -R, --only / -S, --override with qualified rule IDs (jccs:epitech/functions/*) or codes; bare 2.x IDs refused (3.0.0)
+[x] --show-suppressed - Also list the findings an inline directive (jccs: or an honoured native form) suppresses, with its reason; they never count (3.5.0)
+[x] --no-suppressions - Honour no inline suppression directive: every finding counts (audits); the run is not recorded in the history (3.5.0)
 
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
@@ -131,6 +133,8 @@ jccs watch
 [x] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
 [x] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
 [x] --ruleset <[language=]set> - Ruleset of a language for every run, repeatable (3.0.0)
+[x] --show-suppressed - List the suppressed findings of each run, with their directive (3.5.0)
+[x] --no-suppressions - Every run honours no inline suppression directive; the runs are not recorded in the history (3.5.0)
 
 jccs explain
 [x] <code> - Rule code, qualified rule ID, alias, check selector or internal code (2.2.0; qualified IDs since 3.0.0)
@@ -203,6 +207,7 @@ jccs ui
 [x] --no-mouse - Disable mouse support (2.2.0)
 [x] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
 [x] --ruleset <[language=]set> - Ruleset of a language for the session, repeatable (3.0.0)
+[x] --no-suppressions - Every check of the session honours no inline suppression directive; its runs are not recorded in the history (3.5.0)
 
 jccs prompt
 [x] --shell <bash|zsh|fish|p10k> - Print the prompt snippet for this shell (2.2.0)

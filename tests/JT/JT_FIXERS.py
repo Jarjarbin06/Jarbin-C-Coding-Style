@@ -15,6 +15,7 @@ from .FIXERS.JT_FIXERS_JCCS_Scope import JTT_JCCS_FIXERS_Scope
 from .FIXERS.JT_FIXERS_JCCS_MultiFile import JTT_JCCS_FIXERS_MultiFile
 from .FIXERS.JT_FIXERS_JCCS_Movers import JTT_JCCS_FIXERS_Movers
 from .FIXERS.JT_FIXERS_JCCS_Rewrites import JTT_JCCS_FIXERS_Rewrites
+from .FIXERS.JT_FIXERS_JCCS_Suppressions import JTT_JCCS_FIXERS_Suppressions
 
 
 # ---------------------------------------------------------------------------

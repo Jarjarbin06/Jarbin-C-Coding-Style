@@ -4,9 +4,9 @@ Code:    addons/jccs-typescript/
 Plans:   03-rule-system.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 25-inline-suppression.md, 26-check-speed.md, 28-fix-coverage.md
-Checked: 2026-12-13
-Status:  partial (1.0.0 implemented, M0 to M6; left: the real-world corpus gate TS-28, `scripts/corpus.py` not
-         written; the native ESLint forms of 1.1.0, M7)
+Checked: 2026-12-15
+Status:  partial (1.0.0 implemented, M0 to M6; M7, the native ESLint forms of 1.1.0, done 2026-12-15; left: the
+         real-world corpus gate TS-28, `scripts/corpus.py` not written)
 Version: jccs-typescript 1.0.0 (after JCCS 3.4.0)
 Prefix:  TS-
 
@@ -1253,8 +1253,8 @@ Inline suppression is a JCCS feature for every language, decided by plan 25; thi
 (`// jccs: ignore[TSGOOGLE-K20] -- <reason>`) works in TypeScript files through the `comment` tokens of the lexer,
 with no addon change.
 
-`jccs-typescript` 1.1.0 depends on the JCCS release that ships plan 25, calls `jccs_api.require(...)` with its
-revision and declares the ESLint forms (tool `eslint`) with `NativeSuppression`:
+`jccs-typescript` 1.1.0 depends on `jarbin-c-coding-style>=3.5,<4` (JCCS 3.5.0 ships plan 25), calls
+`jccs_api.require(2)` and declares the ESLint forms (tool `eslint`) with `NativeSuppression`:
 
 | Form                                                                               | Scope                           | Names resolved through                                                           |
 |------------------------------------------------------------------------------------|---------------------------------|----------------------------------------------------------------------------------|
@@ -1368,7 +1368,7 @@ serial cold time and the peak memory are recorded per milestone, as plan 26 did 
 | M4        | Batch 2: variables, classes, functions, literals, control structures, other features, type system, Do's and Don'ts, More on Functions; facts, module index, PROJECT primitives     | M3         | no               |
 | M5        | Unsafe fixers, presets, settings, errors, self-test                                                                                                                                | M4         | no               |
 | M6        | Manual review items, rule pages, README, CHANGELOG, performance check; release `jccs-typescript` 1.0.0 (`jarbin-c-coding-style>=3.4,<4`)                                           | M5         | yes              |
-| M7        | Native ESLint forms of section 11.3 after plan 25 ships; release 1.1.0                                                                                                             | M6         | yes              |
+| M7        | Native ESLint forms of section 11.3 with JCCS 3.5.0; release 1.1.0                                                                                                                 | M6         | yes              |
 
 Each milestone leaves the addon suite and `make tests` green.
 
