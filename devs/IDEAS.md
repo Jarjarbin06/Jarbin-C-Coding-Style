@@ -14,8 +14,8 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 1.1  | `--baseline <path>`                              | Leftover   | M    | 3 days     |
 | 1.2  | `--timeout <seconds>`                            | Leftover   | S    | 1 day      |
 | 1.3  | Real-world corpus gate                           | Leftover   | M    | 3 days     |
-| 1.4  | Unsafe fixer removing unused JCCS directives     | Leftover   | S    | 1.5 days   |
-| 1.5  | ESLint native suppressions, ESLint parity suite  | Leftover   | M    | 4 days     |
+| 1.4  | Unused-directive fixer (moved to plan 25)        | Leftover   | -    | plan 25    |
+| 1.5  | ESLint parity suite (forms move to plan 25)      | Leftover   | M    | 2 days     |
 | 1.6  | C parser reads type names                        | Leftover   | M    | 3 days     |
 | 1.7  | Cross-file call index for Python (N803)          | Leftover   | M    | 3 days     |
 | 2.1  | Diff mode: `--changed`, `--since <ref>`          | Team / CI  | M    | 3 days     |
@@ -30,11 +30,12 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 4.1  | `jccs-shell` addon                               | Languages  | L    | 10 days    |
 | 4.2  | `jccs-php` addon (PSR-12, Laravel)               | Languages  | L    | 15 days    |
 | 4.3  | `jccs-rust` addon                                | Languages  | L    | 12 days    |
-| 4.4  | Epitech rulesets for other languages             | Languages  | M    | 5 days     |
+| 4.4  | `epitech` rulesets for the existing addons       | Languages  | M    | 5 days     |
 | 4.5  | MISRA-C / CERT-C subset                          | Languages  | L    | 15 days    |
 | 4.6  | `jccs-haskell` addon                             | Languages  | L    | 14 days    |
 | 4.7  | `jccs-asm` addon (x86_64 NASM)                   | Languages  | L    | 6 days     |
 | 4.8  | `jccs-web` addon (HTML, CSS)                     | Languages  | L    | 8 days     |
+| 4.9  | JavaScript files in `jccs-typescript`            | Languages  | M    | 3 days     |
 | 5.1  | `jccs format`                                    | Fixes      | L    | 8 days     |
 | 5.2  | Import clang-format / Prettier / ESLint configs  | Fixes      | M    | 4 days     |
 | 5.3  | Fixer fuzzing and mutation tests                 | Fixes      | M    | 4 days     |
@@ -46,10 +47,14 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 7.2  | `jccs addons new <name>`                         | Addons     | S    | 1.5 days   |
 | 7.3  | Declarative AST pattern rules                    | Addons     | L    | 8 days     |
 | 8.1  | Benchmark harness (PERF-01)                      | Quality    | S    | 2 days     |
-| 8.2  | `RELEASING.md` and release skill update          | Quality    | S    | 0.5 day    |
+| 8.3  | Install diagnostics (shadowed `jccs`, ui hint)   | Quality    | S    | 1 day      |
 
-Total: about 193 working days. Suggested order: 2.2, 1.1, 2.1, 8.2, 8.1, 1.3, 5.3, 3.2, 3.1, 4.2; the rest on
-demand. For Epitech students, the language order is 4.6 (Haskell), 4.7 (ASM), 4.3 (Rust), 4.1 (shell), 4.8 (web).
+Total: about 184 working days (open ideas only; done ideas are listed at the end).
+
+- Quick wins (short and useful, about 6 days together): 2.2, 1.2, 3.4, 2.4, 8.3.
+- Suggested order: 2.2, 1.1, 2.1, 8.3, 8.1, 1.3, 5.3, 3.2, 3.1, 4.2; the rest on demand.
+- For Epitech students, the language order is 4.6 (Haskell), 4.7 (ASM), 4.9 (JavaScript), 4.3 (Rust), 4.1 (shell),
+  4.8 (web), with 4.4 (`epitech` rulesets) when the official guides are at hand.
 
 Languages already covered for Epitech students: C (PGE), C++ (PGE), Python (PGE and Bachelor), TypeScript
 (Bachelor). The Epitech languages below were found on 2026-12-15 in the public course catalogues; the course codes
@@ -98,20 +103,23 @@ come from them and may change per intake year.
 - What: an unsafe fix that deletes a `jccs: ignore[...]` directive (or one of its codes) that suppressed nothing in
   this run, like `ruff --fix` with RUF100.
 - Why: unused directives pile up after refactors and hide future findings.
-- How: the suppression layer already knows which directives matched; report the unused ones as findings of a new
-  core rule, and add a fixer that removes the code, the whole directive, or the whole comment line when it becomes
-  empty. Unsafe because the directive may be meant for another JCCS configuration.
+- Status: moved into plan 25 on 2026-12-15 (SUP-23, section 9.4), shipped with JCCS 3.5.0.
+- How: plan 25 reports unused selectors as `jccs/unused-suppression` with their span; add a fixer that removes the code,
+  the whole directive, or the whole comment line when it becomes empty. Unsafe because the directive may be meant for
+  another JCCS configuration.
 - Open points: only when the run checked every rule the directive names (with `--select`, a directive may look
   unused).
 
-### 1.5 ESLint native suppressions and ESLint parity suite (M, 4 days)
+### 1.5 ESLint parity suite (M, 2 days)
 
 - What: jccs-typescript 1.1.0 reads `// eslint-disable-next-line rule`, `/* eslint-disable */` blocks and
   `// eslint-disable-line`, mapped to JCCS codes through a table; plus the parity suite of plan 27 section 13.1.
 - Why: TS projects already carry ESLint directives; without them, migrating to JCCS reports what the team already
   decided to accept.
-- How: reuse the native-form mechanism of jccs-python (`# noqa`) from plan 25; the mapping table lives with the
-  rule definitions (one `eslint:` field). The parity suite runs ESLint on the rule examples and compares.
+- Depends on: plan 25 (JCCS 3.5.0), which now ships the ESLint forms in `jccs-typescript` 1.1.0 (plan 25 §6.3,
+  plan 27 §11.3); what is left here is the ESLint parity suite only.
+- How: the `names` table of the ESLint forms (plan 27 §11.3). The parity suite runs ESLint on the rule examples and
+  compares.
 - Open points: ESLint rules with no JCCS equivalent are ignored with an info diagnostic, never an error.
 
 ### 1.6 C parser reads type names (M, 3 days)
@@ -258,12 +266,18 @@ come from them and may change per intake year.
   (read `max_width`, `tab_spaces`, `hard_tabs` like the `.editorconfig` idea 3.4). Go stays out: `gofmt` is enough
   and Epitech does not teach it.
 
-### 4.4 Epitech rulesets for other languages (M, 5 days)
+### 4.4 `epitech` rulesets for the existing addons (M, 5 days)
 
-- What: Epitech coding-style rulesets for the languages that have an official Epitech guide (check which exist:
-  Haskell, C++).
-- Why: the C ruleset is the reason students use JCCS; the same audience writes other languages in later years.
-- Open points: needs the official PDFs; rulesets stay per addon, never mixed (addon decision).
+- What: an `epitech` ruleset in the addons that have none today: jccs-cpp (rulesets `core`, `google`), jccs-python
+  (`pep8`, `pep257`, `google`), jccs-typescript (`core`, `google`). Each one maps the official Epitech guide of the
+  language to existing primitives first, and adds primitives only for the rules left.
+- Why: the C ruleset is the reason students use JCCS; the same students write C++ and Python in the PGE and Python
+  and TypeScript in the Bachelor, and are graded on the school's rules, not Google's or PEP 8.
+- How: one ruleset folder per addon, rule codes with the addon's Epitech prefix, rule examples and rule pages as
+  for the other rulesets; the Epitech header rules reuse the C header placeholders of 3.4.0. The Haskell ruleset
+  belongs to 4.6.
+- Open points: needs the official PDFs (intranet) for each language and year; rulesets stay per addon, never mixed
+  (addon decision); estimate is for one addon, about 2 more days per extra addon.
 
 ### 4.5 MISRA-C / CERT-C subset (L, 15 days)
 
@@ -317,8 +331,7 @@ come from them and may change per intake year.
 ### 4.8 `jccs-web` addon, HTML and CSS (L, 8 days)
 
 - What: HTML and CSS (and SCSS later) with a `core` ruleset (Google HTML/CSS Style Guide) and an `epitech` ruleset
-  for the web projects of the Bachelor and the PGE web modules. JavaScript stays in `jccs-typescript` (check that its
-  frontend claims `.js`, `.mjs`, `.cjs`; extend it if not).
+  for the web projects of the Bachelor and the PGE web modules. JavaScript goes to `jccs-typescript` (4.9).
 - Why: web projects (JobBoard and the Bachelor web modules) mix HTML, CSS and JS; students only have Prettier,
   which formats but never explains. Accessibility basics are also graded.
 - Rules: HTML: lowercase tags and attributes, double quotes, `lang` on `<html>`, `alt` on `<img>`, `<label>` for
@@ -331,7 +344,21 @@ come from them and may change per intake year.
   void elements, `<script>` and `<style>` bodies handed to the TS and CSS frontends with line offsets); a CSS
   tokenizer and rule-block parser. Template languages (Blade, JSX already in TS, Vue, Twig) out of scope.
 - Open points: embedded `<style>` / `<script>` findings mapped back to the HTML file; `.vue` single-file components
-  later.
+  later; `<script>` bodies need 4.9 first.
+
+### 4.9 JavaScript files in `jccs-typescript` (M, 3 days)
+
+- What: `jccs-typescript` also claims `*.js`, `*.mjs`, `*.cjs` and `*.jsx` as their own file kinds, parsed by the
+  same frontend without type syntax, with the rules that make sense without types (layout, naming, `var`, equality,
+  braces, JSDoc). Today it claims only `*.ts`, `*.mts`, `*.cts`, `*.d.ts` (and variants) and `*.tsx`; `.js` names
+  appear only in module resolution (`constants.py`, `facts.py`).
+- Why: the Bachelor web projects and many Epitech side projects are plain JavaScript; checked today by nothing in
+  JCCS. The parser already handles a superset of JavaScript.
+- How: new kinds and globs in `constants.py` and `addon.py`; the parser refuses type annotations in a JS kind (a
+  syntax error, as `tsc --checkJs` would say); each rule declares which kinds it checks (type rules skip JS);
+  `allowJs` / `checkJs` of `tsconfig.json` decide whether JS files of a TS project are checked; rule examples in JS.
+- Open points: CommonJS `require` / `module.exports` in the module index; a JS-only project without `tsconfig.json`
+  (`jsconfig.json` read the same way); ESLint `env` globals (`browser`, `node`) for the undefined-name rules.
 
 ## 5. Fixes and formatting
 
@@ -396,7 +423,7 @@ come from them and may change per intake year.
 
 - What: `jccs addons search <word>` reads a JSON index (a file in a public repository, no server) listing community
   addons, their PyPI names and the addon API versions they support.
-- Why: discoverability of addons beyond the official four.
+- Why: discoverability of addons beyond the three official ones (python, cpp, typescript).
 - How: index schema with version; install still goes through pip; a clear warning that third-party code is not
   reviewed.
 
@@ -425,8 +452,25 @@ come from them and may change per intake year.
 - Why: plan 26 TODO; speed regressions are found by chance today.
 - How: reuse the plan 26 measurement scripts; median of several runs; JSON results.
 
-### 8.2 `RELEASING.md` and release skill update (S, 0.5 day)
+### 8.3 Install diagnostics (S, 1 day)
 
-- What: document the J8 hook bypass (`--no-verify` when the pre-commit hook blocks the release commit) and use
-  absolute paths instead of `$TMPDIR` for rows that leave the sandbox (`gh` release notes).
-- Why: both hit during the 3.4.0 release.
+- What: three changes seen on a user machine (2026-12-14, `jccs ui` said textual was missing although it was
+  injected): the `jccs ui` error names the interpreter that looked for textual (`sys.executable`); the install hint
+  says when the installer is unknown instead of always printing `pipx inject` (`install_command()` in
+  `sources/subcommands/ui/handler.py`); `jccs doctor` reports several `jccs` on the `PATH`, a launcher whose
+  interpreter is not the running one, and a pipx venv whose `jccs` link is missing.
+- Why: a second install (`pip install --user`) shadowed the pipx one; the hint sent the user to the wrong venv twice.
+- How: `shutil.which` over each `PATH` entry, shebang read of each hit, compared with `sys.executable`; JarTests in
+  APPLICATION (`run_main` with a fake `PATH`); docs in `docs/troubleshooting.md` (real message) and the doctor page.
+
+## Done
+
+| #    | Idea                                    | Done       | Where                                                       |
+|------|-----------------------------------------|------------|-------------------------------------------------------------|
+| 8.2  | `RELEASING.md` and release skill update | 2026-12-15 | `devs/RELEASING.md`, `.claude/skills/release/SKILL.md`      |
+
+- 8.2: every problem of the 3.4.0 release is now a check: stale staged entries (P1, J8); tests that hard-code the
+  version, the API revision or a rule count (new row J2b); the rule for a blocking pre-commit hook (`--no-verify`
+  only for a check J7 already passed); `/tmp` instead of `$TMPDIR` for files shared between steps and for the
+  skill's state file; the single-launcher check after J18; A7 pinned to the JCCS of the same run with `--refresh`;
+  A9 with `pipx inject --force` and the exact version; new troubleshooting rows.

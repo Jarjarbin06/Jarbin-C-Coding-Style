@@ -3,8 +3,8 @@
 Code:    addons/jccs-python/
 Plans:   18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          25-inline-suppression.md, 28-fix-coverage.md
-Checked: 2026-12-13
-Status:  partial (1.0.0 implemented; step 7, native suppression forms of 1.1.0, left)
+Checked: 2026-12-15
+Status:  partial (1.0.0 implemented; step 7, native suppression forms of 1.3.0 with JCCS 3.5.0, left)
 Version: jccs-python 1.0.0
 Prefix:  PYTHON-
 
@@ -44,7 +44,7 @@ Out of scope (PYTHON-15):
 | Google 2.1 Lint (running pylint)                                                                 | The guide asks for a tool run, not a property of the code                                                  |
 | Notebooks (`*.ipynb`)                                                                            | JSON container; cells are not a file of one language (LIMIT of plan 20); out of the 1.x series (PYTHON-03) |
 | Cross-file rules (import cycles, public API of a package)                                        | No guide rule needs them; facts and link stay empty in 1.0.0 (PYTHON-18)                                   |
-| Designing inline suppression                                                                     | JCCS core feature, 3.1.0 (plan 25); native forms declared in 1.1.0 (section 4.7, PYTHON-14)                |
+| Designing inline suppression                                                                     | JCCS core feature, 3.5.0 (plan 25); native forms declared in 1.3.0 (section 4.7, PYTHON-14)                |
 | Embedded languages (SQL in strings, doctest code)                                                | One language per file (plan 20, LIMIT)                                                                     |
 
 ## 2. Distribution and layout
@@ -292,13 +292,13 @@ standard library.
 
 ### 4.7 Inline suppression
 
-Inline suppression is a JCCS core feature for every language, decided by plan 25 and shipped in JCCS 3.1.0; this
-plan does not design it (PYTHON-14). `jccs-python` 1.0.0 depends on `jarbin-c-coding-style>=3.0,<4` and works with JCCS
-3.0.0 without inline suppression: it declares `comment_syntax = ("#",)` and no native form. In 3.1.0 the JCCS form
-(`# jccs: ignore[PYPEP8-E501] -- <reason>`) works in Python files through the comment tokens of section 4.2, with no
-addon change.
+Inline suppression is a JCCS core feature for every language, decided by plan 25 and shipping in JCCS 3.5.0
+(re-targeted from 3.1.0 on 2026-12-15); this plan does not design it (PYTHON-14). `jccs-python` 1.0.0 depends on
+`jarbin-c-coding-style>=3.0,<4` and works with JCCS 3.0.0 without inline suppression: it declares
+`comment_syntax = ("#",)` and no native form. In 3.5.0 the JCCS form (`# jccs: ignore[PYPEP8-E501] -- <reason>`)
+works in Python files through the comment tokens of section 4.2, with no addon change.
 
-`jccs-python` 1.1.0 depends on `jarbin-c-coding-style>=3.1,<4`, calls `jccs_api.require(1)` and declares the native
+`jccs-python` 1.3.0 depends on `jarbin-c-coding-style>=3.5,<4`, calls `jccs_api.require(2)` and declares the native
 forms of plan 25 §6.3 with `NativeSuppression`:
 
 | Tool     | Form                                                       | Scope              | Names resolved through                                                                                                           |
@@ -314,7 +314,7 @@ forms of plan 25 §6.3 with `NativeSuppression`:
 - Bare `# noqa`, `# flake8: noqa`, `# pylint: disable=all` and a scoped own-line `disable` inside a block are
   recognised and never honoured (plan 25 §6.4); `# type: ignore` is never read.
 - Each project chooses the honoured tools with `[suppressions] native` (plan 25 §10.1); the presets of section 8.1
-  set `policy = allow` and `native = all` from 1.1.0.
+  set `policy = allow` and `native = all` from 1.3.0.
 - The `pylint_comment` exemption of `PYGOOGLE-L1` is a statement of Google 3.2 (such comments may exceed 80 columns),
   not a suppression: it holds in every version.
 
@@ -896,7 +896,7 @@ the target (`JT_RUNS_PYTHON_Performance`), loose enough to avoid timing flakines
 | 4    | `google` set and preset                                                                                                                                                 | `JT_RUNS_PYTHON_Guides`                       |
 | 5    | `pep257` set and preset; `relaxed`                                                                                                                                      | `JT_RUNS_PYTHON_Guides`                       |
 | 6    | Self-test, rule pages, README, CHANGELOG, performance check; release `jccs-python` 1.0.0 (`jarbin-c-coding-style>=3.0,<4`)                                              | `make tests`, `jccs addons --test python`     |
-| 7    | Native forms of section 4.7 (`noqa`, `pylint`), `jccs_api.require(1)`; presets with `[suppressions]`; release 1.1.0 (`>=3.1,<4`)                                        | `JT_RUNS_PYTHON_Suppression`                  |
+| 7    | Native forms of section 4.7 (`noqa`, `pylint`), `jccs_api.require(2)`; presets with `[suppressions]`; release 1.3.0 (`>=3.5,<4`)                                        | `JT_RUNS_PYTHON_Suppression`                  |
 
 ## 12. Decisions
 
@@ -915,7 +915,7 @@ the target (`JT_RUNS_PYTHON_Performance`), loose enough to avoid timing flakines
 | `PYTHON-11` | Settings             | Limits are rule arguments; `[addon:python]` holds `target_version`, `known_first_party`, `known_third_party`, `test_files`                                                                                                                                                         | implemented |
 | `PYTHON-12` | Presets              | `python:pep8`, `python:google`, `python:pep257`, `python:relaxed`; no `python:strict`; `[jccs] languages = python` (changed 2026-12-11)                                                                                                                                            | implemented |
 | `PYTHON-13` | Manual items         | Vanilla `manual_review`, which accepts every language in JCCS 3.0.0; no addon workaround                                                                                                                                                                                           | implemented |
-| `PYTHON-14` | Suppression          | JCCS core (plan 25, 3.1.0); 1.0.0 (`>=3.0`) has no native form; 1.1.0 (`>=3.1,<4`) declares `# noqa`, `# pylint: disable=`, enabled per project                                                                                                                                    | accepted    |
+| `PYTHON-14` | Suppression          | JCCS core (plan 25, 3.5.0); 1.0.0 (`>=3.0`) has no native form; 1.3.0 (`>=3.5,<4`) declares `# noqa`, `# pylint: disable=`, enabled per project                                                                                                                                    | accepted    |
 | `PYTHON-15` | Not shipped          | Tool checks a guide does not state are not shipped (section 7.6); syntax errors stay `jccs/syntax-error`                                                                                                                                                                           | implemented |
 | `PYTHON-16` | Self-test            | Six cases shipped with the distribution (section 9)                                                                                                                                                                                                                                | implemented |
 | `PYTHON-17` | Interpreter          | Frontend `version` carries the interpreter minor; results depend on it                                                                                                                                                                                                             | implemented |
@@ -960,14 +960,14 @@ LIMIT:     `docs_url` reaches the row of the rule in the page of its set, not it
            name or the heading anchor (PYTHON-30).
 LIMIT:     `primitives/code.py` keeps a module-level `lru_cache` of parsed code per text; it lives as long as the
            process (bounded by `CACHE_SIZE`).
-TODO:      native suppression forms in `jccs-python` 1.1.0, with JCCS 3.1.0 (section 4.7, plan 25).
+TODO:      native suppression forms in `jccs-python` 1.3.0, with JCCS 3.5.0 (section 4.7, plan 25).
 
 ## 14. Open questions
 
-None. Plan 25 maps tool names to rule codes; the native forms ship in 1.1.0 (section 4.7).
+None. Plan 25 maps tool names to rule codes; the native forms ship in 1.3.0 (section 4.7).
 
 Decided on 2026-12-11: JCCS 3.0.0 core gaps closed before the addons (PYTHON-01, PYTHON-13), `pep257` in 1.0.0 (PYTHON-08),
-exact-match aliases only (PYTHON-09), suppression in plan 25 (JCCS 3.1.0) with the tool forms `# noqa` and
-`# pylint: disable` declared in 1.1.0 and switched on or off by each project's `.JCCS/.jccs.ini` (PYTHON-14), W505
+exact-match aliases only (PYTHON-09), suppression in plan 25 (JCCS 3.5.0) with the tool forms `# noqa` and
+`# pylint: disable` declared in 1.3.0 and switched on or off by each project's `.JCCS/.jccs.ini` (PYTHON-14), W505
 active (PYTHON-21), line length defaults (PYTHON-22), no notebooks in 1.x (PYTHON-03), `target_version` from `requires-python`
 (PYTHON-20), Google test-file patterns (section 8.2), no `python:strict` preset (PYTHON-12).

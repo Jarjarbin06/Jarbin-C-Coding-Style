@@ -4,7 +4,7 @@ Code:    addons/jccs-cpp/
 Plans:   04-c-source-analysis.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          25-inline-suppression.md, 28-fix-coverage.md
-Checked: 2026-12-11
+Checked: 2026-12-15
 Status:  partial (left: real-world corpus and scripts/corpus.py, CPP-23, its test skipped;
          [files] of presets not rendered by jccs init, section 17)
 Version: jccs-cpp 1.0.0 (first release after JCCS 3.0.0)
@@ -33,7 +33,7 @@ In scope:
 | Presets       | `cpp:core`, `cpp:google`                                                                                               |
 | Configuration | `[addon:cpp]` keys                                                                                                     |
 | Quality       | Errors, self-test cases, JarTest suites, robustness corpus, performance targets, documentation                         |
-| Suppression   | Native `NOLINT` forms for the inline suppression of plan 25 (JCCS 3.1.0), in `jccs-cpp` 1.1.0 (section 11.3)           |
+| Suppression   | Native `NOLINT` forms for the inline suppression of plan 25 (JCCS 3.5.0), in `jccs-cpp` 1.2.0 (section 11.3)           |
 
 A ruleset never mixes conventions (CPP-10): `core` holds only rules the C++ Core Guidelines state, `google` only
 rules the Google C++ Style Guide states, and a future Epitech set would be a third, separate ruleset. A rule exists in
@@ -374,7 +374,7 @@ The addon relies on these JCCS 3.0.0 features, which JCCS ships before any langu
 | `manual_review` accepts every language (target `file`, and the common node kinds the frontend provides)                                                                                                             | Every `detection = manual` rule (section 7.1)               |
 | Generic primitives (`token_forbid`, `node_forbid`, `node_metric`, `naming`, `blank_lines`, ...) accept every language that provides the layer they need, with kinds validated against its vocabulary (plan 21 §4.2) | Reused wherever they fit (section 7.1); no `cpp:` duplicate |
 | A frontend receives the `[addon:<name>]` settings of its addon; they are part of its analysis cache keys                                                                                                            | The lexer reads `standard` (section 5.3)                    |
-| Inline suppression for every language (plan 25, JCCS 3.1.0; not needed by 1.0.0)                                                                                                                                    | Native forms declared in 1.1.0 (section 11.3)               |
+| Inline suppression for every language (plan 25, JCCS 3.5.0; not needed by 1.0.0)                                                                                                                                    | Native forms declared in 1.2.0 (section 11.3)               |
 | `--unsafe-fixes` stays proposed (FIX-08)                                                                                                                                                                            | Unsafe fixes of section 8 are listed, never applied         |
 
 ## 7. Primitives
@@ -845,13 +845,13 @@ Not keys, and why:
 
 ### 11.3 Inline suppression
 
-Inline suppression is a JCCS feature for every language, decided by plan 25 and shipped in JCCS 3.1.0; this addon
-does not design it (CPP-25). `jccs-cpp` 1.0.0 depends on `jarbin-c-coding-style>=3.0,<4` and works with JCCS 3.0.0
-without inline suppression: it declares `comment_syntax = ("//",)` and no native form. In 3.1.0 the JCCS form
-(`// jccs: ignore[CPPCORE-ES47] -- <reason>`) works in C++ files through the `//` and `/* */` comment tokens of the
-lexer, with no addon change.
+Inline suppression is a JCCS feature for every language, decided by plan 25 and shipping in JCCS 3.5.0
+(re-targeted from 3.1.0 on 2026-12-15); this addon does not design it (CPP-25). `jccs-cpp` 1.0.0 depends on
+`jarbin-c-coding-style>=3.0,<4` and works with JCCS 3.0.0 without inline suppression: it declares
+`comment_syntax = ("//",)` and no native form. In 3.5.0 the JCCS form (`// jccs: ignore[CPPCORE-ES47] -- <reason>`)
+works in C++ files through the `//` and `/* */` comment tokens of the lexer, with no addon change.
 
-`jccs-cpp` 1.1.0 depends on `jarbin-c-coding-style>=3.1,<4`, calls `jccs_api.require(1)` and declares the clang-tidy
+`jccs-cpp` 1.2.0 depends on `jarbin-c-coding-style>=3.5,<4`, calls `jccs_api.require(2)` and declares the clang-tidy
 forms of plan 25 §6.3 with `NativeSuppression` (tool `clang-tidy`):
 
 | Form                                                 | Scope                           | Names resolved through                                               |
@@ -865,7 +865,7 @@ forms of plan 25 §6.3 with `NativeSuppression` (tool `clang-tidy`):
 - Bare `NOLINT`, `NOLINTNEXTLINE`, `NOLINTBEGIN` and glob lists (`NOLINT(google-*)`) are recognised and never
   honoured (plan 25 §6.4).
 - Each project chooses the honoured tools with `[suppressions] native` (plan 25 §10.1); the presets of section 11.1
-  set `policy = allow` and `native = all` from 1.1.0.
+  set `policy = allow` and `native = all` from 1.2.0.
 
 ## 12. Errors and self-test
 
@@ -949,7 +949,7 @@ Measured on the real-world corpus by `scripts/corpus.py --bench`; per-rule time 
 | M4        | Batch 2: classes, expressions, enumerations, scoping, other features of both sets; PROJECT primitives                                                          | M3         | no               |
 | M5        | Unsafe fixers, presets, settings, errors, self-test                                                                                                            | M4         | no               |
 | M6        | Manual review items, rule pages, README, CHANGELOG; release `jccs-cpp` 1.0.0                                                                                   | M0, M5     | yes              |
-| M7        | JCCS 3.1.0: `NOLINT` forms of section 11.3, `jccs_api.require(1)`, presets with `[suppressions]`; release `jccs-cpp` 1.1.0                                     | M6         | yes              |
+| M7        | JCCS 3.5.0: `NOLINT` forms of section 11.3, `jccs_api.require(2)`, presets with `[suppressions]`; release `jccs-cpp` 1.2.0                                     | M6         | yes              |
 
 Each milestone leaves the addon suite and `make tests` green.
 
@@ -981,7 +981,7 @@ Each milestone leaves the addon suite and `make tests` green.
 | `CPP-22` | Guide snapshots        | `[standard] version` is the date the guide was read; both guides re-read before each minor release                                                                                                           | implemented |
 | `CPP-23` | Robustness gate        | Real-world corpus: no analysis error, lossless, at most 1 % of significant tokens in error nodes                                                                                                             | accepted |
 | `CPP-24` | Scope of 1.0.0         | Every rule of both rulesets ships in 1.0.0: automatic, heuristic (review items) and manual                                                                                                                   | implemented |
-| `CPP-25` | Inline suppression     | Designed by plan 25 (JCCS 3.1.0); 1.0.0 (`>=3.0,<4`) declares `comment_syntax` only; 1.1.0 (`>=3.1,<4`) declares the `NOLINT` forms, enabled per project                                                     | accepted |
+| `CPP-25` | Inline suppression     | Designed by plan 25 (JCCS 3.5.0); 1.0.0 (`>=3.0,<4`) declares `comment_syntax` only; 1.2.0 (`>=3.5,<4`) declares the `NOLINT` forms, enabled per project                                                     | accepted |
 | `CPP-26` | `CPPGOOGLE-H5` includes      | Project includes are checked with the `quoted_project` form the guide states (deviation reported in phase 2)                                                                             | implemented |
 | `CPP-27` | `CPPGOOGLE-X7` checks       | The rule is split into checks of the statements of its guide section (deviation reported in phase 2)                                                                                     | implemented |
 | `CPP-28` | `CPPGOOGLE-X13`             | No Elvis operator (`?:` GNU extension) check: the guide does not state it                                                                                                                | implemented |
@@ -1018,4 +1018,4 @@ TODO:      `scripts/corpus.py`, the real-world corpus gate (CPP-23), and `JT_RUN
 
 None: decided on 2026-12-11 (hand-written frontend, C++20 by default, `core` naming defaults, every rule in 1.0.0,
 exact aliases only, `*.h` through presets without an `init` prompt, no Epitech set without an official source, JCCS
-prerequisites in 3.0.0, inline suppression in plan 25 with JCCS 3.1.0 and `NOLINT` forms in `jccs-cpp` 1.1.0).
+prerequisites in 3.0.0, inline suppression in plan 25 with JCCS 3.5.0 and `NOLINT` forms in `jccs-cpp` 1.2.0).
