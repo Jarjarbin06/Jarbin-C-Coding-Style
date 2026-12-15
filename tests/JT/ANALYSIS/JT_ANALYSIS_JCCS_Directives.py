@@ -153,15 +153,20 @@ def JT_directive_malformed_is_reported() -> None:
 
 def JT_directive_prose_is_not_a_directive() -> None:
     """
-        A comment where `jccs` is not at the start of the body, or is followed by another word, is prose.
+        A comment where `jccs` is not at the start of the body, or is followed by another word, is prose, also when
+        the body starts with the word `JCCS` and a sentence; `jccs ignore[...]` without its colon is a malformed
+        directive.
 
         Returns
         ----------
         None
             Nothing.
     """
-    found: DirectiveFile = _c("x; // see jccs: ignore[C-F4]\ny; // jccsfoo\nz; // the jccs tool\n")
+    found: DirectiveFile = _c("x; // see jccs: ignore[C-F4]\ny; // jccsfoo\nz; // the jccs tool\n// JCCS modules the forkserver imports [once]\n"
+                              "/* JCCS reads the file */\n")
     Assertion.eq((found.directives, found.problems), ((), ()), "prose was read as a directive")
+    typo: DirectiveFile = _c("int a; // jccs ignore[C-F4] -- legacy\n")
+    Assertion.eq(_messages(typo), ["malformed jccs directive"], "a directive without its colon was not reported")
 
 
 # ---------------------------------------------------------------------------

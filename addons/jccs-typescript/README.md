@@ -3,7 +3,7 @@
 The official **TypeScript** addon of **JCCS**: the language `typescript`, checked against the **Google TypeScript
 Style Guide** (ruleset `google`, the default) or the written guidance of the **TypeScript** team (ruleset `core`). Its
 frontend is a hand-written lexer and parser in pure **Python**: no **Node.js**, no `tsc`, no native dependency. It
-requires **JCCS** 3.4 or later (`jarbin-c-coding-style>=3.4,<4`) and **Python** 3.12 or later.
+requires **JCCS** 3.5 or later (`jarbin-c-coding-style>=3.5,<4`) and **Python** 3.12 or later.
 
 ## Contents
 

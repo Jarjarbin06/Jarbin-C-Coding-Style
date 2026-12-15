@@ -2,7 +2,7 @@
 
 The official **Python** addon of **JCCS**: the language `python` on the standard `tokenize` and `ast` modules, and
 three rulesets that each hold only what their own guide states: **PEP 8**, the **Google Python Style Guide** and
-**PEP 257**. It requires **JCCS** 3.4 or later (`jarbin-c-coding-style>=3.4,<4`) and **Python** 3.12 or later.
+**PEP 257**. It requires **JCCS** 3.5 or later (`jarbin-c-coding-style>=3.5,<4`) and **Python** 3.12 or later.
 
 ## Contents
 

@@ -59,8 +59,9 @@ The two `C-F2` diagnostics of `lookupValue` (its case, and its review item) no l
 keeps them visible in the totals. A suppressed finding is never fixed by `jccs check --fix`.
 
 A directive is the body of one comment: `jccs:`, a verb, the selectors between `[` and `]` (no space before `[`),
-then an optional `-- <reason>`. `jccs` and the verbs match without regard to case. A comment that starts with `jccs:`
-but does not parse is reported, never read as text.
+then an optional `-- <reason>`. `jccs` and the verbs match without regard to case. A comment that starts with
+`jccs:`, or with `jccs ignore[` and no colon, but does not parse is reported, never read as text; a sentence that
+starts with the word `JCCS` is a plain comment.
 
 ## Choose the scope
 

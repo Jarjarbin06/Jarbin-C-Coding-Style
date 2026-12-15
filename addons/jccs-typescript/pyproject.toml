@@ -1,6 +1,6 @@
 [project]
 name = "jccs-typescript"
-version = "1.0.0"
+version = "1.1.0"
 description = "Official TypeScript addon of JCCS: Google TypeScript Style Guide and TypeScript team guidance checks, with a pure-Python TypeScript frontend."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -11,7 +11,7 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = [
-    "jarbin-c-coding-style>=3.4,<4",
+    "jarbin-c-coding-style>=3.5,<4",
 ]
 
 [project.optional-dependencies]

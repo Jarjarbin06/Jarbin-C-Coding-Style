@@ -4,7 +4,7 @@ All notable changes to `jccs-python` are documented in this file. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-15
 
 ### Changed
 

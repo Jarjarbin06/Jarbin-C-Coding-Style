@@ -8,7 +8,7 @@ Plans:   03-rule-system.md, 05-configuration-system.md, 06-diagnostic-system.md,
          16-project-setup.md, 17-terminal-ui.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 26-check-speed.md, 27-typescript-addon.md, 28-fix-coverage.md
 Checked: 2026-12-15
-Status:  implemented (2026-12-15; TODO lines of section 18 left; release step 8 pending)
+Status:  implemented (released with JCCS 3.5.0 on 2026-12-15; TODO lines of section 18 left)
 Version: 3.5.0 (core), jccs-python 1.3.0, jccs-cpp 1.2.0, jccs-typescript 1.1.0
 Prefix:  SUP-
 
@@ -186,8 +186,10 @@ ws        = space or tab
   capitals.
 - Spaces are allowed after `jccs:` and around selectors; none between the verb and `[` (`ignore [C-F4]` is invalid,
   never a bare form: the clang-tidy trap of section 2.2 becomes an error, not a wider scope).
-- A comment whose body starts with `jccs` followed by `:` or a space and that does not parse is
-  `jccs/invalid-suppression`: typos are reported instead of being ignored as prose.
+- A comment whose body starts with `jccs` followed by `:`, or by a space and a word right before `[`
+  (`jccs ignore[C-F4]`), and that does not parse is `jccs/invalid-suppression`: typos are reported instead of being
+  ignored as prose. A sentence that starts with the word `JCCS` is prose (found by the 3.5.0 release hook on
+  `sources/constants.py`).
 
 ### 4.5 Examples per language
 

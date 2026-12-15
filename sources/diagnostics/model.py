@@ -27,6 +27,33 @@ def printable_text(text: str) -> str:
     return ESCAPED_BYTE_PATTERN.sub(lambda found: f"\\x{ord(found.group()) - 0xDC00:02x}", text)
 
 
+def _escaped(value: Any) -> bool:
+    """
+        Whether a diagnostic data value holds a string with a byte `printable_text` escapes; the cheap test, done for
+        every diagnostic, before any copy.
+
+        Parameters
+        ----------
+        value : Any
+            The value.
+
+        Returns
+        ----------
+        bool
+            True when a string of the value holds such a byte.
+    """
+    kind: type = type(value)
+    if kind is str:
+        return not value.isascii() and ESCAPED_BYTE_PATTERN.search(value) is not None
+    if kind is int or kind is float or kind is bool or value is None:
+        return False
+    if isinstance(value, (list, tuple)):
+        return any(_escaped(item) for item in value)
+    if isinstance(value, Mapping):
+        return any(_escaped(item) for item in value.values())
+    return False
+
+
 def _printable(value: Any) -> Any:
     """
         A diagnostic data value with `printable_text` applied to every string it holds (lists, tuples and mappings
@@ -185,12 +212,10 @@ class Diagnostic:
             None
                 Nothing.
         """
-        message: str = printable_text(self.message)
-        if message is not self.message:
-            object.__setattr__(self, "message", message)
-        data: Any = _printable(self.data)
-        if data is not self.data:
-            object.__setattr__(self, "data", data)
+        if not self.message.isascii():
+            object.__setattr__(self, "message", printable_text(self.message))
+        if self.data and _escaped(self.data):
+            object.__setattr__(self, "data", _printable(self.data))
 
     @property
     def is_manual(self) -> bool:

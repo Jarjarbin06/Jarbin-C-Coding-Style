@@ -11,9 +11,10 @@ from sources.enums import DirectiveVerb, NativeScope, NextLine, NativePosition, 
 # Form of the directives written with the JCCS grammar (the native forms of addons carry their tool name).
 JCCS_FORM: str = "jccs"
 
-# Start of a comment body that claims to be a JCCS directive: `jccs` then `:` or a space (plan 25, section 4.4); a
-# body that starts so and does not parse is reported, never read as prose.
-DIRECTIVE_CLAIM: re.Pattern[str] = re.compile(r"[ \t]*jccs(?=[ \t]*:|[ \t])", re.IGNORECASE)
+# Start of a comment body that claims to be a JCCS directive (plan 25, section 4.4): `jccs` then `:`, or `jccs`, a
+# space and a word right before `[` (`jccs ignore[C-F4]`, the colon forgotten); a body that starts so and does not
+# parse is reported, never read as prose. `JCCS reads the file` is prose.
+DIRECTIVE_CLAIM: re.Pattern[str] = re.compile(r"[ \t]*jccs(?=[ \t]*:|[ \t]+[A-Za-z][A-Za-z-]*\[)", re.IGNORECASE)
 
 # A JCCS directive: `jccs:` verb `[` selectors `]` and the rest of the segment (plan 25, section 4.1).
 DIRECTIVE_PATTERN: re.Pattern[str] = re.compile(r"[ \t]*jccs[ \t]*:[ \t]*(?P<verb>[A-Za-z][A-Za-z-]*)\[(?P<selectors>[^\]]*)\](?P<rest>.*)", re.IGNORECASE | re.DOTALL)
