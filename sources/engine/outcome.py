@@ -10,8 +10,9 @@ from sources.enums import Detection, ExitCode, SeverityLevel
 
 def counts_toward_failure(diagnostic: Diagnostic, fail_on: SeverityLevel, strict_heuristics: bool) -> bool:
     """
-        Whether a diagnostic counts toward failure: severity at or above `fail_on`, never for manual review
-        items nor informational internal codes, and for heuristic findings only with `strict_heuristics`.
+        Whether a diagnostic counts toward failure: severity at or above `fail_on`, never for suppressed
+        diagnostics (plan 25, SUP-13), manual review items nor informational internal codes, and for heuristic
+        findings only with `strict_heuristics`.
 
         Parameters
         ----------
@@ -27,7 +28,7 @@ def counts_toward_failure(diagnostic: Diagnostic, fail_on: SeverityLevel, strict
         bool
             True when it counts.
     """
-    if diagnostic.detection is Detection.MANUAL or diagnostic.rule_id in NEVER_COUNTED_CODES:
+    if diagnostic.suppressed is not None or diagnostic.detection is Detection.MANUAL or diagnostic.rule_id in NEVER_COUNTED_CODES:
         return False
     if diagnostic.review and not strict_heuristics:
         return False

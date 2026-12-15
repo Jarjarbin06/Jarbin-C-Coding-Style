@@ -5,8 +5,8 @@ Plans:   03-rule-system.md, 07-automatic-fixing.md, 09-performance.md, 11-testin
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 25-inline-suppression.md, 26-check-speed.md, 28-fix-coverage.md
 Checked: 2026-12-15
-Status:  partial (1.0.0 implemented, M0 to M6; left: the real-world corpus gate TS-28, `scripts/corpus.py` not
-         written; the native ESLint forms of 1.1.0, M7)
+Status:  partial (1.0.0 implemented, M0 to M6; M7, the native ESLint forms of 1.1.0, done 2026-12-15; left: the
+         real-world corpus gate TS-28, `scripts/corpus.py` not written)
 Version: jccs-typescript 1.0.0 (after JCCS 3.4.0)
 Prefix:  TS-
 

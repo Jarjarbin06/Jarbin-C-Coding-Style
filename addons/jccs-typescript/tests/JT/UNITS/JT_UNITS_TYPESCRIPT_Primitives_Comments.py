@@ -79,7 +79,8 @@ def JT_declared_primitives() -> None:
 
 def JT_block_comments() -> None:
     """
-        `/* */` comments on their own lines are reported; inline ones and JSDoc are not.
+        `/* */` comments on their own lines are reported; inline ones, JSDoc and tool pragmas (`/* eslint-disable x */`,
+        which ESLint reads in block comments only) are not.
 
         Returns
         ----------
@@ -88,6 +89,8 @@ def JT_block_comments() -> None:
     """
     text: str = "/* Own line. */\nf(/* name= */ 1);\nconst a = 1; /* trailing */\n/**\n * JSDoc.\n */\nconst b = 2;\n  /*\n   * Two lines.\n   */\n"
     Assertion.eq(positions(scan(TsCommentForm(), text, check="block_comments")), [(1, 1), (8, 3)], "block comments")
+    pragmas: str = "/* eslint-disable eqeqeq */\nconst c = d == 1;\n/* eslint-enable eqeqeq */\n/* tslint:disable */\n/* jccs: ignore-begin[TSGOOGLE-K20] */\n"
+    Assertion.eq(positions(scan(TsCommentForm(), pragmas, check="block_comments")), [], "tool pragmas reported")
 
 
 def JT_boxes() -> None:

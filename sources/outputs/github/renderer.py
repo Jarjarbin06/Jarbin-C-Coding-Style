@@ -3,6 +3,7 @@ from sources.diagnostics.model import Diagnostic
 from sources.engine.outcome import LimitsVerdict, limits_sentence
 from sources.enums import SeverityLevel
 from sources.outputs.report import ReportView
+from sources.outputs.terminal.renderer import suppression_line
 
 
 # GitHub annotation command of each severity (plan 06, section 3).
@@ -97,7 +98,8 @@ def render_github(view: ReportView, *, summary_only: bool, max_annotations: int 
     """
         Render GitHub Actions workflow annotations (plan 08, section 6): one command per diagnostic, most severe
         first, then a plain summary line. Every annotation is emitted; past the per-job limit a notice says that
-        GitHub only displays part of them.
+        GitHub only displays part of them. Suppressed diagnostics are never annotated (annotations are for findings to
+        act on); a `Suppressed:` line follows the summary when the run has suppressions (plan 25, section 8).
 
         Parameters
         ----------
@@ -134,6 +136,9 @@ def render_github(view: ReportView, *, summary_only: bool, max_annotations: int 
     counts: str = ", ".join(f"{count} {name}" for name, count in totals.items())
     fixed: str = f", {len(view.report.fixes)} fixed" if view.report.fixing else ""
     lines.append(f"jccs: {len(view.findings)} finding(s) ({counts}), {len(view.review_items)} to review{fixed}; {view.report.outcome.reason}")
+    suppression: str | None = suppression_line(view)
+    if suppression is not None:
+        lines.append(f"jccs: {suppression}")
     limits: LimitsVerdict | None = view.report.outcome.limits
     if limits is not None:
         command: str = "notice" if limits.passed else "error"

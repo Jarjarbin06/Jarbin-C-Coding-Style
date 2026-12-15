@@ -149,6 +149,9 @@ class ActivePlan:
             Set of each language for the run (None for a plan built by hand).
         fixers : Mapping[str, Any]
             Fixers of the loaded addons by qualified name (`fix.kind = <addon>:<name>`).
+        suppressions : SuppressionContext | None
+            What the run needs to honour the inline directives of its files (plan 25); None for a plan built by hand
+            (rule examples, tests), whose runs honour no directive.
     """
 
     rules: tuple[BoundRule, ...]
@@ -158,6 +161,7 @@ class ActivePlan:
     warnings: tuple[str, ...] = field(default=())
     rulesets: RulesetSelection | None = None
     fixers: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    suppressions: Any = field(default=None, compare=False)
 
     def language_layer(self, language: str) -> Layer:
         """

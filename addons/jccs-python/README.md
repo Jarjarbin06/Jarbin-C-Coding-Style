@@ -14,6 +14,7 @@ three rulesets that each hold only what their own guide states: **PEP 8**, the *
 - [Combine rulesets](#combine-rulesets)
 - [Fixes](#fixes)
 - [Settings](#settings)
+- [Inline suppression](#inline-suppression)
 - [Limits](#limits)
 - [Develop](#develop)
 
@@ -830,6 +831,73 @@ Keys of `[addon:python]` in `.JCCS/jccs.ini`:
 
 `jccs explain python:E0001` explains an error code.
 
+## Inline suppression
+
+From **JCCS** 3.5.0, a comment in a **Python** file can suppress a finding. The **JCCS** form works with a reason:
+
+```python
+DOCS = "https://example.com/a/very/long/path/to/the/documentation.html"  # jccs: ignore[PYPEP8-E501] -- URL
+```
+
+The addon also honours the comments your project already has for **flake8**, **ruff** and **pylint**, when they name
+a rule that checks the same thing:
+
+| Tool     | Comment                                                          | Covers                 | Names                                                   |
+|----------|------------------------------------------------------------------|------------------------|---------------------------------------------------------|
+| `noqa`   | `# noqa: E501,W291`                                              | Its line               | Rule codes and aliases (`E501`, `D100`, `PYPEP8-E501`)  |
+| `noqa`   | `# ruff: noqa: E501`, own line in the module header              | The file               | Same                                                    |
+| `pylint` | `# pylint: disable=line-too-long` after code                     | Its line               | pylint names and message IDs (`line-too-long`, `C0301`) |
+| `pylint` | `# pylint: disable-next=line-too-long`                           | The next physical line | Same                                                    |
+| `pylint` | `# pylint: disable=line-too-long`, own line in the module header | The file               | Same                                                    |
+
+- A pylint name counts only when a rule checks the same statement as its message, in each ruleset: `line-too-long`
+  and `C0301` are `PYPEP8-E501` and `PYGOOGLE-L1`, `singleton-comparison` is `PYPEP8-E711`, `PYPEP8-E712`,
+  `PYGOOGLE-X3` and `PYGOOGLE-X4`. A message that no rule checks exactly (`invalid-name`, `bare-except` for
+  `PYGOOGLE-E1`) maps to none.
+- A name that matches no rule (`# noqa: F401`) belongs to the other tool and is skipped silently.
+- A comment without a rule list is recognised and never honoured: bare `# noqa`, `# flake8: noqa`, bare
+  `# ruff: noqa`, `# pylint: disable=all`, a category letter (`disable=C`) and `# pylint: skip-file` are reported as
+  `jccs/ignored-suppression`.
+- A file form after the first line of code (an own-line `# pylint: disable=` inside a function) is not honoured and
+  is reported as `jccs/ignored-suppression`: use `disable-next=` or a `# jccs: ignore-begin[...]` block.
+- `# type: ignore` and `# pylint: enable=` are never read.
+- Codes are separated by commas or spaces, as ruff reads them: `# noqa: E501 W291` reads both. After a space,
+  only a word shaped like a code goes on the list: `# noqa: E501 long URL` reads `E501`.
+
+In a scratch project with `python:pep8` and this `app.py`:
+
+```python
+"""Links of the project."""
+
+DOCS = "https://example.com/a/very/long/path/to/the/documentation/of/the/project.html"  # noqa: E501
+HOME = "https://example.com/a/very/long/path/to/the/home/page/of/the/project/index.html"
+WIKI = "https://example.com/a/very/long/path/to/the/wiki/of/the/project/index.html"  # noqa
+```
+
+```sh
+jccs check --show-suppressed
+```
+
+```text
+app.py:4:80: minor [PYPEP8-E501] line too long (88 > 79 characters)
+app.py:5:80: minor [PYPEP8-E501] line too long (91 > 79 characters)
+app.py:5:86: info [jccs/ignored-suppression] blanket noqa directive (no rule list, or a name for every rule) is never honoured (name each rule it suppresses)
+
+Suppressed findings (1):
+app.py:3:80: minor [PYPEP8-E501] line too long (100 > 79 characters)  [noqa line, line 3]
+```
+
+Every preset sets `[suppressions] policy = allow`, `native = all` and `unused = info`. Choose the honoured tools in
+`.JCCS/jccs.ini`: `native = noqa` reads `noqa` comments only, `native = none` makes them plain comments.
+
+```ini
+[suppressions]
+native = noqa
+```
+
+See [Suppress findings in the code](../../docs/guides/suppressing-findings.md) for the scopes, the policy and the
+hygiene diagnostics.
+
 ## Limits
 
 - Results depend on the interpreter that runs **JCCS**: syntax newer than it is a syntax error.
@@ -837,7 +905,6 @@ Keys of `[addon:python]` in `.JCCS/jccs.ini`:
 - Trailing whitespace inside a multi-line string is reported, never removed.
 - Shebangs with a version (`python3.12`) are not claimed: assign such scripts in `[files]`.
 - Notebooks (`*.ipynb`) are not checked in the 1.x series.
-- Inline suppression (`# noqa`, `# pylint: disable=`) comes in 1.1.0, with **JCCS** 3.1.0.
 
 ## Develop
 
@@ -867,5 +934,6 @@ repository, `make tests-addons` runs this suite.
 ## See also
 
 - [Use addons](../../docs/guides/addons.md): install, enable and inspect addons
+- [Suppress findings in the code](../../docs/guides/suppressing-findings.md): directives, scopes and policy
 - [Rule reference](docs/rules/README.md): every rule of the three rulesets
 - [Changelog](CHANGELOG.md)

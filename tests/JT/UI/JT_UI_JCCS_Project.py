@@ -15,6 +15,7 @@ from sources.constants import (
     OPEN_ERROR,
     OPEN_NESTED,
     OPEN_NOT_SET_UP,
+    PROJECT_CONFIG_VERSION,
     ROOT_COMMAND,
 )
 from sources.enums import HookKind
@@ -710,8 +711,8 @@ def JT_project_configuration_edit_and_save() -> None:
 
 def JT_project_configuration_upgrade_hint() -> None:
     """
-        The `[jccs]` title of Project > Configuration offers `U upgrade to schema 3` only when the draft is below
-        schema 3: a schema 3 file shows no hint, a draft without `version` shows it (ui/08 section 4.7).
+        The `[jccs]` title of Project > Configuration offers `U upgrade to schema <current>` only when the draft is
+        below the current schema: a file at the current schema shows no hint, a draft without `version` shows it (ui/08 section 4.7).
 
         Returns
         ----------
@@ -734,9 +735,9 @@ def JT_project_configuration_upgrade_hint() -> None:
             view.render_all()
             return current, missing, str(view.query_one("#config-section-title").render())
         current, missing, limits = run_pilot(app, scenario)
-        Assertion("version = 3" in (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), "project at schema 3")
-        Assertion(current.startswith("[jccs]") and "upgrade" not in current, f"schema 3 title: {current}")
-        Assertion("U upgrade to schema 3" in missing, f"title without version: {missing}")
+        Assertion(f"version = {PROJECT_CONFIG_VERSION}" in (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), "project at the current schema")
+        Assertion(current.startswith("[jccs]") and "upgrade" not in current, f"current schema title: {current}")
+        Assertion(f"U upgrade to schema {PROJECT_CONFIG_VERSION}" in missing, f"title without version: {missing}")
         Assertion("upgrade" not in limits, f"other section: {limits}")
 
 

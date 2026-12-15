@@ -190,6 +190,25 @@ def JT_runner_file_diagnostics() -> None:
     Assertion.eq(codes, [("bad.c", "jccs/syntax-error"), ("big.c", "jccs/file-skipped"), ("latin.c", "jccs/encoding")], "invalid file diagnostics")
 
 
+def JT_diagnostic_printable_text() -> None:
+    """
+        A diagnostic writes the bytes a non-UTF-8 file quotes (lone surrogates of `surrogateescape`) as `\\xNN` in its
+        message and in every string of its data, nested ones included; a clean diagnostic keeps its own objects.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    location: Location = Location("a.c", 1, 1)
+    data: dict[str, Any] = {"value": "caf\udce9", "edits": [[0, 1, "\udcff"]], "limit": 3}
+    item: Diagnostic = Diagnostic("demo/x", None, "X", SeverityLevel.MINOR, "name 'caf\udce9'", location, data=MappingProxyType(data))
+    Assertion.eq((item.message, dict(item.data)), ("name 'caf\\xe9'", {"value": "caf\\xe9", "edits": [[0, 1, "\\xff"]], "limit": 3}), "escaped bytes")
+    clean_data: MappingProxyType[str, Any] = MappingProxyType({"value": "café"})
+    clean: Diagnostic = Diagnostic("demo/x", None, "X", SeverityLevel.MINOR, "café", location, data=clean_data)
+    Assertion(clean.data is clean_data and clean.message == "café", "a clean diagnostic was copied")
+
+
 def JT_runner_releases_units() -> None:
     """
         Once a file is done, its analysis is dropped (plan 26, SPEED-04); a second run on the same context builds the

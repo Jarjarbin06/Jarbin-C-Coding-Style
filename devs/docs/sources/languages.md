@@ -2,8 +2,9 @@
 
 Code:    sources/languages/
 Plans:   devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
-         devs/plans/19-public-api.md, devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md
-Checked: 2026-12-13
+         devs/plans/19-public-api.md, devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md,
+         devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 The languages JCCS checks: file kinds and how a file gets one, the frontend interface that analyses the files of a
 language, the vanilla C and Make frontends, and the registry of a run.
@@ -259,6 +260,15 @@ frontend's `hints` (kept by language, `hints_failure`) or `analyse` (kept by pat
 needing `TOKENS` or more receives, reports `jccs/analysis-error` on each failed file, and runs no check on it
 (`engine.md` §3.3). `CUnit`s of C files come from `LazyUnits` and are not guarded: the C analysis does not raise by
 design (plan 04).
+
+### 4.8 Comments for inline suppression (plan 25)
+
+- `registry.py:LanguageRegistry.comment_markers(language)`: the line comment markers of a language,
+  `VANILLA_COMMENT_MARKERS` for C and Make, `LanguageOrigin.comment_syntax` (from `jccs_api.Language`) for an addon.
+- `registry.py:LanguageRegistry.native_forms(language)`: `LanguageOrigin.native_suppressions`, the
+  `jccs_api.NativeSuppression` forms an addon declares.
+- Directives are read from the tokens of the kinds `vocabulary.token_kinds_of("comment")`; a language without tokens
+  (Make) is read line by line with its markers (`sources/diagnostics/directives.py:_text_segments`).
 
 ## 5. Data flow
 

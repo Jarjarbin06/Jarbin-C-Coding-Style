@@ -5,6 +5,58 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking for older readers:** the JSON report is at `schema_version` 3 (`run.suppressions`,
+  `summary.suppressed`, `diagnostics[].suppressed`); `.JCCS/jccs.ini` is at schema 4 (a file that uses
+  `[suppressions]` is refused by JCCS 3.4.0 and older); presets are at schema 3. Older files are read unchanged.
+- Other JSON outputs gain suppression fields: `stats --json`, `history --json`, `explain --json`,
+  `rule --list/--show --json` and `watch -f json` are at schema 3; the history store is at schema 4 (older stores are
+  migrated, their runs count 0 suppressed findings) and history snapshots at schema 3.
+- The fingerprint of a finding ignores a comment that holds a `jccs:` directive on its line, so adding a trailing
+  directive keeps `--since-last` and the history stable.
+
+### Added
+
+- Inline suppression (plan 25): `jccs: ignore[<rules>] -- <reason>` in a comment of any checked language, with the
+  verbs `ignore` (the line), `ignore-next` (the next line of code), `ignore-begin` / `ignore-end` (a block) and
+  `ignore-file`. Selectors name rule codes, aliases or qualified rule IDs, optionally with a check; wildcards are
+  refused. A suppressed finding stays in the results, never counts, is never fixed, and is counted on a
+  `Suppressed:` line.
+- `[suppressions]` section (`policy = allow | require-reason | forbid`, `native`, `unused`) and
+  `[rule:<id>] suppressible = false`. The built-in presets set it: `epitech` forbids directives (the graders ignore
+  comments), `linux` and `gnu` require a reason.
+- Hygiene diagnostics `jccs/invalid-suppression` (`minor`), `jccs/unused-suppression` (`info` by default) and
+  `jccs/ignored-suppression` (`info`, never counted).
+- `jccs check --show-suppressed` lists the suppressed findings with their directive; `--no-suppressions` honours
+  none, for audits, and is not recorded in the history. Both flags exist on `jccs watch` too.
+- An unsafe fixer removes unused directives and unused selectors (`jccs check --fix --unsafe-fixes`). No fix runs on
+  a suppressed finding, and a fix that would change or move a directive is refused.
+- Suppressions in the other commands: `--since-last` and `jccs watch` show `Suppressed: <n>` for findings of the
+  previous run now suppressed (never counted as fixed); `jccs stats` and `jccs history` count suppressed findings;
+  `jccs explain` explains the three hygiene codes and prints `Suppressible:` with the directive of each rule (also
+  `jccs rule --show`); `jccs ui` has a `suppressed` toggle (`u`) in the findings view, the directive in the detail
+  pane, and `--no-suppressions`.
+- Reports: SARIF results carry `suppressions` (`inSource`, `accepted`, the reason as `justification`); JUnit lists
+  suppressed findings as skipped under `--show-suppressed`; the HTML report has a `Suppressed` section; GitHub
+  output prints the `Suppressed:` line.
+
+### API
+
+- `jccs_api` 1.2: `NativeSuppression`, `NativeScope`, `NextLine`, `NativePosition` and
+  `Language.native_suppressions` let an addon declare the suppression comments of other tools (`# noqa: E501`,
+  `// NOLINT(...)`) that JCCS honours in its language. The `separator` of a form is a regular expression (names
+  separated by commas or spaces), and a name list wrapped over several lines of one block comment is read whole.
+- `jccs_api.NativeExample`: `NativeSuppression.examples` holds example comments with the codes they suppress;
+  `jccs addons --test` runs each one as a test (`addons/<name>/native/<language>/<tool>/<n>`).
+
+### Fixed
+
+- A file that is not UTF-8 no longer stops `jccs check` with an internal error (`UnicodeEncodeError` when the cache,
+  the history or the output was written) when a finding quotes its text: the bytes that are not UTF-8 show as
+  `\xe9` in messages and reports. The standard output and error escape a character they cannot encode instead of
+  failing.
+
 ## [3.4.0] - 2026-12-13
 
 Addon API: 1.1

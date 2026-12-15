@@ -29,6 +29,8 @@ from .APPLICATION.JT_APPLICATION_JCCS_Addons import JTT_JCCS_APPLICATION_Addons
 from .APPLICATION.JT_APPLICATION_JCCS_AddonRuns import JTT_JCCS_APPLICATION_AddonRuns
 from .APPLICATION.JT_APPLICATION_JCCS_AddonReports import JTT_JCCS_APPLICATION_AddonReports
 from .APPLICATION.JT_APPLICATION_JCCS_AddonTests import JTT_JCCS_APPLICATION_AddonTests
+from .APPLICATION.JT_APPLICATION_JCCS_Suppressions import JTT_JCCS_APPLICATION_Suppressions
+from .APPLICATION.JT_APPLICATION_JCCS_SuppressionInsights import JTT_JCCS_APPLICATION_SuppressionInsights
 
 
 # ---------------------------------------------------------------------------

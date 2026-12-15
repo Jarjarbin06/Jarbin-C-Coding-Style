@@ -19,6 +19,7 @@ report files, and make CI runs reproducible.
 - [Read the rulesets of a run](#read-the-rulesets-of-a-run)
 - [Read the addons of a run](#read-the-addons-of-a-run)
 - [Read the limits verdict](#read-the-limits-verdict)
+- [Read suppressed findings](#read-suppressed-findings)
 - [Limit GitHub annotations](#limit-github-annotations)
 - [Keep or drop the run log](#keep-or-drop-the-run-log)
 - [See also](#see-also)
@@ -421,6 +422,36 @@ Since 2.2.0, when `.JCCS/jccs.ini` sets [`[limits]`](../reference/configuration-
 
 Under `--ci`, standard error also gets one `jccs: limits:` line for scripts. A rejected verdict makes the run exit with
 `84`. [Compare with grader limits](limits.md) explains the verdict and how to read it in CI.
+
+## Read suppressed findings
+
+Since 3.5.0, a finding that an inline directive suppresses never counts, and the reports say so. The text
+report ends with a `Suppressed` line:
+
+```bash
+jccs check
+```
+
+The output looks like this:
+
+```text
+Files analysed: 1  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Suppressed: 2 inline
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
+```
+
+| Report   | Where                                                                                |
+|----------|--------------------------------------------------------------------------------------|
+| `text`   | `Suppressed: <n> inline` line; with `--show-suppressed`, one line per finding        |
+| `json`   | `summary.suppressed`, `run.suppressions`; with `--show-suppressed`, in `diagnostics` |
+| `sarif`  | Always in `results`, with a `suppressions` entry that code scanning tools read       |
+| `junit`  | With `--show-suppressed`, one skipped test case each                                 |
+| `html`   | A closed **Suppressed** section with each directive and its reason                   |
+| `github` | Never annotated; a `jccs: Suppressed:` line after the summary                        |
+
+Add `--show-suppressed` to see each suppressed finding with its directive, or `--no-suppressions` to report every
+finding as if no directive existed. [Suppress findings in the code](suppressing-findings.md) explains the directives,
+and [Report formats](../reference/report-formats.md#suppressions-in-reports) gives every field.
 
 ## Limit GitHub annotations
 

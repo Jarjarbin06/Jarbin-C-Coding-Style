@@ -1,19 +1,22 @@
 # diagnostics
 
 Code:    sources/diagnostics/
-Plans:   devs/plans/06-diagnostic-system.md
-Checked: 2026-12-12
+Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
-The diagnostic model shared by the engine, the fixers and every output format, and the fingerprints that identify
-a finding across edits.
+The diagnostic model shared by the engine, the fixers and every output format, the fingerprints that identify a
+finding across edits, and the inline suppression directives (plan 25).
 
 ## 1. Responsibility
 
-`sources/diagnostics/` defines what a finding is (`Diagnostic`, `Location`), the order of severities, the internal
-`jccs/*` codes, and how a stable fingerprint is computed.
+`sources/diagnostics/` defines what a finding is (`Diagnostic`, `Location`, `Suppression`), the order of severities,
+the internal `jccs/*` codes, how a stable fingerprint is computed, and how the `jccs:` directives of a file are read
+and applied.
 
-- It MUST depend only on `sources/enums.py` and the standard library.
-- It holds data and pure functions; it never reads files or prints.
+- `model.py`, `fingerprint.py` and `directives.py` MUST depend only on `sources/enums.py`, `sources/analysis/source.py`
+  and the standard library; they hold data and pure functions.
+- `suppression.py` applies the directives to a run: it reads the project context (units, language registry), the
+  constants and `ProjectConfigError`. It never prints and never reads files itself.
 
 Consumers: `sources/engine/runner.py` (creates diagnostics, assigns fingerprints), `sources/engine/outcome.py`
 (counts them), `sources/engine/examples.py`, `sources/fixers/`, `sources/outputs/` (every renderer),
@@ -23,8 +26,10 @@ Consumers: `sources/engine/runner.py` (creates diagnostics, assigns fingerprints
 
 | File             | Holds                                                                                     |
 |------------------|-------------------------------------------------------------------------------------------|
-| `model.py`       | `Location`, `Diagnostic`, `SEVERITY_RANK`, internal codes, `NEVER_COUNTED_CODES`          |
-| `fingerprint.py` | `normalize_line_text`, `compute_fingerprint`, `assign_fingerprints`, `FINGERPRINT_LENGTH` |
+| `model.py`       | `Location`, `Diagnostic`, `Suppression`                                                   |
+| `fingerprint.py` | `normalize_line_text`, `strip_directive_comments`, `compute_fingerprint`, `assign_fingerprints` |
+| `directives.py`  | `read_directives`, `read_native_comment`, `has_candidate`, `Directive`, `Selector`, `DirectiveProblem`, `DirectiveFile` |
+| `suppression.py` | `build_context`, `SuppressionContext`, `file_directives`, `apply_suppressions`, the unused-directive edits |
 
 ## 3. Model
 
@@ -45,6 +50,7 @@ The end column is the column just after the span (exclusive), as in SARIF.
 | `fix`, `fix_kind`     | Fix applicability of the check and its fixer name (`sources/fixers/names.py:VANILLA_FIXER_NAMES`) |
 | `tags`                | Tags of the rule                                                                                  |
 | `fingerprint`         | Stable identity; `""` until assigned; excluded from equality                                      |
+| `suppressed`          | `Suppression` (kind, form, scope, line, column, reason) when a directive suppresses it, else None |
 
 - `Diagnostic.sort_key` is the deterministic order of every report: path, line, column, rule, check, message.
 - `Diagnostic.is_manual` is true for manual checks, which never count toward failure.
@@ -60,8 +66,11 @@ Internal codes:
 | `ENCODING_CODE`       | `jccs/encoding`       | `sources/engine/runner.py`, for invalid UTF-8                               |
 | `FILE_SKIPPED_CODE`   | `jccs/file-skipped`   | `sources/engine/runner.py`, for files not loaded                            |
 | `FIX_REJECTED_CODE`   | `jccs/fix-rejected`   | `sources/subcommands/check/fixing.py:_rejected`                             |
+| `INVALID_SUPPRESSION_CODE` | `jccs/invalid-suppression` | `suppression.py:apply_suppressions`, `minor`                      |
+| `UNUSED_SUPPRESSION_CODE`  | `jccs/unused-suppression`  | `suppression.py:apply_suppressions`, `[suppressions] unused`      |
+| `IGNORED_SUPPRESSION_CODE` | `jccs/ignored-suppression` | `suppression.py:apply_suppressions`, `info`                       |
 
-`NEVER_COUNTED_CODES` (`file-skipped`, `fix-rejected`) are excluded from the failure count whatever the threshold
+`NEVER_COUNTED_CODES` (`file-skipped`, `fix-rejected`, `ignored-suppression`) are excluded from the failure count whatever the threshold
 (`sources/engine/outcome.py:counts_toward_failure`). `CRASH_CODES` (`internal-error`, `analysis-error`) make the run
 exit `1` and keep its results out of the cache.
 
@@ -74,35 +83,88 @@ occurrence index, separated by NUL, with SHA-256 truncated to 32 hexadecimal cha
 - The occurrence index counts identical (rule, path, text) triples in report order, so two identical findings on
   identical lines get different fingerprints.
 - Line numbers are not part of the hash: inserting lines above a finding keeps its fingerprint.
+- `strip_directive_comments` removes the comments that hold a `jccs:` directive from the line before it is
+  normalised (plan 25, SUP-18), so adding a trailing directive keeps the fingerprint. Native comments (`# noqa`) are
+  not removed.
 
 `fingerprint.py:assign_fingerprints` takes the diagnostics in their final sorted order and a `line_text(path, line)`
 callback, and returns copies with `fingerprint` set, in one pass: each copy is built once, and each (path, line) text
 is read and normalised once.
 
-## 5. Data flow
+## 5. Inline suppression
+
+Directives are read and applied once per run, in `engine/runner.py:finish_diagnostics`, when the plan carries a
+`SuppressionContext` (`ActivePlan.suppressions`, built by `engine/api.py:prepare_run` with `build_context`). A plan
+built by hand (rule examples, `jccs test`) has none, so its runs honour no directive.
+
+| Step                          | Where                                  | Does                                                                     |
+|-------------------------------|----------------------------------------|--------------------------------------------------------------------------|
+| Pre-scan                      | `directives.py:has_candidate`          | A file without `jccs` (any case) nor a native marker is skipped          |
+| Comments                      | `suppression.py:file_directives`       | Tokens of kind `comment` (`vocabulary.token_kinds_of`), else text lines with the markers of `LanguageRegistry.comment_markers` |
+| Parse                         | `directives.py:read_directives`        | Segments, grammar, selectors, scopes, block pairing, native forms        |
+| Resolve                       | `suppression.py:_resolve`, `_resolve_native` | Selectors to rule IDs of the file's language (`SuppressionContext.names`) |
+| Apply                         | `suppression.py:apply_suppressions`    | Marks `Diagnostic.suppressed` (narrowest scope wins), adds hygiene codes |
+| Split                         | `engine/runner.py:RunResult.split`     | `RunResult.diagnostics` without the suppressed ones, `RunResult.suppressed` |
+
+- The policy (`[suppressions] policy`), the honoured tools (`native`) and the unused severity come from
+  `configs/project.py:SuppressionSettings`; `[rule:<id>] suppressible = false`, a `fatal` severity and the rule file
+  key make `RuleTarget.suppressible` false.
+- Native forms come from `jccs_api.NativeSuppression` declared by addons (`LanguageOrigin.native_suppressions`);
+  their names go through the form's `names` table, then the codes and aliases of the language; unknown names are
+  skipped. They are never reported unused.
+- Native names are split with the form's `separator`, a regular expression (`_native_selectors`). On a line of a
+  multi-line block comment (`_Segment.block_lines`), a form is also searched in the line joined with the next lines of
+  the comment by one space (`_locator`), when the line holds a marker; the joined match is kept when its `names` group
+  goes past the first line (`_wrapped`), each selector keeps its own line and column, and the lines it reads are not
+  read again. A wrapped next-line form covers the line after the comment.
+- `read_native_comment(comment, forms, own_line)` runs the same matching on one comment alone, for the example cases
+  of `jccs addons --test` (`devs/docs/sources/addons.md` §3.7).
+- An unused selector gets the edits of the unused-directive fixer in its `data["edits"]` (`_removal_edits`), on the
+  first unused selector of each directive, with `fix = unsafe` and `fix_kind = remove_unused_suppression`.
+
+## 6. Data flow
 
 ```text
 rules/primitives (Finding) -> engine/runner.py:_to_diagnostic -> Diagnostic
-  -> engine/runner.py:run_plan              sort (Diagnostic.sort_key), de-duplicate
+  -> engine/runner.py:finish_diagnostics    de-duplicate, apply_suppressions, sort (Diagnostic.sort_key)
   -> fingerprint.py:assign_fingerprints     fingerprint set
-  -> engine/outcome.py:describe_outcome     counted / exit code
-  -> outputs/*                              text, JSON (fingerprint key), SARIF (partialFingerprints), ...
+  -> engine/runner.py:RunResult.split       suppressed diagnostics apart
+  -> engine/outcome.py:describe_outcome     counted / exit code (suppressed never counted)
+  -> outputs/*                              text, JSON (fingerprint key), SARIF (partialFingerprints, suppressions), ...
 ```
 
-## 6. Extension points
+## 7. Extension points
 
 - New internal code: a constant in `model.py`, its emitter, and, if it must never fail a run, an entry in
   `NEVER_COUNTED_CODES`. SARIF needs a description in `sources/outputs/sarif/renderer.py:INTERNAL_RULES`.
 - New diagnostic field: add it with a default to `Diagnostic` (keeps every constructor valid), then to the JSON
   renderer and `sources/outputs/json/report.schema.json`.
 
-## 7. Invariants and limits
+## 8. Invariants and limits
 
 INVARIANT: fingerprints are assigned after sorting; the occurrence index depends on report order
 (`sources/engine/runner.py:run_plan`).
 INVARIANT: `fingerprint` does not take part in `Diagnostic` equality, so de-duplication ignores it.
 LIMIT:     the fingerprint changes when the offending line text changes, even by a fix of another rule on that line.
-LIMIT:     `Diagnostic` has no `related` spans and no suppression state; JSON writes `suppressed: null`.
+LIMIT:     `Diagnostic` has no `related` spans.
+INVARIANT: text in a string or code token is never read as a directive (`tests/JT/ANALYSIS/JT_ANALYSIS_JCCS_Directives.py`).
+INVARIANT: a malformed directive suppresses nothing (`JT_ANALYSIS_JCCS_Directives`, `JT_ENGINE_JCCS_Suppressions`).
+INVARIANT: `jccs/*` diagnostics and findings of `fatal` or non-suppressible rules are never suppressed
+(`tests/JT/ENGINE/JT_ENGINE_JCCS_Suppressions.py`).
+INVARIANT: a suppressed diagnostic never counts (`engine/outcome.py:counts_toward_failure`) and is never fixed
+(`tests/JT/FIXERS/JT_FIXERS_JCCS_Suppressions.py`).
+LIMIT:     the text fallback (Make, text-only addon languages) can read a directive inside a quoted value after a
+space.
+LIMIT:     adding a native comment (`# noqa`) changes the fingerprint of the line.
+INVARIANT: the message and the data of a `Diagnostic` hold no lone surrogate: `Diagnostic.__post_init__` writes the
+bytes of a non-UTF-8 file (`surrogateescape`) as `\xNN` (`printable_text`, `constants.py:ESCAPED_BYTE_PATTERN`), so
+outputs, the cache and the history can encode them (`JT_diagnostic_printable_text`, `JT_check_non_utf8_file`).
+LIMIT:     a path that is not UTF-8 keeps its surrogates: the process streams escape them
+(`services.py:Services.from_process`), the JSON and SQLite writers do not.
+LIMIT:     a name list wrapped over several line comments (`//` on each line) is read on its first line only: each line
+comment is its own comment.
+LIMIT:     the parsed directives are not stored in the result cache: a cached run reads them again from the files that
+hold the text `jccs` or a native marker.
 TODO:      plan 06 describes `fix` as a `Fix` object with edits; the model keeps applicability and `fix_kind`, and the
 fix engine builds edits on demand (`sources/fixers/engine.py:collect_fixes`).
-TODO:      inline suppressions and baselines (plan 06 §6) are not implemented.
+TODO:      baselines (plan 06 §6.5) are not implemented.

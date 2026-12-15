@@ -45,6 +45,8 @@ class StatsRow:
             Rule ID (rules only).
         title : str
             Rule title (rules only; "" when unknown).
+        suppressed : int
+            Diagnostics an inline directive suppressed, not in `total` (rules only; plan 25, section 9.3).
     """
 
     name: str
@@ -53,6 +55,7 @@ class StatsRow:
     density: float | None = None
     rule_id: str | None = None
     title: str = ""
+    suppressed: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +97,7 @@ class ProjectStats:
         lines : int
             Lines of code (non-blank lines) of the analysed files.
         diagnostics : int
-            Every diagnostic.
+            Every unsuppressed diagnostic.
         counted : int
             Diagnostics that count toward failure.
         review : int
@@ -115,6 +118,8 @@ class ProjectStats:
             Code of the rule with most counted findings (None when nothing counts).
         top_file : str | None
             File with most counted findings (None when nothing counts).
+        suppressed : int
+            Diagnostics an inline directive suppressed, outside every other total (plan 25, section 9.3).
     """
 
     root: str
@@ -131,6 +136,7 @@ class ProjectStats:
     run: dict[str, Any] = field(default_factory=dict)
     top_rule: str | None = None
     top_file: str | None = None
+    suppressed: int = 0
 
     @property
     def fixable_share(self) -> float:
@@ -327,8 +333,9 @@ def build_stats(
     ) -> ProjectStats:
     """
         Statistics of the last recorded full run of a project (plan 13, sections 6 and 8): totals over every
-        diagnostic of its snapshot, section tables over the diagnostics at or above the effective `--min-severity`.
-        No analysis is run: `stats` only reads what `jccs check` recorded.
+        unsuppressed diagnostic of its snapshot, section tables over the diagnostics at or above the effective
+        `--min-severity`. Suppressed diagnostics only feed the `suppressed` total and the `suppressed` column of the
+        rule rows (plan 25, section 9.3). No analysis is run: `stats` only reads what `jccs check` recorded.
 
         Parameters
         ----------
@@ -353,7 +360,8 @@ def build_stats(
     recorded: SeverityLevel = SeverityLevel(snapshot.run["fail_on"])
     threshold: SeverityLevel = fail_on or recorded
     strict: bool = bool(snapshot.run.get("strict", False))
-    diagnostics: tuple[SnapshotDiagnostic, ...] = snapshot.diagnostics
+    diagnostics: tuple[SnapshotDiagnostic, ...] = tuple(item for item in snapshot.diagnostics if not item.suppressed)
+    suppressed: tuple[SnapshotDiagnostic, ...] = tuple(item for item in snapshot.diagnostics if item.suppressed)
     marked: list[tuple[SnapshotDiagnostic, bool]] = [
         (item, item.counted if threshold is recorded else item.counts(threshold, strict)) for item in diagnostics
     ]
@@ -375,10 +383,7 @@ def build_stats(
             built.append(SectionStats(section, tuple(rows), 0))
             continue
         if section is StatsSection.RULE:
-            rows = [
-                StatsRow(row.name, row.counted, row.total, row.density, row.rule_id, snapshot.titles.get(row.rule_id or "", ""))
-                for row in _rows(shown, lambda item: item.code, with_rule=True)
-            ]
+            rows = _rule_rows(shown, [item for item in suppressed if SEVERITY_RANK[item.severity] >= SEVERITY_RANK[lowest]], snapshot.titles)
         elif section is StatsSection.FILE:
             rows = _rows(shown, lambda item: item.path, snapshot.files)
         elif section is StatsSection.CATEGORY:
@@ -409,7 +414,43 @@ def build_stats(
         run=snapshot.run,
         top_rule=next((row.name for row in _rows(marked, lambda item: item.code) if row.counted), None),
         top_file=next((row.name for row in _rows(marked, lambda item: item.path) if row.counted), None),
+        suppressed=len(suppressed),
     )
+
+
+def _rule_rows(shown: list[tuple[SnapshotDiagnostic, bool]], suppressed: list[SnapshotDiagnostic], titles: dict[str, str]) -> list[StatsRow]:
+    """
+        Rows of the Rules section: the rows of the shown diagnostics with the suppressed count of each rule, then the
+        rules whose shown findings are all suppressed (plan 25, section 9.3).
+
+        Parameters
+        ----------
+        shown : list[tuple[SnapshotDiagnostic, bool]]
+            Unsuppressed diagnostics at or above the lowest shown severity, with whether each counts.
+        suppressed : list[SnapshotDiagnostic]
+            Suppressed diagnostics at or above the lowest shown severity.
+        titles : dict[str, str]
+            Rule titles by rule ID.
+
+        Returns
+        ----------
+        list[StatsRow]
+            The sorted rows.
+    """
+    hidden: dict[str, int] = {}
+    hidden_ids: dict[str, str] = {}
+    for item in suppressed:
+        hidden[item.code] = hidden.get(item.code, 0) + 1
+        hidden_ids.setdefault(item.code, item.rule_id)
+    rows: list[StatsRow] = [
+        StatsRow(row.name, row.counted, row.total, row.density, row.rule_id, titles.get(row.rule_id or "", ""), hidden.pop(row.name, 0))
+        for row in _rows(shown, lambda item: item.code, with_rule=True)
+    ]
+    rows.extend(
+        StatsRow(code, 0, 0, None, hidden_ids[code], titles.get(hidden_ids[code], ""), count)
+        for code, count in sorted(hidden.items(), key=lambda pair: (-pair[1], pair[0]))
+    )
+    return rows
 
 
 def stats_payload(stats: ProjectStats, project_id: str) -> dict[str, Any]:
@@ -434,6 +475,8 @@ def stats_payload(stats: ProjectStats, project_id: str) -> dict[str, Any]:
             payload["rule_id"] = item.rule_id
             payload["title"] = item.title
         payload.update({"counted": item.counted, "total": item.total})
+        if section is StatsSection.RULE:
+            payload["suppressed"] = item.suppressed
         if section in STATS_DENSITY_SECTIONS:
             payload["density"] = item.density
         return payload
@@ -447,6 +490,7 @@ def stats_payload(stats: ProjectStats, project_id: str) -> dict[str, Any]:
         "totals": {
             "files": stats.files, "lines": stats.lines, "diagnostics": stats.diagnostics, "counted": stats.counted,
             "review": stats.review, **{level.value: count for level, count in stats.severities.items()},
+            "suppressed": stats.suppressed,
         },
         "density": stats.density,
         "fixable": {"count": stats.fixable, "share": round(stats.fixable_share, 4)},

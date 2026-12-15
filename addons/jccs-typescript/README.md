@@ -15,6 +15,7 @@ requires **JCCS** 3.4 or later (`jarbin-c-coding-style>=3.4,<4`) and **Python** 
 - [Combine rulesets](#combine-rulesets)
 - [Settings](#settings)
 - [Fixes](#fixes)
+- [Inline suppression](#inline-suppression)
 - [Limits](#limits)
 - [Develop](#develop)
 - [For contributors: the frontend](#for-contributors-the-frontend)
@@ -671,6 +672,74 @@ Result: PASSED (0 finding(s) >= minor within max_errors 0)
 `TSCORE-C1`, `TSGOOGLE-S3`, `J6`, `J7` and `B6` are heuristic: **JCCS** shows them as review items, and a review item whose check has a
 fix is fixed like a finding by `jccs check --fix --unsafe-fixes`.
 
+## Inline suppression
+
+A finding of a **TypeScript** file is suppressed with the **JCCS** form, `// jccs: ignore[TSGOOGLE-K20] -- <reason>`,
+or with the comments **ESLint** and **TSLint** already read. The presets honour both (`[suppressions] policy = allow`,
+`native = all`); the [suppression guide](../../docs/guides/suppressing-findings.md) explains the scopes, the policy and
+the reports.
+
+| Native form                                                      | Covers                                       |
+|------------------------------------------------------------------|----------------------------------------------|
+| `// eslint-disable-next-line <rules>`                            | The next line                                |
+| `// eslint-disable-line <rules>`                                 | Its own line                                 |
+| `/* eslint-disable <rules> */` ... `/* eslint-enable <rules> */` | The lines between them; the lists are equal  |
+| `/* eslint-disable <rules> */` at the top, without enable        | The whole file                               |
+| `// tslint:disable-next-line:<rules>`                            | The next line                                |
+
+- An **ESLint** rule suppresses the rule of the active set that checks the same statement: `eqeqeq` is
+  `TSGOOGLE-K20`, `no-var` is `TSGOOGLE-V1`, `@typescript-eslint/array-type` is `TSGOOGLE-T11`, `one-var` is
+  `TSGOOGLE-V4` or `TSCORE-S7`. The table is `ESLINT_NAMES` (and `TSLINT_NAMES`) in `jccs_typescript/constants.py`;
+  a rule code of the addon works too. Any other rule belongs to **ESLint** and is skipped silently.
+- A form with no rule list, or with a glob, suppresses everything for **ESLint**: **JCCS** honours none and reports
+  it as `jccs/ignored-suppression`. So does `tslint:disable` without a rule.
+- A rule list wrapped over several lines of one `/* */` comment is read whole, as **ESLint** reads it.
+- `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck` are compiler directives, never suppressions (`TSGOOGLE-R1`).
+- `[suppressions] native = none` makes the **ESLint** and **TSLint** comments plain comments; `native = eslint` keeps
+  one tool.
+
+`src/cart.ts`, checked with `typescript:google`:
+
+```ts
+/**
+ * @fileoverview Cart of the shop.
+ */
+
+/** Whether a quantity is missing (undefined, or null too). */
+export function isMissing(quantity: number | undefined): boolean {
+  // eslint-disable-next-line eqeqeq -- also matches undefined
+  return quantity == undefined;
+}
+
+/** Whether two prices are equal. */
+export function samePrice(a: number, b: number): boolean {
+  return a == b; // jccs: ignore[TSGOOGLE-K20] -- prices are numbers
+}
+
+/** Whether the cart is empty. */
+export function isEmpty(size: number): boolean {
+  return size == 0; // eslint-disable-line
+}
+```
+
+```text
+Addons: typescript 1.0.0
+
+src/cart.ts:18:15: minor [TSGOOGLE-K20] ==: use ===
+src/cart.ts:18:21: info [jccs/ignored-suppression] blanket eslint directive (no rule list, or a name for every rule) is never honoured (name each rule it suppresses)
+
+Findings by rule:
+  TSGOOGLE-K20                 1  Strict equality
+  jccs/ignored-suppression     1  Suppression directive not honoured
+
+Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 1 minor, 1 info)  |  To review: 0  |  Hidden: 23 below minor
+Suppressed: 2 inline (ignored: 1)
+Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+```
+
+`TSGOOGLE-T15` accepts an `any` introduced by an **ESLint** or **TSLint** comment, as the Google guide does; a
+`// jccs: ignore[TSGOOGLE-T15]` suppresses the finding instead, and `TSGOOGLE-T16` asks either one to say why.
+
 ## Limits
 
 - **No type checker:** rules that depend on the type of an expression decide a syntactic subset and are heuristic.
@@ -685,8 +754,9 @@ fix is fixed like a finding by `jccs check --fix --unsafe-fixes`.
   `jccs/syntax-error`, and the other rules skip that region.
 - **Not checked:** **JavaScript** files (a later, separate addon), embedded **TypeScript** (Vue, Svelte, Angular
   templates, Markdown blocks), whole-file formatting.
-- **Inline suppression:** the native `// eslint-disable-next-line` forms come in 1.1.0, after the **JCCS** release
-  that ships inline suppression.
+- **Inline suppression:** an `/* eslint-disable <rules> */` without its `/* eslint-enable <rules> */` covers the whole
+  file only before the first line of code; later, it is reported as not honoured. A directive is read on one line,
+  so a rule list split over several lines of a `/* */` comment is never honoured.
 
 ## Develop
 
@@ -766,6 +836,7 @@ repository, `make tests-addons` runs this suite and `make docs` regenerates the 
 ## See also
 
 - [Use addons](../../docs/guides/addons.md): install, enable and inspect addons
+- [Suppress findings](../../docs/guides/suppressing-findings.md): inline directives, native forms and their policy
 - [`google` rules](docs/rules/google/README.md): every rule of the Google set, by category
 - [`core` rules](docs/rules/core/README.md): every rule of the TypeScript team set, by category
 - [Changelog](CHANGELOG.md): the changes of each version of the addon

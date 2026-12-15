@@ -247,7 +247,7 @@ def JT_reports_text_skipped_language() -> None:
 def JT_reports_json_addons() -> None:
     """
         The JSON report names the addons (`tool.addons`), the languages of the run (`run.languages`) and of each
-        diagnostic; `schema_version` stays 2. `run.rulesets` lists only the checked languages.
+        diagnostic; `schema_version` is 3. `run.rulesets` lists only the checked languages.
 
         Returns
         ----------
@@ -257,7 +257,7 @@ def JT_reports_json_addons() -> None:
     with _project(ADDON_CONFIG.replace("version = 3\n", "version = 3\nlanguages = c, fake\n", 1)) as (root, sandbox, _):
         candidates = sandbox.candidates(_fake(sandbox))
         document: dict[str, Any] = json.loads(_report("json", root, candidates))
-        Assertion.eq(document["schema_version"], 2, "schema version")
+        Assertion.eq(document["schema_version"], 3, "schema version")
         Assertion.eq(document["tool"]["addons"], [{"name": "fake", "version": "1.2.0", "api": "1.0"}], "tool.addons")
         Assertion.eq(document["run"]["languages"], {"checked": ["c", "fake"], "skipped": [], "reason": None}, "run.languages")
         Assertion.eq(document["run"]["rulesets"], {"c": "jccs:epitech", "fake": "fake:fakelang"}, "rulesets of the checked languages")

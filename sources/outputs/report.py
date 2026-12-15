@@ -7,7 +7,15 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from sources.constants import ADDON_ORIGIN_PREFIX, PACKAGE_SEPARATOR, PROJECT_PACKAGE, SEVERITY_ORDER
+from sources.constants import (
+    ADDON_ORIGIN_PREFIX,
+    IGNORED_SUPPRESSION_CODE,
+    INVALID_SUPPRESSION_CODE,
+    PACKAGE_SEPARATOR,
+    PROJECT_PACKAGE,
+    SEVERITY_ORDER,
+    UNUSED_SUPPRESSION_CODE,
+)
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
@@ -64,6 +72,17 @@ class AddonEntry:
     homepage: str | None = None
 
 
+# Titles of the internal codes in the rule totals (a rule of the catalog shows its own title).
+INTERNAL_TITLES: dict[str, str] = {
+    INVALID_SUPPRESSION_CODE: "Invalid suppression directive",
+    UNUSED_SUPPRESSION_CODE: "Unused suppression directive",
+    IGNORED_SUPPRESSION_CODE: "Suppression directive not honoured",
+}
+
+# Hygiene counts of the suppression summary (plan 25, section 8), by summary key.
+SUPPRESSION_COUNT_CODES: dict[str, str] = {"unused": UNUSED_SUPPRESSION_CODE, "invalid": INVALID_SUPPRESSION_CODE, "ignored": IGNORED_SUPPRESSION_CODE}
+
+
 @dataclass(frozen=True, slots=True)
 class ReportView:
     """
@@ -83,6 +102,8 @@ class ReportView:
             Rules whose code names several checks (their display code includes the check ID).
         explanations : Mapping[str, ShortExplanation]
             What `--explain` prints under the diagnostics, by rule ID (empty without `--explain`, plan 15, 9.1).
+        show_suppressed : bool
+            `--show-suppressed`: the renderers list the suppressed diagnostics too (plan 25, section 8).
     """
 
     report: CheckReport
@@ -90,9 +111,10 @@ class ReportView:
     review_items: tuple[Diagnostic, ...]
     multi_check_rules: frozenset[str]
     explanations: Mapping[str, ShortExplanation] = field(default_factory=lambda: MappingProxyType({}))
+    show_suppressed: bool = False
 
     @classmethod
-    def build(cls, report: CheckReport, explanations: Mapping[str, ShortExplanation] | None = None) -> "ReportView":
+    def build(cls, report: CheckReport, explanations: Mapping[str, ShortExplanation] | None = None, show_suppressed: bool = False) -> "ReportView":
         """
             Build the view of a report.
 
@@ -102,6 +124,8 @@ class ReportView:
                 The report.
             explanations : Mapping[str, ShortExplanation] | None
                 Short explanations by rule ID (`--explain`), or None.
+            show_suppressed : bool
+                Whether the renderers list the suppressed diagnostics (`--show-suppressed`).
 
             Returns
             ----------
@@ -115,7 +139,52 @@ class ReportView:
             review_items=tuple(item for item in diagnostics if item.review),
             multi_check_rules=multi_check_rules(report.catalog.rules.values()),
             explanations=MappingProxyType(dict(explanations or {})),
+            show_suppressed=show_suppressed,
         )
+
+    @property
+    def suppressed(self) -> tuple[Diagnostic, ...]:
+        """
+            Diagnostics an inline directive suppresses (plan 25), sorted; never counted.
+
+            Returns
+            ----------
+            tuple[Diagnostic, ...]
+                The diagnostics.
+        """
+        return tuple(getattr(self.report.result, "suppressed", ()))
+
+    def suppression_counts(self) -> dict[str, Any]:
+        """
+            Suppression totals of the run (plan 25, section 8): `total`, `by_form`, and the hygiene counts `unused`,
+            `invalid`, `ignored` (internal diagnostics are never hidden by `--min-severity`).
+
+            Returns
+            ----------
+            dict[str, Any]
+                The counts.
+        """
+        by_form: dict[str, int] = {}
+        for item in self.suppressed:
+            if item.suppressed is not None:
+                by_form[item.suppressed.form] = by_form.get(item.suppressed.form, 0) + 1
+        hygiene: dict[str, int] = {name: sum(1 for item in self.report.result.diagnostics if item.rule_id == code) for name, code in SUPPRESSION_COUNT_CODES.items()}
+        return {"total": len(self.suppressed), "by_form": dict(sorted(by_form.items())), **hygiene}
+
+    def suppression_run(self) -> dict[str, Any]:
+        """
+            Suppression settings of the run (plan 25, section 8): `policy`, `native` (tool names, or `all`) and
+            `honoured` (false under `--no-suppressions`).
+
+            Returns
+            ----------
+            dict[str, Any]
+                The settings.
+        """
+        context: Any = getattr(self.report.plan, "suppressions", None)
+        if context is None:
+            return {"policy": "allow", "native": "all", "honoured": False}
+        return {"policy": context.policy.value, "native": sorted(context.native) if context.native is not None else "all", "honoured": context.honoured}
 
     def code(self, diagnostic: Diagnostic) -> str:
         """
@@ -427,7 +496,7 @@ class ReportView:
         groups: dict[tuple[str, str], list[Diagnostic]] = {}
         for item in self.findings:
             rule = self.report.catalog.rules.get(item.rule_id)
-            groups.setdefault((item.code, rule.title if rule is not None else item.rule_id), []).append(item)
+            groups.setdefault((item.code, rule.title if rule is not None else INTERNAL_TITLES.get(item.rule_id, item.rule_id)), []).append(item)
         rows: list[tuple[str, str, SeverityLevel, int]] = []
         order: dict[SeverityLevel, int] = {level: rank for rank, level in enumerate(SEVERITY_ORDER)}
         for (code, title), items in groups.items():

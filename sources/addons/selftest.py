@@ -7,6 +7,7 @@ from sources.addons.inspection import check_candidate
 from sources.addons.loader import import_candidate, load_addons
 from sources.addons.versions import parse_requirement
 from sources.constants import PACKAGE_SEPARATOR, STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
+from sources.enums import NativePosition
 from sources.errors.base import JccsError, error_message
 from sources.subcommands.test.runner import TestCase, plain_call
 
@@ -93,9 +94,89 @@ def _example_test(rule: Any, example: Any, addons: AddonSet, rulesets: Any) -> C
     return execute
 
 
+def _native_test(language: Any, form: Any, example: Any, catalog: Any) -> Callable[[], tuple[str, str]]:
+    """
+        `addons/<name>/native/<language>/<tool>/<n>`: one example comment of a native suppression form (plan 25,
+        section 6.2). The form must be the first of its language that reads the comment, and the names it reads must
+        resolve, through the `names` tables of the tool and the codes and aliases of the language, to the codes of
+        the example.
+
+        Parameters
+        ----------
+        language : Language
+            The language that declares the form.
+        form : NativeSuppression
+            The form.
+        example : NativeExample
+            The example.
+        catalog : RuleCatalog
+            Rules of the addon.
+
+        Returns
+        ----------
+        Callable[[], tuple[str, str]]
+            The test.
+    """
+    def execute() -> tuple[str, str]:
+        from sources.diagnostics.directives import read_native_comment
+
+        forms: tuple[Any, ...] = tuple(language.native_suppressions)
+        found: tuple[Any, tuple[str, ...]] | None = read_native_comment(example.comment, forms, form.position is not NativePosition.TRAILING)
+        if found is None:
+            return STATUS_FAILED, f"no native form of {language.name} reads {example.comment!r}"
+        if found[0] is not form:
+            return STATUS_FAILED, f"{example.comment!r} is read by form {forms.index(found[0]) + 1} of {language.name} ({found[0].tool}, {found[0].scope.value}) first"
+        table: dict[str, tuple[str, ...]] = {}
+        for other in forms:
+            if other.tool == form.tool:
+                table.update({name.casefold(): tuple(codes) for name, codes in other.names.items()})
+        owners: dict[str, list[str]] = {}
+        for rule in catalog.rules.values():
+            if rule.language == language.name:
+                for name in rule.selectors:
+                    owners.setdefault(name.casefold(), []).append(rule.code)
+        codes: set[str] = {code for name in found[1] for key in table.get(name.casefold(), (name,)) for code in owners.get(key.casefold(), ())}
+        if codes != set(example.codes):
+            names: str = ", ".join(found[1]) or "no name"
+            return STATUS_FAILED, f"{example.comment!r} reads {names}, so it suppresses {', '.join(sorted(codes)) or 'no rule'}; expected {', '.join(sorted(example.codes)) or 'no rule'}"
+        return STATUS_PASSED, ""
+
+    return execute
+
+
+def _native_cases(prefix: str, manifest: Any, catalog: Any) -> list[TestCase]:
+    """
+        One test per example of every native suppression form of the addon's languages, numbered per tool and
+        language from 1.
+
+        Parameters
+        ----------
+        prefix : str
+            `addons/<name>`.
+        manifest : Any
+            The manifest.
+        catalog : RuleCatalog
+            Rules of the addon.
+
+        Returns
+        ----------
+        list[TestCase]
+            The tests.
+    """
+    cases: list[TestCase] = []
+    for language in manifest.languages:
+        numbers: dict[str, int] = {}
+        for form in language.native_suppressions:
+            for example in form.examples:
+                numbers[form.tool] = numbers.get(form.tool, 0) + 1
+                cases.append(TestCase(f"{prefix}/native/{language.name}/{form.tool}/{numbers[form.tool]}", ADDONS_SUITE, _native_test(language, form, example, catalog)))
+    return cases
+
+
 def _rule_cases(prefix: str, manifest: Any, candidate: AddonCandidate, candidates: Sequence[AddonCandidate]) -> list[TestCase]:
     """
-        One test per example of every rule of the addon; one failing test when the rules cannot be loaded.
+        One test per example of every rule of the addon, then one per example of its native suppression forms; one
+        failing test when the rules cannot be loaded.
 
         Parameters
         ----------
@@ -127,6 +208,7 @@ def _rule_cases(prefix: str, manifest: Any, candidate: AddonCandidate, candidate
         bare: str = rule.id.partition(PACKAGE_SEPARATOR)[2] or rule.id
         cases.extend(TestCase(f"{prefix}/rules/{bare}/{example.id}", ADDONS_SUITE, _example_test(rule, example, addons, catalog.rulesets))
                      for example in rule.examples)
+    cases.extend(_native_cases(prefix, manifest, catalog))
     return cases
 
 
@@ -167,7 +249,7 @@ def _selftest_cases(prefix: str, manifest: Any) -> list[TestCase]:
 def addon_test_cases(candidate: AddonCandidate, candidates: Sequence[AddonCandidate]) -> list[TestCase]:
     """
         Tests of one installed addon for `jccs addons --test` (plan 18, section 12.3): its manifest, the examples of
-        its rules and its self-test cases. A manifest that cannot be imported gives the failing manifest test only.
+        its rules, the examples of its native suppression forms (plan 25) and its self-test cases. A manifest that cannot be imported gives the failing manifest test only.
 
         Parameters
         ----------
@@ -179,7 +261,7 @@ def addon_test_cases(candidate: AddonCandidate, candidates: Sequence[AddonCandid
         Returns
         ----------
         list[TestCase]
-            The tests, in order: manifest, rules, self-test.
+            The tests, in order: manifest, rules, native forms, self-test.
     """
     prefix: str = f"{ADDONS_SUITE}/{candidate.name}"
     cases: list[TestCase] = [TestCase(f"{prefix}/manifest", ADDONS_SUITE, _manifest_test(candidate, candidates))]

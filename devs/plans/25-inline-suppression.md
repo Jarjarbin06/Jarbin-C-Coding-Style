@@ -8,7 +8,7 @@ Plans:   03-rule-system.md, 05-configuration-system.md, 06-diagnostic-system.md,
          16-project-setup.md, 17-terminal-ui.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 26-check-speed.md, 27-typescript-addon.md, 28-fix-coverage.md
 Checked: 2026-12-15
-Status:  accepted
+Status:  implemented (2026-12-15; TODO lines of section 18 left; release step 8 pending)
 Version: 3.5.0 (core), jccs-python 1.3.0, jccs-cpp 1.2.0, jccs-typescript 1.1.0
 Prefix:  SUP-
 
@@ -275,15 +275,22 @@ addition to API 1, `API_REVISION` 2: section 12.2). JCCS core declares none for 
 | `tool`                       | str                | Tool name used by `[suppressions] native` (`noqa`, `pylint`, `clang-tidy`); snake or kebab case |
 | `marker`                     | str                | Literal searched by the pre-scan (`noqa`, `pylint:`, `NOLINT`)                                  |
 | `pattern`                    | str                | Regular expression applied to one comment segment; named group `names` holds the selector list  |
-| `scope`                      | `SuppressionScope` | `LINE`, `NEXT_LINE`, `BEGIN`, `END`, `FILE`                                                     |
+| `scope`                      | `NativeScope`      | `LINE`, `NEXT_LINE`, `BEGIN`, `END`, `FILE`                                                     |
 | `next_line`                  | `NextLine`         | `PHYSICAL` (the tool's meaning, default) or `CODE` (JCCS meaning); used by `NEXT_LINE` only     |
 | `separator`                  | str                | Separator of `names` (default `,`; spaces trimmed)                                              |
-| `names`                      | Mapping[str, str]  | Native name -> JCCS code of the language (`line-too-long` -> `PYPEP8-E501`); empty by default       |
+| `names`                      | Mapping            | Native name -> JCCS code, or a tuple of codes (one per ruleset that checks the same statement)  |
 | `case_sensitive`             | bool               | Whether the marker and names match with case (flake8 `noqa`: no; clang-tidy `NOLINT`: yes)      |
-| `position`                   | `NativePosition`   | `ANY` (default) or `HEADER` (before the first significant token, for file forms)                |
+| `position`                   | `NativePosition`   | `ANY` (default), `HEADER` (before the first code token), `TRAILING` (after code on the line)    |
 
-- The loader validates every pattern at addon load (compiles, has the group `names`, no group that can match an
-  empty `names` unless the form is listed as bare in section 6.4); an invalid declaration is an `AddonLoadError`.
+- The loader validates every pattern at addon load (compiles, has the group `names`); an invalid declaration is an
+  `AddonLoadError`. A match whose `names` group is empty is a bare form (section 6.4): addons write the group
+  optional so that bare comments are recognised.
+- Implemented 2026-12-15: the scope enumeration is `NativeScope` (the core already had a `SuppressionScope` for the
+  scopes of directives); `NativePosition.TRAILING` lets pylint tell a line-end `disable` from an own-line one; `names`
+  accepts a tuple of codes so that one tool name reaches the rule of each ruleset (pylint `line-too-long` ->
+  `PYPEP8-E501` and `PYGOOGLE-L1`); forms are tried in declaration order, the first match whose position allows the
+  comment wins (a HEADER form after the code falls through); `header_file` makes a BEGIN form never closed before the
+  first code token cover the whole file (ESLint `/* eslint-disable rule */` at the top of a file).
 - Resolution of one native name, in order: the `names` table of the form; the codes and aliases of the language
   (`E501` is already the alias of `PYPEP8-E501`, so flake8 codes need no table); otherwise the name is foreign.
 - A foreign name (a tool code JCCS has no rule for, `F401`, `cppcoreguidelines-owning-memory` without a mapping) is
@@ -491,9 +498,10 @@ JSON (report schema 2):
 Decided on 2026-12-15 (SUP-23, open question 1): an unsafe fixer removes what `jccs/unused-suppression` reports,
 on the model of Ruff `RUF100 --fix`, in 3.5.0.
 
-- Fixer `jccs:remove_unused_suppression`, attached to the hygiene code `jccs/unused-suppression`. It is the first
-  fixer of a `jccs/*` code: the fix engine maps a diagnostic to its fixers through its rule today, so this step adds a
-  table `code -> fixers` for `jccs/*` codes in `sources/fixers/`, read beside the rule lookup.
+- Fixer `remove_unused_suppression` (vanilla, `INTERNAL_FIXER_KINDS`: no rule names it). The engine finds a fixer
+  through `Diagnostic.fix_kind`, so the first unused selector of each directive carries `fix = unsafe`,
+  `fix_kind = remove_unused_suppression` and the planned edits in `data["edits"]` (no `code -> fixers` table was
+  needed).
 - Unsafe (`--unsafe-fixes`, plan 07 FIX-08 and plan 28): a selector unused in this run can be meant for another
   configuration of the same rule set (a check turned off locally, a `[limits]` value that differs in CI), and a
   directive is the developer's written intent. `--fix` alone never removes one; `--fix --unsafe-fixes` and
@@ -611,8 +619,8 @@ bumped the same schema, in which case that bump is shared. The 3.4.0 values are 
 | `.jccs.ini`                 | `[suppressions]`, `[rule:<id>] suppressible`                             | `3`                                   | `4`                                   |
 | Presets                     | Same keys                                                                | `2`                                   | `3`                                   |
 | Rule files                  | None: `suppressible` exists                                              | `5`                                   | `5`                                   |
-| Result cache                | Directives in file entries                                               | `2`                                   | `3`                                   |
-| Cache file keys             | `DIRECTIVE_GRAMMAR_VERSION`, native forms digest                         | `2`                                   | `3`                                   |
+| Result cache                | None: directives are not cached (TODO of section 18)                     | `2`                                   | `2`                                   |
+| Cache file keys             | None: directives apply after the cache                                   | `2`                                   | `2`                                   |
 | History store               | `suppressed` column                                                      | `3`                                   | `4`                                   |
 | History snapshots           | `suppressed` per diagnostic                                              | `2`                                   | `3`                                   |
 | `stats --json`              | `suppressed` counts                                                      | `2`                                   | `3`                                   |
@@ -628,12 +636,12 @@ bumped the same schema, in which case that bump is shared. The 3.4.0 values are 
 
 ### 12.2 API
 
-- `jccs_api`: `NativeSuppression`, `SuppressionScope`, `NextLine`, `NativePosition` and the field
+- `jccs_api`: `NativeSuppression`, `NativeScope`, `NextLine`, `NativePosition` and the field
   `Language.native_suppressions` are additions of `API_REVISION` 2 in 3.5.0 (plan 19 §7, API-S3); the surface
   snapshot, the `Addon API: 1.2` line and the `### API` subsection of `CHANGELOG.md` change with it.
 - An addon that declares native forms calls `jccs_api.require(2)` and depends on `jarbin-c-coding-style>=3.5,<4`.
-- `jccs_api.testing` gains a helper that runs the directives of a sample file and returns what each one suppresses,
-  for addon tests (same revision).
+- `jccs_api.testing.CheckResult` gains `suppressed` and `suppressed_codes` (`path:line:rule@form`) for addon tests
+  (same revision).
 
 ## 13. Documentation
 
@@ -760,6 +768,14 @@ LIMIT:     no path-scoped policy: a project cannot allow directives in `tests/` 
 LIMIT:     the unused-directive fixer is not offered for a block comment that holds other text than the directive.
 LIMIT:     GitHub code scanning's treatment of SARIF `suppressions` is not verified; results stay in the file.
 TODO:      `[override:<glob>]` support for `[suppressions] policy` if users ask for it.
+LIMIT:     a name list wrapped over several line comments is read on its first line only (a wrapped list in one
+           block comment is read whole since the lift of 2026-12-15, IDEAS 1.10, with the separator as a regex).
+LIMIT:     the hygiene diagnostics are left out of the regression check of the fix engine (plan 28, C3): the directives
+           are verified by `_directives_kept` instead, so a fix that leaves a directive unused is accepted.
+TODO:      the parsed directives are not stored in the result cache (section 7.7): a cached run reads them again from
+           the files that hold `jccs` or a native marker (the pre-scan keeps it cheap).
+TODO:      the warning of section 5.2 is not given by `jccs addons --test` (a pattern that does not compile is already
+           refused when the manifest loads); the examples of each form (`NativeExample`, IDEAS 1.9) are its test cases.
 
 ## 19. Open questions
 

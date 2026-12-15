@@ -20,6 +20,7 @@ from sources.fixers.text import (
     TrimTrailingBlankLines,
 )
 from sources.fixers.rename import RenameIdentifier
+from sources.fixers.suppression import RemoveUnusedSuppression
 from sources.fixers.statements import HoistConditionAssignment, HoistDeclaration, LogicToIf, MoveDeclarationUp, MoveExport, SplitAssignments, SplitRecordDeclaration, TernaryToIf
 from sources.fixers.tokens import (
     DefineToEnum,
@@ -50,6 +51,7 @@ from sources.fixers.tokens import (
 FIXERS: Mapping[str, Fixer] = MappingProxyType({
     fixer.kind: fixer
     for fixer in (
+        RemoveUnusedSuppression(),
         StripTrailingWhitespace(),
         RemoveLeadingBlankLines(),
         TrimTrailingBlankLines(),

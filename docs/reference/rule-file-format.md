@@ -123,7 +123,8 @@ Required. Metadata of the rule.
   section, after the safe fix if there is one. With `jccs check --explain`, the `json`, `sarif` and `html` reports
   show it too.
 - `deprecated` rules stay active by default.
-- `suppressible` has no effect yet: **JCCS** has no inline suppression nor baseline.
+- `suppressible = false` keeps inline directives from suppressing the rule (since 3.5.0); it is forced to `false` for
+  a `fatal` rule. See [Suppress findings in the code](../guides/suppressing-findings.md).
 
 ## `[standard]`
 

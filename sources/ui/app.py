@@ -252,7 +252,7 @@ class JccsApp(App[int]):
         self.native_clipboard: Callable[[str], str | None] = clipboard or (lambda text: native_copy(text, self.services.env))
         self.global_info: GlobalInfo = global_info or self.backend.core.global_info()
         self.symbols: MappingProxyType[str, str] = choose_symbols(self.global_info.config.ui.symbols, self.services.stdout, self.services.env)
-        self.session: ProjectSession = ProjectSession(rulesets=tuple(self.options.rulesets))
+        self.session: ProjectSession = ProjectSession(rulesets=tuple(self.options.rulesets), no_suppressions=self.options.no_suppressions)
         self.notifications: NoticeCenter = NoticeCenter()
         self.state: UiState = UiState(self.backend.core.state_file(self.global_info))
         self.console_history: ConsoleHistory = ConsoleHistory(self.backend.core.console_history_file(self.global_info))

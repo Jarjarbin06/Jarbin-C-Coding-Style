@@ -345,6 +345,7 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
         config_error=_configuration_error(root, config_file) if root is not None else None,
         pin_warning=pin_warning,
         rulesets=rulesets,
+        no_suppressions=bool(flags["no_suppressions"].value),
     )
     if arguments.value("no_addons"):
         from types import MappingProxyType

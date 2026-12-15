@@ -17,6 +17,7 @@ KEYS: tuple[KeyBinding, ...] = (
     KeyBinding("findings.toggle_minor", ("W",), "findings", "Show or hide minor findings", show=False),
     KeyBinding("findings.toggle_info", ("i",), "findings", "Show or hide info findings", show=False),
     KeyBinding("findings.toggle_review", ("v",), "findings", "Show or hide review items", show=False),
+    KeyBinding("findings.toggle_suppressed", ("u",), "findings", "Show or hide suppressed findings", show=False),
     KeyBinding("findings.lower_min", ("less_than_sign",), "findings", "Lower the minimum severity", show=False),
     KeyBinding("findings.raise_min", ("greater_than_sign",), "findings", "Raise the minimum severity", show=False),
     KeyBinding("findings.toggle_new", ("n",), "findings", "New since the last full run"),

@@ -33,6 +33,8 @@ class UiOptions:
             Text of the Textual version warning (E4), shown again as a toast at first paint.
         rulesets : tuple[str, ...]
             `--ruleset` values (already validated): every check of the session runs with them (plan 22, SET-13).
+        no_suppressions : bool
+            `--no-suppressions`: every check of the session honours no inline directive (plan 25, section 7.4).
         startup_doctor : bool
             Whether the start-up `doctor --offline` runs once per session (UIS-02); tests turn it off unless they
             test it.
@@ -54,6 +56,7 @@ class UiOptions:
     config_error: str | None = None
     pin_warning: str | None = None
     rulesets: tuple[str, ...] = ()
+    no_suppressions: bool = False
     startup_doctor: bool = True
     prefetch_tabs: bool = True
     pool_warning: str | None = None

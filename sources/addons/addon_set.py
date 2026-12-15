@@ -353,7 +353,8 @@ class AddonSet:
                 if getattr(frontend, "name", None) != language.name:
                     raise AddonLoadError(f"{addon.candidate.label}: {label} is the frontend of '{getattr(frontend, 'name', '?')}', not of '{language.name}'.")
                 frontends.append(frontend)
-                origins[language.name] = LanguageOrigin(addon.name, addon.version, addon.manifest.issues or "", tuple(language.project_files))
+                origins[language.name] = LanguageOrigin(addon.name, addon.version, addon.manifest.issues or "", tuple(language.project_files),
+                                                        tuple(language.comment_syntax or ()), tuple(language.native_suppressions))
         return LanguageRegistry(frontends, kinds, origins)
 
     def _items(self, label: str) -> Iterator[tuple[LoadedAddon, Any]]:

@@ -13,6 +13,7 @@ from .RUNS.JT_RUNS_TYPESCRIPT_RenameFixes import JTT_TYPESCRIPT_RUNS_RenameFixes
 from .RUNS.JT_RUNS_TYPESCRIPT_ProjectFixes import JTT_TYPESCRIPT_RUNS_ProjectFixes
 from .RUNS.JT_RUNS_TYPESCRIPT_ModuleFixes import JTT_TYPESCRIPT_RUNS_ModuleFixes
 from .RUNS.JT_RUNS_TYPESCRIPT_Performance import JTT_TYPESCRIPT_RUNS_Performance
+from .RUNS.JT_RUNS_TYPESCRIPT_Suppression import JTT_TYPESCRIPT_RUNS_Suppression
 
 
 # ---------------------------------------------------------------------------

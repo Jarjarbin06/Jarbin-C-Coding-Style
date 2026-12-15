@@ -164,8 +164,24 @@ FILE_SKIPPED_CODE: str = "jccs/file-skipped"
 # Code of the diagnostic emitted for a fix the verification rejected (plan 07, section 4).
 FIX_REJECTED_CODE: str = "jccs/fix-rejected"
 
-# Internal codes that never count toward failure, whatever the threshold (plan 06, section 4).
-NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE})
+# Line comment markers of the vanilla languages, for the inline suppression directives (plan 25, section 5.2); C reads
+# its directives from its comment tokens.
+VANILLA_COMMENT_MARKERS: MappingProxyType[str, tuple[str, ...]] = MappingProxyType({"c": ("//",), "make": ("#",)})
+
+# Code of a malformed suppression directive, or one that cannot apply (plan 25, section 9.1).
+INVALID_SUPPRESSION_CODE: str = "jccs/invalid-suppression"
+
+# Code of a selector of a JCCS directive whose active rule matched no finding in the directive's scope.
+UNUSED_SUPPRESSION_CODE: str = "jccs/unused-suppression"
+
+# Code of a directive JCCS recognises but does not honour (policy, bare native form, no reason).
+IGNORED_SUPPRESSION_CODE: str = "jccs/ignored-suppression"
+
+# Codes of the hygiene diagnostics of suppression directives; never suppressible themselves.
+SUPPRESSION_HYGIENE_CODES: frozenset[str] = frozenset({INVALID_SUPPRESSION_CODE, UNUSED_SUPPRESSION_CODE, IGNORED_SUPPRESSION_CODE})
+
+# Internal codes that never count toward failure, whatever the threshold (plan 06, section 4; plan 25, section 9.1).
+NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE, IGNORED_SUPPRESSION_CODE})
 
 
 # ============================================================
@@ -215,8 +231,8 @@ EXPLAIN_SUGGESTION_CUTOFF: float = 0.6
 # Indent of the `why:` and `see:` lines that `check --explain` prints under a diagnostic.
 EXPLAIN_INDENT: str = " " * 4
 
-# Version of the JSON printed by `jccs explain --json` (plan 15, section 7).
-EXPLAIN_SCHEMA_VERSION: int = 2
+# Version of the JSON printed by `jccs explain --json` (plan 15, section 7; 3: `suppressible`, plan 25).
+EXPLAIN_SCHEMA_VERSION: int = 3
 
 # Widest line of a wrapped `jccs explain` paragraph.
 EXPLAIN_WRAP_WIDTH: int = 100
@@ -297,11 +313,11 @@ SNAPSHOT_DIRECTORY_NAME: str = "projects-3"
 # Snapshot folder of JCCS 2.x, kept on disk and never read (plan 22, SET-12).
 LEGACY_SNAPSHOT_DIRECTORY_NAME: str = "projects"
 
-# Version of a snapshot file `projects-3/<id>.json`.
-SNAPSHOT_SCHEMA_VERSION: int = 2
+# Version of a snapshot file `projects-3/<id>.json` (3: suppressed diagnostics, plan 25, section 7.6).
+SNAPSHOT_SCHEMA_VERSION: int = 3
 
-# Version of the JSON printed by `jccs stats --json` (plan 13, section 8.3).
-STATS_SCHEMA_VERSION: int = 2
+# Version of the JSON printed by `jccs stats --json` (plan 13, section 8.3; 3: `suppressed` counts, plan 25).
+STATS_SCHEMA_VERSION: int = 3
 
 # Rows kept per `jccs stats` section when `--top` is not given.
 DEFAULT_STATS_TOP: int = 10
@@ -451,8 +467,8 @@ EXAMPLE_KEYS: frozenset[str] = frozenset({"kind", "description", "expect"})
 # Keys of an `[example:*:file:*]` section.
 EXAMPLE_FILE_KEYS: frozenset[str] = frozenset({"code", "fixture", "final_newline"})
 
-# Version of the JSON documents printed by `rule --json`.
-RULE_JSON_SCHEMA_VERSION: int = 2
+# Version of the JSON documents printed by `rule --json` (3: `suppressible`, plan 25).
+RULE_JSON_SCHEMA_VERSION: int = 3
 
 # Code contexts a generic token gets from its kind: the common token kind that gives it (plan 20, section 5.3).
 TOKEN_KIND_CONTEXTS: tuple[str, ...] = ("comment", "string")
@@ -622,8 +638,8 @@ BACKUP_ORIGIN_FILE_NAME: str = "origin"
 CACHE_DISABLED: str = "disabled"
 
 # Schema version of `jccs.ini` understood by this JCCS (2: `[limits]`; 3: qualified rule IDs and `[rulesets]`,
-# plan 22).
-PROJECT_CONFIG_VERSION: int = 3
+# plan 22; 4: `[suppressions]` and `[rule:<id>] suppressible`, plan 25).
+PROJECT_CONFIG_VERSION: int = 4
 
 # Oldest `jccs.ini` schema this JCCS reads: 1 and 2 are from JCCS 2.x and are refused with the migration guide
 # (plan 22, SET-11).
@@ -698,6 +714,7 @@ RULESETS_KEYS: tuple[ArgumentSpec, ...] = tuple(
 # Universal keys of a `[rule:<id>]` section, besides the rule arguments and `check.<id>.*` keys.
 RULE_SETTING_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("enabled", ArgumentType.BOOL, description="Force the rule on or off."),
+    ArgumentSpec("suppressible", ArgumentType.BOOL, description="false: inline directives never suppress this rule (cannot make a non-suppressible rule suppressible)."),
     ArgumentSpec("severity", ArgumentType.ENUM, choices=tuple(level.value for level in SeverityLevel), description="Severity of the rule."),
     ArgumentSpec("include", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Only check files matching these globs."),
     ArgumentSpec("exclude", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Never check files matching these globs."),
@@ -723,6 +740,21 @@ LIMITS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("major", ArgumentType.INT, default=None, minimum=0, description="Major findings tolerated (not set: no limit)."),
     ArgumentSpec("minor", ArgumentType.INT, default=None, minimum=0, description="Minor findings tolerated (not set: no limit)."),
     ArgumentSpec("info", ArgumentType.INT, default=None, minimum=0, description="Info findings tolerated (not set: no limit)."),
+)
+
+# Values of `[suppressions] unused`: the severity of `jccs/unused-suppression`, or `off` (plan 25, section 10.1).
+SUPPRESSION_UNUSED_CHOICES: tuple[str, ...] = ("off", "info", "minor", "major")
+
+# Value of `[suppressions] native` that honours every native tool the enabled addons declare, and the one for none.
+SUPPRESSION_NATIVE_ALL: str = "all"
+SUPPRESSION_NATIVE_NONE: str = "none"
+
+# Keys of the `[suppressions]` section (plan 25, section 10.1), project-only: they change the verdict. No default in
+# the file: an unset key keeps the behaviour of a project without the section (allow, every native tool, info).
+SUPPRESSIONS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("policy", ArgumentType.ENUM, default=None, choices=("allow", "require-reason", "forbid"), description="Which inline directives are honoured (not set: allow)."),
+    ArgumentSpec("native", ArgumentType.LIST, default=None, description="Native tools honoured: tool names, all or none (not set: all)."),
+    ArgumentSpec("unused", ArgumentType.ENUM, default=None, choices=SUPPRESSION_UNUSED_CHOICES, description="Severity of jccs/unused-suppression, or off (not set: info)."),
 )
 
 # Default seconds between two polls of `jccs watch` (plan 14, section 4.1).
@@ -754,10 +786,11 @@ FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyTy
     "history": HISTORY_KEYS,
     "limits": LIMITS_KEYS,
     "watch": WATCH_KEYS,
+    "suppressions": SUPPRESSIONS_KEYS,
 })
 
 # Sections of `jccs.ini` added by a schema version, with the first `[jccs] version` that accepts them.
-CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2, "rulesets": 3, "addons": 3, "files": 3})
+CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2, "rulesets": 3, "addons": 3, "files": 3, "suppressions": 4})
 
 # Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
 GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
@@ -823,8 +856,11 @@ PRESET_FILE_SUFFIX: str = ".ini"
 PRESET_SECTION: str = "preset"
 
 # Version of the preset format understood by this JCCS (`[preset] schema`; 2: qualified rule IDs and `[rulesets]`,
-# plan 22).
-PRESET_SCHEMA_VERSION: int = 2
+# plan 22; 3: `[suppressions]`, plan 25).
+PRESET_SCHEMA_VERSION: int = 3
+
+# Sections of a preset added by a preset schema version, with the first `[preset] schema` that accepts them.
+PRESET_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"suppressions": 3})
 
 # Oldest preset format this JCCS reads: schema 1 is from JCCS 2.x and is refused with the migration guide (plan 22,
 # SET-11).
@@ -931,10 +967,15 @@ JOURNAL_MANIFEST_NAME: str = "manifest.json"
 # Directory holding the original files inside a journal.
 JOURNAL_ORIGINALS_DIRECTORY: str = "originals"
 
+# Vanilla fixers no rule names: they fix an internal `jccs/*` diagnostic (plan 25, section 9.4: the unused-directive
+# fixer of `jccs/unused-suppression`).
+INTERNAL_FIXER_KINDS: frozenset[str] = frozenset({"remove_unused_suppression"})
+
 # Languages of each vanilla fixer (plan 21, REG-11), kept here free of imports like the names: the text fixers work on
 # the lines of any file, the layout and comment template fixers read the C syntax tree. JT_FIXERS_JCCS_Registry checks
 # that it equals the `languages` of `sources/fixers/registry.py:FIXERS`.
 VANILLA_FIXER_LANGUAGES: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "remove_unused_suppression": ("*",),
     "strip_trailing_whitespace": ("*",),
     "remove_leading_blank_lines": ("*",),
     "trim_trailing_blank_lines": ("*",),
@@ -1098,8 +1139,9 @@ HISTORY_FILE_NAME: str = "history-3.sqlite"
 # History database of JCCS 2.x, kept on disk and never read (plan 22, SET-12).
 LEGACY_HISTORY_FILE_NAME: str = "history.sqlite"
 
-# Schema version of the history database this JCCS writes and reads (3: `runs.rulesets`, plan 13, INS-25).
-SCHEMA_VERSION: int = 3
+# Schema version of the history database this JCCS writes and reads (3: `runs.rulesets`, plan 13, INS-25; 4:
+# `runs.suppressed`, plan 25, section 7.6).
+SCHEMA_VERSION: int = 4
 
 # Note `history` prints while the project has no run in the new store and the 2.x store exists (plan 22, section 9).
 HISTORY_RESTART_NOTE: str = "History starts again with JCCS 3.0.0 (rule IDs changed); 2.x runs are kept in {path}."
@@ -1114,8 +1156,8 @@ GRADE_COLOURS: dict[str, tuple[str, str]] = {
     "F": ("#e05d44", "red"),
 }
 
-# Version of the `history --json` output contract (plan 13, section 9.5).
-HISTORY_SCHEMA_VERSION: int = 2
+# Version of the `history --json` output contract (plan 13, section 9.5; 3: `suppressed`, plan 25).
+HISTORY_SCHEMA_VERSION: int = 3
 
 # Sections whose rows have a density column.
 STATS_DENSITY_SECTIONS: frozenset[StatsSection] = frozenset({StatsSection.FILE, StatsSection.DIRECTORY})
@@ -1975,6 +2017,22 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         conflicts=("cache",),
         since="2.1.0",
     ),
+    # Show the suppressed findings (plan 25, section 8).
+    FlagSpec(
+        name="show_suppressed",
+        long="--show-suppressed",
+        description="Also list the findings an inline jccs: directive (or an honoured native form) suppresses, with its reason; they never count.",
+        conflicts=("no_suppressions",),
+        since="3.5.0",
+    ),
+    # Honour no inline directive (plan 25, section 7.4).
+    FlagSpec(
+        name="no_suppressions",
+        long="--no-suppressions",
+        description="Honour no inline suppression directive: every finding counts as if none existed (audits); the run is not recorded in the history.",
+        conflicts=("show_suppressed",),
+        since="3.5.0",
+    ),
     # Explain the shown diagnostics (plan 15, section 9).
     FlagSpec(
         name="explain",
@@ -2130,7 +2188,7 @@ CHECK_COMMAND: CommandSpec = CommandSpec(
 WATCH_SHARED_FLAGS: tuple[str, ...] = (
     "root", "config", "exclude", "include", "only", "cache", "no_cache", "fail_on", "strict", "min_severity",
     "max_errors", "explain", "silent", "summary_only", "format", "report", "changed_only", "group_by", "top",
-    "ruleset", "parallel",
+    "ruleset", "parallel", "show_suppressed", "no_suppressions",
 )
 
 # Report formats `watch -f` accepts (text screen, or JSON lines).
@@ -2142,8 +2200,8 @@ WATCH_DEBOUNCE_CAP: float = 2.0
 # Lines read on stdin that stop `watch` (stripped, lower case).
 WATCH_QUIT_WORDS: frozenset[str] = frozenset({"q", "quit"})
 
-# Version of the JSON lines of `watch -f json` (plan 14, section 2.10).
-WATCH_JSON_SCHEMA_VERSION: int = 2
+# Version of the JSON lines of `watch -f json` (plan 14, section 2.10; 3: `suppressed` of a run, plan 25).
+WATCH_JSON_SCHEMA_VERSION: int = 3
 
 # Shortest time between two desktop notifications, in seconds; one inside the window is dropped (WATCH-10).
 NOTIFY_MIN_GAP: float = 2.0
@@ -3206,6 +3264,13 @@ UI_FLAGS: tuple[FlagSpec, ...] = (
         default=(),
         since="3.0.0",
     ),
+    # Honour no inline directive in the checks of the session (plan 25, section 7.4).
+    FlagSpec(
+        name="no_suppressions",
+        long="--no-suppressions",
+        description="Every check of the session honours no inline suppression directive (audits); its runs are not recorded in the history.",
+        since="3.5.0",
+    ),
 )
 
 # The `ui` subcommand.
@@ -3254,7 +3319,7 @@ ADDONS_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="test",
         long="--test",
-        description="Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, self-test cases; exit 84 when one fails.",
+        description="Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, native suppression examples, self-test cases; exit 84 when one fails.",
         since="3.0.0",
     ),
     # JSON output.
@@ -3347,3 +3412,7 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND, UI_COMMAND, ADDONS_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )
+
+# Lone surrogates that `surrogateescape` decoding leaves for the bytes of a file that are not UTF-8 (`\udce9` for the
+# byte 0xe9): a diagnostic shows them as `\xe9`, since no output, cache or history store can encode them.
+ESCAPED_BYTE_PATTERN: re.Pattern[str] = re.compile("[\udc80-\udcff]")

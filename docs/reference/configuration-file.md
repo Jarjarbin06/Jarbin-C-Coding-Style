@@ -13,6 +13,7 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [`[history]`](#history)
 - [`[limits]`](#limits)
 - [`[watch]`](#watch)
+- [`[suppressions]`](#suppressions)
 - [Schema versions](#schema-versions)
 - [Global configuration file](#global-configuration-file)
 - [`[ui]`](#ui)
@@ -216,20 +217,48 @@ notify = true
 notify_on = new
 ```
 
+## `[suppressions]`
+
+What the inline suppression directives of the project may do. Since 3.5.0, schema 4. See
+[Suppress findings in the code](../guides/suppressing-findings.md).
+
+| Key      | Type                                | Default | Effect                                                         |
+|----------|-------------------------------------|---------|----------------------------------------------------------------|
+| `policy` | `allow`, `require-reason`, `forbid` | not set | Which directives are honoured; not set, `allow`                |
+| `native` | list of tool names, `all` or `none` | not set | Comments of other tools honoured; not set, `all`               |
+| `unused` | `off`, `info`, `minor`, `major`     | not set | Severity of `jccs/unused-suppression`, or off; not set, `info` |
+
+- **`require-reason`:** a directive without ` -- <reason>` is not honoured and is reported as
+  `jccs/invalid-suppression`; the comments of other tools carry no reason, so none is honoured.
+- **`forbid`:** no directive is honoured; each is reported as `jccs/ignored-suppression`, which never counts.
+- **`native`:** tool names come from the enabled addons (`noqa`, `pylint`, `clang-tidy`, `eslint`, `tslint`). An
+  unknown name stops the run with exit code `3`. A tool that is not listed keeps its comments as plain comments.
+- **Generated file:** `jccs check` writes the section with every key empty. The built-in presets of `jccs init` fill
+  it: `epitech` forbids, `linux` and `gnu` require a reason. See [Preset format](preset-format.md#built-in-presets).
+- It is a project section only: the global configuration file refuses it.
+
+```ini
+[suppressions]
+policy = require-reason
+native = noqa, clang-tidy
+unused = minor
+```
+
 ## Schema versions
 
-`version` in `[jccs]` names the schema of the file. **JCCS** 3.0.0 reads schema 3 only.
+`version` in `[jccs]` names the schema of the file. **JCCS** 3.5.0 reads schemas 3 and 4.
 
 | `version` | Since | Adds                                                                                        |
 |----------:|-------|---------------------------------------------------------------------------------------------|
 | `1`       | 2.0.0 | Every other section                                                                         |
 | `2`       | 2.2.0 | [`[limits]`](#limits), [`[watch]`](#watch)                                                  |
 | `3`       | 3.0.0 | Qualified rule IDs, [`[rulesets]`](#rulesets), `custom_prefix` in [`[rules]`](#rules), `languages`, [`[addons]`](#addons), [`[addon:<name>]`](#addonname), [`[files]`](#files) |
+| `4`       | 3.5.0 | [`[suppressions]`](#suppressions), `suppressible` in [`[rule:<id>]`](#ruleid)                 |
 
-- Files written by `jccs check` and `jccs init` since 3.0.0 say `version = 3`. A file without `version` is read as
-  schema 3.
+- Files written by `jccs check` and `jccs init` since 3.5.0 say `version = 4` (since 3.0.0, `version = 3`). A file
+  without `version` is read as the current schema.
 - A `version = 1` or `version = 2` file stops every command with exit code `3`: its rule IDs are the 2.x ones.
-- A newer schema than 3 is refused.
+- A `[suppressions]` section in a `version = 3` file is refused: set `version = 4`. A newer schema than 4 is refused.
 
 To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
 [Migrate to JCCS 3](../guides/migrating-to-3.md) explains:
@@ -440,6 +469,7 @@ and so is a 2.x ID such as `layout_inside_a_function_scope/spaces`.
 | `exclude`                   | list of globs                     | empty     | The rule never checks matching files           |
 | `check.<check_id>.enabled`  | boolean                           | not set   | Turns one check on or off                      |
 | `check.<check_id>.severity` | `info`, `minor`, `major`, `fatal` | not set   | Severity of one check; wins over `severity`    |
+| `suppressible`              | boolean                           | not set   | `false`: inline directives never suppress it   |
 | `<argument>`                | type of the argument              | rule file | Value of one rule argument                     |
 
 - The arguments of a rule, their types and defaults are printed by `jccs rule --show <rule>`, and listed as
@@ -448,6 +478,9 @@ and so is a 2.x ID such as `layout_inside_a_function_scope/spaces`.
   `enabled = true` makes it run alone.
 - An unknown argument, an unknown check ID or a value of the wrong type is refused.
 - A relative `path` argument starts from the directory of the configuration file.
+- `suppressible = false` (since 3.5.0) can only tighten a rule: a rule that cannot be suppressed (a `fatal` rule, or
+  `suppressible = false` in its rule file) stays so with `true`. A directive that names it is
+  `jccs/invalid-suppression`.
 
 `jccs rule --set`, `--enable` and `--disable` write these keys for you: see [`jccs rule`](cli/rule.md#--set).
 

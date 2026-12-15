@@ -6,14 +6,15 @@
 from jccs_api import Addon, ConfigKey, Language, ref
 from jccs_typescript.constants import (
     ADDON_NAME, DECLARATION_GLOBS, DECLARATION_KIND, DEFAULT_ENTRY_POINTS, DEFAULT_TEST_FILES, DEFAULT_TSCONFIG, ENTRY_POINTS_KEY, LANGUAGE,
-    PROJECT_FILES, SOURCE_GLOBS, SOURCE_KIND, TEST_FILES_KEY, TSCONFIG_KEY, TSX_GLOBS, TSX_KIND,
+    NATIVE_SUPPRESSIONS, PROJECT_FILES, SOURCE_GLOBS, SOURCE_KIND, TEST_FILES_KEY, TSCONFIG_KEY, TSX_GLOBS, TSX_KIND,
 )
 
 
 # The manifest.
 ADDON: Addon = Addon(
     name=ADDON_NAME,
-    api=1,
+    # jccs_api 1.2 (JCCS 3.5.0): native inline suppression forms (plan 25, section 6).
+    api=(1, 2),
     title="TypeScript",
     summary="Google TypeScript Style Guide and TypeScript team guidance checks for TypeScript sources.",
     homepage="https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/tree/main/addons/jccs-typescript",
@@ -26,6 +27,7 @@ ADDON: Addon = Addon(
             frontend=ref("jccs_typescript.frontend:TypeScriptFrontend"),
             comment_syntax=("//",),
             project_files=PROJECT_FILES,
+            native_suppressions=NATIVE_SUPPRESSIONS,
         ),
     ),
     primitives=ref("jccs_typescript.primitives:PRIMITIVES"),

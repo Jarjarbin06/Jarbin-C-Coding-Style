@@ -186,7 +186,7 @@ def JT_completion_shells() -> None:
         (["jccs", "check", "sr"], "src"),
         (["jccs", "check", "--min-severity", ""], "fatal info major minor"),
         (["jccs", "check", "--cache", ""], "src"),
-        (["jccs", "check", "--no-"], "--no-addons --no-backup --no-cache --no-color --no-history --no-log"),
+        (["jccs", "check", "--no-"], "--no-addons --no-backup --no-cache --no-color --no-history --no-log --no-suppressions"),
         (["jccs", "watch", "-f", ""], "json text"),
     ]
     with tempfile.TemporaryDirectory() as directory:

@@ -216,6 +216,18 @@ class FindingRow:
         """
         return self.rule_id.startswith(INTERNAL_CODE_PREFIX)
 
+    @property
+    def suppression(self) -> Any:
+        """
+            The inline directive that suppresses the row's diagnostic (plan 25, section 7.2).
+
+            Returns
+            ----------
+            Suppression | None
+                Its kind, form, scope, line, column and reason, or None for a row that is not suppressed.
+        """
+        return getattr(self.diagnostic, "suppressed", None)
+
 
 @dataclass(frozen=True, slots=True)
 class SinceLastInfo:
@@ -244,7 +256,9 @@ class SinceLastInfo:
         new : int
             Shown diagnostics new since the reference.
         fixed : int
-            Reference diagnostics gone.
+            Reference diagnostics gone, those an inline directive now suppresses left out.
+        suppressed : int
+            Reference diagnostics an inline directive now suppresses (plan 25, section 7.6).
     """
 
     available: bool
@@ -257,6 +271,7 @@ class SinceLastInfo:
     new_indexes: frozenset[int] = frozenset()
     new: int = 0
     fixed: int = 0
+    suppressed: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,6 +329,9 @@ class ReportModel:
             Rule titles by rule id.
         languages : tuple[str, ...]
             Languages of the rows when the run loaded addons (the Language filter, ui/04 section 5.2), else empty.
+        suppressed : tuple[FindingRow, ...]
+            Rows of the diagnostics an inline directive suppresses, kept by the minimum severity (the Suppressed
+            toggle, plan 25, section 11); their indexes follow those of `rows`.
     """
 
     rows: tuple[FindingRow, ...]
@@ -339,6 +357,7 @@ class ReportModel:
     root: Path
     titles: Mapping[str, str]
     languages: tuple[str, ...] = ()
+    suppressed: tuple[FindingRow, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -736,7 +755,7 @@ class CheckBackend:
         multi: frozenset[str] = multi_check_rules(report.catalog.rules.values())
         titles: dict[str, str] = {rule.id: rule.title for rule in report.catalog.rules.values()}
         rows: list[FindingRow] = []
-        for index, item in enumerate(report.result.diagnostics):
+        for index, item in enumerate((*report.result.diagnostics, *report.result.suppressed)):
             prefix: str = f"{item.code}: "
             message: str = item.message[len(prefix):] if item.message.startswith(prefix) else item.message
             rule = report.catalog.rules.get(item.rule_id)
@@ -751,10 +770,12 @@ class CheckBackend:
                 safe_fix=item.fix is FixApplicability.SAFE, fingerprint=item.fingerprint, diagnostic=item,
                 language=rule.language if rule is not None else (source.language if (source := report.project.files.get(item.location.path)) is not None else ""),
             ))
+        hidden_rows: list[FindingRow] = rows[len(report.result.diagnostics):]
+        rows = rows[:len(report.result.diagnostics)]
         minimum: SeverityLevel = effective_min_severity(SeverityLevel(min_severity), report.fail_on)
         rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITY_NAMES_ASCENDING)}
         shown: tuple[FindingRow, ...] = tuple(row for row in rows if rank[row.severity] >= rank[minimum.value] or row.internal)
-        since: SinceLastInfo = self._since(run, rows, shown, minimum.value)
+        since: SinceLastInfo = self._since(run, rows, shown, minimum.value, hidden_rows)
         outcome: Any = report.outcome
         from sources.subcommands.check.handler import describe_cache
 
@@ -769,14 +790,17 @@ class CheckBackend:
             active_rules=len(report.plan.rules), config_source=report.config.source or "defaults", cache=describe_cache(report),
             root=report.root, titles=MappingProxyType(titles),
             languages=tuple(sorted({row.language for row in rows if row.language})) if report.addons is not None and len(report.addons) else (),
+            suppressed=tuple(row for row in hidden_rows if rank[row.severity] >= rank[minimum.value]),
         )
 
     @staticmethod
-    def _since(run: CheckRun, rows: list[FindingRow], shown: tuple[FindingRow, ...], minimum: str) -> SinceLastInfo:
+    def _since(run: CheckRun, rows: list[FindingRow], shown: tuple[FindingRow, ...], minimum: str,
+               suppressed: Sequence[FindingRow] = ()) -> SinceLastInfo:
         """
-            Since-last comparison with the rules of `compare_since_last`: new = shown rows whose fingerprint is not in
-            the reference; fixed = reference diagnostics at or above the shown severity that no longer appear (only
-            the analysed files of a partial run).
+            Since-last comparison with the rules of `compare_since_last`: new = shown rows whose fingerprint is not
+            among the unsuppressed reference diagnostics; fixed = unsuppressed reference diagnostics at or above the
+            shown severity that no longer appear (only the analysed files of a partial run), except those an inline
+            directive now suppresses, counted in `suppressed` (plan 25, section 7.6).
 
             Parameters
             ----------
@@ -788,6 +812,8 @@ class CheckBackend:
                 Rows kept by the minimum severity.
             minimum : str
                 Effective minimum severity.
+            suppressed : Sequence[FindingRow]
+                Rows of the suppressed diagnostics.
 
             Returns
             ----------
@@ -797,21 +823,24 @@ class CheckBackend:
         reference: Any = run.reference
         if reference is None:
             return SinceLastInfo(False, run.reference_problem, partial=run.partial, new_indexes=frozenset(row.index for row in shown), new=len(shown))
-        known: set[str] = {item.fingerprint for item in reference.diagnostics if item.fingerprint}
+        known: set[str] = {item.fingerprint for item in reference.diagnostics if item.fingerprint and not getattr(item, "suppressed", "")}
         now: set[str] = {row.fingerprint for row in rows}
+        hidden_now: set[str] = {row.fingerprint for row in suppressed}
         analysed_paths: set[str] = set(run.analysed.result.files_analyzed) if run.analysed is not None else set()
         new_indexes: frozenset[int] = frozenset(row.index for row in rows if row.fingerprint not in known)
         rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITY_NAMES_ASCENDING)}
-        fixed: int = sum(
-            1 for item in reference.diagnostics
-            if item.fingerprint and rank[item.severity.value] >= rank[minimum] and item.fingerprint not in now
-            and (not run.partial or item.path in analysed_paths)
-        )
+        gone: list[str] = [
+            item.fingerprint for item in reference.diagnostics
+            if item.fingerprint and not getattr(item, "suppressed", "") and rank[item.severity.value] >= rank[minimum]
+            and item.fingerprint not in now and (not run.partial or item.path in analysed_paths)
+        ]
+        hidden: int = sum(1 for fingerprint in gone if fingerprint in hidden_now)
+        fixed: int = len(gone) - hidden
         details: Mapping[str, Any] = reference.run
         return SinceLastInfo(
             True, None, details.get("id"), str(details.get("started_at") or ""), str(details.get("version") or ""),
             details.get("selection") != run.selection, run.partial, new_indexes,
-            sum(1 for row in shown if row.index in new_indexes), fixed,
+            sum(1 for row in shown if row.index in new_indexes), fixed, hidden,
         )
 
     def configured_rulesets(self, report: CheckReport | None) -> dict[str, str]:

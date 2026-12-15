@@ -50,6 +50,9 @@ class ViewFilters:
             Exact files (summary view, Overview top files), empty for all.
         language : str
             Language of the rows (3.0.0, only with addons, UI-17), "" for every language.
+        suppressed : bool
+            Whether the findings an inline directive suppresses are listed too (the Suppressed toggle, plan 25,
+            section 11); off by default, like `check` without `--show-suppressed`.
     """
 
     severities: frozenset[str] = frozenset(SEVERITY_NAMES_ASCENDING)
@@ -61,6 +64,7 @@ class ViewFilters:
     search: str = ""
     files: frozenset[str] = frozenset()
     language: str = ""
+    suppressed: bool = False
 
     @property
     def active(self) -> bool:
@@ -137,6 +141,26 @@ def path_matches(path: str, pattern: str) -> bool:
     if any(character in pattern for character in "*?["):
         return fnmatch.fnmatch(path, pattern) or fnmatch.fnmatch(path, pattern.replace("**/", ""))
     return path.startswith(pattern)
+
+
+def candidate_rows(model: ReportModel, filters: ViewFilters) -> tuple[FindingRow, ...]:
+    """
+        Rows the view filters apply to: the rows shown by the minimum severity, then the suppressed ones when the
+        Suppressed toggle is on (plan 25, section 11).
+
+        Parameters
+        ----------
+        model : ReportModel
+            The model.
+        filters : ViewFilters
+            View filters.
+
+        Returns
+        ----------
+        tuple[FindingRow, ...]
+            The rows.
+    """
+    return model.shown + model.suppressed if filters.suppressed else model.shown
 
 
 def filter_rows(rows: Iterable[FindingRow], filters: ViewFilters, *, new_only: bool = False,

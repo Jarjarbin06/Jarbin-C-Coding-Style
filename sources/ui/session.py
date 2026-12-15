@@ -46,6 +46,8 @@ class ProjectSession:
             State tabs share with each other (filters asked from another tab...).
         rulesets : tuple[str, ...]
             `jccs ui --ruleset` values: every check of the session runs with them, whatever project is open.
+        no_suppressions : bool
+            `jccs ui --no-suppressions`: every check of the session honours no inline directive (plan 25).
     """
 
     root: Path | None = None
@@ -64,6 +66,7 @@ class ProjectSession:
     live: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
     rulesets: tuple[str, ...] = ()
+    no_suppressions: bool = False
 
     @property
     def has_project(self) -> bool:

@@ -8,7 +8,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api.testing import run_check, run_fix
 
 from sources.configs.project import ProjectConfig
-from sources.constants import BUILTIN_RULES_DIRECTORY
+from sources.constants import BUILTIN_RULES_DIRECTORY, INTERNAL_FIXER_KINDS
 from sources.fixers.names import VANILLA_FIXER_NAMES as FIX_KINDS
 from sources.errors.config import RuleDefinitionError
 from sources.rules.loader import load_rule_text
@@ -101,7 +101,8 @@ def JT_fixers_registry() -> None:
     """
     Assertion.eq(set(FIXERS), set(FIX_KINDS), "FIX_KINDS and FIXERS differ")
     used: set[str] = {check.fix_kind for rule in CATALOG.rules.values() for check in rule.checks if check.fix_kind}
-    Assertion.eq(used, set(FIX_KINDS), "a fixer is not used by any rule")
+    Assertion.eq(used | INTERNAL_FIXER_KINDS, set(FIX_KINDS), "a fixer is not used by any rule")
+    Assertion.eq(used & INTERNAL_FIXER_KINDS, set(), "a rule uses an internal fixer")
     path: Path = BUILTIN_RULES_DIRECTORY / "global_scope/trailing_spaces.ini"
     text: str = path.read_text(encoding="utf-8").replace("fix.kind = strip_trailing_whitespace", "fix.kind = strip_trailing_whitespaces")
     try:

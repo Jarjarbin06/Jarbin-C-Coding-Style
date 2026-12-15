@@ -116,8 +116,9 @@ Rule flags take one rule, by code or qualified ID, instead of a category and a n
 | `jccs rule --duplicate functions number_of_lines long_functions` | `jccs rule --duplicate C-F4`              |
 
 `jccs rule --duplicate` now copies the rule under the same name, as `project:<category>/<name>`, with the code
-`PRJ-<code>`; the original code becomes an alias of the copy. A tool that reads the JSON report must accept
-`schema_version` 2 and the qualified IDs of `diagnostics[].rule`.
+`PRJ-<code>`; the original code becomes an alias of the copy. A tool that reads the JSON report must accept the
+qualified IDs of `diagnostics[].rule`, and `schema_version` 2, or 3 since 3.5.0: see
+[Report formats](../reference/report-formats.md#json).
 
 ## Check the result
 

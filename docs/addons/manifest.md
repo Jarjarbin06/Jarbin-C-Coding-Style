@@ -11,6 +11,7 @@ Every field of the addon manifest: `Addon`, `Language`, `ConfigKey` and the lazy
 - [Shape](#shape)
 - [`Addon`](#addon)
 - [`Language`](#language)
+- [`NativeSuppression`](#nativesuppression)
 - [`ConfigKey`](#configkey)
 - [Validate the settings](#validate-the-settings)
 - [Lazy references](#lazy-references)
@@ -102,8 +103,9 @@ Two read-only properties help tests: `api_version` gives `(major, revision)`, an
 | `frontend` | `LazyRef` or a frontend | required | `ref(...)` to the `LanguageFrontend` class or instance |
 | `shebangs` | `tuple[str, ...]` | `()` | Interpreter words of `#!` lines (`python3`) |
 | `vocabulary` | `Vocabulary`, `LazyRef` or `None` | `None` | The kinds the frontend produces; `None` takes the frontend's |
-| `comment_syntax` | `tuple[str, ...]` or `None` | `None` | Line comment markers (`#`) |
+| `comment_syntax` | `tuple[str, ...]` or `None` | `None` | Line comment markers (`#`), read for the inline `jccs:` directives |
 | `project_files` | `tuple[str, ...]` | `()` | Small text files of the project the frontend reads (`pyproject.toml`) |
+| `native_suppressions` | `tuple[NativeSuppression, ...]` | `()` | Suppression comments of other tools honoured in the files (since 3.5.0) |
 
 - **`kinds`:** at least one kind. A kind name is snake_case; its qualified name is `<language>:<kind>`
   (`sample:source`). A pattern is an exact file name (`SConstruct`) or a relative glob (`*.py`, `src/**/*.inl`),
@@ -118,6 +120,59 @@ Two read-only properties help tests: `api_version` gives `(major, revision)`, an
 - **`project_files`:** paths relative to the project root, without glob, `..` or a leading `/`, each given once.
   **JCCS** reads them once per run and gives their text to the frontend; see
   [Project files](frontend.md#project-files).
+- **`comment_syntax`:** the `jccs:` directives are read from the tokens of kind `comment` of your frontend; a language
+  without tokens needs its markers here. A language with neither has no inline suppression.
+- **`native_suppressions`:** needs `comment_syntax` and `jccs_api.require(2)` (or `api=(1, 2)`); see below.
+
+## `NativeSuppression`
+
+A suppression comment of another tool that **JCCS** honours in the files of your language, such as `# noqa: E501`
+(since 3.5.0, `jccs_api` 1.2). Each project chooses the honoured tools with `[suppressions] native`; see
+[Suppress findings in the code](../guides/suppressing-findings.md#use-the-comments-of-other-tools).
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `tool` | `str` | required | Tool name used by `[suppressions] native` (`noqa`, `clang-tidy`) |
+| `marker` | `str` | required | Literal the pre-scan looks for in the file text (`noqa`, `NOLINT`) |
+| `pattern` | `str` | required | Regular expression searched in one comment segment, marker included; group `names` holds the list |
+| `scope` | `NativeScope` | `LINE` | `LINE`, `NEXT_LINE`, `BEGIN`, `END` or `FILE` |
+| `next_line` | `NextLine` | `PHYSICAL` | For `NEXT_LINE`: the very next line, or `CODE`, the next line of code |
+| `separator` | `str` | `","` | Regular expression between two names (`[ \t]*,[ \t]*\|[ \t]+` for commas or spaces); never empty |
+| `names` | `Mapping[str, str]` | `{}` | Native name -> rule code of your language, for names that are not codes or aliases |
+| `case_sensitive` | `bool` | `False` | Whether the pattern and the names match with case |
+| `position` | `NativePosition` | `ANY` | `HEADER`: before the first line of code only; `TRAILING`: after code on the line only |
+| `header_file` | `bool` | `False` | For a `BEGIN` form: never closed before the first line of code, it covers the whole file |
+| `examples` | `tuple[NativeExample, ...]` | `()` | Example comments, each one a test of `jccs addons --test` |
+
+```python
+from jccs_api import Language, NativeExample, NativeScope, NativePosition, NativeSuppression, ref
+
+NOQA: NativeSuppression = NativeSuppression("noqa", "noqa", r"#\s*noqa(?::\s*(?P<names>[A-Z0-9, ]+))?", separator=r"[ \t]*,[ \t]*|[ \t]+",
+                                            examples=(NativeExample("# noqa: E501 W291", ("PYPEP8-E501", "PYPEP8-W291")), NativeExample("# noqa")))
+NOQA_FILE: NativeSuppression = NativeSuppression("noqa", "ruff", r"#\s*ruff:\s*noqa(?::\s*(?P<names>[A-Z0-9, ]+))?",
+                                                 scope=NativeScope.FILE, position=NativePosition.HEADER)
+
+Language(name="python", kinds={"source": ("*.py",)}, frontend=ref("my_addon.frontend:Frontend"),
+         comment_syntax=("#",), native_suppressions=(NOQA_FILE, NOQA))
+```
+
+- **Names:** a name goes through `names` first, then the codes and aliases of your language. Map a name only when
+  your rule checks the same statement as the tool's check. A name that matches nothing is skipped silently.
+- **Bare forms:** a match whose `names` group is empty (`# noqa`) is reported as `jccs/ignored-suppression` and never
+  honoured. Write the group optional so that bare comments are recognised.
+- **Wrapped lists:** in a block comment, a name list that goes on over the next lines is read whole: the next lines
+  are joined to the first one with a space before the pattern is searched (`/* eslint-disable rule-a,` then
+  `rule-b */`). Let the `names` group accept spaces after a separator.
+- **Examples:** each `NativeExample(comment, codes)` is a test of `jccs addons --test`. `comment` is written as in a
+  file, block comments with `/*` and `*/`; `codes` are the codes its names suppress, empty for a bare form. The test
+  fails when another form reads the comment first, when no form reads it, or when the codes differ. The example of a
+  `TRAILING` form stands after code.
+- **Order:** forms are tried in declaration order; the first that matches, and whose `position` allows the comment,
+  is used. Put the longer forms (`NOLINTNEXTLINE`) before the shorter ones (`NOLINT`). A `HEADER` form after the
+  first line of code is reported as not honoured only when no other form matches.
+- **Blocks:** a `BEGIN` form pairs with an `END` form of the same tool that lists the same names.
+- Native forms carry no reason: `policy = require-reason` honours none of them, and they are never reported unused.
+- The manifest is refused when a pattern does not compile or has no `names` group.
 
 ## `ConfigKey`
 

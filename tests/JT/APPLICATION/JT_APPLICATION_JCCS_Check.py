@@ -107,7 +107,7 @@ def JT_check_json_and_output() -> None:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})
         code, out, _ = run_main(["check", "--no-log", "-f", "json"], root)
         document = json.loads(out)
-        Assertion.eq((code, document["schema_version"], document["run"]["status"]), (84, 2, "findings"), "invalid JSON run")
+        Assertion.eq((code, document["schema_version"], document["run"]["status"]), (84, 3, "findings"), "invalid JSON run")
         Assertion("timing" in document["run"], "timing missing without --ci")
         Assertion.eq(document["summary"]["diagnostics"]["major"], 1, "invalid totals")
         codes = {item["code"] for item in document["diagnostics"] if not item["review"]}
@@ -121,6 +121,34 @@ def JT_check_json_and_output() -> None:
             first: str = target.read_text(encoding="utf-8")
             run_main(["check", "--no-log", "-f", "json", "--ci", "-o", str(target)], root)
             Assertion.eq(target.read_text(encoding="utf-8"), first, "--ci report not deterministic")
+
+
+def JT_check_non_utf8_file() -> None:
+    """
+        A file that is not UTF-8 (latin-1 `é` in a comment quoted by a finding) is reported as `jccs/encoding`, and
+        its bytes show as `\\xe9`: the text and JSON outputs encode as UTF-8, and the cache is written, read again
+        and gives the same report.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {})
+        (root / "main.c").write_bytes(b"int main(void)\n{\n    return 0; /* caf\xe9 */\n}\n")
+        code, out, err = run_main(["check", "--no-log", "-f", "json"], root)
+        Assertion.eq((code, err.count("internal error")), (84, 0), f"run failed: {err}")
+        out.encode("utf-8")
+        document = json.loads(out)
+        values: list[str] = [str(item["data"].get("value")) for item in document["diagnostics"] if item["data"].get("value")]
+        Assertion("/* caf\\xe9 */" in values, f"quoted bytes: {values}")
+        Assertion("jccs/encoding" in {item["code"] for item in document["diagnostics"]}, "no encoding finding")
+        again, cached, _ = run_main(["check", "--no-log", "-f", "json"], root)
+        Assertion.eq((again, json.loads(cached)["diagnostics"]), (code, document["diagnostics"]), "cached run differs")
+        code, text, err = run_main(["check", "--no-log", "--no-cache"], root)
+        text.encode("utf-8")
+        Assertion.eq((code, err.count("internal error")), (84, 0), f"text run failed: {err}")
 
 
 def JT_check_selection_and_targets() -> None:

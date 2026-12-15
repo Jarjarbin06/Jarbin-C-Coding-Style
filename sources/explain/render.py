@@ -21,6 +21,7 @@ from sources.outputs.terminal.style import Style
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
 from sources.rules.rulesets import Ruleset, RulesetSelection
+from sources.rules.suppressible import Suppressibility
 
 
 # Extra line of a rule whose findings are not plain findings, by detection.
@@ -280,6 +281,28 @@ def _turn_off_lines(explanation: Explanation) -> list[str]:
     return lines
 
 
+def suppressible_lines(suppressibility: Suppressibility, style: Style) -> list[str]:
+    """
+        `Suppressible:` line of a rule (plan 25, section 9.3), with the directive that suppresses one finding.
+
+        Parameters
+        ----------
+        suppressibility : Suppressibility
+            The answer for the rule.
+        style : Style
+            Styling.
+
+        Returns
+        ----------
+        list[str]
+            `Suppressible: yes` and the directive, or `Suppressible: no (<source>)`.
+    """
+    lines: list[str] = [f"{style.dim('Suppressible:')} {suppressibility.text()}"]
+    if suppressibility.directive:
+        lines.append(f"{TEXT_INDENT}{suppressibility.directive}")
+    return lines
+
+
 def _one(explanation: Explanation, mode: ExampleMode, style: Style, width: int) -> list[str]:
     """
         Text of one explanation (plan 15, section 6).
@@ -325,6 +348,8 @@ def _one(explanation: Explanation, mode: ExampleMode, style: Style, width: int) 
         lines.extend(["", style.bold("Example" if mode is ExampleMode.FIRST else "Examples"), *examples])
     if explanation.turn_off is not None:
         lines.extend(["", style.bold("Turn off"), *_turn_off_lines(explanation)])
+    if explanation.kind is ExplanationKind.RULE and explanation.suppressibility is not None:
+        lines.extend(["", *suppressible_lines(explanation.suppressibility, style)])
     if explanation.doc:
         lines.extend(["", f"{style.dim('See')} {explanation.doc}"])
     return lines
@@ -407,6 +432,7 @@ def explanation_payload(explanation: Explanation) -> dict[str, Any]:
             ]}
             for example in explanation.examples
         ],
+        "suppressible": None if explanation.suppressibility is None else explanation.suppressibility.to_dict(),
         "turn_off": None if explanation.turn_off is None else {
             "project": explanation.turn_off.project,
             "per_file": explanation.turn_off.per_file,

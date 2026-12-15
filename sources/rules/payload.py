@@ -7,6 +7,7 @@ from sources.constants import RULE_JSON_SCHEMA_VERSION
 from sources.enums import ArgumentType
 from sources.rules.arguments import ArgumentSpec, TemplateValue
 from sources.rules.definition import RuleDefinition
+from sources.rules.suppressible import Suppressibility, rule_suppressibility
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,12 +27,27 @@ class RuleState:
         selected : bool
             Whether the rule belongs to a selected ruleset (or is a custom rule in scope); a rule of another set
             runs only when named (plan 22, SET-09).
+        suppressibility : Suppressibility | None
+            Whether inline directives may suppress it in this project (plan 25, section 9.3); None: from the rule
+            alone (`rule_suppressibility`, no project tightening).
     """
 
     rule: RuleDefinition
     active: bool
     configured: Mapping[str, str]
     selected: bool = True
+    suppressibility: Suppressibility | None = None
+
+    def suppression(self) -> Suppressibility:
+        """
+            Whether inline directives may suppress the rule.
+
+            Returns
+            ----------
+            Suppressibility
+                The project answer when set, else the answer of the rule alone.
+        """
+        return self.suppressibility if self.suppressibility is not None else rule_suppressibility(self.rule)
 
 
 def argument_text(spec: ArgumentSpec, value: Any) -> str:
@@ -107,6 +123,7 @@ def rule_object(state: RuleState, detailed: bool) -> dict[str, Any]:
         "active": state.active,
         "selected": state.selected,
         "source": rule.source,
+        "suppressible": state.suppression().to_dict(),
         "arguments": arguments,
     }
     if detailed:

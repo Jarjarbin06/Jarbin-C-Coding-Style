@@ -8,6 +8,7 @@ from .ADDONS.JT_ADDONS_JCCS_Loader import JTT_JCCS_ADDONS_Loader
 from .ADDONS.JT_ADDONS_JCCS_AddonSet import JTT_JCCS_ADDONS_AddonSet
 from .ADDONS.JT_ADDONS_JCCS_Config import JTT_JCCS_ADDONS_Config
 from .ADDONS.JT_ADDONS_JCCS_Fixtures import JTT_JCCS_ADDONS_Fixtures
+from .ADDONS.JT_ADDONS_JCCS_NativeSuppressions import JTT_JCCS_ADDONS_NativeSuppressions
 
 
 # ---------------------------------------------------------------------------

@@ -14,10 +14,10 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 1.1  | `--baseline <path>`                              | Leftover   | M    | 3 days     |
 | 1.2  | `--timeout <seconds>`                            | Leftover   | S    | 1 day      |
 | 1.3  | Real-world corpus gate                           | Leftover   | M    | 3 days     |
-| 1.4  | Unused-directive fixer (moved to plan 25)        | Leftover   | -    | plan 25    |
-| 1.5  | ESLint parity suite (forms move to plan 25)      | Leftover   | M    | 2 days     |
+| 1.5  | ESLint parity suite (forms done in plan 25)      | Leftover   | M    | 2 days     |
 | 1.6  | C parser reads type names                        | Leftover   | M    | 3 days     |
 | 1.7  | Cross-file call index for Python (N803)          | Leftover   | M    | 3 days     |
+| 1.8  | Cache the parsed directives                      | Leftover   | S    | 1 day      |
 | 2.1  | Diff mode: `--changed`, `--since <ref>`          | Team / CI  | M    | 3 days     |
 | 2.2  | `codeclimate` format (GitLab Code Quality)       | Team / CI  | S    | 1 day      |
 | 2.3  | Review comments with fix suggestions             | Team / CI  | M    | 4 days     |
@@ -49,10 +49,11 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 8.1  | Benchmark harness (PERF-01)                      | Quality    | S    | 2 days     |
 | 8.3  | Install diagnostics (shadowed `jccs`, ui hint)   | Quality    | S    | 1 day      |
 
-Total: about 184 working days (open ideas only; done ideas are listed at the end).
+Total: about 185 working days (open ideas only; done ideas are listed at the end).
 
 - Quick wins (short and useful, about 6 days together): 2.2, 1.2, 3.4, 2.4, 8.3.
 - Suggested order: 2.2, 1.1, 2.1, 8.3, 8.1, 1.3, 5.3, 3.2, 3.1, 4.2; the rest on demand.
+- 3.5.1: 1.8 (directive cache) and 8.3 (install diagnostics), decided on 2026-12-15.
 - For Epitech students, the language order is 4.6 (Haskell), 4.7 (ASM), 4.9 (JavaScript), 4.3 (Rust), 4.1 (shell),
   4.8 (web), with 4.4 (`epitech` rulesets) when the official guides are at hand.
 
@@ -75,6 +76,9 @@ come from them and may change per intake year.
   exit code, so `--max-errors` counts only new findings.
 - Open points: path normalisation when the project moves; fingerprint stability across JCCS versions when a rule
   message changes (hash the rule code, never the message); interaction with `--fix` (fixed findings are pruned).
+- Reuse: the line hash must ignore directive comments, as the history fingerprint already does since plan 25
+  (`strip_directive_comments` in `sources/diagnostics/fingerprint.py`), so adding a `jccs:` directive does not turn
+  a baselined finding into a new one. Suppressed findings are never written to the baseline.
 - Status: refused in `flags-status.xit` ("needs baselines (plan 06)").
 
 ### 1.2 `--timeout <seconds>` (S, 1 day)
@@ -98,29 +102,18 @@ come from them and may change per intake year.
   `make corpus`, run by hand before `/release` (network needed, so not in `make tests`).
 - Open points: licences (we only store digests and counts, never the code); runtime budget (aim for < 5 minutes).
 
-### 1.4 Unsafe fixer removing unused JCCS directives (S, 1.5 days)
-
-- What: an unsafe fix that deletes a `jccs: ignore[...]` directive (or one of its codes) that suppressed nothing in
-  this run, like `ruff --fix` with RUF100.
-- Why: unused directives pile up after refactors and hide future findings.
-- Status: moved into plan 25 on 2026-12-15 (SUP-23, section 9.4), shipped with JCCS 3.5.0.
-- How: plan 25 reports unused selectors as `jccs/unused-suppression` with their span; add a fixer that removes the code,
-  the whole directive, or the whole comment line when it becomes empty. Unsafe because the directive may be meant for
-  another JCCS configuration.
-- Open points: only when the run checked every rule the directive names (with `--select`, a directive may look
-  unused).
-
 ### 1.5 ESLint parity suite (M, 2 days)
 
-- What: jccs-typescript 1.1.0 reads `// eslint-disable-next-line rule`, `/* eslint-disable */` blocks and
-  `// eslint-disable-line`, mapped to JCCS codes through a table; plus the parity suite of plan 27 section 13.1.
-- Why: TS projects already carry ESLint directives; without them, migrating to JCCS reports what the team already
-  decided to accept.
-- Depends on: plan 25 (JCCS 3.5.0), which now ships the ESLint forms in `jccs-typescript` 1.1.0 (plan 25 §6.3,
-  plan 27 §11.3); what is left here is the ESLint parity suite only.
-- How: the `names` table of the ESLint forms (plan 27 §11.3). The parity suite runs ESLint on the rule examples and
-  compares.
-- Open points: ESLint rules with no JCCS equivalent are ignored with an info diagnostic, never an error.
+- What: the parity suite of plan 27 section 13.1: run ESLint (with the `@typescript-eslint` rules the `names` table
+  maps) on the rule examples of jccs-typescript and compare its findings with the JCCS ones, rule by rule.
+- Why: the ESLint suppression forms of jccs-typescript 1.1.0 only make sense if a mapped ESLint rule and its JCCS
+  rule report the same lines; a divergence means a `// eslint-disable-next-line` suppresses the wrong thing or nothing.
+- Status: the forms themselves (`eslint-disable-line`, `eslint-disable-next-line`, blocks, header `eslint-disable`
+  covering the file, `tslint:disable-next-line`) were implemented on 2026-12-15 in plan 25 (§6.3, plan 27 §11.3),
+  for jccs-typescript 1.1.0 with JCCS 3.5.0. What is left is the parity suite only.
+- How: a script under `addons/jccs-typescript/scripts/` that needs `node` and ESLint (so not in `make tests`), a
+  committed JSON of known divergences, and a fix to the `names` table for each real one.
+- Open points: ESLint rules with no JCCS equivalent stay out of the table (a foreign name is skipped silently).
 
 ### 1.6 C parser reads type names (M, 3 days)
 
@@ -141,6 +134,17 @@ come from them and may change per intake year.
 - How: extend the jccs-python project facts (already built for imports) with call sites resolved through the import
   graph; only static, unambiguous calls (no `**kwargs`, no `getattr`).
 - Open points: memory cost on large projects; reuse the facts cache.
+
+### 1.8 Cache the parsed directives (S, 1 day)
+
+- What: keep the directives of each file in the per-file cache entry, next to the cached findings.
+- Why: plan 25 parses directives again on every run, even on a fully cached run; the pre-scan (`has_candidate`)
+  keeps the cost low, but a warm run of a large project still reads every file with a `jccs` or native marker.
+- How: store the parsed directives (verb, selectors, span, reason, native tool) in the cache entry; key them by the
+  file hash already used; `apply_suppressions` takes them from the cache. Cache schema bump (record it in
+  `devs/docs/schemas.md`). Plan 25 TODO.
+- Open points: the policy and the `native` key change what is honoured, not what is parsed, so they stay out of the
+  key; the language's native forms (addon version) must be in it.
 
 ## 2. Team and CI
 
@@ -467,7 +471,21 @@ come from them and may change per intake year.
 
 | #    | Idea                                    | Done       | Where                                                       |
 |------|-----------------------------------------|------------|-------------------------------------------------------------|
+| 1.4  | Unsafe fixer removing unused directives | 2026-12-15 | Plan 25 (SUP-23, section 9.4), JCCS 3.5.0                   |
+| 1.9  | `addons --test` cases for native forms  | 2026-12-15 | `NativeExample`, `sources/addons/selftest.py`, JCCS 3.5.0   |
+| 1.10 | Native forms: separators, wrapped lists | 2026-12-15 | `sources/diagnostics/directives.py`, JCCS 3.5.0             |
 | 8.2  | `RELEASING.md` and release skill update | 2026-12-15 | `devs/RELEASING.md`, `.claude/skills/release/SKILL.md`      |
+
+- 1.4: `remove_unused_suppression` (`sources/fixers/suppression.py`), applied by `--fix --unsafe-fixes`: it removes
+  the unused selectors, the directive when none is left, and the comment when it holds nothing else. It is never
+  offered for a block comment with other text nor for the comments of other tools. Implemented with plan 25, not
+  released yet (JCCS 3.5.0).
+- 1.9: `NativeSuppression.examples` holds `NativeExample(comment, codes)`; `jccs addons --test` runs each one as
+  `addons/<name>/native/<language>/<tool>/<n>`: the form must read the comment first and its names must resolve to
+  the codes. The three official addons ship 25 examples. The warning of plan 25 section 5.2 stays out.
+- 1.10: `separator` is a regular expression (`# noqa: E501 W291` reads both codes in jccs-python); a name list
+  wrapped over several lines of one block comment is read whole (ESLint, NOLINT). A list wrapped over several line
+  comments stays out of scope.
 
 - 8.2: every problem of the 3.4.0 release is now a check: stale staged entries (P1, J8); tests that hard-code the
   version, the API revision or a rule count (new row J2b); the rule for a blocking pre-commit hook (`--no-verify`

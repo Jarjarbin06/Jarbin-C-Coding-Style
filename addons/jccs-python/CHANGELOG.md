@@ -6,6 +6,28 @@ independently of JCCS.
 
 ## [Unreleased]
 
+### Changed
+
+- Requires JCCS 3.5.0 or later (`jccs_api` 1.2): the manifest declares `api = (1, 2)` and calls
+  `jccs_api.require(2)`, so an older JCCS refuses the addon with a clear error instead of failing on an import.
+- The presets use the preset schema 3 and set `[suppressions] policy = allow`, `native = all` and `unused = info`
+  (`python:relaxed` inherits them from `python:pep8`).
+
+### Added
+
+- Native inline suppression forms honoured in Python files (plan 25), chosen per project with
+  `[suppressions] native`:
+  - `noqa`: `# noqa: E501,W291` for its line, and `# ruff: noqa: E501` on its own line in the module header for the
+    file; codes are separated by commas or spaces (`# noqa: E501 W291`, as ruff reads it); names resolve through
+    the rule codes and their aliases.
+  - `pylint`: `# pylint: disable=<names>` after code for its line, `# pylint: disable-next=<names>` for the next
+    physical line, and an own-line `# pylint: disable=<names>` in the module header for the file; 51 pylint names and
+    message IDs map to the rules of each ruleset that check the same statement (`line-too-long` and `C0301` to
+    `PYPEP8-E501` and `PYGOOGLE-L1`).
+  - Bare `# noqa`, `# flake8: noqa`, bare `# ruff: noqa`, `# pylint: disable=all`, a category letter and
+    `# pylint: skip-file` are recognised and never honoured (`jccs/ignored-suppression`); an own-line pylint
+    `disable=` after the first line of code is reported the same way. `# type: ignore` is never read.
+
 ## [1.2.0] - 2026-12-13
 
 ### Changed

@@ -72,8 +72,12 @@ GENERIC_KEY_NAMES: frozenset[str] = frozenset({
 })
 
 # Comment text that suppresses a lint warning on the next or the same line: the ESLint and TSLint forms the guides
-# show, and the JCCS form of plan 25.
-SUPPRESSION_PATTERN: re.Pattern[str] = re.compile(r"(?:eslint-disable(?:-next-line|-line)?|tslint:disable(?:-next-line|-line)?)\b|\bjccs:\s*ignore\b")
+# show. An `any` they introduce is accepted (Google `#any-type`).
+LINT_SUPPRESSION_PATTERN: re.Pattern[str] = re.compile(r"(?:eslint-disable(?:-next-line|-line)?|tslint:disable(?:-next-line|-line)?)\b")
+
+# The JCCS directive of plan 25: it suppresses the finding itself (JCCS counts it as suppressed, and reports the
+# directive unused when nothing matches), so it never exempts an `any`; it still needs an explanation.
+JCCS_SUPPRESSION_PATTERN: re.Pattern[str] = re.compile(r"\bjccs:\s*ignore\b")
 
 # Explanation written in a suppression comment itself after ` -- ` (ESLint description, JCCS reason).
 SUPPRESSION_REASON: re.Pattern[str] = re.compile(r"\s--\s*\w")
@@ -520,9 +524,9 @@ def _comment_words(token: TsToken) -> str:
     return text.removeprefix("/**").removeprefix("/*").removesuffix("*/").replace("*", " ")
 
 
-def suppression_state(unit: TypeScriptUnit, node: TsNode) -> tuple[bool, bool]:
+def suppression_state(unit: TypeScriptUnit, node: TsNode, lint_only: bool = False) -> tuple[bool, bool]:
     """
-        Whether a lint suppression comment introduces a node, and whether a comment explains it (another comment with
+        Whether a suppression comment introduces a node, and whether a comment explains it (another comment with
         words, or a reason after ` -- ` in the suppression itself).
 
         Parameters
@@ -531,6 +535,8 @@ def suppression_state(unit: TypeScriptUnit, node: TsNode) -> tuple[bool, bool]:
             The unit.
         node : TsNode
             The node.
+        lint_only : bool
+            Whether only the ESLint and TSLint forms count as suppressions (a JCCS directive is then a plain comment).
 
         Returns
         ----------
@@ -541,7 +547,7 @@ def suppression_state(unit: TypeScriptUnit, node: TsNode) -> tuple[bool, bool]:
     explained: bool = False
     for token in introducing_comments(unit, node):
         words: str = _comment_words(token)
-        if SUPPRESSION_PATTERN.search(words):
+        if LINT_SUPPRESSION_PATTERN.search(words) or not lint_only and JCCS_SUPPRESSION_PATTERN.search(words):
             suppressed = True
             if SUPPRESSION_REASON.search(words):
                 explained = True
@@ -796,8 +802,8 @@ class Types(Primitive):
     @staticmethod
     def _any(path: str, unit: TypeScriptUnit, allow_suppressed: bool) -> Iterator[Finding]:
         """
-            The `any` type (Google `#any-type`, Do's and Don'ts `#any`), except, when allowed, an `any` introduced by a
-            lint suppression comment.
+            The `any` type (Google `#any-type`, Do's and Don'ts `#any`), except, when allowed, an `any` introduced by an
+            ESLint or TSLint suppression comment (a JCCS directive suppresses the finding through JCCS instead).
 
             Parameters
             ----------
@@ -816,7 +822,7 @@ class Types(Primitive):
         for node in unit.nodes("keyword_type"):
             if node.fields.get("keyword") != "any":
                 continue
-            if allow_suppressed and suppression_state(unit, node)[0]:
+            if allow_suppressed and suppression_state(unit, node, lint_only=True)[0]:
                 continue
             yield finding(path, node, "the any type: write unknown or a more specific type", "any")
 

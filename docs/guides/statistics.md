@@ -43,7 +43,7 @@ A `jccs check` replaces the snapshot only when the run is both full and recorded
 | `jccs check`, whole project, exit code `0` or `84`                            | Replaced            |
 | Limited by paths, `--changed-only`, `--stdin-filelist`, `--only`, `--include` | Kept (partial run)  |
 | Full run with another ruleset (`--ruleset linux`)                             | Replaced            |
-| `--no-history`, `--ci`, `--stdin`, `--fix --diff`                             | Kept (not recorded) |
+| `--no-history`, `--ci`, `--stdin`, `--fix --diff`, `--no-suppressions`       | Kept (not recorded) |
 | Ends with another exit code (`1`, `2`, `3`, `4`, `130`)                       | Kept                |
 | `history = false` in `.JCCS/jccs.ini` or `~/.JCCS-global/config.ini`          | Never written       |
 
@@ -68,6 +68,7 @@ only (`0700`, files `0600`), and each file is replaced in one step, so a crash n
 |------------------------------------------------------------------------------|------------------------------------|
 | Per diagnostic: qualified rule ID, code, check, severity, path, line         | Finding messages                   |
 | Per diagnostic: counted or not, detection, review item, safe fix             | Columns                            |
+| Per suppressed diagnostic: `suppressed` (`inline`, since 3.5.0)              | Directive texts and reasons        |
 | Per file: lines of code                                                      | Source text                        |
 | Per rule found: its title                                                    | Anything outside the project files |
 | The run: time, version, scope, `fail_on`, strict, exit code, score, rulesets |                                    |
@@ -155,6 +156,7 @@ first three blocks are always shown, and each line says what its number means:
 | `diagnostics`   | Every diagnostic, then the count of each severity                                       |
 | `failing`       | Findings at or above the failure level: the ones that make `jccs check` fail            |
 | `to review`     | Heuristic and manual results: they never fail, a human reads them                       |
+| `suppressed`    | Findings inline directives suppressed, outside every other total; shown when not `0`    |
 | `score`         | Score and grade of the recorded check, out of 100 (100 is best)                         |
 | `Density`       | Failing findings per 1000 lines of code, with 2 decimals; `n/a` when there is no line   |
 | `Fixable`       | Diagnostics that `jccs check --fix` fixes safely; the hint shows only when there is one |
@@ -169,6 +171,34 @@ included. Rules show their code and title. Rows are sorted by failing, then all,
 a file or a directory is its failing findings per 1000 lines of code, `n/a` for a file without lines. A directory is
 the first folder of the path; files at the root are grouped under `(root)`. In the Severities section, a level below
 the failure level is marked `below <level>: never fails`.
+
+### Suppressed findings
+
+Since 3.5.0, the findings that [inline directives](suppressing-findings.md) suppress are counted apart: they are
+in no other total, in no **failing** or **all** column, and not in the density. When the check had some, the totals
+get a `suppressed` line and the Rules section a **suppressed** column. A rule whose findings are all suppressed comes
+after the others:
+
+```bash
+jccs stats --by rule --all-rows
+```
+
+The output shows, among the totals and the rules:
+
+```text
+  to review        4           heuristic or manual checks: never fail, read them by hand
+  suppressed       2           hidden by inline directives: never fail, not in the totals above
+...
+Top rules                            failing  all  suppressed
+  C-F1     Coherence of functions          0    1           0
+  C-G9     Constant values                 0    1           0
+  C-O3     File coherence                  0    1           0
+  C-O4     Naming files and folders        0    1           0
+  C-F2     Naming functions                0    0           2
+```
+
+The column counts the suppressed findings at or above `--min-severity`. With `--graph`, a rule row ends with
+`2 suppressed` instead.
 
 ## Choose the sections
 
@@ -385,23 +415,23 @@ jccs stats --json --by rule --by directory --top 2
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "project": {
-    "id": "3d042ca663c697d6",
+    "id": "c60d144727438d2d",
     "root": "/home/user/demo"
   },
   "source": "last",
   "run": {
-    "id": 1,
-    "started_at": "2026-12-10T13:11:15Z",
+    "id": 79,
+    "started_at": "2026-12-15T15:15:06Z",
     "version": "3.4.0",
     "scope": "full",
-    "selection": "dfc1a58ed05082d7",
+    "selection": "b9ecb51c57430c50",
     "fail_on": "minor",
     "strict": false,
-    "exit_code": 84,
-    "score": 29,
-    "grade": "F",
+    "exit_code": 0,
+    "score": 100,
+    "grade": "A",
     "rulesets": {
       "c": "jccs:epitech",
       "make": "jccs:make"
@@ -409,55 +439,52 @@ jccs stats --json --by rule --by directory --top 2
   },
   "fail_on": "minor",
   "totals": {
-    "files": 4,
-    "lines": 49,
-    "diagnostics": 52,
-    "counted": 21,
-    "review": 31,
+    "files": 1,
+    "lines": 11,
+    "diagnostics": 4,
+    "counted": 0,
+    "review": 4,
     "fatal": 0,
-    "major": 2,
-    "minor": 19,
-    "info": 31
+    "major": 0,
+    "minor": 0,
+    "info": 4,
+    "suppressed": 2
   },
-  "density": 428.57,
+  "density": 0.0,
   "fixable": {
-    "count": 17,
-    "share": 0.3269
+    "count": 0,
+    "share": 0.0
   },
   "sections": {
     "rule": [
       {
-        "name": "C-L3",
-        "rule_id": "jccs:epitech/layout_inside_a_function_scope/spaces",
-        "title": "Spaces",
-        "counted": 7,
-        "total": 7
+        "name": "C-F1",
+        "rule_id": "jccs:epitech/functions/coherence_of_functions",
+        "title": "Coherence of functions",
+        "counted": 0,
+        "total": 1,
+        "suppressed": 0
       },
       {
-        "name": "C-L6",
-        "rule_id": "jccs:epitech/layout_inside_a_function_scope/blank_lines",
-        "title": "Blank lines",
-        "counted": 4,
-        "total": 4
+        "name": "C-G9",
+        "rule_id": "jccs:epitech/global_scope/constant_values",
+        "title": "Constant values",
+        "counted": 0,
+        "total": 1,
+        "suppressed": 0
       }
     ],
     "directory": [
       {
         "name": "src",
-        "counted": 20,
-        "total": 45,
-        "density": 526.32
-      },
-      {
-        "name": "tests",
-        "counted": 1,
-        "total": 7,
-        "density": 90.91
+        "counted": 0,
+        "total": 4,
+        "density": 0.0
       }
     ]
   },
   "truncated": {
-    "rule": 14,
+    "rule": 3,
     "directory": 0
   }
 }
@@ -465,12 +492,12 @@ jccs stats --json --by rule --by directory --top 2
 
 | Field            | Content                                                                                      |
 |------------------|----------------------------------------------------------------------------------------------|
-| `schema_version` | Always `2`                                                                                   |
+| `schema_version` | `3` since 3.5.0 (`2` from 3.0.0 to 3.4.x)                                                    |
 | `project`        | `id` (identifier of the project, as in `jccs history` and the snapshot name) and `root`      |
 | `source`         | Always `last`: the statistics come from the last full check                                  |
 | `run`            | The recorded check: history `id`, `started_at` (UTC), `version`, `scope`, `fail_on`, ...     |
 | `fail_on`        | Level of the failing findings: the recorded one, or the `--fail-on` value                    |
-| `totals`         | `files`, `lines`, `diagnostics`, `counted`, `review`, and one count per severity             |
+| `totals`         | `files`, `lines`, `diagnostics`, `counted`, `review`, one count per severity, `suppressed`   |
 | `density`        | Failing findings per 1000 lines; `null` when there is no line                                |
 | `fixable`        | `count` of diagnostics with a safe fix, and their `share` from 0 to 1, with 4 decimals       |
 | `sections`       | One list per selected section: `name`, `counted`, `total`, and more fields per section       |
@@ -478,16 +505,16 @@ jccs stats --json --by rule --by directory --top 2
 
 The `run` object also holds `selection` (signature of the rule selection), `strict`, `exit_code`, `score`, `grade`
 and, since 3.0.0, `rulesets`. In the JSON output, a failing finding is `counted` and all diagnostics are `total`. Rule
-rows add the qualified `rule_id` and `title` (`""` when the snapshot has no title); file and directory rows add
-`density` (`null` when the file has no line). Directory rows name the files at the root `.`, where the text shows
-`(root)`. Ruleset rows are `{"name": "jccs:epitech", "counted": 21, "total": 52}`.
+rows add the qualified `rule_id`, `title` (`""` when the snapshot has no title) and `suppressed`; file and directory
+rows add `density` (`null` when the file has no line). Directory rows name the files at the root `.`, where the text
+shows `(root)`. Ruleset rows are `{"name": "jccs:epitech", "counted": 21, "total": 52}`.
 
 The JSON output always keeps every row, as with `--all-rows`: rows without failing findings are never left out, so
 `truncated` counts them too. Only the sections selected by `--by` are present. Without `--by`, every section is
 present, except `ruleset` when the results come from a single ruleset.
 
-Since 3.0.0, `schema_version` is `2`: `rule_id` is a qualified ID, `run` holds `rulesets`, and the `ruleset`
-section is new.
+Since 3.0.0, `rule_id` is a qualified ID, `run` holds `rulesets`, and the `ruleset` section is new. Since 3.5.0,
+`schema_version` is `3`: `totals.suppressed` and the `suppressed` of each rule row are new.
 
 ## Troubleshooting
 

@@ -4,8 +4,8 @@ Code:    sources/configs/, sources/configs/presets/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
-         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-12
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
@@ -528,6 +528,17 @@ the message lists it.
 - The global config refuses `[addons] enable` (unknown key): enabling stays a decision of the project (ADD-04).
 - `render_config_template` writes `[jccs] languages`, an empty `[addons] enable`, and commented examples of
   `[files]` and `[addon:<name>]`.
+
+### 6.14 `[suppressions]` (plan 25)
+
+- `project.py:_read_suppressions` reads `SUPPRESSIONS_KEYS` into `SuppressionSettings` (`policy`, `native`,
+  `unused`, None when not set; an empty `native` value is not set). `native` mixing `all` or `none` with names is
+  refused; tool names are checked against the loaded addons by `build_context` (exit `3`).
+- The section needs schema 4 (`CONFIG_SECTION_SCHEMAS`); `PROJECT_CONFIG_VERSION` is 4 and the template writes it.
+- `RuleSettings.suppressible` comes from `[rule:<id>] suppressible` (`RULE_SETTING_KEYS`).
+- Presets: `PRESET_SCHEMA_VERSION` is 3; `PRESET_SECTION_SCHEMAS` refuses `[suppressions]` in a preset of schema 2.
+  The built-in presets set it (`epitech`: `forbid`, `native = none`, `unused = off`; `linux`, `gnu`:
+  `require-reason`).
 
 ## 7. Extension points
 

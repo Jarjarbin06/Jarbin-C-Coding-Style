@@ -137,7 +137,7 @@ headers and parses both branches of an `#if`. Each `.c` and `.h` file becomes fo
 previous one:
 
 - **Decoded text:** UTF-8, with lines and their ends. An invalid file is still analysed and gets a `jccs/encoding`
-  finding.
+  finding; a finding that quotes its text shows each invalid byte as `\xe9`.
 - **Tokens:** a lossless stream, comments and whitespace included.
 - **Syntax tree:** error-tolerant. A region the parser cannot read becomes an error region, reported once per file as
   `jccs/syntax-error`; checks that need the tree skip that region.

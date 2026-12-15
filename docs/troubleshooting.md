@@ -31,6 +31,9 @@ produced by `jccs` itself; paths in them are examples.
 - [No file to analyse](#no-file-to-analyse)
 - [Check may take a while](#check-may-take-a-while)
 - [A rule reports nothing](#a-rule-reports-nothing)
+- [A directive suppresses nothing](#a-directive-suppresses-nothing)
+- [A tool comment is not honoured](#a-tool-comment-is-not-honoured)
+- [Directives are not honoured](#directives-are-not-honoured)
 - [Review items no longer show](#review-items-no-longer-show)
 - [Results look out of date](#results-look-out-of-date)
 - [The cache is not used](#the-cache-is-not-used)
@@ -492,6 +495,62 @@ jccs rule --show C-L3
 
 A rule of a ruleset the project does not use shows `not selected`: choose its ruleset, or add the rule alone with
 `[rules] enable`. See [Select rules](guides/selecting-rules.md#choose-a-ruleset).
+
+## A directive suppresses nothing
+
+```text
+src/table.c:8:28: info [jccs/unused-suppression] 'C-V1' suppresses nothing here
+```
+
+**Cause:** the rule the directive names reports nothing in its scope: another rule reports the finding (`C-F2` for a
+function name, `C-V1` for a variable), or the scope misses its line (`ignore` covers the line of the directive,
+`ignore-next` the next line of code).
+
+**Fix:** list the findings with their codes, then name the right rule or move the directive. Remove an unused
+selector with the unsafe fixes:
+
+```bash
+jccs check --show-suppressed
+jccs check --fix --unsafe-fixes --diff
+```
+
+See [Suppress findings in the code](guides/suppressing-findings.md#choose-the-scope).
+
+## A tool comment is not honoured
+
+**Cause:** a comment of another tool (`# noqa: E501`, `// NOLINT(...)`, `// eslint-disable-next-line ...`) is
+honoured only when its addon declares the form, the tool is in `[suppressions] native`, the policy is `allow`, and
+one of its names matches a rule that checks the same thing. A comment without a rule list is never honoured: it is
+reported as `jccs/ignored-suppression`.
+
+**Fix:** check the `[suppressions]` section, then write the **JCCS** form, which works for every rule:
+
+```bash
+jccs check --show-suppressed --min-severity info
+```
+
+```python
+url = "https://example.org/a/very/long/path"  # jccs: ignore[PYPEP8-E501] -- URL
+```
+
+## Directives are not honoured
+
+```text
+src/table.c:8:4: info [jccs/ignored-suppression] suppression directives are not honoured in this project ([suppressions] policy = forbid)
+src/table.c:8:4: minor [jccs/invalid-suppression] this project requires a reason ([suppressions] policy = require-reason) (add ` -- <reason>`)
+```
+
+**Cause:** the `[suppressions] policy` of `.JCCS/jccs.ini` refuses the directive. `jccs init` writes `forbid` with the
+`epitech` preset, so that **JCCS** counts what the graders count, and `require-reason` with `linux` and `gnu`.
+
+**Fix:** fix the finding, or add a reason after ` -- `. Change the policy only when the project allows directives:
+
+```ini
+[suppressions]
+policy = require-reason
+```
+
+See [Set the project policy](guides/suppressing-findings.md#set-the-project-policy).
 
 ## Review items no longer show
 

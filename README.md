@@ -39,6 +39,9 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a
   person confirms, so a guess never blocks a merge. `info` results stay out of the way until you ask for them with
   `--min-severity info`.
+- **Suppress one finding.** Accept an intended finding with a comment next to the code,
+  `// jccs: ignore[C-L3] -- <reason>`, or with the comments your other tools already read (`# noqa`, `// NOLINT`).
+  The project decides what is honoured; the `epitech` preset honours nothing, like the graders.
 - **Every rule explained.** `jccs explain C-F4` tells why a rule exists, how the project sets it, how to fix a
   finding and how to turn the rule off; `jccs check --explain` adds the reason under each finding.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,

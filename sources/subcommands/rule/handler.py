@@ -15,6 +15,7 @@ from sources.outputs.terminal.style import Style
 from sources.rules.catalog import RuleCatalog, matches_keyword
 from sources.rules.definition import RuleDefinition
 from sources.rules.rulesets import Ruleset, RulesetSelection
+from sources.rules.suppressible import rule_suppressibility, tightened_rules
 from sources.rules.validation import RuleValidation, validate_rule_file
 from sources.addons.project import load_project
 from sources.services import Services
@@ -138,7 +139,7 @@ def _catalog(workspace: Workspace) -> RuleCatalog:
 
 def _states(workspace: Workspace, catalog: RuleCatalog) -> list[RuleState]:
     """
-        Every rule with its state in the project.
+        Every rule with its state in the project, whether inline directives may suppress it included (plan 25).
 
         Parameters
         ----------
@@ -153,7 +154,9 @@ def _states(workspace: Workspace, catalog: RuleCatalog) -> list[RuleState]:
             The states, sorted by rule ID.
     """
     plan: ActivePlan = build_plan(catalog, workspace.config)
-    return rule_settings.rule_states(catalog, workspace.config, [bound.rule.id for bound in plan.rules], plan.rulesets)
+    states: list[RuleState] = rule_settings.rule_states(catalog, workspace.config, [bound.rule.id for bound in plan.rules], plan.rulesets)
+    tightened: frozenset[str] = tightened_rules(catalog, workspace.config.rules.values())
+    return [replace(state, suppressibility=rule_suppressibility(state.rule, tightened, catalog.addons)) for state in states]
 
 
 def _edit_config(workspace: Workspace, change: Any) -> None:

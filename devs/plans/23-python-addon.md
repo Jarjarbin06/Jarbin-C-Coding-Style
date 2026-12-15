@@ -4,7 +4,7 @@ Code:    addons/jccs-python/
 Plans:   18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          25-inline-suppression.md, 28-fix-coverage.md
 Checked: 2026-12-15
-Status:  partial (1.0.0 implemented; step 7, native suppression forms of 1.3.0 with JCCS 3.5.0, left)
+Status:  implemented (1.0.0; step 7, native suppression forms of 1.3.0, done 2026-12-15, released with JCCS 3.5.0)
 Version: jccs-python 1.0.0
 Prefix:  PYTHON-
 

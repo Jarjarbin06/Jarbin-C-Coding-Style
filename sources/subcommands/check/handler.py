@@ -109,6 +109,8 @@ class CheckSettings:
             Whether each fix is confirmed (`-i`, `--interactive`).
         unsafe_fixes : bool
             Whether the unsafe fixes are applied too (`--unsafe-fixes`).
+        show_suppressed : bool
+            Whether the reports list the suppressed findings (`--show-suppressed`, plan 25).
     """
 
     level: int
@@ -135,6 +137,7 @@ class CheckSettings:
     since_last: bool = False
     interactive: bool = False
     unsafe_fixes: bool = False
+    show_suppressed: bool = False
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -288,6 +291,7 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         since_last=flags["since_last"].is_called,
         interactive=flags["interactive"].is_called,
         unsafe_fixes=flags["unsafe_fixes"].is_called,
+        show_suppressed=flags["show_suppressed"].is_called,
     )
 
 
@@ -440,6 +444,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         no_addons=bool(arguments.value("no_addons")),
         parallel=1 if buffer is not None else flags["parallel"].value,
         services=services,
+        no_suppressions=flags["no_suppressions"].is_called,
     )
 
 
@@ -543,9 +548,9 @@ def check_report_view(report: CheckReport, settings: CheckSettings) -> ReportVie
             The view.
     """
     if not (settings.explain or report.config.explain):
-        return ReportView.build(report)
+        return ReportView.build(report, show_suppressed=settings.show_suppressed)
     rule_ids: set[str] = {item.rule_id for item in report.result.diagnostics} | {bound.rule.id for bound in report.plan.rules}
-    return ReportView.build(report, short_explanations(report.catalog, rule_ids))
+    return ReportView.build(report, short_explanations(report.catalog, rule_ids), settings.show_suppressed)
 
 
 def render_check_report(report: CheckReport, settings: CheckSettings, services: Services) -> str:
@@ -904,11 +909,11 @@ def _error_text(error: JccsError) -> str:
 def _record_history(report: CheckReport, hidden: int, options: CheckOptions, settings: CheckSettings, services: Services, log: RunLog, started: float) -> None:
     """
         Record a run in the history of the global directory (plan 13, section 4), and the snapshot of a full run that
-        `jccs stats` reads (section 4.4), when the run allows it: not with
-        --no-history, --ci or --stdin, only for outcome 0 or 84, only when both the project and the global config
-        allow it, never when the project enables addons that are disabled (`--no-addons`, JCCS_DISABLE_ADDONS: the run
-        is not comparable, plan 18, section 6.1; ADD-16). Without a global directory (no HOME, no JCCS_GLOBAL_DIR)
-        history is off. Problems are warnings: the exit code never changes.
+        `jccs stats` reads (section 4.4), when the run allows it: not with --no-history, --ci, --no-suppressions (plan 25,
+        section 7.4) or --stdin, only for outcome 0 or 84, only when both the project and the global config allow it,
+        never when the project enables addons that are disabled (`--no-addons`, JCCS_DISABLE_ADDONS: the run is not
+        comparable, plan 18, section 6.1; ADD-16). Without a global directory (no HOME, no JCCS_GLOBAL_DIR) history is
+        off. Problems are warnings: the exit code never changes.
 
         Parameters
         ----------
@@ -932,7 +937,7 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
         None
             Nothing.
     """
-    if settings.no_history or settings.ci or options.buffer is not None or report.exit_code not in (ExitCode.OK, ExitCode.FINDINGS):
+    if settings.no_history or settings.ci or options.no_suppressions or options.buffer is not None or report.exit_code not in (ExitCode.OK, ExitCode.FINDINGS):
         return
     if report.addons.disabled and report.addons.skipped:
         return

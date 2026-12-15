@@ -296,6 +296,14 @@ exclude = src/generated/**
 `jccs check --exclude <path>` and `--include <glob>` select files for every rule. See
 [Configure a project](configuration.md#choose-the-files-to-check).
 
+To accept one finding rather than a rule, write a directive next to the code:
+
+| Need                                     | Use                                                                    |
+|------------------------------------------|------------------------------------------------------------------------|
+| A rule off for the project               | `[rules] disable` or `[rule:<id>] enabled = false`                     |
+| A rule off for a folder or some files    | `[override:<glob>]`, or `exclude` in `[rule:<id>]`                     |
+| One finding accepted, with a reason      | `// jccs: ignore[<code>] -- <reason>`: see [Suppress findings](suppressing-findings.md) |
+
 ## Turn on preview rules
 
 Preview rules (a new custom rule, for example) are off until you enable them. Enable one rule with
@@ -392,3 +400,4 @@ hint: Did you mean 'language:make'?
 - [Rules](../reference/rules/README.md): every ruleset and its rules, with their checks and arguments
 - [Migrate to JCCS 3](migrating-to-3.md): the 2.x rule IDs and their 3.0.0 form
 - [Findings and review items](../concepts/findings-and-review-items.md): what counts toward failure
+- [Suppress findings in the code](suppressing-findings.md): accept one finding with a comment

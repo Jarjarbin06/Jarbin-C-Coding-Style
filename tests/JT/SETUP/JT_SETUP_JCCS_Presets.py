@@ -7,7 +7,7 @@ import sources.configs.preset as preset_module
 from sources.configs.preset import AddonPresets, available_presets, find_preset, load_preset, parse_preset_text
 from sources.configs.project import load_config_text, render_config_template
 from sources.constants import FIXED_SECTIONS
-from sources.enums import ArgumentType, PresetSource, SeverityLevel
+from sources.enums import ArgumentType, PresetSource, SeverityLevel, SuppressionPolicy
 from sources.errors.base import JccsError
 from sources.errors.config import PresetError
 from sources.errors.usage import UnknownPresetError
@@ -89,6 +89,11 @@ debounce = 0.5
 clear = false
 notify = true
 notify_on = new
+
+[suppressions]
+policy = require-reason
+native = noqa, eslint
+unused = minor
 """
 
 
@@ -192,6 +197,8 @@ def JT_preset_sets_any_key() -> None:
         Assertion.eq(config.overrides[0].glob, "tests/**", "override section")
         Assertion.eq((config.limits.name, dict(config.limits.maxima)), ("TA", {SeverityLevel.FATAL: 0, SeverityLevel.MAJOR: 5, SeverityLevel.MINOR: 10, SeverityLevel.INFO: 100}), "limits section")
         Assertion.eq((config.watch.interval, config.watch.debounce, config.watch.clear, config.watch.notify, config.watch.notify_on), (1.0, 0.5, False, True, "new"), "watch section")
+        Assertion.eq((config.suppressions.policy, config.suppressions.native, config.suppressions.unused),
+                     (SuppressionPolicy.REQUIRE_REASON, ("noqa", "eslint"), "minor"), "suppressions section")
         Assertion("# Majors fail.\nfail_on = major" in text, "key comment kept above the key")
         Assertion("# Preset: full (jccs init --preset full).\n# Sets every kind of key." in text, "header")
         Assertion("[rule:C-F4]\nseverity = minor" in text and "# [rule:C-F4]" not in text, "active rule block replaces the commented one")

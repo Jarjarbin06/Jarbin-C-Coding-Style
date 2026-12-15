@@ -30,6 +30,7 @@ from sources.ui.tabs.findings.file_view import FileView
 from sources.ui.tabs.findings.keys import KEYS
 from sources.ui.tabs.findings.model import (
     ViewFilters,
+    candidate_rows,
     current_model,
     filter_rows,
     set_view_filters,
@@ -295,6 +296,7 @@ class Pane(TabPane):
             for key, _, label in SEVERITY_TOGGLES:
                 yield CheckTile(label, id=f"toggle-{key}", classes="findings-toggle")
             yield CheckTile("review", id="toggle-review", classes="findings-toggle")
+            yield CheckTile("suppressed", id="toggle-suppressed", classes="findings-toggle")
             yield CheckTile("min: info", id="findings-min", classes="findings-toggle")
             yield Input(placeholder="rule", id="filter-rule", classes="findings-field")
             yield Input(placeholder="category", id="filter-category", classes="findings-field")
@@ -334,6 +336,7 @@ class Pane(TabPane):
         for key, severity, _ in SEVERITY_TOGGLES:
             self.query_one(f"#toggle-{key}", CheckTile).set_action(lambda severity=severity: self.toggle_severity(severity))
         self.query_one("#toggle-review", CheckTile).set_action(self.action_toggle_review)
+        self.query_one("#toggle-suppressed", CheckTile).set_action(self.action_toggle_suppressed)
         self.query_one("#findings-min", CheckTile).set_action(self._choose_min)
         self.query_one("#filter-fix", CheckTile).set_action(self._cycle_fix)
         self.query_one("#findings-group", CheckTile).set_action(self._choose_group)
@@ -696,6 +699,11 @@ class Pane(TabPane):
             active: bool = severity in filters.severities
             self.query_one(f"#toggle-{key}", CheckTile).update(f"{symbols['checked'] if active else symbols['unchecked']}{label}")
         self.query_one("#toggle-review", CheckTile).update(f"{symbols['checked'] if filters.review else symbols['unchecked']}review")
+        suppressed: CheckTile = self.query_one("#toggle-suppressed", CheckTile)
+        hidden_count: int = len(model.suppressed) if model is not None else 0
+        suppressed.update(f"{symbols['checked'] if filters.suppressed else symbols['unchecked']}suppressed {hidden_count}")
+        suppressed.display = bool(hidden_count) or filters.suppressed
+        suppressed.tooltip = "Also list the findings inline jccs: directives suppress; they never count (u)"
         self.query_one("#findings-min", CheckTile).update(f"min: {settings.min_severity}")
         self.query_one("#filter-fix", CheckTile).update(f"fix: {filters.fix}")
         language: Select[str] = self.query_one("#filter-language", Select)
@@ -856,7 +864,8 @@ class Pane(TabPane):
         filters: ViewFilters = view_filters(self.jccs)
         new: frozenset[int] = model.since.new_indexes if model.since.available else frozenset()
         live: Any = self.jccs.session.extra.get(EXTRA_LIVE_NEW) or set()
-        listed: list[FindingRow] = filter_rows(model.shown, filters, new_only=settings.since_last and model.since.available, new_indexes=new)
+        candidates: tuple[FindingRow, ...] = candidate_rows(model, filters)
+        listed: list[FindingRow] = filter_rows(candidates, filters, new_only=settings.since_last and model.since.available, new_indexes=new)
         if self.jccs.session.extra.get("live.filter"):
             listed = [row for row in listed if row.fingerprint in live]
         listed = sort_rows(listed, self.sort_column, self.sort_reverse, new)
@@ -866,7 +875,8 @@ class Pane(TabPane):
             values: dict[str, Any] = {
                 "mark": "m" if row.index in self.marked else "",
                 "live": "new" if row.fingerprint in live else "",
-                "sev": Text(row.severity_label, style="bold" if row.severity in ("fatal", "major") and not row.review else ""),
+                "sev": Text(row.severity_label, style="dim strike" if row.suppression is not None
+                            else "bold" if row.severity in ("fatal", "major") and not row.review else ""),
                 "code": row.code, "location": row.location, "message": row.message,
                 "fix": "safe" if row.safe_fix else "", "new": "new" if row.index in new else "",
                 "cnt": "yes" if row.counted else "", "rule": row.rule_id, "category": row.category, "language": row.language,
@@ -909,7 +919,7 @@ class Pane(TabPane):
             empty.display = False
             table.display = True
         self._restore_cursor(table, previous, previous_entry)
-        filtered: int = len(model.shown) - len(listed)
+        filtered: int = len(candidates) - len(listed)
         stale: str = " (stale)" if stale_reasons(self.jccs) else ""
         count.update(f"{len(listed)} of {len(model.rows)} shown  {model.hidden} hidden below {model.min_severity}  {filtered} filtered{stale}")
 
@@ -1050,8 +1060,11 @@ class Pane(TabPane):
         else:
             advice: str = explanation.advice if explanation is not None and explanation.advice else "fix it by hand"
             fix = f"no safe fix: {advice}"
-        if row.counted:
-            reason: str = f"counted because fail-on is {model.fail_on if model else '?'}"
+        suppression: Any = row.suppression
+        if suppression is not None:
+            reason: str = "suppressed: never counted, never fixed"
+        elif row.counted:
+            reason = f"counted because fail-on is {model.fail_on if model else '?'}"
         elif row.review:
             reason = "review item: not counted" + ("" if row.manual else " unless --strict")
         else:
@@ -1060,6 +1073,8 @@ class Pane(TabPane):
         text.append(f"why: {lead}")
         text.append(f"   {fix}\n", style="dim")
         text.append(f"see: E explain {row.rule_code}  ({row.rule_id}, {row.severity}, {reason})")
+        if suppression is not None:
+            text.append("\n" + directive_text(suppression), style="dim")
         detail.update(text)
 
     # ------------------------------------------------------------------ table events
@@ -1390,6 +1405,19 @@ class Pane(TabPane):
                 Nothing.
         """
         self.toggle_severity("info")
+
+    def action_toggle_suppressed(self) -> None:
+        """
+            `u`: also list the suppressed findings (plan 25, section 11).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        filters: ViewFilters = view_filters(self.jccs)
+        set_view_filters(self.jccs, replace(filters, suppressed=not filters.suppressed))
+        self.reload_view()
 
     def action_toggle_review(self) -> None:
         """
@@ -1740,6 +1768,9 @@ class Pane(TabPane):
         """
         if row.index in self.marked:
             self.marked.discard(row.index)
+        elif row.suppression is not None:
+            self.jccs.toast("A suppressed finding is never fixed: remove its directive to work on it.")
+            return
         else:
             self.marked.add(row.index)
             self._last_marked = row.index
@@ -1767,7 +1798,7 @@ class Pane(TabPane):
             None
                 Nothing.
         """
-        self.marked.update(row.index for row in self.listed)
+        self.marked.update(row.index for row in self.listed if row.suppression is None)
         self.reload_view()
 
     # ------------------------------------------------------------------ actions
@@ -2018,11 +2049,32 @@ def since_banner(model: ReportModel) -> str:
         return "No previous full run: every finding is new."
     started: str = since.started_at[:16].replace("T", " ")
     text: str = f"New since run #{since.run_id} ({started}, jccs {since.version}): {since.new} new, {since.fixed} fixed"
+    if since.suppressed:
+        text += f", {since.suppressed} suppressed"
     if since.selection_changed:
         text += "\nThe reference used a different rule selection: new and fixed may include rule changes."
     if since.partial:
         text += "\nFixed counts only the analysed files."
     return text
+
+
+def directive_text(suppression: Any) -> str:
+    """
+        Line of the detail pane that names the directive of a suppressed row (plan 25, section 11).
+
+        Parameters
+        ----------
+        suppression : Suppression
+            The suppression of the row's diagnostic.
+
+        Returns
+        ----------
+        str
+            E.g. `directive: jccs line, line 9: aligned`.
+    """
+    scope: str = str(suppression.scope).replace("_", " ")
+    reason: str = suppression.reason or "(no reason)"
+    return f"directive: {suppression.form} {scope}, line {suppression.line}: {reason}"
 
 
 def header_column(columns: list[str]) -> int:

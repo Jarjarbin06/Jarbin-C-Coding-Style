@@ -1,3 +1,4 @@
+import io
 import os
 import sys
 from collections.abc import Mapping
@@ -56,13 +57,17 @@ class Services:
     @classmethod
     def from_process(cls) -> "Services":
         """
-            Services backed by the real process.
+            Services backed by the real process. The standard output and error write a character they cannot encode
+            as an escape instead of failing (a file name that is not UTF-8).
 
             Returns
             ----------
             Services
                 The services.
         """
+        for stream in (sys.stdout, sys.stderr):
+            if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
+                stream.reconfigure(errors="backslashreplace")
         return cls(sys.stdin, sys.stdout, sys.stderr, MappingProxyType(dict(os.environ)), Path.cwd())
 
     def is_tty(self, stream: TextIO) -> bool:

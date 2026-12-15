@@ -10,6 +10,7 @@ from .RUNS.JT_RUNS_PYTHON_Mixed import JTT_PYTHON_RUNS_Mixed
 from .RUNS.JT_RUNS_PYTHON_Fix import JTT_PYTHON_RUNS_Fix
 from .RUNS.JT_RUNS_PYTHON_Parity import JTT_PYTHON_RUNS_Parity
 from .RUNS.JT_RUNS_PYTHON_Performance import JTT_PYTHON_RUNS_Performance
+from .RUNS.JT_RUNS_PYTHON_Suppression import JTT_PYTHON_RUNS_Suppression
 
 
 # ---------------------------------------------------------------------------
@@ -17,7 +18,8 @@ from .RUNS.JT_RUNS_PYTHON_Performance import JTT_PYTHON_RUNS_Performance
 # ---------------------------------------------------------------------------
 
 # Runs of the frontend on seeded broken copies of the corpus, in-memory `jccs check` and `--fix` runs with the addon
-# (per ruleset, combined, presets, mixed C and Python), parity with the style tools, and the performance bound.
+# (per ruleset, combined, presets, mixed C and Python), parity with the style tools, the performance bound, and inline
+# suppression (JCCS and native forms).
 JTT_PYTHON_RUNS: JarTest = JarTest()
 JTT_PYTHON_RUNS.fetch()
 

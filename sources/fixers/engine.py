@@ -11,7 +11,7 @@ from sources.analysis.source import SourceFile
 from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, BoundCheck
 from sources.engine.runner import RunResult, run_plan
-from sources.enums import FixApplicability
+from sources.enums import FixApplicability, SuppressionScope
 from sources.fixers.base import FALLBACK_PROOF, WHITESPACE_PROOF, Fixer
 from sources.fixers.conflicts import Resolution, apply_edits, priority, resolve_conflicts
 from sources.fixers.model import Edit, Fix, FixContext, IndentStyle, split_edits
@@ -19,6 +19,10 @@ from sources.fixers.project import FixProject
 from sources.fixers.registry import get_fixer
 from sources.fixers.scope import ScopedCounter, restricted_plan
 from sources.fixers.verify import encode_text, fixable_file
+from sources.diagnostics.directives import Directive, has_candidate
+from sources.diagnostics.fingerprint import strip_directive_comments
+from sources.diagnostics.suppression import UNUSED_SUPPRESSION_FIXER, file_directives
+from sources.constants import SUPPRESSION_HYGIENE_CODES
 from sources.languages.frontend import Health, Verifier
 
 
@@ -450,6 +454,85 @@ def _same_program(verifier: Verifier, old: Any, new: Any, proofs: frozenset[str]
     return verifier.same_program(old, new)
 
 
+def _directive_keys(project: ProjectContext, path: str, safe: bool) -> Counter[tuple[Any, ...]]:
+    """
+        The inline suppression directives of a file, as comparable keys (plan 25, section 7.5): verb, form, the
+        case-folded selectors, and what the directive covers, so that a fix that moves a directive away from its
+        code is refused. For a safe fix the key holds the reason and the covered code without any whitespace; for an
+        unsafe fix (a rename may rewrite names in the code and the reason) only the number of covered lines that hold
+        something.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project that holds the file.
+        path : str
+            The file.
+        safe : bool
+            Whether the fixes are all safe.
+
+        Returns
+        ----------
+        Counter[tuple[Any, ...]]
+            The keys, counted (an `ignore-begin` stands for its block).
+    """
+    source: SourceFile = project.files[path]
+    keys: Counter[tuple[Any, ...]] = Counter()
+    for directive in file_directives(project, path).directives:
+        covered: Any = None
+        if directive.scope is not SuppressionScope.FILE:
+            lines: list[str] = ["".join(strip_directive_comments(source.lines[number - 1].text).split())
+                                for number in range(directive.first, directive.last + 1) if 0 < number <= len(source.lines)] if directive.first else []
+            covered = tuple(lines) if safe else sum(1 for line in lines if line)
+        keys[(directive.verb, directive.form, tuple(sorted(item.key for item in directive.selectors)), directive.reason if safe else "", covered)] += 1
+    return keys
+
+
+def _directives_kept(before: ProjectContext, after: ProjectContext, path: str, fixes: Iterable[Fix]) -> str | None:
+    """
+        Inline directives of a fixed file (plan 25, section 7.5): a safe fix never changes them (lines may shift), an
+        unsafe fix may change a reason only (a rename rewriting a name in it), and the unused-directive fixer
+        (section 9.4) may only remove selectors or whole directives; it is verified apart from the other fixes (a
+        batch that mixes them is refused, so the engine splits it), so no other fix can hide a directive removal
+        behind it.
+
+        Parameters
+        ----------
+        before : ProjectContext
+            One-file project of the original content.
+        after : ProjectContext
+            One-file project of the fixed content.
+        path : str
+            The file.
+        fixes : Iterable[Fix]
+            The fixes applied.
+
+        Returns
+        ----------
+        str | None
+            Why the result is rejected, or None.
+    """
+    applied: list[Fix] = list(fixes)
+    if not has_candidate(before.files[path].text) and not has_candidate(after.files[path].text):
+        return None
+    if any(fix.kind == UNUSED_SUPPRESSION_FIXER for fix in applied):
+        if any(fix.kind != UNUSED_SUPPRESSION_FIXER for fix in applied):
+            return "a directive removal is verified apart from the other fixes"
+        old: list[Directive] = list(file_directives(before, path).directives)
+        for directive in file_directives(after, path).directives:
+            keys: set[str] = {item.key for item in directive.selectors}
+            match: Directive | None = next((item for item in old if item.verb is directive.verb and item.form == directive.form and item.reason == directive.reason
+                                            and keys <= {selector.key for selector in item.selectors}), None)
+            if match is None:
+                return "the fix changed an inline suppression directive"
+            old.remove(match)
+        return None
+    safe: bool = all(fix.applicability is FixApplicability.SAFE for fix in applied)
+    if _directive_keys(before, path, safe) != _directive_keys(after, path, safe):
+        return "the fix changed an inline suppression directive"
+    return None
+
+
 def _health(before: ProjectContext, after: ProjectContext, path: str, fixes: Iterable[Fix]) -> str | None:
     """
         Structural verification of a fixed file (plan 07, FIX-02): only safe fixes, the same program
@@ -664,7 +747,9 @@ def _regression(plan: ActivePlan, baseline: _Counts, counts: _Counts, fixed: Ite
         (plan 07), or any rule with more findings than before that no fix of the run can clear (plan 28, C3: a fix must
         not create a finding of another rule, e.g. a blank line that pushes a function past C-F4, which has no fix). A
         new finding that a fix of the run clears is accepted: it is fixed in the next pass (a chain of fixes, such as a
-        JSDoc made multi-line whose continuation lines are then re-indented).
+        JSDoc made multi-line whose continuation lines are then re-indented). The hygiene diagnostics of inline
+        directives (plan 25) are left out: they describe the directives, which `_directives_kept` verifies, so the
+        unused-directive fixer needs no count to go down and a fix that leaves a directive unused is not refused.
 
         Parameters
         ----------
@@ -684,10 +769,11 @@ def _regression(plan: ActivePlan, baseline: _Counts, counts: _Counts, fixed: Ite
         tuple[str | None, frozenset[str]]
             The reason (None when the result is accepted), and the rules that got more unfixable findings.
     """
-    for rule_id in sorted(set(fixed)):
+    for rule_id in sorted(set(fixed) - SUPPRESSION_HYGIENE_CODES):
         if counts.fixable[rule_id] >= baseline.fixable[rule_id]:
             return f"rule {rule_id}: {baseline.fixable[rule_id]} finding(s) before, {counts.fixable[rule_id]} after", frozenset()
-    grown: frozenset[str] = frozenset(rule_id for rule_id in counts.findings if counts.findings[rule_id] > baseline.findings[rule_id])
+    grown: frozenset[str] = frozenset(rule_id for rule_id in counts.findings
+                                      if counts.findings[rule_id] > baseline.findings[rule_id] and rule_id not in SUPPRESSION_HYGIENE_CODES)
     if not grown:
         return None, grown
     after: Counter[str] = _unfixable(plan, counts, grown, options)
@@ -771,7 +857,7 @@ def _try(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path
     if problem is not None:
         return content, resolution, problem, frozenset()
     after: ProjectContext = _single_file(project, path, content)
-    problem = _health(before, after, path, resolution.kept)
+    problem = _health(before, after, path, resolution.kept) or _directives_kept(before, after, path, resolution.kept)
     if problem is not None:
         return content, resolution, problem, frozenset()
     base, counts = _with_scope(plan, counter, content, baseline, _rule_counts(_local_plan(plan, counter), after, path))
@@ -960,7 +1046,7 @@ def fix_multi(plan: ActivePlan, project: ProjectContext, fix: Fix, options: FixO
     for path in fix.paths:
         before: ProjectContext = _single_file(project, path, project.files[path].raw)
         after: ProjectContext = _single_file(project, path, contents[path])
-        problem: str | None = _health(before, after, path, (fix,))
+        problem: str | None = _health(before, after, path, (fix,)) or _directives_kept(before, after, path, (fix,))
         if problem is None:
             baseline: _Counts = _rule_counts(local, before, path)
             counts: _Counts = _rule_counts(local, after, path)

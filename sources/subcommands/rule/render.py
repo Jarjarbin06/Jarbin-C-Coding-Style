@@ -122,6 +122,8 @@ def render_rule_text(state: RuleState, style: Style) -> str:
         f"severity: {style.severity(rule.severity.value, rule.severity)}   detection: {rule.detection.value}   status: {rule.status.value}   active: {'yes' if state.active else 'no'}",
         f"applies to: {', '.join(sorted(str(kind) for kind in rule.applies_to))}",
     ]
+    suppression = state.suppression()
+    lines.append(f"suppressible: {suppression.text()}" + (f"   {suppression.directive}" if suppression.directive else ""))
     if rule.selectors[1:]:
         lines.append(f"selectors: {', '.join(rule.selectors[1:])}")
     if rule.rulesets:

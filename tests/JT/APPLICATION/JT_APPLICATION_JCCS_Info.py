@@ -52,7 +52,7 @@ def JT_info_queries() -> None:
     Assertion.eq(run_main(["info", "--contact"], REPOSITORY)[1], f"{PROGRAM_CONTACT}\n", "--contact")
     full: dict[str, Any] = json.loads(run_main(["info", "--json"], NO_PROJECT)[1])
     expected: list[str] = ["schema_version", "name", "url", "version", "author", "contact", "build", "rules_count", "config_path", "license", "report_schema_versions"]
-    Assertion(list(full) == expected and full["report_schema_versions"] == [2], "full JSON keys wrong")
+    Assertion(list(full) == expected and full["report_schema_versions"] == [3], "full JSON keys wrong")
     Assertion.eq(json.loads(run_main(["info", "--json", "--version"], REPOSITORY)[1]), {"schema_version": 2, "version": PROGRAM_VERSION}, "--json --version")
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})

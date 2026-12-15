@@ -4,8 +4,8 @@ Code:    sources/ui/, sources/subcommands/ui/
 Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00-coverage.md,
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-12
+         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
+Checked: 2026-12-15
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -380,14 +380,40 @@ The addons of plan 18 reach the UI at these points (ui/08 section 9, ui/10 secti
 - `crash_lines` groups the `jccs/internal-error` rows by `diagnostic.data["addon"]` (distribution and version) and
   reads the issues URL from the end of the message (`ISSUES_SUFFIX`, `; report it at <url>`).
 
-## 13. Tests
+## 13. Inline suppressions
+
+The suppressed findings of plan 25 (§7.4, §11) reach the UI at these points:
+
+| Point            | Code                                                                        | Behaviour                                                               |
+|------------------|-----------------------------------------------------------------------------|-------------------------------------------------------------------------|
+| Report model     | `backend/check.py:CheckBackend.model`, `ReportModel.suppressed`             | Rows of `report.result.suppressed` at or above the minimum              |
+|                  |                                                                             | severity, indexes after those of `rows`; never in `rows`/`shown`        |
+| Row              | `FindingRow.suppression`                                                    | The `Suppression` of the diagnostic, `None` when not suppressed         |
+| Since last       | `CheckBackend._since`, `SinceLastInfo.suppressed`                           | Rules of `compare_since_last` (`devs/docs/sources/insights.md`          |
+|                  |                                                                             | §6.6); `since_banner` adds `, <n> suppressed` when not `0`              |
+| Filter toggle    | `tabs/findings/model.py:ViewFilters.suppressed`, `candidate_rows`           | `shown + suppressed` when on, `shown` otherwise (default off)           |
+| Toggle tile, key | `tabs/findings/pane.py:Pane.action_toggle_suppressed`, `#toggle-suppressed` | `u` (`findings.toggle_suppressed`); tile `suppressed <n>`, hidden       |
+|                  |                                                                             | while `ReportModel.suppressed` is empty and the toggle is off           |
+| Table and detail | `Pane._fill_table`, `Pane._update_detail`, `directive_text`                 | Severity cell `dim strike`; detail reason and `directive:` line (below) |
+| Marks            | `Pane._mark`, `Pane.action_mark_all`                                        | A suppressed row is never marked (toast on `m`)                         |
+| Start flag       | `UiOptions.no_suppressions`, `ProjectSession.no_suppressions`               | `run_settings.py:check_argv` and `RunSettings.to_argv`                  |
+|                  |                                                                             | (`no_suppressions=True`) add `--no-suppressions` to every check         |
+|                  |                                                                             | and to the Run panel command line                                       |
+
+The detail pane of a suppressed row gives the reason `suppressed: never counted, never fixed`, then the line of
+`directive_text`: `directive: <form> <scope>, line <n>: <reason>` (`(no reason)` when the directive has none).
+
+`Control` rows `show_suppressed` and `no_suppressions` of `tabs/findings/controls.py` (scope `findings.suppressed`)
+cover the `check` flags for `JT_UI_JCCS_Coverage`; `--show-suppressed` is the toggle, not a run setting.
+
+## 14. Tests
 
 - `tests/JT/UI/` (`JT_UI` area, `devs/docs/tests.md` §5.8): Textual pilots (`helpers.py:run_pilot`) with fake
   executors, clocks, child launchers and backends; parity groups compare files and outputs with the command line;
   `Visual` compares text snapshots.
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Ui.py`: the start-up checks of `run_ui` through `main`.
 
-## 14. Extension points
+## 15. Extension points
 
 | Change                  | Where                                                                                                                    |
 |-------------------------|--------------------------------------------------------------------------------------------------------------------------|
@@ -398,7 +424,7 @@ The addons of plan 18 reach the UI at these points (ui/08 section 9, ui/10 secti
 | New tab                 | `TAB_PACKAGES`, `TAB_INFO`, a package with `pane.py`, `keys.py`, `controls.py`, a style file                             |
 | New theme               | `themes.py:_VALUES` (and `_DARK`), with every role of `_ROLES`                                                           |
 
-## 15. Invariants and limits
+## 16. Invariants and limits
 
 INVARIANT: only `sources/subcommands/ui/handler.py:run_ui` imports `sources.ui`; other commands never import Textual
 (`JT_APPLICATION_JCCS_Ui:JT_ui_lazy_import`).
@@ -457,5 +483,7 @@ never rewritten (E139).
 TODO:      the Configuration editor has no generated fields for `[jccs] languages` or `[files]`.
 LIMIT:     Project > Addons Test has no cancel key, no ETA nor watchdog, unlike System > Self-test; cancel it in the
 jobs panel (`JT_UI_JCCS_Addons:JT_addons_test_tree_progress_rerun`).
+INVARIANT: a suppressed row is never counted, marked nor fixed from Findings, and `jccs ui --no-suppressions` adds
+`--no-suppressions` to every check of the session (`JT_UI_JCCS_Suppressed`).
 INVARIANT: the System > Update confirmation lists the addons of `invalid_addons` for the target version, as `jccs
 update` warns, without importing addon code (`JT_UI_JCCS_System:JT_system_update_confirm_lists_invalid_addons`).

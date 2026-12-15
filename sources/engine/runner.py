@@ -11,6 +11,7 @@ from sources.analysis.source import SourceFile
 from sources.constants import ANALYSIS_ERROR_CODE, ENCODING_CODE, FILE_SKIPPED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE
 from sources.diagnostics.model import Diagnostic, Location
 from sources.diagnostics.fingerprint import assign_fingerprints
+from sources.diagnostics.suppression import apply_suppressions
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.enums import Detection, Layer, ReportMode, SeverityLevel
 from sources.rules.primitives.base import CheckRun, Finding
@@ -31,19 +32,49 @@ class RunResult:
         Attributes
         ----------
         diagnostics : tuple[Diagnostic, ...]
-            Every diagnostic, sorted and de-duplicated.
+            Every diagnostic that is not suppressed (hygiene diagnostics of the directives included), sorted and
+            de-duplicated.
         files_analyzed : tuple[str, ...]
             Files that were analysed.
         checks_run : int
             Number of checks run on at least one file.
         internal_errors : int
             Number of checks that crashed, plus the files whose analysis raised (`jccs/analysis-error`).
+        suppressed : tuple[Diagnostic, ...]
+            Diagnostics an inline directive suppresses (plan 25), sorted: never counted, never fixed, shown on
+            request only.
     """
 
     diagnostics: tuple[Diagnostic, ...]
     files_analyzed: tuple[str, ...]
     checks_run: int
     internal_errors: int
+    suppressed: tuple[Diagnostic, ...] = ()
+
+    @classmethod
+    def split(cls, diagnostics: Iterable[Diagnostic], files_analyzed: tuple[str, ...], checks_run: int, internal_errors: int) -> "RunResult":
+        """
+            Result whose suppressed diagnostics are kept apart from the others.
+
+            Parameters
+            ----------
+            diagnostics : Iterable[Diagnostic]
+                Final diagnostics of the run (`finish_diagnostics`).
+            files_analyzed : tuple[str, ...]
+                Files that were analysed.
+            checks_run : int
+                Number of checks run.
+            internal_errors : int
+                Number of crashes.
+
+            Returns
+            ----------
+            RunResult
+                The result.
+        """
+        items: tuple[Diagnostic, ...] = tuple(diagnostics)
+        return cls(tuple(item for item in items if item.suppressed is None), files_analyzed, checks_run, internal_errors,
+                   tuple(item for item in items if item.suppressed is not None))
 
 
 class _MessageValues(dict[str, Any]):
@@ -798,10 +829,11 @@ def execute_plan(
     return diagnostics, tuple(source.path for source in sources), len(ran), internal_errors
 
 
-def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic]) -> tuple[Diagnostic, ...]:
+def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic], plan: ActivePlan | None = None, files: Iterable[str] = ()) -> tuple[Diagnostic, ...]:
     """
-        Final form of the diagnostics of a run: de-duplicated (same rule, check, location and message), sorted,
-        with their fingerprints.
+        Final form of the diagnostics of a run: de-duplicated (same rule, check, location and message), the
+        inline directives of the files applied (plan 25: suppressed diagnostics marked, hygiene diagnostics added),
+        sorted, with their fingerprints.
 
         Parameters
         ----------
@@ -809,6 +841,10 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
             The project (line texts of the fingerprints).
         diagnostics : Iterable[Diagnostic]
             Raw diagnostics, in any order.
+        plan : ActivePlan | None
+            The plan, whose `suppressions` context applies the directives (None: no directive is honoured).
+        files : Iterable[str]
+            Files analysed by the run, whose directives are read.
 
         Returns
         ----------
@@ -818,7 +854,11 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
     unique: dict[tuple[Any, ...], Diagnostic] = {}
     for diagnostic in diagnostics:
         unique.setdefault((diagnostic.rule_id, diagnostic.check_id, diagnostic.location, diagnostic.message), diagnostic)
-    ordered: list[Diagnostic] = sorted(unique.values(), key=Diagnostic.sort_key)
+    ordered: list[Diagnostic] = list(unique.values())
+    context: Any = plan.suppressions if plan is not None else None
+    if context is not None:
+        ordered = apply_suppressions(project, ordered, context, files)
+    ordered.sort(key=Diagnostic.sort_key)
     return assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line))
 
 
@@ -849,7 +889,7 @@ def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] |
             Sorted, de-duplicated diagnostics and counters.
     """
     diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets, on_file=on_file, workers=workers, rebuild=rebuild)
-    return RunResult(finish_diagnostics(project, diagnostics), analysed, checks_run, internal_errors)
+    return RunResult.split(finish_diagnostics(project, diagnostics, plan, analysed), analysed, checks_run, internal_errors)
 
 
 def _line_text(project: ProjectContext, path: str, number: int) -> str:

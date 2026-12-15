@@ -70,7 +70,9 @@ enable = cpp
 | `cpp:google` | `cpp = google` | `languages = cpp`, `fail_on = minor` | `*.h = cpp:header` | `standard = 20` |
 
 Both presets are for C++-only projects: `languages = cpp` drops C, so `*.h` files are C++ headers. They set no rule
-argument: the conventions of a guide, such as the 80 columns of the Google guide, are the defaults of its rules.
+argument: the conventions of a guide, such as the 80 columns of the Google guide, are the defaults of its rules. Both
+honour inline suppression, `NOLINT` forms included (`[suppressions] policy = allow`, `native = all`, `unused = info`):
+see [Inline suppression](#inline-suppression).
 
 > [!WARNING]
 > **JCCS** 3.0.0 does not copy the `[files]` section of a preset into `.JCCS/jccs.ini`. With `languages = cpp` the
@@ -164,6 +166,64 @@ enable = CPPGOOGLE-L1, CPPGOOGLE-N1
 ```
 
 Tune a rule of either set with `[rule:<code>]` and its arguments (`jccs explain <code>` lists them).
+
+## Inline suppression
+
+From **JCCS** 3.5.0, a comment in a C++ file can suppress a finding on its line, the next line or a block. The JCCS
+form works in `//` and `/* */` comments and names codes or aliases, with a reason:
+
+```cpp
+int* other = NULL;  // jccs: ignore[CPPCORE-ES47] -- C API
+```
+
+The addon also honours the **clang-tidy** forms a project already writes for clang-tidy (tool `clang-tidy`, case
+sensitive):
+
+| Form                                                 | Suppresses                                                   |
+|------------------------------------------------------|--------------------------------------------------------------|
+| `// NOLINT(<checks>)`                                | Findings of its line                                         |
+| `// NOLINTNEXTLINE(<checks>)`                        | Findings of the next physical line                           |
+| `// NOLINTBEGIN(<checks>)`, `// NOLINTEND(<checks>)` | Findings of the lines between them; the end repeats the list |
+
+- **Checks:** a clang-tidy check counts only when it tests the statement of a rule of the addon
+  (`cppcoreguidelines-avoid-goto` is `CPPCORE-ES76`, `google-readability-casting` is `CPPGOOGLE-X3`,
+  `modernize-use-nullptr` is `CPPCORE-ES47` with `core` and `CPPGOOGLE-X8` with `google`). Codes and aliases work in
+  the list too: `// NOLINT(CPPGOOGLE-X8)`, `// NOLINT(ES.76)`. The mapped checks are `CLANG_TIDY_NAMES` in
+  [`jccs_cpp/constants.py`](jccs_cpp/constants.py).
+- **Other checks:** a check with no rule, such as `cppcoreguidelines-owning-memory`, belongs to clang-tidy and is
+  skipped silently. Globs (`NOLINT(google-*)`) are not expanded: they are skipped too.
+- **Wrapped lists:** a check list wrapped over several lines of one `/* */` comment is read whole.
+- **Bare forms:** `NOLINT`, `NOLINTNEXTLINE` and `NOLINTBEGIN` without a list are never honoured, and are reported as
+  `jccs/ignored-suppression`, like a `NOLINTBEGIN` that is never closed.
+- **Choice:** both presets set `[suppressions] policy = allow` and `native = all`; `native = none` honours the JCCS
+  form only.
+
+```ini
+[suppressions]
+# Honour // jccs: ignore[...] only, not NOLINT.
+native = none
+```
+
+A check with `cpp:core` of a file with a `NOLINTNEXTLINE(cppcoreguidelines-no-malloc)` above a `malloc`, the JCCS
+form above on a `NULL` and a bare `NOLINT` after a `goto`:
+
+```text
+Addons: cpp 1.1.0
+
+src/legacy.cpp:8:26: minor [CPPCORE-ES76] goto statement: use a structured statement instead
+src/legacy.cpp:8:41: info [jccs/ignored-suppression] blanket clang-tidy directive (no rule list, or a name for every rule) is never honoured (name each rule it suppresses)
+
+Findings by rule:
+  CPPCORE-ES76                 1  Avoid goto
+  jccs/ignored-suppression     1  Suppression directive not honoured
+
+Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 1 minor, 1 info)  |  To review: 0  |  Hidden: 4 below minor
+Suppressed: 2 inline (ignored: 1)
+Result: PASSED (0 finding(s) >= major within max_errors 0)
+```
+
+The directive syntax, the policies and the reports are in the JCCS guide
+[Suppressing findings](../../docs/guides/suppressing-findings.md).
 
 ## Fixes
 
@@ -465,8 +525,8 @@ review item whose check has a fix is fixed like a finding.
 | Path                     | What it is                                                                     |
 |--------------------------|--------------------------------------------------------------------------------|
 | `pyproject.toml`         | Distribution `jccs-cpp`, entry point `cpp = "jccs_cpp.addon:ADDON"`            |
-| `jccs_cpp/addon.py`      | The manifest: language, file kinds, rulesets, `[addon:cpp]` keys               |
-| `jccs_cpp/constants.py`  | Shared constants: standards, token and node kinds, contexts, setting keys      |
+| `jccs_cpp/addon.py`      | The manifest: language, kinds, `NOLINT` forms, rulesets, `[addon:cpp]` keys    |
+| `jccs_cpp/constants.py`  | Shared constants: standards, token and node kinds, contexts, `NOLINT` checks   |
 | `jccs_cpp/lexer.py`      | Lossless tokenizer, keyword tables per standard                                |
 | `jccs_cpp/parser.py`     | Error-tolerant recursive-descent parser                                        |
 | `jccs_cpp/nodes.py`      | Node class and its container kinds                                             |

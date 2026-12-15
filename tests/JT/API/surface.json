@@ -2,7 +2,7 @@
   "jccs_api": {
     "API_REVISION": {
       "kind": "constant",
-      "value": 1
+      "value": 2
     },
     "API_VERSION": {
       "kind": "constant",
@@ -132,7 +132,8 @@
         "shebangs",
         "vocabulary",
         "comment_syntax",
-        "project_files"
+        "project_files",
+        "native_suppressions"
       ],
       "kind": "class",
       "members": {
@@ -142,6 +143,7 @@
         "kind_specs": "method (self, package: str) -> tuple[typing.Any, ...]",
         "kinds": "attribute",
         "name": "attribute",
+        "native_suppressions": "attribute",
         "project_files": "attribute",
         "shebangs": "attribute",
         "vocabulary": "attribute"
@@ -161,6 +163,87 @@
         "resolve": "method (self) -> Any",
         "resolved": "property (self) -> bool",
         "target": "attribute"
+      }
+    },
+    "NativeExample": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "comment",
+        "codes"
+      ],
+      "kind": "class",
+      "members": {
+        "codes": "attribute",
+        "comment": "attribute"
+      }
+    },
+    "NativePosition": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "ANY": "any",
+        "HEADER": "header",
+        "TRAILING": "trailing"
+      }
+    },
+    "NativeScope": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "BEGIN": "begin",
+        "END": "end",
+        "FILE": "file",
+        "LINE": "line",
+        "NEXT_LINE": "next_line"
+      }
+    },
+    "NativeSuppression": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "tool",
+        "marker",
+        "pattern",
+        "scope",
+        "next_line",
+        "separator",
+        "names",
+        "case_sensitive",
+        "position",
+        "header_file",
+        "examples"
+      ],
+      "kind": "class",
+      "members": {
+        "case_sensitive": "attribute",
+        "compiled": "method (self) -> re.Pattern[str]",
+        "examples": "attribute",
+        "header_file": "attribute",
+        "marker": "attribute",
+        "names": "attribute",
+        "next_line": "attribute",
+        "pattern": "attribute",
+        "position": "attribute",
+        "scope": "attribute",
+        "separator": "attribute",
+        "tool": "attribute"
+      }
+    },
+    "NextLine": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "CODE": "code",
+        "PHYSICAL": "physical"
       }
     },
     "ref": {
@@ -260,7 +343,8 @@
         "shebangs",
         "vocabulary",
         "comment_syntax",
-        "project_files"
+        "project_files",
+        "native_suppressions"
       ],
       "kind": "class",
       "members": {
@@ -270,6 +354,7 @@
         "kind_specs": "method (self, package: str) -> tuple[typing.Any, ...]",
         "kinds": "attribute",
         "name": "attribute",
+        "native_suppressions": "attribute",
         "project_files": "attribute",
         "shebangs": "attribute",
         "vocabulary": "attribute"
@@ -289,6 +374,87 @@
         "resolve": "method (self) -> Any",
         "resolved": "property (self) -> bool",
         "target": "attribute"
+      }
+    },
+    "NativeExample": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "comment",
+        "codes"
+      ],
+      "kind": "class",
+      "members": {
+        "codes": "attribute",
+        "comment": "attribute"
+      }
+    },
+    "NativePosition": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "ANY": "any",
+        "HEADER": "header",
+        "TRAILING": "trailing"
+      }
+    },
+    "NativeScope": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "BEGIN": "begin",
+        "END": "end",
+        "FILE": "file",
+        "LINE": "line",
+        "NEXT_LINE": "next_line"
+      }
+    },
+    "NativeSuppression": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "tool",
+        "marker",
+        "pattern",
+        "scope",
+        "next_line",
+        "separator",
+        "names",
+        "case_sensitive",
+        "position",
+        "header_file",
+        "examples"
+      ],
+      "kind": "class",
+      "members": {
+        "case_sensitive": "attribute",
+        "compiled": "method (self) -> re.Pattern[str]",
+        "examples": "attribute",
+        "header_file": "attribute",
+        "marker": "attribute",
+        "names": "attribute",
+        "next_line": "attribute",
+        "pattern": "attribute",
+        "position": "attribute",
+        "scope": "attribute",
+        "separator": "attribute",
+        "tool": "attribute"
+      }
+    },
+    "NextLine": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "CODE": "code",
+        "PHYSICAL": "physical"
       }
     },
     "RESERVED_NAMES": {
@@ -1129,7 +1295,9 @@
         "codes": "property (self) -> tuple[str, ...]",
         "diagnostics": "attribute",
         "outcome": "attribute",
-        "report": "attribute"
+        "report": "attribute",
+        "suppressed": "property (self) -> tuple[sources.diagnostics.model.Diagnostic, ...]",
+        "suppressed_codes": "property (self) -> tuple[str, ...]"
       }
     },
     "FixResult": {

@@ -106,6 +106,10 @@ def step_summary(report: Mapping[str, Any], codes: Mapping[str, str]) -> str:
     if limits:
         ratios: str = ", ".join(f"{name} {value['findings']}/{value['tolerated']}" for name, value in limits["severities"].items())
         lines += ["", f"**{_cell(limits['name'])} limits: {limits['status']}** ({ratios}, findings/tolerated)"]
+    suppressed: Mapping[str, Any] | None = summary.get("suppressed")
+    if suppressed and (suppressed.get("total") or suppressed.get("unused") or suppressed.get("invalid") or suppressed.get("ignored")):
+        notes: str = ", ".join(f"{key}: {suppressed[key]}" for key in ("unused", "invalid", "ignored") if suppressed.get(key))
+        lines += ["", f"Suppressed: {suppressed.get('total', 0)} inline" + (f" ({notes})" if notes else "")]
     rules: list[tuple[str, int]] = sorted(summary["by_rule"].items(), key=lambda item: (-item[1], item[0]))
     if rules:
         lines += ["", "| Rule | Findings |", "|---|---:|"]

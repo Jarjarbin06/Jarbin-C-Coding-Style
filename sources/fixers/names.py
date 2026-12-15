@@ -6,6 +6,8 @@ from sources.registries.registry import Registry
 # of imports so the rule loader validates `fix.kind` without loading the fixers; JT_FIXERS_JCCS_Fixers checks that it
 # equals `sources/fixers/registry.py:FIXERS`.
 VANILLA_FIXER_NAMES: tuple[str, ...] = (
+    # jccs/unused-suppression: remove an inline suppression directive that suppresses nothing (plan 25, section 9.4).
+    "remove_unused_suppression",
     # C-G7: trailing spaces and tabs.
     "strip_trailing_whitespace",
     # C-G8: empty lines at the start of a file.

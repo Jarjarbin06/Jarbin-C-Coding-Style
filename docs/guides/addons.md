@@ -266,7 +266,7 @@ directory:
 | `--list`           | Every addon: name, version, source, API, state; the default                              |
 | `--show <name>`    | One addon: manifest, languages and file kinds, settings, rulesets, presets, install line |
 | `--check [<name>]` | Loads every addon (or one) completely and reports each one as `ok` or `error`            |
-| `--test [<name>]`  | Runs the tests each addon (or one) ships: manifest, rule examples, self-test cases       |
+| `--test [<name>]`  | Runs the tests each addon (or one) ships: manifest, rule examples, native suppression examples, self-test cases |
 | `--json`           | The same as JSON                                                                         |
 
 The states:
@@ -315,7 +315,8 @@ Three other commands report on addons:
 
 ## Test an installed addon
 
-An addon ships checks with its package: its manifest check, the examples of its rules, and its own self-test cases.
+An addon ships checks with its package: its manifest check, the examples of its rules, the example comments of its
+native suppression forms, and its own self-test cases.
 `jccs addons --test` runs them on the installed addon, so you can tell whether it works on your machine:
 
 ```bash

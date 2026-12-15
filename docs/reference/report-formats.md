@@ -15,6 +15,7 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - [GitHub](#github)
 - [HTML](#html)
 - [Addons in reports](#addons-in-reports)
+- [Suppressions in reports](#suppressions-in-reports)
 - [Flags that change reports](#flags-that-change-reports)
 - [See also](#see-also)
 
@@ -23,7 +24,7 @@ write reports in practice, read [Write reports](../guides/reports.md).
 | Format   | [`--format`](cli/check.md#--format) | [`--report`](cli/check.md#--report) | Extension inferred | Content                              |
 |----------|-------------------------------------|-------------------------------------|--------------------|--------------------------------------|
 | `text`   | Yes (default)                       | Yes                                 | `.txt`             | Human-readable lines and totals      |
-| `json`   | Yes                                 | Yes                                 | `.json`            | Contract v2, every field below       |
+| `json`   | Yes                                 | Yes                                 | `.json`            | Contract v3, every field below       |
 | `junit`  | Yes                                 | Yes                                 | `.xml`             | JUnit XML, one test suite per file   |
 | `sarif`  | Yes                                 | Yes                                 | `.sarif`           | SARIF 2.1.0                          |
 | `github` | Yes                                 | Yes                                 | -                  | **GitHub Actions** workflow commands |
@@ -45,6 +46,8 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - Since 3.0.0, when the project enables [addons](../guides/addons.md), every format names them, and JSON gives the
   language of each diagnostic: see [Addons in reports](#addons-in-reports). Without an enabled addon, the reports do
   not change.
+- Since 3.5.0, findings that an [inline directive](../guides/suppressing-findings.md) suppresses never count, and
+  every format reports them in its own way: see [Suppressions in reports](#suppressions-in-reports).
 - Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
 
 ## Text
@@ -98,8 +101,10 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 | Findings         | One entry per finding, by file, rule or severity (`--group-by`)             |
 | Review items     | Same layout; flat lines end with `(to review)`                              |
 | Hidden groups    | With `--top <n>`: `... <k> more <groups> hidden (--top <n>)`                |
+| Suppressed part  | With `--show-suppressed`: `Suppressed findings (<n>):` and one line each    |
 | Findings by rule | Code, count and title of each rule with findings, most findings first       |
 | Totals line      | Files analysed, findings per severity, review items, hidden diagnostics     |
+| Suppressed line  | `Suppressed: <n> inline (...)`, only when the run has suppressions (3.5.0)  |
 | Fixed line       | After `--fix`: `Fixed: <n> fix(es) in <m> file(s)`                          |
 | New line         | With `--since-last`: `New: <n>  Fixed: <m>`                                 |
 | Result line      | `PASSED` or `FAILED`, with the number of counted findings and the threshold |
@@ -168,6 +173,34 @@ New: 1  Fixed: 1
 Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
 ```
 
+Since 3.5.0, when an [inline directive](../guides/suppressing-findings.md) suppresses a finding, a `Suppressed` line
+follows the totals line, also with `--summary-only` and `--silent`. Suppressed findings are in none of the other
+parts or counts. The line adds the directive diagnostics when there are some: `unused directives: <n>`,
+`invalid: <n>`, `ignored: <n>`. With a directive that suppresses nothing, `jccs check --ci` ends with:
+
+```text
+Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 1 minor, 1 info)  |  To review: 0  |  Hidden: 4 below minor
+Suppressed: 2 inline (unused directives: 1)
+Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+```
+
+With [`--show-suppressed`](cli/check.md#--show-suppressed), a `Suppressed findings` part follows the findings: one
+flat line per suppressed finding, then the form and scope of its directive, the directive line and the reason, in
+brackets. `jccs check --show-suppressed` gives:
+
+```text
+Suppressed findings (2):
+src/table.c:9:1: info [C-F2:meaning] Does the name 'lookupValue' define the task the function executes, in English? (to review)  [jccs next line, line 8: name of the specification]
+src/table.c:9:12: minor [C-F2:snake_case] function name 'lookupValue' is not in snake_case  [jccs next line, line 8: name of the specification]
+
+Files analysed: 1  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Suppressed: 2 inline
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
+```
+
+The part lists every suppressed finding, also those below `--min-severity`. With `--since-last`, the `New` line ends
+with `  Suppressed: <n>` when findings of the reference run are now suppressed: they are not counted as fixed.
+
 Since 2.2.0, when the project sets [`[limits]`](configuration-file.md#limits), the result line ends with the verdict
 and a `Limits` line follows it, also with `--summary-only`, `--silent` and `--super-silent`:
 
@@ -192,31 +225,37 @@ main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
 
 ## JSON
 
-A single JSON object, contract version `2`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
+A single JSON object, contract version `3`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
 `jccs info --schema`. New fields can be added without changing `schema_version`: ignore keys you do not know.
 
-Since 3.0.0, `schema_version` is `2`: rule IDs in `diagnostics[].rule`, `summary.by_rule` and `fixes[].rule` are
-qualified, and `run.rulesets` is new. **JCCS** 2.x wrote version `1`. `jccs info` lists the versions it writes in
-`report_schema_versions`. See [Migrate to JCCS 3](../guides/migrating-to-3.md).
+`schema_version` changes when a key changes meaning or becomes required. `jccs info` lists the versions it writes in
+`report_schema_versions`.
+
+| `schema_version` | Written by               | Change                                                               |
+|-----------------:|--------------------------|----------------------------------------------------------------------|
+| `1`              | **JCCS** 2.x             | First contract                                                       |
+| `2`              | **JCCS** 3.0.0 to 3.4.x  | Qualified rule IDs, `run.rulesets`                                   |
+| `3`              | **JCCS** 3.5.0 and later | `run.suppressions`, `summary.suppressed`, `diagnostics[].suppressed` |
+
+From version `1` to `2`, see [Migrate to JCCS 3](../guides/migrating-to-3.md). A tool that reads version `2` reads
+version `3` when it ignores unknown keys and treats a `diagnostics[].suppressed` object as "this finding does not
+count". Without `--show-suppressed`, every listed diagnostic has `"suppressed": null`, as in version `2`.
 
 ```bash
-jccs check --format json --output jccs.json
+jccs check --ci --show-suppressed --format json
 ```
 
-A shortened sample:
+A shortened sample, for a project with one directive that suppresses two diagnostics:
 
 ```json
 {
-  "schema_version": 2,
-  "tool": {
-    "name": "jccs",
-    "version": "3.0.0"
-  },
+  "schema_version": 3,
+...
   "run": {
 ...
-    "status": "findings",
-    "exit_code": 84,
-    "exit_reason": "2 finding(s) >= minor exceeded max_errors 0",
+    "status": "ok",
+    "exit_code": 0,
+    "exit_reason": "0 finding(s) >= minor within max_errors 0",
     "fail_on": "minor",
     "max_errors": 0,
     "min_severity": "minor",
@@ -225,58 +264,78 @@ A shortened sample:
       "c": "jccs:epitech",
       "make": "jccs:make"
     },
+    "suppressions": {
+      "policy": "allow",
+      "native": "all",
+      "honoured": true
+    },
     "cache": {
-      "enabled": true,
-      "directory": "/home/user/project/.JCCS/cache"
+      "enabled": false,
+      "directory": null
     }
   },
   "summary": {
     "files": {
-      "scanned": 2,
+      "scanned": 1,
       "skipped": 0,
       "failed": 0,
-      "cache_hits": 2
+      "cache_hits": 0
     },
     "diagnostics": {
-      "total": 2,
+      "total": 0,
       "fatal": 0,
       "major": 0,
-      "minor": 2,
+      "minor": 0,
       "info": 0
     },
     "review": 0,
-    "hidden": 10,
-    "counted": 2,
+    "hidden": 4,
+    "counted": 0,
     "fixed": 0,
     "fixed_unsafe": 0,
-    "by_rule": {
-      "jccs:epitech/global_scope/trailing_spaces": 1,
-      "jccs:epitech/layout_inside_a_function_scope/spaces": 1
+    "by_rule": {},
+    "suppressed": {
+      "total": 2,
+      "by_form": {
+        "jccs": 2
+      },
+      "unused": 0,
+      "invalid": 0,
+      "ignored": 0
     }
   },
   "diagnostics": [
 ...
     {
-      "rule": "jccs:epitech/global_scope/trailing_spaces",
-      "check": "trailing",
-      "code": "C-G7",
+      "rule": "jccs:epitech/functions/naming_functions",
+      "check": "snake_case",
+      "code": "C-F2:snake_case",
       "severity": "minor",
       "detection": "automatic",
       "review": false,
-      "message": "trailing space(s)",
-      "path": "src/main.c",
-      "line": 14,
-      "column": 16,
-      "end_line": 14,
-      "end_column": 19,
-      "fingerprint": "c959fe739b517c79ecdee0f9d0e595e5",
+      "message": "function name 'lookupValue' is not in snake_case",
+      "path": "src/table.c",
+      "line": 9,
+      "column": 12,
+      "end_line": 9,
+      "end_column": 23,
+      "fingerprint": "d9aa8d0b519f283abd8eb561caee0da9",
       "data": {
-        "value": "   "
+        "class": "function",
+        "expected": "matching [a-z0-9_]+",
+        "value": "lookupValue"
       },
-      "suppressed": null,
+      "suppressed": {
+        "kind": "inline",
+        "form": "jccs",
+        "scope": "next_line",
+        "line": 8,
+        "column": 4,
+        "reason": "name of the specification"
+      },
       "fix": {
-        "applicability": "safe",
-        "kind": "strip_trailing_whitespace"
+        "applicability": "unsafe",
+        "kind": "rename_identifier"
       }
     }
   ],
@@ -289,7 +348,7 @@ A shortened sample:
 
 | Field            | Type    | Content                                                                              |
 |------------------|---------|--------------------------------------------------------------------------------------|
-| `schema_version` | integer | Always `2` for this contract                                                         |
+| `schema_version` | integer | `3` for this contract (since 3.5.0; `2` from 3.0.0 to 3.4.x)                         |
 | `tool`           | object  | `name` (`jccs`) and `version` of **JCCS**; `addons` when an addon is enabled (3.0.0) |
 | `run`            | object  | How the run went                                                                     |
 | `summary`        | object  | Totals                                                                               |
@@ -313,6 +372,7 @@ A shortened sample:
 | `rulesets`     | object         | Qualified ruleset of each checked language, `{"c": "jccs:linux"}`; since 3.0.0    |
 | `addons`       | string         | `disabled` when the project enables addons and the run disables them; since 3.0.0 |
 | `languages`    | object         | `checked`, `skipped` and `reason`, only with addons; since 3.0.0                  |
+| `suppressions` | object         | Inline suppression settings: `policy`, `native`, `honoured`; since 3.5.0          |
 | `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0          |
 | `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                       |
 
@@ -359,6 +419,17 @@ Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
 languages, its values qualified ruleset IDs (`<package>:<set>`). A language left out of `languages` in `[jccs]` is not
 listed.
 
+Since 3.5.0, `run.suppressions` is always present. It says which [inline directives](../guides/suppressing-findings.md)
+the run honours:
+
+| Field      | Type            | Content                                                                 |
+|------------|-----------------|-------------------------------------------------------------------------|
+| `policy`   | string          | `policy` of `[suppressions]`: `allow`, `require-reason` or `forbid`     |
+| `native`   | array or string | Tools whose native comments are honoured, sorted (`["noqa"]`), or `all` |
+| `honoured` | boolean         | `false` under `--no-suppressions`: no directive is honoured             |
+
+`policy` and `native` come from [`[suppressions]`](configuration-file.md#suppressions).
+
 `run.cache.enabled` is `false` and `run.cache.directory` is `null` when the cache is off (`--no-cache`,
 `cache = false`, or `--ci` without `--cache`). When the cache is on but cannot be opened, `enabled` is `false` and
 `directory` names it. See [Speed up checks with the cache](../guides/caching.md).
@@ -379,7 +450,21 @@ listed.
 | `fixed`                                          | integer | Fixes applied by `--fix`                                        |
 | `fixed_unsafe`                                   | integer | Fixes of `fixed` applied by `--unsafe-fixes`; since 3.0.0       |
 | `by_rule`                                        | object  | Findings per qualified rule ID; rules without findings left out |
+| `suppressed`                                     | object  | Suppressed diagnostics and directive diagnostics; since 3.5.0   |
 | `since_last`                                     | object  | With `--since-last` only; since 2.2.0, see below                |
+
+`summary.suppressed` is always present. Suppressed diagnostics are in none of the other counts: `diagnostics`,
+`review`, `hidden`, `counted` and `by_rule` count the diagnostics that are not suppressed.
+
+| Field     | Type    | Content                                                                                  |
+|-----------|---------|------------------------------------------------------------------------------------------|
+| `total`   | integer | Diagnostics an inline directive suppresses, below `run.min_severity` included            |
+| `by_form` | object  | The same, per directive form: `jccs`, or the tool of a native comment (`noqa`, `eslint`) |
+| `unused`  | integer | `jccs/unused-suppression` diagnostics: selectors that match nothing in their scope       |
+| `invalid` | integer | `jccs/invalid-suppression` diagnostics: malformed directives, unknown rules              |
+| `ignored` | integer | `jccs/ignored-suppression` diagnostics: directives recognised and not honoured           |
+
+Under `--no-suppressions`, every count is `0`.
 
 `summary.since_last` is present with [`--since-last`](cli/check.md#--since-last) only, and optional in the schema.
 The `diagnostics` array and the totals then hold the new findings only:
@@ -426,7 +511,7 @@ The `diagnostics` array and the totals then hold the new findings only:
 | `end_column`  | integer or null | End column, when known                                                              |
 | `fingerprint` | string          | Stable identifier of the diagnostic across runs                                     |
 | `data`        | object          | Values of the message (`value`, `limit`, `name`, `question`...)                     |
-| `suppressed`  | null            | Reserved; always `null`                                                             |
+| `suppressed`  | object or null  | The directive that suppresses the diagnostic, else `null`; since 3.5.0, see below   |
 | `fix`         | object or null  | `applicability` (`safe`, `unsafe`) and `kind` of the fixer; `null` when not fixable |
 | `explanation` | object          | With `--explain` only: `rationale`, `advice` and `doc`; since 2.2.0                 |
 
@@ -441,6 +526,19 @@ fix a finding by hand (string), and `doc` the URL of its reference page, or `nul
   "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
 }
 ```
+
+Since 3.5.0, suppressed diagnostics are in the `diagnostics` array only with
+[`--show-suppressed`](cli/check.md#--show-suppressed), sorted with the others; their `suppressed` object describes the
+directive. Every other diagnostic has `"suppressed": null`.
+
+| Field    | Type    | Content                                                                  |
+|----------|---------|--------------------------------------------------------------------------|
+| `kind`   | string  | `inline` (the schema also allows `baseline`, unused)                     |
+| `form`   | string  | `jccs` for a `jccs:` comment, else the tool of a native comment (`noqa`) |
+| `scope`  | string  | `line`, `next_line`, `block` or `file`                                   |
+| `line`   | integer | Line of the directive                                                    |
+| `column` | integer | Column of the directive                                                  |
+| `reason` | string  | Text after `--` in the directive; `""` without a reason                  |
 
 A built-in rule ID is `<package>:<set>/<category>/<name>`: `jccs:linux/global_scope/trailing_whitespace` for rule
 `CLINUX-G1`. A custom rule of the project is `project:<category>/<name>`.
@@ -479,14 +577,41 @@ After `jccs check --fix --format json`, the array looks like this:
 JUnit XML for test dashboards. Each analysed file is a `testsuite`; each diagnostic is a `testcase` named
 `<code> <line>:<column>`.
 
-| Diagnostic                      | Test case                             |
-|---------------------------------|---------------------------------------|
-| Counted finding, `fatal`        | `<error>`                             |
-| Counted finding, other severity | `<failure>`                           |
-| Not counted, or review item     | Passes; the line is in `<system-out>` |
-| File without diagnostic         | One passing case named `clean`        |
+| Diagnostic                           | Test case                              |
+|--------------------------------------|----------------------------------------|
+| Counted finding, `fatal`             | `<error>`                              |
+| Counted finding, other severity      | `<failure>`                            |
+| Not counted, or review item          | Passes; the line is in `<system-out>`  |
+| Suppressed, with `--show-suppressed` | Skipped; the line is in `<system-out>` |
+| File without diagnostic              | One passing case named `clean`         |
 
 With `--summary-only`, each file has a single case named `summary`, failed when the file has a counted finding.
+
+Since 3.5.0, suppressed diagnostics are left out, so a file whose only diagnostics are suppressed has one `clean`
+case. With [`--show-suppressed`](cli/check.md#--show-suppressed), each one is a skipped test case whose message names
+the form and scope of the directive and its reason, `suppressed (<form> <scope>): <reason>`. The `testsuite` elements
+count them in `skipped`, and `testsuites` gets a `skipped` attribute. `jccs check --ci --format junit --show-suppressed`
+gives:
+
+```text
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="jccs" tests="2" failures="0" errors="0" skipped="2">
+  <testsuite name="src/table.c" tests="2" failures="0" errors="0" skipped="2">
+    <properties>
+      <property name="ruleset.c" value="jccs:epitech" />
+      <property name="ruleset.make" value="jccs:make" />
+    </properties>
+    <testcase name="C-F2:meaning 9:1" classname="src/table.c">
+      <skipped message="suppressed (jccs next_line): name of the specification" />
+      <system-out>src/table.c:9:1: info [C-F2:meaning] Does the name 'lookupValue' define the task the function executes, in English? (to review)</system-out>
+    </testcase>
+    <testcase name="C-F2:snake_case 9:12" classname="src/table.c">
+      <skipped message="suppressed (jccs next_line): name of the specification" />
+      <system-out>src/table.c:9:12: minor [C-F2:snake_case] function name 'lookupValue' is not in snake_case</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>
+```
 
 Since 3.0.0, each `testsuite` starts with a `<properties>` block that names the ruleset of each checked language:
 `<property name="ruleset.<language>" value="<package>:<set>" />`.
@@ -527,21 +652,22 @@ A shortened sample:
 SARIF 2.1.0, one run, for code-scanning tools. The output has no timestamp: two runs on the same input give the same
 file.
 
-| Element                         | Content                                                                                     |
-|---------------------------------|---------------------------------------------------------------------------------------------|
-| `tool.driver`                   | `name`, `version`, `informationUri`, and `rules` sorted by rule ID                          |
-| `tool.driver.rules[]`           | `id` (qualified rule ID), `name` (code), descriptions, `help`, `helpUri`, `properties`      |
-| `tool.extensions[]`             | One per enabled addon: `name`, `version`, `informationUri`, `rules`; since 3.0.0            |
-| `results[].ruleId`, `ruleIndex` | Rule of the result                                                                          |
-| `results[].rule`                | Addon rule, instead of `ruleIndex`: `id`, `index`, `toolComponent.index`; since 3.0.0       |
-| `results[].kind`                | `fail` for a finding, `review` for a review item                                            |
-| `results[].level`               | `note` (`info`), `warning` (`minor`), `error` (`major`, `fatal`); `none` for review items   |
-| `results[].locations`           | Path relative to `%SRCROOT%`, start and end line and column                                 |
-| `results[].partialFingerprints` | `jccs/v1`: the fingerprint of the JSON report                                               |
-| `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                          |
-| `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                        |
-| `invocations[]`                 | `executionSuccessful` (`false` when a check crashed), `exitCode`, `exitCodeDescription`     |
-| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits`, `rulesets`                |
+| Element                         | Content                                                                                   |
+|---------------------------------|-------------------------------------------------------------------------------------------|
+| `tool.driver`                   | `name`, `version`, `informationUri`, and `rules` sorted by rule ID                        |
+| `tool.driver.rules[]`           | `id` (qualified rule ID), `name` (code), descriptions, `help`, `helpUri`, `properties`    |
+| `tool.extensions[]`             | One per enabled addon: `name`, `version`, `informationUri`, `rules`; since 3.0.0          |
+| `results[].ruleId`, `ruleIndex` | Rule of the result                                                                        |
+| `results[].rule`                | Addon rule, instead of `ruleIndex`: `id`, `index`, `toolComponent.index`; since 3.0.0     |
+| `results[].kind`                | `fail` for a finding, `review` for a review item                                          |
+| `results[].level`               | `note` (`info`), `warning` (`minor`), `error` (`major`, `fatal`); `none` for review items |
+| `results[].locations`           | Path relative to `%SRCROOT%`, start and end line and column                               |
+| `results[].partialFingerprints` | `jccs/v1`: the fingerprint of the JSON report                                             |
+| `results[].suppressions`        | Directive that suppresses the result, or `[]`; on every result since 3.5.0                |
+| `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                        |
+| `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                      |
+| `invocations[]`                 | `executionSuccessful` (`false` when a check crashed), `exitCode`, `exitCodeDescription`   |
+| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits`, `rulesets`              |
 
 `properties.limits` (since 2.2.0) is the same object as [`run.limits`](#run) of the JSON report, or `null`.
 `properties.rulesets` (since 3.0.0) is the same object as `run.rulesets`, for example
@@ -592,7 +718,7 @@ The descriptor of rule `C-G7`, in `tool.driver.rules`:
 }
 ```
 
-One result of the report:
+One result of a report, for a line that ends with three spaces:
 
 ```json
 {
@@ -611,17 +737,18 @@ One result of the report:
           "uriBaseId": "%SRCROOT%"
         },
         "region": {
-          "startLine": 14,
-          "startColumn": 16,
-          "endLine": 14,
-          "endColumn": 19
+          "startLine": 10,
+          "startColumn": 18,
+          "endLine": 10,
+          "endColumn": 21
         }
       }
     }
   ],
   "partialFingerprints": {
-    "jccs/v1": "c959fe739b517c79ecdee0f9d0e595e5"
+    "jccs/v1": "acf930f3aa43a4aa65ff273b4e7473fa"
   },
+  "suppressions": [],
   "properties": {
     "severity": "minor",
     "code": "C-G7",
@@ -630,6 +757,64 @@ One result of the report:
     "data": {
       "value": "   "
     }
+  }
+}
+```
+
+Since 3.5.0, every result has a `suppressions` array, as SARIF requires it on all results of a run or on none. It is
+empty for a result that no directive suppresses. Suppressed results are always in `results`, with or without
+`--show-suppressed`: code scanning tools such as **GitHub** code scanning show them as suppressed and filter them
+themselves. Their `properties.counted` is `false`, and the run `properties` counts leave them out. A suppressed result
+has one object:
+
+| Field           | Content                                                                  |
+|-----------------|--------------------------------------------------------------------------|
+| `kind`          | `inSource`: the suppression is a comment in the source                   |
+| `status`        | `accepted`                                                               |
+| `justification` | The reason of the directive; left out when the directive has none        |
+| `location`      | `physicalLocation` of the directive: path, `startLine` and `startColumn` |
+
+Under `--no-suppressions`, the arrays are present and empty. In the project of the [JSON sample](#json),
+`jccs check --ci --format sarif` gives this result, shortened:
+
+```json
+{
+  "ruleId": "jccs:epitech/functions/naming_functions",
+  "ruleIndex": 15,
+  "kind": "fail",
+  "level": "warning",
+  "message": {
+    "text": "C-F2:snake_case: function name 'lookupValue' is not in snake_case"
+  },
+...
+  "partialFingerprints": {
+    "jccs/v1": "d9aa8d0b519f283abd8eb561caee0da9"
+  },
+  "suppressions": [
+    {
+      "kind": "inSource",
+      "status": "accepted",
+      "justification": "name of the specification",
+      "location": {
+        "physicalLocation": {
+          "artifactLocation": {
+            "uri": "src/table.c",
+            "uriBaseId": "%SRCROOT%"
+          },
+          "region": {
+            "startLine": 8,
+            "startColumn": 4
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "severity": "minor",
+    "code": "C-F2:snake_case",
+    "detection": "automatic",
+    "counted": false,
+...
   }
 }
 ```
@@ -666,6 +851,15 @@ The output looks like this:
 jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 10 to review; 2 finding(s) >= minor exceeded max_errors 0
 ```
 
+Since 3.5.0, suppressed findings are never annotated, with or without `--show-suppressed`: annotations are for
+findings to act on. When the run has suppressions, a `jccs: Suppressed:` line follows the summary line, with the
+same text as in the [text format](#text). `jccs check --format github` gives:
+
+```text
+jccs: 0 finding(s) (0 fatal, 0 major, 0 minor, 0 info), 0 to review; 0 finding(s) >= minor within max_errors 0
+jccs: Suppressed: 2 inline
+```
+
 Since 2.2.0, with limits, the summary line ends with the verdict and an annotation follows it: `::error` when the
 project is rejected, `::notice` when it is accepted, titled `<name> limits`:
 
@@ -700,14 +894,15 @@ opens from disk. Only `--report` writes it.
 jccs check --report html:jccs.html
 ```
 
-| Part    | Content                                                                                       |
-|---------|-----------------------------------------------------------------------------------------------|
-| Header  | `PASSED` or `FAILED` badge, project root, **JCCS** version, files analysed, rulesets, addons  |
-| Summary | One card per count (findings, each severity, review items, fixes), a severity bar, the result |
-| By rule | Code, title, worst severity and number of findings of each rule; sortable by any column       |
-| Fixes   | With `--fix`: the fixes applied, in one dropdown per file                                     |
-| Items   | Every finding and review item, in one dropdown per file                                       |
-| Data    | The JSON report, embedded in `<script type="application/json" id="jccs-report">`              |
+| Part       | Content                                                                                       |
+|------------|-----------------------------------------------------------------------------------------------|
+| Header     | `PASSED` or `FAILED` badge, project root, **JCCS** version, files analysed, rulesets, addons  |
+| Summary    | One card per count (findings, each severity, review items, fixes), a severity bar, the result |
+| By rule    | Code, title, worst severity and number of findings of each rule; sortable by any column       |
+| Fixes      | With `--fix`: the fixes applied, in one dropdown per file                                     |
+| Items      | Every finding and review item, in one dropdown per file                                       |
+| Suppressed | Suppressed findings, in one closed dropdown; since 3.5.0                                      |
+| Data       | The JSON report, embedded in `<script type="application/json" id="jccs-report">`              |
 
 Since 3.0.0, the header ends with the ruleset of each checked language, `rulesets c: jccs:linux`, and each item
 carries a `data-ruleset` attribute: the qualified ruleset of its rule, or `project` for a custom rule.
@@ -722,6 +917,13 @@ findings only.
 Under the result, the thresholds line gives `fail_on`, `max_errors` and, since 2.1.0, the lowest severity shown:
 `Fails on minor and above, 0 tolerated. Shows minor and above, 10 hidden.` The hidden count is left out when nothing
 is hidden.
+
+Since 3.5.0, when the run has suppressions, a paragraph under the thresholds line gives the `Suppressed:` text of
+the text format, and a **Suppressed** section follows the items. Its **Suppressed findings** dropdown is closed and
+holds one table row per suppressed finding: location, code, message, form and scope of the directive, directive line
+and reason. The section is there with or without `--show-suppressed`, since the page is the complete record of the
+run; `--summary-only` leaves it out with the items. The suppressed findings are not in the cards, the filters or the
+rule table.
 
 Each item shows its severity, code, location, message, and whether it is a review item or counts toward failure. Its
 **Source and rule** dropdown shows the source lines around the location, with a caret under the column, and the
@@ -760,7 +962,7 @@ none of these keys, lines or attributes appear, so the reports of a project with
 | Format | With an enabled addon                                                                        |
 |--------|----------------------------------------------------------------------------------------------|
 | text   | `Addons: <name> <version>, ...` before the findings                                          |
-| JSON   | `tool.addons`, `run.languages`, `diagnostics[].language`; `schema_version` stays `2`         |
+| JSON   | `tool.addons`, `run.languages`, `diagnostics[].language`; `schema_version` does not change   |
 | JUnit  | One `<property name="addon.<name>" value="<version>" />` per addon, after the rulesets       |
 | SARIF  | One `tool.extensions[]` component per addon, holding the rules of that addon                 |
 | GitHub | Annotations unchanged; the job summary has an `Addons:` line                                 |
@@ -874,6 +1076,27 @@ With `jccs --no-addons check --ci --format json`, the same project gives:
 },
 ```
 
+## Suppressions in reports
+
+Since 3.5.0, a finding that an [inline directive](../guides/suppressing-findings.md) suppresses never counts toward
+failure, the totals or the limits. Each format reports it as its readers expect:
+
+| Format | By default                                                        | With `--show-suppressed`                       |
+|--------|-------------------------------------------------------------------|------------------------------------------------|
+| text   | `Suppressed: <n> inline` line after the totals                    | Also a `Suppressed findings` part              |
+| JSON   | `run.suppressions`, `summary.suppressed`; not in `diagnostics`    | Also in `diagnostics`, with `suppressed` set   |
+| JUnit  | Left out                                                          | One skipped test case each                     |
+| SARIF  | In `results`, with a filled `suppressions` array                  | Same                                           |
+| GitHub | Never annotated; `jccs: Suppressed:` line after the summary       | Same                                           |
+| HTML   | `Suppressed:` paragraph and a closed **Suppressed** section       | Same                                           |
+
+The `jccs/unused-suppression`, `jccs/invalid-suppression` and `jccs/ignored-suppression` diagnostics are ordinary
+diagnostics in every format; the text `Suppressed` line and `summary.suppressed` also count them.
+
+With [`--no-suppressions`](cli/check.md#--no-suppressions), no directive is honoured: every finding is reported and
+counted as if the directives did not exist, `run.suppressions.honoured` is `false`, `summary.suppressed` counts `0`,
+and every SARIF `suppressions` array is empty. The two flags cannot be combined.
+
 ## Flags that change reports
 
 | Flag                                                  | Effect on reports                                                                             |
@@ -890,6 +1113,8 @@ With `jccs --no-addons check --ci --format json`, the same project gives:
 | [`--explain`](cli/check.md#--explain)                 | Text: `why:`, `see:`; JSON: `explanation`; SARIF: `help.markdown`; HTML: Why this matters     |
 | [`--ruleset`](cli/check.md#--ruleset)                 | Rules and codes of that set; text: `Rulesets` line; `run.rulesets` and its equivalents        |
 | [`--no-addons`](cli/global.md#--no-addons)            | Addon languages not checked; every format says that addons are disabled                       |
+| [`--show-suppressed`](cli/check.md#--show-suppressed) | Text: `Suppressed findings`; JSON: suppressed `diagnostics`; JUnit: skipped cases             |
+| [`--no-suppressions`](cli/check.md#--no-suppressions) | Every finding counts; `run.suppressions.honoured` is `false`; empty SARIF `suppressions`      |
 
 Under `--ci`, a project with limits also gets one `jccs: limits: status=<accepted|rejected> ...` line on standard
 error, whatever the format: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).
@@ -902,3 +1127,4 @@ error, whatever the format: see [Compare with grader limits](../guides/limits.md
 - [GitHub Actions](../integrations/ci-github.md): annotations, job summary and SARIF upload in a workflow
 - [`jccs check`](cli/check.md): `--format`, `--report` and `--output`
 - [Exit codes](exit-codes.md): what `run.exit_code` and `run.status` mean
+- [Suppress findings](../guides/suppressing-findings.md): the inline directives these reports describe

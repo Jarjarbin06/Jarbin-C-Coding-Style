@@ -6,6 +6,7 @@ from .RUNS.JT_RUNS_CPP_Core import JTT_CPP_RUNS_Core
 from .RUNS.JT_RUNS_CPP_Google import JTT_CPP_RUNS_Google
 from .RUNS.JT_RUNS_CPP_Mixed import JTT_CPP_RUNS_Mixed
 from .RUNS.JT_RUNS_CPP_Settings import JTT_CPP_RUNS_Settings
+from .RUNS.JT_RUNS_CPP_Suppressions import JTT_CPP_RUNS_Suppressions
 
 
 # ---------------------------------------------------------------------------

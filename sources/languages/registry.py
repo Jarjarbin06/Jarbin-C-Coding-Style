@@ -1,7 +1,9 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Any
 
+from sources.constants import VANILLA_COMMENT_MARKERS
 from sources.languages.c.frontend import CFrontend
 from sources.languages.frontend import LanguageFrontend
 from sources.languages.kinds import VANILLA_KIND_REGISTRY, KindRegistry
@@ -26,12 +28,18 @@ class LanguageOrigin:
             Where to report its bugs ("" when unknown).
         project_files : tuple[str, ...]
             Project files the language reads (`Language.project_files`), relative to the project root.
+        comment_syntax : tuple[str, ...]
+            Line comment markers of the language (`Language.comment_syntax`), for inline suppression (plan 25).
+        native_suppressions : tuple[Any, ...]
+            Native suppression forms of the language (`Language.native_suppressions`, plan 25 section 6).
     """
 
     addon: str
     version: str
     issues: str = ""
     project_files: tuple[str, ...] = ()
+    comment_syntax: tuple[str, ...] = ()
+    native_suppressions: tuple[Any, ...] = ()
 
 
 class LanguageRegistry:
@@ -127,6 +135,42 @@ class LanguageRegistry:
                 Its addon, or None for a vanilla or unknown language.
         """
         return self.origins.get(language)
+
+    def comment_markers(self, language: str) -> tuple[str, ...]:
+        """
+            Line comment markers of a language (plan 25, section 5.2): the vanilla ones, or what its addon declares.
+
+            Parameters
+            ----------
+            language : str
+                The language.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The markers (empty when unknown).
+        """
+        origin: LanguageOrigin | None = self.origins.get(language)
+        if origin is not None:
+            return origin.comment_syntax
+        return VANILLA_COMMENT_MARKERS.get(language, ())
+
+    def native_forms(self, language: str) -> tuple[Any, ...]:
+        """
+            Native suppression forms of a language (plan 25, section 6): what its addon declares (none for C and Make).
+
+            Parameters
+            ----------
+            language : str
+                The language.
+
+            Returns
+            ----------
+            tuple[NativeSuppression, ...]
+                The forms.
+        """
+        origin: LanguageOrigin | None = self.origins.get(language)
+        return origin.native_suppressions if origin is not None else ()
 
     def project_files(self, languages: Iterable[str] | None = None) -> tuple[str, ...]:
         """

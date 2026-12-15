@@ -38,7 +38,8 @@ def _preset(name: str) -> configparser.ConfigParser:
 
 def JT_package_presets_select_their_set() -> None:
     """
-        Each guide preset selects its own ruleset, checks Python only and fails on minor findings.
+        Each guide preset (schema 3) selects its own ruleset, checks Python only, fails on minor findings and honours
+        the JCCS and native suppression comments.
 
         Returns
         ----------
@@ -49,11 +50,12 @@ def JT_package_presets_select_their_set() -> None:
     for name, ruleset in GUIDE_PRESETS.items():
         preset: configparser.ConfigParser = _preset(name)
         Assertion.eq(preset["preset"]["name"], name, f"{name}: name")
-        Assertion.eq(preset["preset"]["schema"], "2", f"{name}: schema")
+        Assertion.eq(preset["preset"]["schema"], "3", f"{name}: schema")
         Assertion.eq(dict(preset["rulesets"]), {"python": ruleset}, f"{name}: rulesets")
         Assertion.eq(preset["jccs"]["languages"], "python", f"{name}: languages")
         Assertion.eq(preset["jccs"]["fail_on"], "minor", f"{name}: fail_on")
         Assertion.eq(preset["jccs"]["max_errors"], "0", f"{name}: max_errors")
+        Assertion.eq(dict(preset["suppressions"]), {"policy": "allow", "native": "all", "unused": "info"}, f"{name}: suppressions")
 
 
 def JT_package_relaxed_preset() -> None:
@@ -70,6 +72,7 @@ def JT_package_relaxed_preset() -> None:
     Assertion.eq(preset["rule:PYPEP8-E501"]["max_line_length"], "99", "max_line_length")
     Assertion.eq(preset["jccs"]["fail_on"], "major", "fail_on")
     Assertion("rulesets" not in preset, "relaxed keeps the ruleset of python:pep8")
+    Assertion("suppressions" not in preset, "relaxed keeps the suppressions of python:pep8")
 
 
 def JT_package_rule_pages_up_to_date() -> None:

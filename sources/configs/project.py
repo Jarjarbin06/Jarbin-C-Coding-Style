@@ -49,10 +49,13 @@ from sources.constants import (
     RULE_SETTING_KEYS,
     RULES_KEYS,
     RULESETS_KEYS,
+    SUPPRESSION_NATIVE_ALL,
+    SUPPRESSION_NATIVE_NONE,
+    SUPPRESSIONS_KEYS,
     VANILLA_LANGUAGES,
 )
 from sources.configs.legacy import current_config_path, rename_legacy_config
-from sources.enums import SeverityLevel
+from sources.enums import SeverityLevel, SuppressionPolicy
 from sources.errors.base import JccsError
 from sources.errors.config import ConfigError, ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
@@ -89,6 +92,9 @@ class RuleSettings:
             Per-check severity overrides.
         arguments : Mapping[str, str]
             Raw argument values (typed later with the rule argument specs).
+        suppressible : bool | None
+            `suppressible = false` keeps inline directives from suppressing the rule (plan 25, section 10.2); None
+            when not set.
     """
 
     rule_id: str
@@ -99,6 +105,7 @@ class RuleSettings:
     check_enabled: Mapping[str, bool] = field(default_factory=lambda: MappingProxyType({}))
     check_severity: Mapping[str, SeverityLevel] = field(default_factory=lambda: MappingProxyType({}))
     arguments: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    suppressible: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +158,28 @@ class SeverityLimits:
                 True when the verdict includes the limits.
         """
         return bool(self.maxima)
+
+
+@dataclass(frozen=True, slots=True)
+class SuppressionSettings:
+    """
+        Content of the `[suppressions]` section (plan 25, section 10.1); every value is None when the file does not
+        set it.
+        (dataclass)
+
+        Attributes
+        ----------
+        policy : SuppressionPolicy | None
+            Which directives are honoured (None: allow).
+        native : tuple[str, ...] | None
+            Native tools honoured, `all` or `none` as written (None: all).
+        unused : str | None
+            Severity of `jccs/unused-suppression`, or `off` (None: info).
+    """
+
+    policy: SuppressionPolicy | None = None
+    native: tuple[str, ...] | None = None
+    unused: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,6 +326,8 @@ class ProjectConfig:
             `[limits]`: findings tolerated per severity before an external grader rejects the project.
         watch : WatchConfig
             `[watch]`: settings of `jccs watch`.
+        suppressions : SuppressionSettings
+            `[suppressions]`: inline suppression policy (plan 25).
         languages : tuple[str, ...]
             `[jccs] languages`: languages whose files are checked (empty: every loaded language).
         addons : tuple[str, ...]
@@ -336,6 +367,7 @@ class ProjectConfig:
     overrides: tuple[PathOverride, ...] = ()
     limits: SeverityLimits = SeverityLimits()
     watch: WatchConfig = WatchConfig()
+    suppressions: SuppressionSettings = SuppressionSettings()
     languages: tuple[str, ...] = ()
     addons: tuple[str, ...] = ()
     addon_settings: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
@@ -938,7 +970,40 @@ def _read_rule_settings(reader: _ConfigReader, section: str) -> RuleSettings:
         check_enabled=MappingProxyType(check_enabled),
         check_severity=MappingProxyType(check_severity),
         arguments=MappingProxyType(arguments),
+        suppressible=reader.typed(section, universal["suppressible"]),
     )
+
+
+def _read_suppressions(reader: "_ConfigReader") -> SuppressionSettings:
+    """
+        Read the `[suppressions]` section (plan 25, section 10.1). Tool names of `native` are checked against the
+        enabled addons when the plan is built (`sources/diagnostics/suppression.py`).
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The config.
+
+        Returns
+        ----------
+        SuppressionSettings
+            The settings (every value None without the section).
+
+        Raises
+        ----------
+        ProjectConfigError
+            `native` mixes `all` or `none` with tool names, or has an empty name.
+    """
+    policy: str | None = reader.typed("suppressions", SUPPRESSIONS_KEYS[0])
+    native: Any = reader.typed("suppressions", SUPPRESSIONS_KEYS[1])
+    tools: tuple[str, ...] | None = None
+    if native:
+        tools = tuple(str(item).strip() for item in native)
+        if any(not item for item in tools):
+            raise ProjectConfigError("[suppressions] native has an empty tool name.", "List tool names, or write all or none.", path=reader.path)
+        if len(tools) > 1 and ({SUPPRESSION_NATIVE_ALL, SUPPRESSION_NATIVE_NONE} & set(tools)):
+            raise ProjectConfigError("[suppressions] native mixes all or none with tool names.", "Write all, none, or a list of tool names.", path=reader.path)
+    return SuppressionSettings(SuppressionPolicy(policy) if policy else None, tools, reader.typed("suppressions", SUPPRESSIONS_KEYS[2]))
 
 
 def _open_config(path: Path) -> ConfigParser:
@@ -1570,6 +1635,7 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         overrides=tuple(overrides),
         limits=limits,
         watch=read_watch_section(reader),
+        suppressions=_read_suppressions(reader) if "suppressions" not in ignored_sections else SuppressionSettings(),
         languages=_read_languages(reader, values["languages"], addons),
         addons=enabled,
         addon_settings=MappingProxyType(addon_settings),

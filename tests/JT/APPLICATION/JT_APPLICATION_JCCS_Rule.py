@@ -5,6 +5,7 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.constants import RULE_JSON_SCHEMA_VERSION
 from sources.configs.editor import IniEditor
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
@@ -129,7 +130,7 @@ def JT_rule_list_show_search() -> None:
         code, out, _ = run_main(["rule", "--list", "--category", "functions", "--json"], root)
         document = json.loads(out)
         rules = document["rules"]
-        Assertion(code == 0 and document["schema_version"] == 2 and rules and all(item["category"] == "functions" for item in rules), "--category ignored")
+        Assertion(code == 0 and document["schema_version"] == RULE_JSON_SCHEMA_VERSION and rules and all(item["category"] == "functions" for item in rules), "--category ignored")
         selected: dict[str, tuple[str, bool]] = {item["code"]: (item["ruleset"], item["selected"]) for item in rules}
         Assertion.eq((selected["C-F4"], selected["CLINUX-F1"], selected["CGNU-F1"]), (("epitech", True), ("linux", False), ("gnu", False)), "invalid set or selected state")
         for reference in ("jccs:epitech/functions/number_of_lines", "C-F4"):

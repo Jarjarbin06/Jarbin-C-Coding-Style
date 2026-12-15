@@ -31,6 +31,7 @@ from sources.constants import (
 )
 from sources.services import Services
 from sources.diagnostics.model import Diagnostic
+from sources.diagnostics.suppression import build_context
 from sources.engine.forecast import RunForecast, estimate_run
 from sources.engine.progress import CheckProgress, StepCallback
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
@@ -108,6 +109,9 @@ class CheckOptions:
         parallel : int | None
             Worker processes of the check (`--parallel`, plan 26 section 5.1): None for auto (the usable CPUs, serial
             for a small run), 1 for serial in this process, N >= 1 for N workers (`pool.resolve_workers`).
+        no_suppressions : bool
+            `--no-suppressions`: directives are read but none is honoured, and no hygiene diagnostic (plan 25,
+            section 7.4).
     """
 
     targets: tuple[Path, ...] = ()
@@ -130,6 +134,7 @@ class CheckOptions:
     on_forecast: Callable[[RunForecast], None] | None = None
     on_progress: Callable[[CheckProgress], None] | None = None
     parallel: int | None = None
+    no_suppressions: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,11 +201,15 @@ class SinceLast:
             Shown diagnostics whose fingerprint is not in the reference.
         fixed : int
             Reference diagnostics (at or above the shown severity) that no longer appear.
+        suppressed : int
+            Reference diagnostics (at or above the shown severity) that an inline directive now suppresses (plan 25,
+            section 7.6); never counted in `fixed`.
     """
 
     reference: Mapping[str, Any] | None
     new: int
     fixed: int
+    suppressed: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -884,6 +893,8 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
                                   languages=languages.checked)
     if not plan.rules and not plan.dormant:
         raise ProjectConfigError("No active rule.", "Check the [rules] selection of the config and --only.", path=config.source)
+    plan = replace(plan, suppressions=build_context(catalog, plan, config, honoured=not settings.no_suppressions,
+                                                registry=addons.languages if len(addons) else None))
     if watch is not None:
         watch.lap("configure")
     exclude: tuple[str, ...] = config.exclude + settings.exclude

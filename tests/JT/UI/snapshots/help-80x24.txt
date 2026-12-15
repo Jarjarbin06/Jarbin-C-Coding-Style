@@ -7,16 +7,16 @@
   ║  ▊  Search a key or an action                                         ▎  ║
   ║  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  ║
   ║   Where             Key                 Action                           ║
-  ║   Findings          Enter               Open the File screen at the r▂▂  ║
+  ║   Findings          Enter               Open the File screen at the r▃▃  ║
   ║   Findings          e                   Explain the selected code        ║
   ║   Findings          F                   Show or hide fatal findings      ║
   ║   Findings          M                   Show or hide major findings      ║
   ║   Findings          W                   Show or hide minor findings      ║
   ║   Findings          i                   Show or hide info findings       ║
   ║   Findings          v                   Show or hide review items        ║
+  ║   Findings          u                   Show or hide suppressed findi    ║
   ║   Findings          <                   Lower the minimum severity       ║
-  ║   Findings          >                   Raise the minimum severity       ║
-  ║   Findings          n                   New since the last full run      ║▇▇
+  ║   Findings          >                   Raise the minimum severity       ║▇▇
   ║                                                              ▉           ║ed
  w║                                                                          ║d
  t╚══════════════════════════════════════════════════════════════════════════╝y

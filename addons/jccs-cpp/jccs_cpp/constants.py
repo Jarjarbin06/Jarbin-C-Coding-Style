@@ -158,3 +158,70 @@ DETAIL_MESSAGE: str = "{code}: {detail}"
 
 # Kinds of include groups of the Google order, in their order (the default groups of `cpp:include_order`).
 INCLUDE_GROUPS: tuple[str, ...] = ("related", "c_system", "cpp_std", "other", "project")
+
+# ---------------------------------------------------------------------------
+# Inline suppression (plan 25, section 6.3; plan 24, section 11.3)
+# ---------------------------------------------------------------------------
+
+# Tool name of the clang-tidy suppression comments, for `[suppressions] native`.
+CLANG_TIDY_TOOL: str = "clang-tidy"
+
+# End of a NOLINT word: no letter, digit or `_` follows it, so that `NOLINT` never reads `NOLINTNEXTLINE`, `NOLINTBEGIN`
+# or `NOLINTEND`, and no form reads a longer word.
+NOLINT_WORD_END: str = r"(?![A-Za-z0-9_])"
+
+# Check list of a NOLINT form: `(<check>, <check>)` right after the word. Without it (bare form) the group `names` is
+# empty and the comment is reported as never honoured; an unclosed list is read as a bare form.
+NOLINT_CHECKS: str = r"(?:\((?P<names>[^()]*)\))?"
+
+# Pattern of `NOLINT(<checks>)`: the line of the comment.
+NOLINT_PATTERN: str = r"\bNOLINT" + NOLINT_WORD_END + NOLINT_CHECKS
+
+# Pattern of `NOLINTNEXTLINE(<checks>)`: the next physical line.
+NOLINTNEXTLINE_PATTERN: str = r"\bNOLINTNEXTLINE" + NOLINT_WORD_END + NOLINT_CHECKS
+
+# Pattern of `NOLINTBEGIN(<checks>)`: start of a block closed by a NOLINTEND with the same checks.
+NOLINTBEGIN_PATTERN: str = r"\bNOLINTBEGIN" + NOLINT_WORD_END + NOLINT_CHECKS
+
+# Pattern of `NOLINTEND(<checks>)`: end of the block of the NOLINTBEGIN with the same checks.
+NOLINTEND_PATTERN: str = r"\bNOLINTEND" + NOLINT_WORD_END + NOLINT_CHECKS
+
+# clang-tidy check -> code of the addon, only where the check tests the statement of the rule (plan 24, CPP-09: this
+# is not an alias table). A check not listed here, a glob (`google-*`) and a check of another statement are foreign
+# names, skipped silently; codes (`CPPCORE-ES47`) and aliases (`ES.76`) are resolved without this table. A check that
+# both sets state maps to the rule of each set (`modernize-use-nullptr`: CPPCORE-ES47 and CPPGOOGLE-X8); the active
+# set decides which one runs.
+CLANG_TIDY_NAMES: Mapping[str, str | tuple[str, ...]] = MappingProxyType({
+    "cppcoreguidelines-avoid-const-or-ref-data-members": "CPPCORE-C12",
+    "cppcoreguidelines-avoid-do-while": "CPPCORE-ES75",
+    "cppcoreguidelines-avoid-goto": "CPPCORE-ES76",
+    "cppcoreguidelines-avoid-magic-numbers": "CPPCORE-ES45",
+    "cppcoreguidelines-avoid-non-const-global-variables": "CPPCORE-I2",
+    "cppcoreguidelines-explicit-virtual-functions": "CPPCORE-C128",
+    "cppcoreguidelines-init-variables": "CPPCORE-ES20",
+    "cppcoreguidelines-no-malloc": "CPPCORE-R10",
+    "cppcoreguidelines-prefer-member-initializer": "CPPCORE-C49",
+    "cppcoreguidelines-pro-type-const-cast": "CPPCORE-ES50",
+    "cppcoreguidelines-pro-type-reinterpret-cast": "CPPCORE-TYPE1",
+    "cppcoreguidelines-special-member-functions": "CPPCORE-C21",
+    "cppcoreguidelines-virtual-class-destructor": "CPPCORE-C35",
+    "cert-dcl50-cpp": "CPPCORE-ES34",
+    "misc-definitions-in-headers": "CPPCORE-SF2",
+    "misc-header-include-cycle": "CPPCORE-SF9",
+    "modernize-loop-convert": "CPPCORE-ES71",
+    "modernize-make-shared": "CPPCORE-R22",
+    "modernize-make-unique": "CPPCORE-R23",
+    "modernize-redundant-void-arg": "CPPCORE-NL25",
+    "modernize-use-nullptr": ("CPPCORE-ES47", "CPPGOOGLE-X8"),
+    "readability-isolate-declaration": "CPPCORE-NL21",
+    "google-build-namespaces": "CPPCORE-SF21",
+    "google-build-using-namespace": "CPPGOOGLE-S1",
+    "google-default-arguments": "CPPGOOGLE-F2",
+    "google-explicit-constructor": "CPPGOOGLE-C1",
+    "google-readability-braces-around-statements": "CPPGOOGLE-L6",
+    "google-readability-casting": "CPPGOOGLE-X3",
+    "google-readability-namespace-comments": "CPPGOOGLE-S6",
+    "google-readability-todo": "CPPGOOGLE-D2",
+    "modernize-use-override": "CPPGOOGLE-C4",
+    "modernize-use-using": "CPPGOOGLE-X16",
+})
