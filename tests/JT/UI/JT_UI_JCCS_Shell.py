@@ -200,6 +200,55 @@ def JT_shell_console_runs_command() -> None:
         Assertion(any("cannot run inside jccs ui" in line for _, line in transcript), "ui refusal")
 
 
+def JT_shell_console_line_after_end() -> None:
+    """
+        A line or a `Ctrl+C` typed after a console command ended, before the drawer followed its end (it follows every
+        0.1 s), goes to a new command: the ended one gets its exit badge first, nothing is fed to it, and `Ctrl+C`
+        cancels nothing (the CI failure of `case_console_invalid_line_and_ctrl_c`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from textual.widgets import Input
+
+    with temporary_global() as env:
+        app: Any = make_app(env, None)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            await pilot.press("colon")
+            await pilot.pause()
+            await pilot.press(*"info --version", "enter")
+            await wait_for(pilot, lambda: any(stream == "badge" for stream, _ in app.console_state.transcript))
+            await wait_idle(app, pilot)
+            ended: Any = next(job for job in app.jobs.jobs if job.kind is JobKind.CONSOLE)
+            drawer: Any = app.screen
+            field: Any = drawer.query_one("#console-input")
+            state: Any = app.console_state
+
+            # No await between these lines: the 0.1 s follow cannot run, so the drawer still follows the ended job.
+            def unfollowed() -> int:
+                state.job_id, state.copied = ended.id, len(ended.output.complete_lines())
+                return len(state.transcript)
+            start: int = unfollowed()
+            drawer._submitted(Input.Submitted(field, "info --version"))
+            submitted: list[tuple[str, str]] = state.transcript[start:]
+            consoles: int = sum(job.kind is JobKind.CONSOLE for job in app.jobs.jobs)
+            await wait_idle(app, pilot)
+            await wait_for(pilot, lambda: state.job_id is None)
+            start = unfollowed()
+            field.value = "typed"
+            drawer.action_interrupt()
+            interrupted: list[tuple[str, str]] = state.transcript[start:]
+            return {"submitted": submitted, "consoles": consoles, "interrupted": interrupted, "field": field.value}
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(facts["submitted"][:2], [("badge", " exit 0 "), ("prompt", "jccs info --version")], "badge, then the new line")
+        Assertion.eq(facts["consoles"], 2, "the line runs as a new console job")
+        Assertion.eq(facts["interrupted"], [("badge", " exit 0 ")], "Ctrl+C after the end: badge only, no cancel message")
+        Assertion.eq(facts["field"], "", "Ctrl+C with no running command clears the field")
+
+
 def JT_shell_state_saved() -> None:
     """
         Quitting saves the last project in `<global>/ui/state.json` (UIN-08).

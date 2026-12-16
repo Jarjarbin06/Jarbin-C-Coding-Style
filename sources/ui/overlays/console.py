@@ -157,12 +157,28 @@ class ConsoleDrawer(JccsModal):
 
     def _job(self) -> Job | None:
         """
-            Running console job.
+            Running console job. A command that ended since the last tick of `_follow` is followed first (its last
+            lines and its exit badge), so that a line or a `Ctrl+C` typed right after its end never goes to it.
 
             Returns
             ----------
             Job | None
                 The job, None when no command runs.
+        """
+        job: Job | None = self._followed()
+        if job is not None and job.finished:
+            self._follow()
+            return None
+        return job
+
+    def _followed(self) -> Job | None:
+        """
+            Console job the transcript follows, finished or not.
+
+            Returns
+            ----------
+            Job | None
+                The job, None when the transcript follows none.
         """
         if self.state.job_id is None:
             return None
@@ -178,7 +194,7 @@ class ConsoleDrawer(JccsModal):
             None
                 Nothing.
         """
-        job: Job | None = self._job()
+        job: Job | None = self._followed()
         status: Static = self.query_one("#console-status", Static)
         if job is None:
             status.update("")

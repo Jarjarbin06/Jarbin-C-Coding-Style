@@ -228,6 +228,10 @@ never call JCCS code in the UI thread for project data.
   streams; on cancel the watchdog sends `SIGINT`, `SIGTERM`, then `SIGKILL`, `CANCEL_GRACE` (3 s) apart.
 - `ConsoleCompleter` completes from the command specifications (`sources/cli/completion.py:collect_commands`), the
   same data as the shell completion.
+- `overlays/console.py:ConsoleDrawer` follows its job every 0.1 s (`_follow`: new output lines, then the exit badge
+  and `ConsoleState.job_id` back to None). `_job`, the running job that Enter (stdin answer) and `Ctrl+C` (cancel)
+  act on, follows a job that ended since the last tick first, so a line typed right after the end runs as a new
+  command instead of going to the stdin of the ended one (`JT_shell_console_line_after_end`).
 
 ## 8. Keymap and controls registries
 

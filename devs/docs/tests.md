@@ -533,7 +533,7 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | `JobsModel`     | `sources/ui/jobs.py`: states of exit codes, lock groups, free limit, cancel rules, keys, output, input, check progress |
 | `ConsoleRunner` | `sources/ui/console/runner.py`: `ui` refused, leading `jccs`, groups, child commands, completion, history |
 | `Coverage`      | `sources/ui/controls.py`: every flag of every command has a control or is console-only (ui/00 gate)       |
-| `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console, state file, invalid config, size, check workers (forkserver start, serial fallback toast, no `os.fork` from a job thread) |
+| `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console (a line right after a command ended), state file, invalid config, size, check workers (forkserver start, serial fallback toast, no `os.fork` from a job thread) |
 | `Check`         | Run settings and their argv, Run panel, presets, persistence, Overview tiles and banners, long-run toast  |
 | `Findings`      | Filters, sort, groups, marks, summary, File screen, export dialog and parity with `--report`              |
 | `Fixes`         | Fix session decisions, apply, journals, rollback, diff views, Fix all                                     |

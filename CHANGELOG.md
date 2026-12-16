@@ -63,6 +63,9 @@ Addon API: 1.2
   `-shm` files next to it were read-only. It now reports them, and `--fix` makes them writable too.
 - `jccs doctor` wrote `-wal` and `-shm` files next to the history store although it promises to write nothing without
   `--fix`: it now opens the SQLite files immutable.
+- `jccs ui`: a line entered in the console within a tenth of a second after a command ended was sent to the input of
+  that ended command and lost, and `Ctrl+C` then said `a write cannot be cancelled once started`. The line now runs
+  as a new command, and `Ctrl+C` clears the field.
 
 ## [3.5.1] - 2026-12-16
 
