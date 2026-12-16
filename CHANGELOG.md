@@ -43,6 +43,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   files: each file left gets one `jccs/timeout` line, the findings of the files checked are kept, the run exits `5`
   (`TIMEOUT` in the result line, `"status": "timeout"` in JSON) whatever its findings, and it is not recorded in the
   history. A file in progress is never interrupted. `--timeout` cannot be combined with `--fix`.
+- `jccs ui`: each row of the jobs panel starts with a stop button (`✕`); one click stops the job, as `c` does.
+  Stopping a running check now ends it at the next file, instead of letting it run to its end in the background.
 - `make tests-doctor-install` (developers): a test that installs the checkout by each install method (checkout, pipx,
   uv tool, pip in a virtual environment, pip `--user`), offline, and checks what `jccs doctor` says about each. It is
   not part of `make tests`; the Tests workflow of pull requests runs it.

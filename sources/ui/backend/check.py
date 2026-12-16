@@ -54,7 +54,8 @@ def _job_progress(context: JobContext) -> Callable[[CheckProgress], None]:
     """
         Progress callback of a check job: the job progress takes the step, the files done and the files of the step
         (`Reading`, `Parsing`, `Checking`), only when the step or its percentage changes, so the header redraws at
-        most about a hundred times per step.
+        most about a hundred times per step. It also stops a cancelled job: the engine reports after every file, so
+        a cancel ends the check at the next file instead of when the check ends (`JobCancelled`).
 
         Parameters
         ----------
@@ -69,6 +70,7 @@ def _job_progress(context: JobContext) -> Callable[[CheckProgress], None]:
     shown: list[tuple[str, int]] = []
 
     def report(progress: CheckProgress) -> None:
+        context.check_cancelled()
         state: tuple[str, int] = (progress.step, progress.percent)
         if shown and shown[0] == state:
             return

@@ -488,12 +488,28 @@ check --summary-only
 
 Each action of the UI is a job: a check, a write, an export, a console command. <kbd>J</kbd> opens the jobs panel,
 with the columns `#`, `State`, `Kind`, `Title`, `Started`, `Time` and `Result`, and the output of the selected job.
-While a job runs, `Result` shows its progress, as `Checking [80/150] 53%`. Its keys:
+While a job runs, `Result` shows its progress, as `Checking [80/150] 53%`.
+
+Since 3.6.0, each row starts with a stop button, `✕` (`x` with ASCII symbols). It is bright when a click stops the
+job, and dim when the job has ended or cannot be stopped; one click is enough, with no confirmation. A click on a dim
+button says why, for example `Job #6 has already ended.`
+
+Stopping a job, with the button or <kbd>c</kbd>:
+
+- **Queued job:** removed before it starts.
+- **Check:** stops at the next file it would check, and keeps no report. Before 3.6.0, it went on to its end in the
+  background.
+- **Self-test, update:** the process receives <kbd>Ctrl</kbd>+<kbd>C</kbd>, then is terminated, then killed, 3 seconds
+  apart.
+- **Export, listing:** ends on its own; its result is dropped.
+- **Write:** cannot be stopped once it has started.
+
+Its keys:
 
 | Key              | Does                         |
 |------------------|------------------------------|
 | <kbd>Enter</kbd> | Show the output of the job   |
-| <kbd>c</kbd>     | Cancel the job               |
+| <kbd>c</kbd>     | Stop the job (as its `✕`)    |
 | <kbd>t</kbd>     | Run the job again            |
 | <kbd>y</kbd>     | Copy its command line        |
 | <kbd>D</kbd>     | Clear the finished jobs      |

@@ -121,6 +121,59 @@ def JT_shell_overlays_open_and_close() -> None:
         Assertion(not lost, "focus not restored: " + "; ".join(lost))
 
 
+def JT_shell_jobs_stop_button() -> None:
+    """
+        Every row of the jobs panel has a stop button in its first column: bold for a job it can stop, dim for a
+        finished one; a click on it cancels a running job at once (first click), and on a finished job only says
+        that it has ended (ui/02 section 11).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.jobs import JobResult, JobSpec, JobState
+
+    with temporary_global() as env:
+        app: Any = make_app(env, None)
+        notices: list[str] = []
+        app.toast = lambda text, severity="information", action=None: notices.append(text)
+
+        def quick(context: Any) -> JobResult:
+            return JobResult(0, None)
+
+        def endless(context: Any) -> JobResult:
+            while not context.cancelled:
+                time.sleep(0.01)
+            context.check_cancelled()
+            return JobResult(0, None)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            await wait_idle(app, pilot)
+            done: Any = app.submit(JobSpec(JobKind.READ, "Quick", ("info",), quick))
+            await wait_for(pilot, lambda: done.finished)
+            running: Any = app.submit(JobSpec(JobKind.READ, "Endless", ("info",), endless))
+            await wait_for(pilot, lambda: running.state is JobState.RUNNING)
+            await pilot.press("J")
+            await pilot.pause()
+            table: Any = app.screen.query_one("#jobs-table")
+            facts: dict[str, Any] = {"header": str(table.ordered_columns[0].label), "rows": [str(row.key.value) for row in table.ordered_rows],
+                                     "styles": [str(table.get_cell_at((index, 0)).style) for index in range(2)],
+                                     "glyphs": [table.get_cell_at((index, 0)).plain for index in range(2)]}
+            await pilot.click("#jobs-table", offset=(1, 1))
+            await wait_for(pilot, lambda: running.finished)
+            facts["stopped"] = running.state
+            await pilot.click("#jobs-table", offset=(1, 2))
+            await pilot.pause()
+            facts["notices"] = list(notices)
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq((facts["header"], facts["glyphs"]), ("", [app.symbols["close"]] * 2), "stop column")
+        Assertion.eq(facts["styles"], ["bold", "dim"], f"rows {facts['rows']}: running then finished")
+        Assertion.eq(facts["stopped"], JobState.CANCELLED, "the click stopped the running job")
+        Assertion(any("has already ended" in text for text in facts["notices"]), f"finished job: {facts['notices']}")
+
+
 def JT_shell_console_runs_command() -> None:
     """
         The console runs a jccs line in process as a job and shows its output and exit badge (UIN-05).
