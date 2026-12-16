@@ -230,7 +230,7 @@ Contributions go through your own fork and a pull request; nobody pushes to this
    ```
 
    When you change `jccs doctor`, an install method or a launcher, also run the install matrix of `jccs doctor`
-   (offline, from the uv cache; the pull request runs it too):
+   (it fills the uv cache online, then installs offline; the pull request runs it too):
 
    ```bash
    make tests-doctor-install

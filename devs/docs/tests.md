@@ -29,7 +29,7 @@ is not part of `tests/`.
 
 | Command                                                   | Runs                                                                             |
 |-----------------------------------------------------------|----------------------------------------------------------------------------------|
-| `make tests`                                              | `uv run python -m tests`: every group, JarTest display; then `make tests-addons` |
+| `make tests`                                              | `uv run python -m tests`: every group, JarTest display                           |
 | `make tests-addons`                                       | The suite of every official addon (§11), each in its own process                 |
 | `uv run python -m tests.JT.ADDONS.JT_ADDONS_JCCS_Install` | Opt-in: the sample wheel built with `uv` and installed next to JCCS (§5.11)      |
 | `make tests-doctor-install`                               | Opt-in: `jccs doctor` on each install method, offline (§5.12)                    |
@@ -715,11 +715,14 @@ section 6.1): `jccs doctor` against a sandbox machine, through `sources/applicat
   `history_sidecars_read_only`, `bad_interpreter` and `stdout_latin1`; the pipx "no preinstall history" incident has
   no fault (it needs the metadata of an older pipx) and is a troubleshooting entry only.
 - `JT_DOCTOR_JCCS_Install.py` is an opt-in group, not imported by `tests/JT/JT_DOCTOR.py` (`make tests-doctor-install`,
-  run by the Tests workflow):
+  run by the `Doctor install tests` workflow):
   it copies the checkout (the files git knows, with `uv.lock`), commits the copy, builds its wheel as a PyPI release,
   then installs it by `make install` (checkout), `pipx install --backend uv` with a moved `PIPX_HOME`,
   `uv tool install` with a moved `UV_TOOL_DIR`, a `python -m venv`, and a `pip install --user` layout; every install
-  runs offline (`UV_OFFLINE`). Each `jccs` runs `doctor --json` with its own home and a `PATH` without the user's
+  runs offline (`UV_OFFLINE`). Before the group, the target installs the dependencies of JCCS into a throwaway venv,
+  online, so that the uv cache holds the registry entries an offline `uv pip install` reads: a `uv sync` alone does
+  not cache them, and a fresh cache (a CI runner) failed every method but the checkout. Offline, that step only
+  warns. Each `jccs` runs `doctor --json` with its own home and a `PATH` without the user's
   `jccs`: the install method, the launchers, and the addon installer `--fix --no-install` would offer. The checkout
   test removes a dependency (the missing-module error, then `uv sync`); the pipx test removes the link and lets
   `doctor --fix` run the real `pipx reinstall` after a `y` on a pseudo-terminal.
@@ -967,7 +970,8 @@ LIMIT:     `JT_APPLICATION_JCCS_Doctor` runs every check with `--offline`: `inst
 `project.gitignore` repair have no test.
 LIMIT:     the install path of an addon (`JT_ADDONS_JCCS_Install`) is opt-in: `make tests` does not build wheels.
 LIMIT:     the install matrix of `doctor` (`JT_DOCTOR_JCCS_Install`) is out of `make tests` and runs outside a
-           sandbox that keeps the uv cache read-only; the Tests workflow runs it after `make tests tests-addons`.
+           sandbox that keeps the uv cache read-only; its own workflow runs it, in parallel with `make tests`
+           and `make tests-addons`.
 LIMIT:     `python -m tests.JT.API.JT_API_JCCS_Surface --update` writes `tests/JT/API/surface.json` in the repository;
 without it the group only reads the snapshot.
 

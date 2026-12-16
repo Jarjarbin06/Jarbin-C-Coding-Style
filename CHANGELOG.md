@@ -48,8 +48,8 @@ Addon API: 1.2
 - `jccs ui`: each row of the jobs panel starts with a stop button (`✕`); one click stops the job, as `c` does.
   Stopping a running check now ends it at the next file, instead of letting it run to its end in the background.
 - `make tests-doctor-install` (developers): a test that installs the checkout by each install method (checkout, pipx,
-  uv tool, pip in a virtual environment, pip `--user`), offline, and checks what `jccs doctor` says about each. It is
-  not part of `make tests`; the Tests workflow of pull requests runs it.
+  uv tool, pip in a virtual environment, pip `--user`), offline once it has filled the uv cache, and checks what
+  `jccs doctor` says about each. It is not part of `make tests`; a workflow of its own runs it on pull requests.
 
 ### Fixed
 

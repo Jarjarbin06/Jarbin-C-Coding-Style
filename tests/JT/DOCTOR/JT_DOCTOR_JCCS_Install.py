@@ -19,7 +19,7 @@ from tests.JT.helpers import suite_exit_code
 
 # Opt-in group (not imported by tests/JT/JT_DOCTOR.py): it installs the checkout by each install method, offline. It
 # needs `uv`, a `pipx` with `--backend uv`, `make`, `git`, the dependencies of JCCS and the build backend (hatchling) in
-# the uv cache, and a cache it can write. Run it with: make tests-doctor-install
+# the uv cache, and a cache it can write. Run it with `make tests-doctor-install`, which first fills that cache online.
 
 # Seconds allowed to each install command and each `jccs doctor` run.
 COMMAND_TIMEOUT: float = 300.0

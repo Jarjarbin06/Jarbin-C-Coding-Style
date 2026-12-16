@@ -101,7 +101,6 @@ tests:
 	@$(UV) run python -m tests
 	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Unit tests passed$(NC)"
 
-# Suite of each official addon, in its own process, from its folder, with the addon on the module path (ADD-21).
 tests-addons:
 	@status=0; \
 	for dir in $(ADDON_DIRS); do \
@@ -117,10 +116,13 @@ tests-addons:
 	done; \
 	exit $$status
 
-# Install-method matrix of `jccs doctor` (plan 29, section 6.3), out of `tests`, run by the Tests workflow: checkout,
-# pipx, uv tool, pip venv, pip --user, all offline; needs uv, a pipx with `--backend uv`, git, and the dependencies of
-# JCCS in a writable uv cache.
 tests-doctor-install:
+	@echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Warming the uv cache for the doctor install matrix$(NC)"
+	@warm="$$(mktemp -d)"; \
+	python="$$($(UV) run python -c 'import sys; print(getattr(sys, "_base_executable", sys.executable))')"; \
+	if $(UV) venv -q --python "$$python" "$$warm/venv" && $(UV) pip install -q --python "$$warm/venv/bin/python" -r pyproject.toml; then :; \
+	else echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Could not warm the uv cache (offline?): the matrix uses it as it is$(NC)"; fi; \
+	rm -rf "$$warm"
 	@echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running the doctor install matrix$(NC)"
 	@$(UV) run python -m tests.JT.DOCTOR.JT_DOCTOR_JCCS_Install
 	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Doctor install matrix passed$(NC)"
