@@ -101,7 +101,10 @@ def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | Non
         line: str = " ".join(words)
         command: list[str] = ["fish", "--no-config", "-c", f"source {script}; complete -C '{line}'"]
         output: str = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": "/usr/bin:/bin", **(env or {})}).stdout
-        return " ".join(sorted(entry.split("\t")[0] for entry in output.splitlines()))
+        candidates: list[str] = [entry.split("\t")[0] for entry in output.splitlines()]
+        # fish 3 (`complete -C`) also prints fuzzy matches (`--format` for `--fa`); fish 4 prints the prefix matches
+        # only, which are the ones the pager lists first: keep those, so that both versions give the same result.
+        return " ".join(sorted(candidate for candidate in candidates if candidate.startswith(words[-1])))
     harness: Path = cwd / f"harness.{shell}"
     harness.write_text(BASH_HARNESS if shell == "bash" else ZSH_HARNESS, encoding="utf-8")
     arguments: list[str] = ["bash", str(harness)] if shell == "bash" else ["zsh", "-f", str(harness)]
@@ -259,7 +262,8 @@ def JT_completion_zsh_compsys() -> None:
         if result.returncode == 3:
             Assertion(True, "zsh/zpty not available: skipped")
             return
-        screen: str = result.stdout + result.stderr
+        # zsh 5.9 of Ubuntu colours the completed word (`\x1b[33m\x1b[39m`): compare the text without escapes.
+        screen: str = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", result.stdout + result.stderr)
         Assertion("no matches found" not in screen and "(eval)" not in screen, f"zsh completion error: {screen!r}")
         Assertion("jccs check src/" in screen, f"file not completed: {screen!r}")
         menu = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs -", "-- options --"], capture_output=True, text=True, check=False, timeout=30)

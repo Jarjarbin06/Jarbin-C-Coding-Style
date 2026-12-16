@@ -832,6 +832,11 @@ object, only aggregators do.
 INVARIANT: no test records into the real `~/.JCCS-global`: `run_main` passes an empty environment (no `HOME`, so no
 global directory) and the history tests set `JCCS_GLOBAL_DIR` to a temporary directory.
 LIMIT:     tests needing external tools (git, bash, zsh, fish) run only the parts whose tool is installed.
+INVARIANT: the shell completion tests give the same result with fish 3 and 4 (only the candidates that start with the
+completed word are compared) and with a zsh that colours the completed word (escapes removed), as on the Ubuntu
+runner of the CI.
+INVARIANT: `JT_UI_JCCS_Visual` shows the built-in rules through a link in its HOME (`BUILTIN_RULES_LINK`), so that
+Project > Paths has the same path and column widths on every machine (the CI failed on it from 3.3.0 to 3.5.1).
 LIMIT:     without Textual, `JT_UI` runs only `TEXTUAL_FREE_GROUPS`; the pilot, parity and snapshot groups are skipped.
 LIMIT:     `JCCS_UPDATE_SNAPSHOTS=1` makes `JT_UI_JCCS_Visual` write `tests/JT/UI/snapshots/` in the repository; without
 it the group only reads them.

@@ -38,6 +38,10 @@ SIZES: tuple[tuple[int, int], ...] = ((80, 24), (160, 50))
 # not depend on the temporary directory, and the variable part of the path is never visible in a field's tail.
 HOME_LENGTH: int = 200
 
+# Name of the link to the built-in rules directory in the temporary HOME (`visual_env`): the absolute path of the
+# installation differs between machines and would change the Paths snapshots and their column widths.
+BUILTIN_RULES_LINK: str = ".jccs-builtin-rules"
+
 # Character that pads the temporary HOME path (and replaces it in the snapshots).
 HOME_PAD: str = "x"
 
@@ -69,13 +73,17 @@ FORBIDDEN_TEXT: tuple[str, ...] = ("nothing here yet", "Traceback", "is not avai
 @contextmanager
 def visual_env() -> Iterator[dict[str, str]]:
     """
-        A temporary HOME of fixed length holding the global directory, in monochrome (QA-12, ui/11 section 6).
+        A temporary HOME of fixed length holding the global directory, in monochrome (QA-12, ui/11 section 6). The
+        built-in rules directory is seen through a link in that HOME (`BUILTIN_RULES_LINK`), so that Project > Paths
+        shows the same path, and the same column widths, on every machine.
 
         Returns
         ----------
         Iterator[dict[str, str]]
             The environment.
     """
+    import sources.configs.project as project_configs
+
     with tempfile.TemporaryDirectory() as directory:
         base: Path = Path(directory).resolve()
         pad: int = HOME_LENGTH - len(str(base)) - 1
@@ -83,14 +91,21 @@ def visual_env() -> Iterator[dict[str, str]]:
             raise RuntimeError(f"temporary directory too long for the snapshots: {base}")
         home: Path = base / (HOME_PAD * pad)
         home.mkdir()
-        yield {
-            "HOME": str(home),
-            "JCCS_GLOBAL_DIR": str(home / ".JCCS-global"),
-            "TERM": "xterm-256color",
-            "PATH": os.environ.get("PATH", ""),
-            "JARBIN_CONSOLE_NO_BANNER": "1",
-            "NO_COLOR": "1",
-        }
+        original: Path = project_configs.BUILTIN_RULESETS_DIRECTORY
+        link: Path = home / BUILTIN_RULES_LINK
+        link.symlink_to(original, target_is_directory=True)
+        project_configs.BUILTIN_RULESETS_DIRECTORY = link
+        try:
+            yield {
+                "HOME": str(home),
+                "JCCS_GLOBAL_DIR": str(home / ".JCCS-global"),
+                "TERM": "xterm-256color",
+                "PATH": os.environ.get("PATH", ""),
+                "JARBIN_CONSOLE_NO_BANNER": "1",
+                "NO_COLOR": "1",
+            }
+        finally:
+            project_configs.BUILTIN_RULESETS_DIRECTORY = original
 
 
 def visual_app(env: dict[str, str], root: Path | None, *, start_tab: str | None = None) -> Any:
