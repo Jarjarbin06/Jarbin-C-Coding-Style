@@ -3,7 +3,9 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
-## [Unreleased]
+## [3.6.0] - 2026-12-16
+
+Addon API: 1.2
 
 ### Changed
 

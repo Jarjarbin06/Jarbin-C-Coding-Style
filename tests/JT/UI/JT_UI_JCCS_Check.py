@@ -671,8 +671,8 @@ def JT_run_panel_reset_all() -> None:
 
 def JT_run_panel_disabled_controls() -> None:
     """
-        Baseline and timeout are shown disabled with their reason (K31); `Changed since` is disabled
-        outside git (ui/10 E11).
+        Baseline is shown disabled with its reason (K31); the panel has no Timeout field (`--timeout` is console-only
+        since 3.6.0, UIC-07); `Changed since` is disabled outside git (ui/10 E11).
 
         Returns
         ----------
@@ -683,16 +683,16 @@ def JT_run_panel_disabled_controls() -> None:
         root: Path = make_project(Path(directory) / "demo")
         app: Any = make_app(env, root)
 
-        async def scenario(app: Any, pilot: Any) -> tuple[list[bool], bool, str]:
+        async def scenario(app: Any, pilot: Any) -> tuple[list[tuple[str, bool]], bool, str]:
             await _report(app, pilot)
             await pilot.press("R")
             await pilot.pause()
             panel: Any = app.screen
-            disabled: list[bool] = [field.disabled for field in panel.query(".run-disabled")]
+            disabled: list[tuple[str, bool]] = [(field.placeholder, field.disabled) for field in panel.query(".run-disabled")]
             changed: Any = panel.query_one("#scope-changed")
             return disabled, changed.disabled, str(changed.tooltip)
         disabled, changed, tooltip = run_pilot(app, scenario)
-        Assertion.eq(disabled, [True, True], "advanced controls enabled")
+        Assertion.eq(disabled, [("Baseline", True)], "disabled advanced controls")
         Assertion(changed and ("Not a git work tree" in tooltip or "git is not installed" in tooltip), f"changed scope: {changed} {tooltip}")
 
 

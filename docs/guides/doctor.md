@@ -145,7 +145,7 @@ With a `pip install --user` copy in `~/.local/bin`, the lines read:
 `git ls-remote`, and a failure is a `warning`, never an `error`. Online, its line reads one of:
 
 ```text
-  ok       update                3.5.1 is the latest release
+  ok       update                3.6.0 is the latest release
   warning  update                <version> is available (running 3.4.0)
   warning  update                could not check for updates: git ls-remote failed: fatal: Could not read from remote repository
 ```
@@ -362,8 +362,8 @@ that you commit. `--fix` asks about each of them on its own, after the other rep
 repair: move ~/project/.JCCS/cache/cache.sqlite aside
 Apply 1 repair? [y/N] y
 Run uv sync (in ~/Jarbin-C-Coding-Style)? [y/N] y
-Set rev: v3.5.1 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)? [y/N] n
-skipped: set rev: v3.5.1 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)
+Set rev: v3.6.0 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)? [y/N] n
+skipped: set rev: v3.6.0 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)
 ```
 
 | Check                                       | Repair after a question                                                                   |
@@ -489,7 +489,7 @@ jccs doctor --offline --only global --json
 ```json
 {
   "schema_version": 3,
-  "jccs_version": "3.5.1",
+  "jccs_version": "3.6.0",
   "root": "/home/user/project",
   "offline": true,
   "groups": [
