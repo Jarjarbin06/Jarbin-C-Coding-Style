@@ -424,7 +424,7 @@ jccs stats --json --by rule --by directory --top 2
   "run": {
     "id": 79,
     "started_at": "2026-12-15T15:15:06Z",
-    "version": "3.5.1",
+    "version": "3.6.0",
     "scope": "full",
     "selection": "b9ecb51c57430c50",
     "fail_on": "minor",

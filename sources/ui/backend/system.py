@@ -14,6 +14,7 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.constants import (
+    DOCTOR_LEVEL_CONFIRM,
     INSTALL_ROOT,
     LOG_DIRECTORY_NAME,
     LOG_LOAD_LIMIT,
@@ -490,7 +491,7 @@ class SystemBackend:
             offline : bool
                 `--offline`.
             fix : bool
-                `--fix -y`.
+                `--fix -y --no-install`: the UI never runs a `confirm` repair (plan 29, section 5).
             as_json : bool
                 `--json`.
 
@@ -511,7 +512,7 @@ class SystemBackend:
         if as_json:
             argv.append("--json")
         if fix:
-            argv += ["--fix", "-y"]
+            argv += ["--fix", "-y", "--no-install"]
         return tuple(argv)
 
     def doctor_body(self, run: DoctorRun) -> Callable[[JobContext], JobResult]:
@@ -554,6 +555,9 @@ class SystemBackend:
             check_all()
             if run.fix:
                 todo: list[CheckResult] = [result for result in run.results if result.fixable]
+                for result in run.results:
+                    if result.level == DOCTOR_LEVEL_CONFIRM and result.repair is not None:
+                        services.stderr.write(f"not offered (--no-install): {result.repair.action}\n")
                 if todo:
                     for result in todo:
                         assert result.repair is not None

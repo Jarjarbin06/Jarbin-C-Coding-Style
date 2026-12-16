@@ -434,7 +434,7 @@ class HistoryStore:
             raise HistoryStoreError(f"Cannot use the history store '{path}': {error}.") from None
 
     @classmethod
-    def open_reader(cls, directory: Path) -> "HistoryStore | None":
+    def open_reader(cls, directory: Path, immutable: bool = False) -> "HistoryStore | None":
         """
             Open the store for reading, without creating, writing or migrating it.
 
@@ -442,6 +442,9 @@ class HistoryStore:
             ----------
             directory : Path
                 Global directory.
+            immutable : bool
+                Open it as an immutable file (`jccs doctor`): SQLite then creates no `-wal` nor `-shm` file next to
+                it, and does not see the runs still in a `-wal` file of a writer.
 
             Returns
             ----------
@@ -457,7 +460,8 @@ class HistoryStore:
         if not path.is_file():
             return None
         try:
-            connection: sqlite3.Connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_MS / 1000)
+            connection: sqlite3.Connection = sqlite3.connect(f"{path.as_uri()}?mode=ro{'&immutable=1' if immutable else ''}", uri=True,
+                                                             timeout=BUSY_TIMEOUT_MS / 1000)
             store: HistoryStore = cls(path, connection)
             store.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
             version: int = store._schema_version()

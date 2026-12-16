@@ -22,6 +22,7 @@ from sources.constants import (
     POOL_FILE_OVERHEAD_BYTES,
 )
 from sources.diagnostics.model import Diagnostic, Location
+from sources.engine.budget import RunBudget
 from sources.engine.plan import CheckSelection
 from sources.engine.runner import FileLoop, analysis_error_of, build_file_loop, check_file
 from sources.enums import Layer, PoolStart, SeverityLevel
@@ -833,7 +834,7 @@ def _merge(loop: FileLoop, sources: Sequence[SourceFile], results: Iterable[Batc
 
 
 def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_file: Callable[[Sequence[str]], None] | None,
-             rebuild: LoopSpec | None = None) -> PoolResult:
+             rebuild: LoopSpec | None = None, budget: RunBudget | None = None) -> PoolResult:
     """
         Run the per-file part of `execute_plan` in a pool of worker processes (plan 26, sections 5.2 and 5.3). Without
         `rebuild`, the workers are forked and inherit the run state (`_STATE`); with it, they are forked from the
@@ -854,6 +855,9 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
             Called with the paths of each batch done, in completion order (and with the files a dead worker left).
         rebuild : LoopSpec | None
             The call the `forkserver` workers rebuild, or None to fork.
+        budget : RunBudget | None
+            Time budget of `check --timeout`: once spent, the batches no worker started are cancelled and their files
+            recorded as not analysed; the batches already running finish and are kept.
 
         Returns
         ----------
@@ -894,21 +898,37 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
                 executor.shutdown(wait=False, cancel_futures=True)
                 futures = {}
                 local = list(batches)
-            for future in as_completed(futures):
+            handled: set[Future[BatchResult]] = set()
+
+            def take(future: Future[BatchResult]) -> None:
+                nonlocal broken
                 try:
                     result: BatchResult = future.result()
                 except PoolRebuildError:
                     local.append(futures[future])
-                    continue
+                    return
                 except BrokenProcessPool as error:
                     broken = broken or error
                     unfinished.extend(futures[future])
                     if on_file is not None:
                         on_file(futures[future])
-                    continue
+                    return
                 results.append(result)
                 if on_file is not None:
                     on_file(result.paths)
+
+            for future in as_completed(futures):
+                handled.add(future)
+                take(future)
+                if budget is not None and len(handled) < len(futures) and budget.expired():
+                    break
+            rest: list[Future[BatchResult]] = [future for future in futures if future not in handled]
+            for future in [future for future in rest if future.cancel()]:
+                if budget is not None:
+                    budget.leave(futures[future])
+            for future in rest:
+                if not future.cancelled():
+                    take(future)
         except BaseException:
             executor.shutdown(wait=False, cancel_futures=True)
             raise
@@ -917,10 +937,13 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
         _STATE = None
     crashes_seen: dict[int, str] = {}
     for batch in sorted(local):
-        result = _check_batch(loop, batch, crashes_seen)
-        results.append(result)
+        if budget is not None and budget.expired():
+            budget.leave(batch)
+            continue
+        checked: BatchResult = _check_batch(loop, batch, crashes_seen)
+        results.append(checked)
         if on_file is not None:
-            on_file(result.paths)
+            on_file(checked.paths)
     diagnostics, first = _merge(loop, sources, results)
     errors: dict[str, Diagnostic] = {path: _unpack(packed) for result in results for path, packed in result.analysis_errors}
     return PoolResult(

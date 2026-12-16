@@ -9,7 +9,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, Label, Static, Tree
 from textual.widgets.tree import TreeNode
 
-from sources.constants import DOCTOR_STATUS_WIDTH, ZCOMPDUMP_COMMAND
+from sources.constants import DOCTOR_LEVEL_CONFIRM, DOCTOR_STATUS_WIDTH, ZCOMPDUMP_COMMAND
 from sources.enums import DoctorGroup, DoctorStatus
 from sources.ui.backend.system import DoctorRun
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
@@ -29,6 +29,35 @@ SUPPORT_COMMAND: str = "jccs doctor --offline --json"
 
 # Width of the status word and of the short id in the tree rows.
 NAME_WIDTH: int = 18
+
+
+def detail_lines(result: Any) -> list[str]:
+    """
+        Lines of the detail of one result: id and status, message, fix hint, repair (`f` for an `auto` repair, a
+        terminal for a `confirm` one), details table (ui/09 section 3.1; plan 29, section 5).
+
+        Parameters
+        ----------
+        result : Any
+            A CheckResult.
+
+        Returns
+        ----------
+        list[str]
+            The lines.
+    """
+    lines: list[str] = [f"{result.id}  {result.status.value}", result.message, ""]
+    if result.hint:
+        lines.append(f"Fix: {result.hint}")
+    if result.fixable:
+        lines.append(f"Repairable (f): {result.repair.action}")
+    elif result.level == DOCTOR_LEVEL_CONFIRM:
+        lines.append(f"Repairable in a terminal (jccs doctor --fix asks first): {result.repair.action}")
+    if result.details:
+        lines += ["", "Details"]
+        width: int = max(len(str(key)) for key in result.details)
+        lines += [f"  {str(key):<{width}}  {value}" for key, value in result.details.items()]
+    return lines
 
 
 class DoctorTree(Tree[Any]):
@@ -225,7 +254,7 @@ class DoctorView(SystemView):
             Parameters
             ----------
             fix : bool
-                Apply the repairs (`--fix -y`, `write` group).
+                Apply the repairs (`--fix -y --no-install`, `write` group).
             startup : bool
                 The start-up doctor (`--offline`, every group, UIS-02).
 
@@ -439,16 +468,7 @@ class DoctorView(SystemView):
             copy_fix.disabled = True
             copy_json.disabled = True
             return
-        lines: list[str] = [f"{result.id}  {result.status.value}", result.message, ""]
-        if result.hint:
-            lines.append(f"Fix: {result.hint}")
-        if result.fixable:
-            lines.append(f"Repairable (f): {result.repair.action}")
-        if result.details:
-            lines += ["", "Details"]
-            width: int = max(len(str(key)) for key in result.details)
-            lines += [f"  {str(key):<{width}}  {value}" for key, value in result.details.items()]
-        self.query_one("#doctor-detail", Static).update("\n".join(lines))
+        self.query_one("#doctor-detail", Static).update("\n".join(detail_lines(result)))
         copy_fix.disabled = not result.hint
         copy_json.disabled = False
 
@@ -526,7 +546,8 @@ class DoctorView(SystemView):
 
     def action_repair(self) -> None:
         """
-            `f`: confirm, then run `doctor --fix -y` with the same groups and offline switch (ui/09 section 3.3).
+            `f`: confirm, then run `doctor --fix -y --no-install` with the same groups and offline switch (ui/09
+            section 3.3); a `confirm` repair needs `jccs doctor --fix` in a terminal.
 
             Returns
             ----------
@@ -539,8 +560,9 @@ class DoctorView(SystemView):
             self.jccs.toast("Nothing to repair", "information")
             return
         body: str = "\n".join(f"repair: {result.repair.action}" for result in todo)
-        body += ("\n\nRepairs are local; corrupt files are moved, never deleted; shell files, packages and git hooks are "
-                 "never changed (SETUP-17).")
+        body += ("\n\nRepairs are local; files are moved aside or backed up, never deleted; shell rc files are never "
+                 "changed. Repairs that run an installer or edit a committed file run only from jccs doctor --fix in a "
+                 "terminal, after a question each (DOCTOR-04).")
         if any(result.id == "shell.completion.zsh" for result in todo):
             body += f"\nAfter a zsh repair, run {ZCOMPDUMP_COMMAND} (doctor never deletes it)."
         self.jccs.confirm(f"Apply {plural(len(todo), 'repair')}?", body, f"Apply {plural(len(todo), 'repair')}", lambda: self.start(fix=True))

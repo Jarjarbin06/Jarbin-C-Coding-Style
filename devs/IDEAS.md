@@ -12,7 +12,6 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | #    | Idea                                             | Theme      | Size | Estimate   |
 |------|--------------------------------------------------|------------|------|------------|
 | 1.1  | `--baseline <path>`                              | Leftover   | M    | 3 days     |
-| 1.2  | `--timeout <seconds>`                            | Leftover   | S    | 1 day      |
 | 1.3  | Real-world corpus gate                           | Leftover   | M    | 3 days     |
 | 1.5  | ESLint parity suite (forms done in plan 25)      | Leftover   | M    | 2 days     |
 | 1.6  | C parser reads type names                        | Leftover   | M    | 3 days     |
@@ -77,16 +76,6 @@ come from them and may change per intake year.
   (`strip_directive_comments` in `sources/diagnostics/fingerprint.py`), so adding a `jccs:` directive does not turn
   a baselined finding into a new one. Suppressed findings are never written to the baseline.
 - Status: refused in `flags-status.xit` ("needs baselines (plan 06)").
-
-### 1.2 `--timeout <seconds>` (S, 1 day)
-
-- What: abort the scan after a time budget, with its own exit code and a partial report that says which files were
-  not analysed.
-- Why: a pathological file (huge generated code, deep macros) must not hang a CI job until the runner's own timeout,
-  which gives no report at all.
-- How: a deadline checked between files in serial mode, and in the pool loop in `--parallel` mode (cancel the pending
-  futures). Per-file timeouts are out of scope: the parser is not interruptible.
-- Open points: the new exit code needs a row in `docs/reference/exit-codes.md`.
 
 ### 1.3 Real-world corpus gate (M, 3 days)
 
@@ -444,14 +433,15 @@ come from them and may change per intake year.
 
 ## Done
 
-| #    | Idea                                    | Done       | Where                                                       |
-|------|-----------------------------------------|------------|-------------------------------------------------------------|
-| 1.4  | Unsafe fixer removing unused directives | 2026-12-15 | Plan 25 (SUP-23, section 9.4), JCCS 3.5.0                   |
-| 1.9  | `addons --test` cases for native forms  | 2026-12-15 | `NativeExample`, `sources/addons/selftest.py`, JCCS 3.5.0   |
-| 1.10 | Native forms: separators, wrapped lists | 2026-12-15 | `sources/diagnostics/directives.py`, JCCS 3.5.0             |
+| #    | Idea                                    | Done       | Where                                                        |
+|------|-----------------------------------------|------------|--------------------------------------------------------------|
+| 1.4  | Unsafe fixer removing unused directives | 2026-12-15 | Plan 25 (SUP-23, section 9.4), JCCS 3.5.0                    |
+| 1.9  | `addons --test` cases for native forms  | 2026-12-15 | `NativeExample`, `sources/addons/selftest.py`, JCCS 3.5.0    |
+| 1.10 | Native forms: separators, wrapped lists | 2026-12-15 | `sources/diagnostics/directives.py`, JCCS 3.5.0              |
 | 1.8  | Cache the parsed directives             | 2026-12-16 | `sources/engine/incremental.py:directive_reader`, JCCS 3.5.1 |
 | 8.3  | Install diagnostics                     | 2026-12-16 | `jccs doctor` launchers and pipx, `jccs ui` hint, JCCS 3.5.1 |
-| 8.2  | `RELEASING.md` and release skill update | 2026-12-15 | `devs/RELEASING.md`, `.claude/skills/release/SKILL.md`      |
+| 8.2  | `RELEASING.md` and release skill update | 2026-12-15 | `devs/RELEASING.md`, `.claude/skills/release/SKILL.md`       |
+| 1.2  | `--timeout <seconds>`                   | 2026-12-16 | `sources/engine/budget.py`, exit `5`, JCCS 3.6.0             |
 
 - 1.4: `remove_unused_suppression` (`sources/fixers/suppression.py`), applied by `--fix --unsafe-fixes`: it removes
   the unused selectors, the directive when none is left, and the comment when it holds nothing else. It is never
@@ -463,6 +453,11 @@ come from them and may change per intake year.
 - 1.10: `separator` is a regular expression (`# noqa: E501 W291` reads both codes in jccs-python); a name list
   wrapped over several lines of one block comment is read whole (ESLint, NOLINT). A list wrapped over several line
   comments stays out of scope.
+
+- 1.2: the budget is asked between files (lexing, parsing, checking; each batch with a pool, whose batches not
+  started are cancelled) and before the checks that span the file set; each file left gets one `jccs/timeout` line
+  and the run exits `5`, whatever its findings. `--timeout` conflicts with `--fix`; `jccs ui` keeps it console-only.
+  The configuration key and `JCCS_TIMEOUT` stay deferred (plan 05).
 
 - 8.2: every problem of the 3.4.0 release is now a check: stale staged entries (P1, J8); tests that hard-code the
   version, the API revision or a rule count (new row J2b); the rule for a blocking pre-commit hook (`--no-verify`

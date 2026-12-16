@@ -5,7 +5,7 @@ Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -122,8 +122,15 @@ when its generation is the newest, then broadcasts `EVENT_REPORT`.
   `progress` part is `check_progress_text(app.jobs.running())`: the `CheckProgress.text()` of the first running CHECK
   job whose `JobProgress` has a total; a click opens the jobs panel. `CheckBackend.check_body` passes
   `run_check(progress=_job_progress(context))`, which sets the job progress (step, files done, files of the step) only
-  when the step or its percentage changes, so the header redraws at most about a hundred times per step. The jobs
+  when the step or its percentage changes, so the header redraws at most about a hundred times per step. The same
+  callback calls `JobContext.check_cancelled` first: the engine reports after every file, so a cancelled check raises
+  `JobCancelled` at the next file and ends `CANCELLED` (3.6.0; before, it ran to its end). The jobs
   panel (`overlays/jobs_panel.py:job_result_text`) shows `<phase> [<done>/<total>] <percent>%`.
+- `overlays/jobs_panel.py:JobsTable` adds a stop column first (`STOP_COLUMN`, the `close` symbol, header empty): bold
+  when `can_stop(job)` (queued, or running and not a write), dim otherwise. `JobsTable.on_click` reads the `row` and
+  `column` of the click meta and posts `StopClicked(job_id)` on the first click; `JobsPanel.stop_job`, shared with the
+  `c` key, calls `JobManager.cancel` and, when it refuses, says why in a toast (`has already ended`, `is stopping`, or
+  `A write cannot be cancelled once started.`).
   `TabBar` uses the short titles below `SHORT_TABS_BELOW` (120) columns.
 - `toast` adds a `Notice` to `NoticeCenter`, shows a Textual notification and rings the bell on errors when `[ui]
   bell` is true. `confirm` and `show_error` push `ConfirmModal` and `ErrorModal`.
@@ -221,6 +228,10 @@ never call JCCS code in the UI thread for project data.
   streams; on cancel the watchdog sends `SIGINT`, `SIGTERM`, then `SIGKILL`, `CANCEL_GRACE` (3 s) apart.
 - `ConsoleCompleter` completes from the command specifications (`sources/cli/completion.py:collect_commands`), the
   same data as the shell completion.
+- `overlays/console.py:ConsoleDrawer` follows its job every 0.1 s (`_follow`: new output lines, then the exit badge
+  and `ConsoleState.job_id` back to None). `_job`, the running job that Enter (stdin answer) and `Ctrl+C` (cancel)
+  act on, follows a job that ended since the last tick first, so a line typed right after the end runs as a new
+  command instead of going to the stdin of the ended one (`JT_shell_console_line_after_end`).
 
 ## 8. Keymap and controls registries
 

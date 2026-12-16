@@ -34,7 +34,8 @@ editor and the `-c` switch (plan 08), the shell, keymap rules and modals (plan 0
 symbols and widgets (plan 03, named here generically: badge, tile, gauge, toggle, select, list editor, banner).
 
 Console-only flags (UIC-07) are not covered: `-s`, `--super-silent`, `--extreme-silent`, `--ci`, `--exit-zero`,
-`--stdin`, `--stdin-filename`, `--unsafe-fixes`.
+`--stdin`, `--stdin-filename`, `--unsafe-fixes`, and since 3.6.0 `--timeout` (a CI time budget; a UI run is
+cancelled instead).
 
 ## 2. Run settings
 
@@ -208,7 +209,7 @@ plan 02 sections 4.4 and 4.5 is enforced by the controls:
 | `K15`        | Unknown ref: field error `Unknown git ref`, `Run` disabled; unreadable list file: error in the file picker           |
 | `K20`, `K21` | Group by and top apply to text exports only, and are disabled with `Summary only` (section 5.10)                     |
 | `K30`        | `Top` accepts integers >= 1, empty means all                                                                         |
-| `K31`        | Baseline, parallel and timeout are shown disabled (section 3.7)                                                      |
+| `K31`        | Baseline is shown disabled; parallel is a field (3.3.0); timeout is console-only (3.6.0) (section 3.7)               |
 | `K35`        | `NUL-separated` exists only in `list` mode                                                                           |
 | `K38`        | Empty list: `Run` disabled, field error `The list holds no path.`                                                    |
 | `K36`, `K37` | `--stdin` is not offered (console only, UIC-07)                                                                      |
@@ -385,7 +386,7 @@ exports` (toggle, `config: <value>`), `Summary only` (toggle).
 | Configuration file          | read-only path                               | `Change...` opens Project > Configuration (plan 08)                                                                                                                                     |
 | Baseline                    | disabled                                     | `Not available yet: baselines need plan 06 (CLI-17)`                                                                                                                                    |
 | Parallel workers            | disabled                                     | `Not available yet: JCCS runs in one process (plan 09)`                                                                                                                                 |
-| Timeout                     | disabled                                     | `Not available yet: --timeout is deferred (exit 5 reserved)`                                                                                                                            |
+| Timeout                     | absent                                       | Console-only since 3.6.0: a time budget of CI runs; a run of the UI is cancelled instead                                                                                                |
 
 The trace lines are built from the report by the functions `run_check` uses (`describe_cache`, the timing laps, the
 outcome reason), so the job log equals the stderr of the equivalent command line at that level, colours removed.
@@ -1275,7 +1276,7 @@ Every row of `00-coverage.md` section 4.2 owned by this plan, and its control:
 | `--fail-on`, `--strict`, `--max-errors` | Outcome                                                     | 3.5       |
 | `--min-severity`                        | Findings `min`, run panel Display                           | 5.3       |
 | `--changed-only`                        | Scope `Changed since`, ref picker with `:staged`            | 3.1       |
-| `--baseline`, `-p`, `--timeout`         | Advanced, disabled with reasons                             | 3.7       |
+| `--baseline`, `-p`, `--timeout`         | Baseline disabled; `-p` a field; `--timeout` console-only   | 3.7       |
 | `--summary-only`                        | Findings summary view, export option                        | 5.7, 5.10 |
 | `--cache`, `--no-cache`                 | Advanced: Cache                                             | 3.7       |
 | `--explain`                             | Detail line (always), `Explain in exports`                  | 5.6, 5.10 |

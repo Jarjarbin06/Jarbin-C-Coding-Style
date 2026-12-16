@@ -96,20 +96,23 @@ detection of every check.
 | `jccs/encoding`            | `minor`  | The file is not valid UTF-8                                            | Yes             |
 | `jccs/syntax-error`        | `info`   | Regions the parser could not read                                      | At `info` only  |
 | `jccs/file-skipped`        | `info`   | File too large or unreadable, not analysed                             | Never           |
+| `jccs/timeout`             | `info`   | Not analysed: the run reached its `--timeout` budget (since 3.6.0)     | Exit code `5`   |
 | `jccs/fix-rejected`        | `info`   | A fix failed its verification and was dropped                          | Never           |
 | `jccs/invalid-suppression` | `minor`  | A suppression directive that does not parse or cannot apply            | Yes             |
 | `jccs/unused-suppression`  | `info`   | A directive selector that suppresses nothing (`[suppressions] unused`) | At its severity |
 | `jccs/ignored-suppression` | `info`   | A directive the project does not honour                                | Never           |
 
 A crashed check, or a frontend that crashed on a file, always gives exit code `1`, whatever the thresholds and even
-with `--exit-zero`: a crash never hides findings behind a success. The other checks and files are still checked.
+with `--exit-zero`: a crash never hides findings behind a success. The other checks and files are still checked. A run
+that reaches the budget of `--timeout` gives exit code `5` the same way, unless a check crashed.
 
 ## What counts toward failure
 
 A result counts toward failure when all of these hold:
 
 - it is not suppressed by an inline directive (see [Suppress findings](../guides/suppressing-findings.md));
-- it is not a manual review item, and not `jccs/file-skipped`, `jccs/fix-rejected` or `jccs/ignored-suppression`;
+- it is not a manual review item, and not `jccs/file-skipped`, `jccs/fix-rejected`, `jccs/ignored-suppression` or
+  `jccs/timeout`;
 - it is not a heuristic review item, unless `--strict` is given or `strict_heuristics = true` in `.JCCS/jccs.ini`;
 - its severity is at or above the `fail_on` threshold.
 

@@ -68,7 +68,6 @@ SECTIONS: tuple[tuple[str, str], ...] = (
 # Reasons of the disabled Advanced controls (ui/04 section 3.7, K31).
 DISABLED_FLAGS: tuple[tuple[str, str], ...] = (
     ("Baseline", "Not available yet: baselines need plan 06 (CLI-17)"),
-    ("Timeout", "Not available yet: --timeout is deferred (exit 5 reserved)"),
 )
 
 # Key of the user presets of a project in `state.json`.

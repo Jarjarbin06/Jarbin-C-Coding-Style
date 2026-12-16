@@ -13,6 +13,13 @@ from sources.services import Services
 # Environment variable that makes internal errors print their Python traceback.
 DEBUG_VARIABLE: str = "JCCS_DEBUG"
 
+# Top-level packages of JCCS itself: a missing module of these is an internal error, any other is a broken install.
+OWN_PACKAGES: tuple[str, ...] = ("sources", "jccs_api")
+
+# Hint of a missing dependency module (plan 29 M5: `jccs doctor` cannot run either, so the hint names the installers).
+MISSING_MODULE_HINT: str = ("Reinstall JCCS with its installer (pipx reinstall jarbin-c-coding-style, or uv sync in a checkout), "
+                            "then run jccs doctor.")
+
 
 def _error_parts(error: JccsError) -> tuple[str, str | None]:
     """
@@ -112,6 +119,11 @@ def main(argv: Sequence[str] | None = None, services: Services | None = None) ->
         services.stderr.write(f"{PROGRAM_NAME}: interrupted\n")
         return int(ExitCode.INTERRUPTED)
     except Exception as error:
+        if isinstance(error, ModuleNotFoundError) and error.name is not None and error.name.split(".")[0] not in OWN_PACKAGES:
+            # Written without the style module: it may be the one missing.
+            services.stderr.write(f"{PROGRAM_NAME}: error: the Python module '{error.name}' is missing: this installation of JCCS is incomplete.\n")
+            services.stderr.write(f"hint: {MISSING_MODULE_HINT}\n")
+            return int(ExitCode.ENVIRONMENT)
         services.stderr.write(f"{PROGRAM_NAME}: internal error: {type(error).__name__}: {error}\n")
         if services.env.get(DEBUG_VARIABLE):
             services.stderr.write(traceback.format_exc())

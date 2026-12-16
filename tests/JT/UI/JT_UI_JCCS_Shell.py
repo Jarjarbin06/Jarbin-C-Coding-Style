@@ -121,6 +121,59 @@ def JT_shell_overlays_open_and_close() -> None:
         Assertion(not lost, "focus not restored: " + "; ".join(lost))
 
 
+def JT_shell_jobs_stop_button() -> None:
+    """
+        Every row of the jobs panel has a stop button in its first column: bold for a job it can stop, dim for a
+        finished one; a click on it cancels a running job at once (first click), and on a finished job only says
+        that it has ended (ui/02 section 11).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.jobs import JobResult, JobSpec, JobState
+
+    with temporary_global() as env:
+        app: Any = make_app(env, None)
+        notices: list[str] = []
+        app.toast = lambda text, severity="information", action=None: notices.append(text)
+
+        def quick(context: Any) -> JobResult:
+            return JobResult(0, None)
+
+        def endless(context: Any) -> JobResult:
+            while not context.cancelled:
+                time.sleep(0.01)
+            context.check_cancelled()
+            return JobResult(0, None)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            await wait_idle(app, pilot)
+            done: Any = app.submit(JobSpec(JobKind.READ, "Quick", ("info",), quick))
+            await wait_for(pilot, lambda: done.finished)
+            running: Any = app.submit(JobSpec(JobKind.READ, "Endless", ("info",), endless))
+            await wait_for(pilot, lambda: running.state is JobState.RUNNING)
+            await pilot.press("J")
+            await pilot.pause()
+            table: Any = app.screen.query_one("#jobs-table")
+            facts: dict[str, Any] = {"header": str(table.ordered_columns[0].label), "rows": [str(row.key.value) for row in table.ordered_rows],
+                                     "styles": [str(table.get_cell_at((index, 0)).style) for index in range(2)],
+                                     "glyphs": [table.get_cell_at((index, 0)).plain for index in range(2)]}
+            await pilot.click("#jobs-table", offset=(1, 1))
+            await wait_for(pilot, lambda: running.finished)
+            facts["stopped"] = running.state
+            await pilot.click("#jobs-table", offset=(1, 2))
+            await pilot.pause()
+            facts["notices"] = list(notices)
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq((facts["header"], facts["glyphs"]), ("", [app.symbols["close"]] * 2), "stop column")
+        Assertion.eq(facts["styles"], ["bold", "dim"], f"rows {facts['rows']}: running then finished")
+        Assertion.eq(facts["stopped"], JobState.CANCELLED, "the click stopped the running job")
+        Assertion(any("has already ended" in text for text in facts["notices"]), f"finished job: {facts['notices']}")
+
+
 def JT_shell_console_runs_command() -> None:
     """
         The console runs a jccs line in process as a job and shows its output and exit badge (UIN-05).
@@ -145,6 +198,55 @@ def JT_shell_console_runs_command() -> None:
         Assertion(("prompt", "jccs info --version") in transcript, f"prompt: {transcript}")
         Assertion(("badge", " exit 0 ") in transcript, f"badge: {transcript}")
         Assertion(any("cannot run inside jccs ui" in line for _, line in transcript), "ui refusal")
+
+
+def JT_shell_console_line_after_end() -> None:
+    """
+        A line or a `Ctrl+C` typed after a console command ended, before the drawer followed its end (it follows every
+        0.1 s), goes to a new command: the ended one gets its exit badge first, nothing is fed to it, and `Ctrl+C`
+        cancels nothing (the CI failure of `case_console_invalid_line_and_ctrl_c`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from textual.widgets import Input
+
+    with temporary_global() as env:
+        app: Any = make_app(env, None)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            await pilot.press("colon")
+            await pilot.pause()
+            await pilot.press(*"info --version", "enter")
+            await wait_for(pilot, lambda: any(stream == "badge" for stream, _ in app.console_state.transcript))
+            await wait_idle(app, pilot)
+            ended: Any = next(job for job in app.jobs.jobs if job.kind is JobKind.CONSOLE)
+            drawer: Any = app.screen
+            field: Any = drawer.query_one("#console-input")
+            state: Any = app.console_state
+
+            # No await between these lines: the 0.1 s follow cannot run, so the drawer still follows the ended job.
+            def unfollowed() -> int:
+                state.job_id, state.copied = ended.id, len(ended.output.complete_lines())
+                return len(state.transcript)
+            start: int = unfollowed()
+            drawer._submitted(Input.Submitted(field, "info --version"))
+            submitted: list[tuple[str, str]] = state.transcript[start:]
+            consoles: int = sum(job.kind is JobKind.CONSOLE for job in app.jobs.jobs)
+            await wait_idle(app, pilot)
+            await wait_for(pilot, lambda: state.job_id is None)
+            start = unfollowed()
+            field.value = "typed"
+            drawer.action_interrupt()
+            interrupted: list[tuple[str, str]] = state.transcript[start:]
+            return {"submitted": submitted, "consoles": consoles, "interrupted": interrupted, "field": field.value}
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(facts["submitted"][:2], [("badge", " exit 0 "), ("prompt", "jccs info --version")], "badge, then the new line")
+        Assertion.eq(facts["consoles"], 2, "the line runs as a new console job")
+        Assertion.eq(facts["interrupted"], [("badge", " exit 0 ")], "Ctrl+C after the end: badge only, no cancel message")
+        Assertion.eq(facts["field"], "", "Ctrl+C with no running command clears the field")
 
 
 def JT_shell_state_saved() -> None:

@@ -75,7 +75,7 @@ Turn off
 Suppressible: yes
   // jccs: ignore[C-F4] -- <reason>
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.5.1/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
@@ -152,8 +152,8 @@ A rule of a ruleset that the project does not select is explained too. A 2.x rul
 `functions/number_of_lines` is refused with exit code `2` and the qualified ID to use.
 
 The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected`,
-`jccs/internal-error` and `jccs/analysis-error`, and since 3.5.0 the three codes of the inline directives:
-`jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression` (see
+`jccs/internal-error`, `jccs/analysis-error`, since 3.6.0 `jccs/timeout`, and since 3.5.0 the three codes of the
+inline directives: `jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression` (see
 [Read the directive diagnostics](suppressing-findings.md#read-the-directive-diagnostics)). Their explanation gives
 the reason and the fix:
 
@@ -172,7 +172,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.5.1/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -272,7 +272,7 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 ```json
 {
   "schema_version": 3,
-  "jccs_version": "3.5.1",
+  "jccs_version": "3.6.0",
   "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {

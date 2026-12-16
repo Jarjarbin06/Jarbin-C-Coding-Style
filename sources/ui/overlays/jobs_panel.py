@@ -2,13 +2,14 @@ import shlex
 from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
-from textual import on
+from textual import events, on
 from textual.binding import Binding
 from textual.containers import Vertical
+from textual.message import Message
 from textual.widgets import DataTable, Label, Static
 
 from sources.constants import PROGRAM_NAME
-from sources.ui.jobs import Job, JobState
+from sources.ui.jobs import Job, JobState, LockGroup
 from sources.ui.modals.dialogs import JccsModal
 from sources.ui.overlays.jobs_keys import KEYS
 from sources.ui.shell.tab import textual_bindings
@@ -24,6 +25,88 @@ STATE_STYLES: dict[JobState, str] = {
     JobState.QUEUED: "dim", JobState.RUNNING: "bold", JobState.CANCELLING: "bold", JobState.DONE: "",
     JobState.FAILED: "bold", JobState.CANCELLED: "dim",
 }
+
+
+# Index of the stop column (the `close` symbol) in the jobs table: the first one, so that it stays visible.
+STOP_COLUMN: int = 0
+
+
+def can_stop(job: Job) -> bool:
+    """
+        Whether the stop button of a job does something (ui/02 section 9): a queued job, or a running one that is not
+        a write (a write cannot be cancelled once started); never a finished job nor one already cancelling.
+
+        Parameters
+        ----------
+        job : Job
+            The job.
+
+        Returns
+        ----------
+        bool
+            True when a click on its stop button cancels it.
+    """
+    if job.state is JobState.QUEUED:
+        return True
+    return job.state is JobState.RUNNING and job.group is not LockGroup.WRITE
+
+
+class JobsTable(DataTable[Any]):
+    """
+        Table of the jobs panel: a click in the stop column posts `StopClicked` for the job of the row, on the first
+        click (a row click otherwise only moves the cursor).
+        (DataTable -> JobsTable)
+    """
+
+    class StopClicked(Message):
+        """
+            The stop button of a row was clicked.
+            (Message -> StopClicked)
+
+            Attributes
+            ----------
+            job_id : int
+                The job of the row.
+        """
+
+        def __init__(self, job_id: int) -> None:
+            """
+                Create the message.
+
+                Parameters
+                ----------
+                job_id : int
+                    The job of the row.
+
+                Returns
+                ----------
+                None
+                    Nothing.
+            """
+            super().__init__()
+            self.job_id: int = job_id
+
+    def on_click(self, event: events.Click) -> None:
+        """
+            Post `StopClicked` when the click is on the stop column of a job row.
+
+            Parameters
+            ----------
+            event : events.Click
+                The click.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        meta: dict[str, Any] = event.style.meta
+        row: Any = meta.get("row")
+        if meta.get("column") != STOP_COLUMN or not isinstance(row, int) or row < 0 or row >= self.row_count:
+            return
+        key: Any = self.ordered_rows[row].key
+        if key is not None and key.value is not None:
+            self.post_message(self.StopClicked(int(key.value)))
 
 
 def job_result_text(job: Job) -> str:
@@ -58,8 +141,8 @@ def job_result_text(job: Job) -> str:
 
 class JobsPanel(JccsModal):
     """
-        Jobs panel (ui/02 section 11): running and finished jobs, the log of the selected one, cancel, rerun, copy
-        the command line, clear finished jobs. Bottom drawer.
+        Jobs panel (ui/02 section 11): running and finished jobs, each with a stop button, the log of the selected one,
+        cancel, rerun, copy the command line, clear finished jobs. Bottom drawer.
         (JccsModal -> JobsPanel)
     """
 
@@ -76,8 +159,8 @@ class JobsPanel(JccsModal):
         """
         with Vertical(classes="drawer -bottom", id="jobs-drawer"):
             yield Label("Jobs", classes="drawer-title")
-            table: DataTable[Any] = DataTable(id="jobs-table", cursor_type="row", zebra_stripes=False)
-            table.add_columns("#", "State", "Kind", "Title", "Started", "Time", "Result")
+            table: JobsTable = JobsTable(id="jobs-table", cursor_type="row", zebra_stripes=False)
+            table.add_columns("", "#", "State", "Kind", "Title", "Started", "Time", "Result")
             yield table
             yield Static("", id="jobs-log-title")
             yield OutputView(id="jobs-log")
@@ -126,7 +209,8 @@ class JobsPanel(JccsModal):
             duration: float | None = job.duration(now)
             elapsed: str = "" if duration is None else (running_clock(duration) if not job.finished else seconds(duration))
             started: str = clock_time(self.jccs.wall_time(job.started)) if job.started is not None else ""
-            table.add_row(str(job.id), Text(job.state.value, style=STATE_STYLES[job.state]), job.kind.value, job.title,
+            stop: Text = Text(self.jccs.symbols["close"], style="bold" if can_stop(job) else "dim")
+            table.add_row(stop, str(job.id), Text(job.state.value, style=STATE_STYLES[job.state]), job.kind.value, job.title,
                           started, elapsed, job_result_text(job), key=str(job.id))
         if not jobs:
             self.query_one("#jobs-log-title", Static).update("No job yet. Every action of the UI runs as a job here.")
@@ -235,11 +319,52 @@ class JobsPanel(JccsModal):
                 Nothing.
         """
         job_id: int | None = self.selected_id()
-        if job_id is None:
+        if job_id is not None:
+            self.stop_job(job_id)
+
+    @on(JobsTable.StopClicked)
+    def _stop_clicked(self, event: JobsTable.StopClicked) -> None:
+        """
+            A click on the stop button of a row: cancel that job.
+
+            Parameters
+            ----------
+            event : JobsTable.StopClicked
+                The click.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        event.stop()
+        self.stop_job(event.job_id)
+
+    def stop_job(self, job_id: int) -> None:
+        """
+            Cancel a job (the `c` key and the stop button): a queued job is removed, a running one stops at its next
+            safe point (a check at the next file, a child process after SIGINT, SIGTERM, then SIGKILL); a running
+            write, a finished job and a job already cancelling are left as they are, with a notice saying why.
+
+            Parameters
+            ----------
+            job_id : int
+                The job.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        job: Job | None = self.jccs.jobs.get(job_id)
+        if job is None:
             return
         if not self.jccs.jobs.cancel(job_id):
-            job: Job | None = self.jccs.jobs.get(job_id)
-            if job is not None and not job.finished:
+            if job.finished:
+                self.jccs.toast(f"Job #{job_id} has already ended.", "information")
+            elif job.state is JobState.CANCELLING:
+                self.jccs.toast(f"Job #{job_id} is stopping.", "information")
+            else:
                 self.jccs.toast("A write cannot be cancelled once started.", "warning")
         self.refresh_jobs()
 

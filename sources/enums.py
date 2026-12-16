@@ -1086,6 +1086,8 @@ class DoctorGroup(StrEnum):
         ----------
         INSTALL : str
             The JCCS installation.
+        ENVIRONMENT : str
+            Environment variables JCCS reads: HOME, the global directory, the locale, addon settings, TERM (plan 29).
         SHELL : str
             Completion and prompt files.
         PROJECT : str
@@ -1100,6 +1102,8 @@ class DoctorGroup(StrEnum):
 
     # The JCCS installation.
     INSTALL = "install"
+    # Environment variables JCCS reads.
+    ENVIRONMENT = "environment"
     # Completion and prompt files.
     SHELL = "shell"
     # The project of the current directory.

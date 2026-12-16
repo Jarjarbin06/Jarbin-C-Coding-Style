@@ -829,7 +829,7 @@ def JT_completion_requirements() -> None:
         Assertion.eq(_zsh_messages(["jccs", "score", "--fail-under", "1"], cwd)[-1], "message=score, 0 to 100", "zsh --fail-under")
         Assertion.eq(_zsh_messages(["jccs", "check", "-S", "C-F4", "max_lines", ""], cwd)[-1], "message=max_lines: integer >= 1", "zsh -S value")
         Assertion.eq(_zsh_messages(["jccs", "check", "-S", "PRJ-9", ""], cwd)[-1], "message=argument of the rule (none known)", "zsh -S unknown rule")
-        Assertion.eq(_zsh_messages(["jccs", "check", "--timeout", ""], cwd)[-1], "message=seconds > 0 (not available yet: the flag is deferred)", "zsh deferred flag")
+        Assertion.eq(_zsh_messages(["jccs", "check", "--timeout", ""], cwd)[-1], "message=seconds > 0", "zsh --timeout")
         if shutil.which("fish") is not None:
             script: Path = cwd / "completion.fish"
             script.write_text(generate_completion(ROOT_COMMAND, Shell.FISH), encoding="utf-8")

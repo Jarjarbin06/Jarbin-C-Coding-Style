@@ -77,7 +77,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--strict`](cli/check.md#--strict) | - | off | Count heuristic review items toward failure |
 | [`--include`](cli/check.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
 | [`-p`, `--parallel`](cli/check.md#--parallel) | `<n>` | auto | Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
-| [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
+| [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Stop checking files once the run has taken this many seconds: the files left are reported as not analysed and the run exits 5 (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
 | [`--show-suppressed`](cli/check.md#--show-suppressed) | - | off | Also list the findings an inline jccs: directive (or an honoured native form) suppresses, with its reason; they never count |
@@ -279,11 +279,12 @@ doctor`](cli/doctor.md).
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`-r`, `--root`](cli/doctor.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
-| [`--only`](cli/doctor.md#--only) | `<install\|shell\|project\|global\|integrations\|addons>` | none | Run only this group of checks (repeatable) |
+| [`--only`](cli/doctor.md#--only) | `<install\|environment\|shell\|project\|global\|integrations\|addons>` | none | Run only this group of checks (repeatable) |
 | [`--offline`](cli/doctor.md#--offline) | - | off | Skip the update check, the only check that uses the network |
 | [`--json`](cli/doctor.md#--json) | - | off | Print the results as JSON |
-| [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), then check again |
-| [`-y`, `--yes`](cli/doctor.md#--yes) | - | off | Do not ask for confirmation before --fix |
+| [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), ask about each repair that runs an installer, then check again |
+| [`-y`, `--yes`](cli/doctor.md#--yes) | - | off | Do not ask for confirmation before --fix (the repairs that run an installer or edit a committed file still ask) |
+| [`--no-install`](cli/doctor.md#--no-install) | - | off | With --fix, offer no repair that runs an installer or edits a committed file (CI, scripts) |
 
 ## `jccs init`
 

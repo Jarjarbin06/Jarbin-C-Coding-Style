@@ -1,6 +1,6 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-3.5.1-1f6feb)
+![Version](https://img.shields.io/badge/version-3.6.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
@@ -227,6 +227,13 @@ Contributions go through your own fork and a pull request; nobody pushes to this
 
    ```bash
    bin/jccs test --filter "selftest"
+   ```
+
+   When you change `jccs doctor`, an install method or a launcher, also run the install matrix of `jccs doctor`
+   (it fills the uv cache online, then installs offline; the pull request runs it too):
+
+   ```bash
+   make tests-doctor-install
    ```
 
 6. Push the branch to your fork (`git push -u origin <branch>`), then open a pull request from `<you>:<branch>` to

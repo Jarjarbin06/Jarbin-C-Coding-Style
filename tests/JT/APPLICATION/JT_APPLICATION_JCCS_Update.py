@@ -17,7 +17,9 @@ from sources.constants import (
     DEFAULT_PYPI_URL,
     DISTRIBUTION_NAME,
     GITHUB_REPOSITORY,
+    PIPX_METADATA_FILE,
     ROOT_COMMAND,
+    UV_TOOL_RECEIPT_FILE,
 )
 from jccs_api import API_REVISION, API_VERSION
 from sources.enums import ExitCode
@@ -212,7 +214,8 @@ def JT_update_versions() -> None:
 
 def JT_update_detect() -> None:
     """
-        Install method and installer detection.
+        Install method and installer detection, by folder names and by the file pipx or uv writes in a moved
+        environment (found by the install matrix of plan 29).
 
         Returns
         ----------
@@ -223,6 +226,14 @@ def JT_update_detect() -> None:
     Assertion.eq(detect_install("pypi", root, prefix="/home/u/.local/pipx/venvs/jarbin-c-coding-style", base_prefix="/usr").installer, "pipx", "pipx")
     Assertion.eq(detect_install("pypi", root, prefix="/home/u/.local/share/uv/tools/jarbin-c-coding-style", base_prefix="/usr").installer, "uv", "uv")
     Assertion.eq(detect_install("pypi", root, prefix="/home/u/venv", base_prefix="/usr").installer, "pip", "venv")
+    with tempfile.TemporaryDirectory() as directory:
+        moved_pipx: Path = Path(directory) / "pipx-home" / "venvs" / "jarbin-c-coding-style"
+        moved_uv: Path = Path(directory) / "tools" / "jarbin-c-coding-style"
+        for prefix, marker in ((moved_pipx, PIPX_METADATA_FILE), (moved_uv, UV_TOOL_RECEIPT_FILE)):
+            prefix.mkdir(parents=True)
+            (prefix / marker).write_text("{}\n", encoding="utf-8")
+        Assertion.eq([detect_install("pypi", root, prefix=str(prefix), base_prefix="/usr").installer for prefix in (moved_pipx, moved_uv)],
+                     ["pipx", "uv"], "moved PIPX_HOME and UV_TOOL_DIR")
     Assertion("system Python" in (detect_install("pypi", root, prefix="/usr", base_prefix="/usr").problem or ""), "system install accepted")
     Assertion(detect_install("github-release", root, frozen=False).problem is not None, "non-binary release accepted")
     Assertion(detect_install("github-release", root, frozen=True, executable="/opt/jccs/jccs").problem is None, "binary release refused")

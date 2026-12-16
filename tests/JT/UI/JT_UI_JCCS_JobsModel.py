@@ -8,6 +8,7 @@ from types import MappingProxyType
 from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.enums import ExitCode
+from sources.errors.control import JobCancelled
 from sources.errors.ui import JobRefused
 from sources.services import Services
 from sources.ui.jobs import (
@@ -392,7 +393,8 @@ def JT_jobs_check_progress() -> None:
     """
         A check job reports its file progress only when the step or the percentage changes; the header shows the
         progress of the running check (`Checking 200/200 files (100%)`), not of other jobs or of a phase without
-        files, and the jobs panel adds the percentage.
+        files, and the jobs panel adds the percentage. Once the job is cancelled, the next report stops the check
+        (`JobCancelled`).
 
         Returns
         ----------
@@ -418,6 +420,13 @@ def JT_jobs_check_progress() -> None:
     Assertion.eq(len(changes), 200, "same state reported again")
     Assertion.eq(check_progress_text([job]), "Checking 100/100 files (100%)", "header")
     Assertion.eq(job_result_text(job), "Checking [100/100] 100%", "jobs panel")
+    job.cancel_event.set()
+    try:
+        report(CheckProgress(PROGRESS_CHECKING, 1, 100))
+        stopped: bool = False
+    except JobCancelled:
+        stopped = True
+    Assertion(stopped, "a cancelled check job goes on")
     other: Job = Job(2, _spec(JobKind.READ), LockGroup.ANALYSIS, JobState.RUNNING, JobProgress("Checking", 1, 2))
     phase: Job = Job(3, _spec(JobKind.CHECK), LockGroup.ANALYSIS, JobState.RUNNING, JobProgress("analyze"))
     Assertion.eq((check_progress_text([other, phase]), check_progress_text([])), (None, None), "no file progress")

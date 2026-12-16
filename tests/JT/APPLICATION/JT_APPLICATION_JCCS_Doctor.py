@@ -379,9 +379,11 @@ def JT_doctor_addons_vanilla() -> None:
 
 def JT_doctor_addons() -> None:
     """
-        Every installed addon gets `manifest`, `api` and `startup` results; `addons.project` is an error naming the
-        enabled addons that are not installed, with the install command as hint and no repair; `addons.path` warns
-        when JCCS_ADDON_PATH is set; a slow manifest import warns; JCCS_DISABLE_ADDONS skips the imports.
+        Every installed addon gets `manifest`, `api`, `startup`, `requires` and `copies` results; `addons.project` is
+        an error naming the enabled addons that are not installed, with the install command as hint and a `confirm`
+        repair that `--fix -y` never runs and `--no-install` does not offer;
+        `environment.addons` (and its JSON alias `addons.path`) warns when JCCS_ADDON_PATH is set; a slow manifest
+        import warns; JCCS_DISABLE_ADDONS skips the imports.
 
         Returns
         ----------
@@ -395,8 +397,9 @@ def JT_doctor_addons() -> None:
         code, out, _ = run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, env, candidates)
         checks = _checks(out)
         Assertion.eq(code, int(ExitCode.ENVIRONMENT), "exit code")
-        Assertion.eq(list(checks), ["addons.alpha.manifest", "addons.alpha.api", "addons.alpha.startup", "addons.broken.manifest", "addons.broken.api",
-                                    "addons.broken.startup", "addons.project", "addons.path"], "ids")
+        Assertion.eq(list(checks), ["addons.alpha.manifest", "addons.alpha.api", "addons.alpha.startup", "addons.alpha.requires", "addons.alpha.copies",
+                                    "addons.broken.manifest", "addons.broken.api", "addons.broken.startup", "addons.broken.requires",
+                                    "addons.broken.copies", "addons.project"], "ids")
         Assertion.eq([checks[f"addons.alpha.{name}"]["status"] for name in ("manifest", "api")], ["ok", "ok"], "alpha")
         Assertion.eq((checks["addons.alpha.manifest"]["message"], checks["addons.alpha.api"]["message"]), ("jccs-alpha 1.2.0 (path)", "API 1"), "alpha messages")
         Assertion(checks["addons.alpha.startup"]["status"] in ("ok", "warning") and "manifest imported in" in checks["addons.alpha.startup"]["message"], "startup")
@@ -404,16 +407,21 @@ def JT_doctor_addons() -> None:
         Assertion(checks["addons.broken.api"]["status"] == "error" and "targets API 2" in checks["addons.broken.api"]["message"], f"api: {checks['addons.broken.api']}")
         project = checks["addons.project"]
         Assertion.eq((project["status"], project["message"], project["hint"], project["fixable"]), ("error", "ghost: not installed", install_command("ghost"), False), "project")
-        Assertion.eq((checks["addons.path"]["status"], checks["addons.path"]["message"]), ("ok", "JCCS_ADDON_PATH unset"), "path")
+        Assertion.eq(checks["addons.alpha.requires"]["status"], "skipped", "a path addon has no requirement metadata")
         code, _, err = run_with_addons(["doctor", "--offline", "--only", "addons", "--fix", "-y"], root, env, candidates)
-        Assertion.eq((code, err), (int(ExitCode.ENVIRONMENT), "Nothing to repair.\n"), "fix installs nothing")
+        Assertion.eq((code, err.splitlines()[-1:], project["level"]), (int(ExitCode.ENVIRONMENT), ["needs a terminal: run " + project["hint"] + " (run jccs doctor --fix in a terminal to be asked)"], "confirm"),
+                     f"-y installs nothing: {err!r}")
+        code, _, err = run_with_addons(["doctor", "--offline", "--only", "addons", "--fix", "--no-install"], root, env, candidates)
+        Assertion.eq((code, "not offered (--no-install)" in err), (int(ExitCode.ENVIRONMENT), True), f"--no-install: {err!r}")
         _enable(root, "alpha>=2")
         project = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, env, candidates)[1])["addons.project"]
         Assertion.eq(project["message"], "alpha: 1.2.0 is installed, the project needs alpha>=2", "out of range")
         _enable(root, "alpha")
-        checks = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, {**env, "JCCS_ADDON_PATH": "/src/alpha"}, candidates)[1])
+        checks = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--only", "environment", "--json"], root,
+                                         {**env, "JCCS_ADDON_PATH": "/src/alpha"}, candidates)[1])
         Assertion.eq((checks["addons.project"]["status"], checks["addons.project"]["message"]), ("ok", "enabled and installed: alpha"), "project ok")
-        Assertion(checks["addons.path"]["status"] == "warning" and "/src/alpha" in checks["addons.path"]["message"], "path warning")
+        Assertion(checks["environment.addons"]["status"] == "warning" and "/src/alpha" in checks["environment.addons"]["message"], "path warning")
+        Assertion.eq((checks["addons.path"]["deprecated"], checks["addons.path"]["status"]), ("environment.addons", "warning"), "JSON alias of the old ID")
         saved: float = doctor_module.ADDON_STARTUP_LIMIT
         doctor_module.ADDON_STARTUP_LIMIT = -1.0
         try:

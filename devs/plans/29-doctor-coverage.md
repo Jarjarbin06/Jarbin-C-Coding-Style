@@ -5,7 +5,7 @@ Code:    sources/setup/doctor.py, sources/setup/repairs.py, sources/setup/enviro
 Plans:   16-project-setup.md, 12-distribution-and-maintenance.md, 13-insights.md, 18-addon-system.md,
          25-inline-suppression.md
 Checked: 2026-12-16
-Status:  accepted
+Status:  implemented (M1 to M5 done 2026-12-16)
 Version: 3.6.0
 Prefix:  DOCTOR-
 
@@ -262,13 +262,49 @@ Each incident of section 1 is a fault with its real message in `docs/troubleshoo
 ## 7. Milestones
 
 1. M1, harness: `tests/JT/DOCTOR/` with the sandbox, the fake installers and faults for every `kept` check; the
-   coverage test lists what is missing. Bugs found here are fixed first.
+   coverage test lists what is missing. Bugs found here are fixed first. Done on 2026-12-16: 29 faults over the 30
+   check IDs of `DOCTOR_CHECK_IDS` (`install.ui`, `shell.prompt` and `project.hooks` are in `UNBREAKABLE` until M2
+   and M3); every existing check and repair behaved as documented, no bug found. The R2 contract tests
+   (`JT_DOCTOR_JCCS_Contract.py`) come with M4.
 2. M2, R1: the new R1 repairs (`project.journal`, `project.hooks` rewrite, `global.history` mode, `project.cache`
-   pruning) and the R1 contract tests.
-3. M3, detection: the `new` checks of section 4, the `environment` group, JSON schema 3.
-4. M4, R2: the confirmation flow, `--no-install`, installer selection and the R2 repairs, with the fake installers.
+   pruning) and the R1 contract tests. Done on 2026-12-16: the four repairs, faults `journal_unreadable` (now
+   `auto`), `hook_stale`, `history_read_only` and `cache_too_large`, and `JT_DOCTOR_JCCS_Contract.py` (no terminal,
+   declined answer, failing repair and its log, foreign hook untouched). It found a bug: `doctor` wrote `-wal` and
+   `-shm` files next to the history store (a read-only SQLite connection to a WAL database); its SQLite probes now
+   open the files immutable. `project.hooks` leaves `UNBREAKABLE`; its `rev:` and pre-commit parts stay for M3/M4.
+3. M3, detection: the `new` checks of section 4, the `environment` group, JSON schema 3. Done on 2026-12-16: 17
+   new check IDs (47 in `DOCTOR_CHECK_IDS`), the `environment` group, `level` and `summary.confirm` in the JSON
+   (schema 3), the `addons.path` alias, and 24 more faults (55 in all, `UNBREAKABLE` empty). Deviations:
+   `project.cache` does not report a cache inside an analysed path (the engine never analyses the cache directory);
+   `integrations.notify` warns only when the project sets `[watch] notify = true` (a machine without a desktop
+   session would warn on every run); `environment.terminal` is `skipped` when the output is not a terminal (CI);
+   `level` is `auto` or `hint` until M4 adds `confirm`; `doctor --only addons` no longer gives `addons.path`
+   (`--only environment` does). Run on a real machine, `addons.<name>.copies` counted a venv's `lib64` link to `lib` as
+   a second copy; places are now compared resolved (`contract_addon_copies_through_links`).
+4. M4, R2: the confirmation flow, `--no-install`, installer selection and the R2 repairs, with the fake installers. Done
+   on 2026-12-16: `Repair.level`, the `confirm` flow of `handler.py:_repair` (one question each, never `-y`,
+   `needs a terminal` without one, `not offered` with `--no-install`), `run_command` (`DOCTOR_INSTALL_TIMEOUT`, 300 s),
+   the R2 repairs of sections 4.1, 4.4 and 4.7 (`repairs.set_config_schema`, `repairs.set_precommit_rev`), 13 faults at
+   `confirm` (four new: `pipx_bad_interpreter`, `checkout_launcher_shadow`, `installed_addon_manifest_invalid`,
+   `installed_addon_api_newer`; 59 in all), the coverage of `confirm` repairs, two contract tests
+   (`contract_confirm_needs_an_answer`, `contract_installer_failure_reported`), and the System tab of `jccs ui` names a
+   `confirm` repair in the detail (its Repair runs `--fix -y --no-install`). Deviations: the `pip uninstall --user` of a
+   shadowing copy stays R3 (the fix line names it; removing a package of another installer is not reversible by
+   `doctor`); `pipx inject` gets no JCCS pin, and `uv tool install` adds a package with `--force --with`; the output of
+   an installer goes to standard error, the log keeps the action and the reason of a failure; an installer that finds
+   the package already installed may change nothing (LIMIT in `devs/docs/sources/setup.md`).
 5. M5, matrix and docs: the opt-in install matrix, `docs/guides/doctor.md`, `docs/troubleshooting.md` (one entry per
-   incident), `devs/docs/sources/setup.md`, CHANGELOG.
+   incident), `devs/docs/sources/setup.md`, CHANGELOG. Done on 2026-12-16: `JT_DOCTOR_JCCS_Install.py` and
+   `make tests-doctor-install` (checkout, pipx, uv tool, pip venv, pip `--user`, all offline; the pipx case runs the
+   real `pipx reinstall` through `doctor --fix` on a pseudo-terminal), the replays `hook_blocks_commits` (status `ok`, a
+   LIMIT) and `history_sidecars_read_only`, and seven troubleshooting entries. The matrix and the replays found four
+   bugs, fixed: `detect_install` read a moved `PIPX_HOME` or `UV_TOOL_DIR` as `pip` (it now reads the metadata file of
+   pipx and the receipt of uv); `global.history` and its repair ignored the `-wal` and `-shm` files SQLite had created
+   read-only, so `doctor` said `ok` while every run failed to record; a missing dependency module stopped every command
+   with an internal error, `doctor` included (now `the Python module '<name>' is missing`, exit `4`, with the reinstall
+   hint); the reason of a failed installer was a wrapped path (now its last line naming an error). Deviation:
+   `pipx_no_preinstall` has no fault (it needs the metadata of an older pipx); its troubleshooting entry gives the real
+   fix.
 
 Effort: about 8 working days (M1 2, M2 1, M3 2, M4 2, M5 1).
 
@@ -285,7 +321,7 @@ Effort: about 8 working days (M1 2, M2 1, M3 2, M4 2, M5 1).
 | `DOCTOR-07` | `environment` group | New group; `addons.path` becomes `environment.addons`, alias kept one minor version                                      | accepted |
 | `DOCTOR-08` | JSON                | `level` per check, `summary.confirm`; `DOCTOR_SCHEMA_VERSION` 3                                                          | accepted |
 | `DOCTOR-09` | Fault catalogue     | `tests/JT/DOCTOR/`, one fault per broken state, four-step test, coverage test                                            | accepted |
-| `DOCTOR-10` | Install matrix      | Opt-in group, five install methods, out of `make tests`                                                                  | accepted |
+| `DOCTOR-10` | Install matrix      | Opt-in group, five install methods, out of `make tests`, run by the Tests workflow                                       | accepted |
 | `DOCTOR-11` | pre-commit `rev:`   | R2, not R1: `.pre-commit-config.yaml` is a committed file (answer of 2026-12-16)                                         | accepted |
 | `DOCTOR-12` | Hook languages      | `project.hook_languages` compares the config languages with the tracked files, never runs a check (answer of 2026-12-16) | accepted |
 | `DOCTOR-13` | Config schema       | `project.schema` upgrades an older `jccs.ini` in R2, with a backup; a newer one is R3 (answer of 2026-12-16)             | accepted |
@@ -298,8 +334,10 @@ INVARIANT: `-y` never runs an installer (`JT_DOCTOR_JCCS_Contract`).
 INVARIANT: every check ID has a fault, every R1 and R2 check a repaired fault (`JT_DOCTOR_JCCS_Coverage`).
 INVARIANT: `doctor --fix` twice repairs nothing the second time.
 LIMIT:     doctor runs in the Python of the `jccs` that starts it: when that install is broken beyond starting
-           (missing `.venv`, bad interpreter), only another install or the launcher's own message can report it.
-LIMIT:     R2 installers need the network; the fault tests use fake installers, the install matrix is opt-in.
+           (missing `.venv`, bad interpreter, a missing dependency module), only another install, the launcher's own
+           message or the missing-module error of `main` (M5) can report it.
+LIMIT:     R2 installers need the network; the fault tests use fake installers, the install matrix (out of
+           `make tests`, run by the Tests workflow) installs offline from the uv cache.
 LIMIT:     `project.hook_languages` compares languages only: a hook whose rules do not fit the code of a checked
            language (the 3.5.0 release case) shows `ok`; `jccs check` on the repository tells it.
 TODO:      a `jccs doctor` entry point that does not need the JCCS Python (a shell script in `bin/`), for the first

@@ -133,7 +133,8 @@ question is shown as output and the input field under it sends lines to `JobInpu
 
 | Kind                         | Cancel                                                                                         |
 |------------------------------|------------------------------------------------------------------------------------------------|
-| `check`, `read`, `export`    | Result dropped (generation, plan 17 UI-05); the thread ends on its own                         |
+| `check`                      | Result dropped (generation, plan 17 UI-05); since 3.6.0 the check stops at its next file       |
+| `read`, `export`             | Result dropped; the thread ends on its own                                                     |
 | `fix` (interactive)          | `q` semantics: accepted fixes are kept; no cancel during the write itself                      |
 | `write` kinds                | Not cancellable once started; `Cancel` removes a queued job                                    |
 | `live`                       | Stops polling; a running check run ends and is shown                                            |
@@ -172,10 +173,10 @@ change, as plan 17 UI-08 did for rule settings (UIJ-07).
 
 ```text
 +- Jobs ------------------------------------------------------------------------------- J close -+
-| #  State      Kind      Title                       Started   Time    Result                     |
-|>7  running    selftest  Self-test                   10:14:02  0:21    [312/549]                  |
-| 6  done       check     Check                       10:13:58  0.4 s   FAILED 12                  |
-| 5  failed     export    Export sarif:jccs.sarif     10:12:40  0.1 s   permission denied          |
+|    #  State      Kind      Title                    Started   Time    Result                     |
+|>✕  7  running    selftest  Self-test                10:14:02  0:21    [312/549]                  |
+| ✕  6  done       check     Check                    10:13:58  0.4 s   FAILED 12                  |
+| ✕  5  failed     export    Export sarif:jccs.sarif  10:12:40  0.1 s   permission denied          |
 +------------------------------------------------------------------------------------------------+
 | log of #7 (tail, follows)                                                                       |
 | [311/549] PASS  jartest/APPLICATION/Watch/watch_refusals  (1.2 s)                              |
@@ -184,6 +185,8 @@ change, as plan 17 UI-08 did for rule settings (UIJ-07).
 +------------------------------------------------------------------------------------------------+
 ```
 
+- Each row starts with a stop button (`✕`, `x` in ASCII), bold when a click stops the job (queued, or running and
+  not a write), dim otherwise; one click cancels the job like `c` (3.6.0). A click on a dim button only says why.
 - Finished jobs are kept for the session (last 100). Rerun (`t`) builds the same job from its argv. The panel keys
   never reuse a global key (`R` is the Run panel) nor a list key (`x` clears filters) (UIN-02).
 
@@ -206,7 +209,8 @@ INVARIANT: a job and the command line with the same argv give the same exit code
            (`JT_UI_JCCS_Parity`).
 INVARIANT: no two write jobs run at once, and no check reads a file while a write job writes it.
 INVARIANT: the UI never runs a shell (`/bin/sh`), except the live-mode hook the user typed (plan 05).
-LIMIT:     a thread job cannot be killed; a cancelled check keeps a core busy until it ends (plan 17).
+LIMIT:     a thread job cannot be killed: it stops at its safe points only (a check at its next file since 3.6.0;
+           an export or a read when it ends; a running write never).
 LIMIT:     child jobs start a new interpreter (about 150 ms).
 
 ## 14. Open questions

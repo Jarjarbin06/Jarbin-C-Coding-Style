@@ -379,7 +379,8 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
     """
         Translate the engine flags of `check` into check options. The result cache is off with `--no-cache`, and
         under `--ci` unless `--cache` names a directory (plan 09, section 6). `--parallel` sets the worker count (None
-        for auto); a `--stdin` buffer always runs in one process (plan 26, section 5.1).
+        for auto); a `--stdin` buffer always runs in one process (plan 26, section 5.1). `--timeout` sets the time
+        budget of the run (IDEAS 1.2).
 
         Parameters
         ----------
@@ -445,6 +446,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         parallel=1 if buffer is not None else flags["parallel"].value,
         services=services,
         no_suppressions=flags["no_suppressions"].is_called,
+        timeout=float(flags["timeout"].value) if flags["timeout"].is_called else None,
     )
 
 
@@ -640,7 +642,7 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
         warnings.append(f"addons are disabled ({report.languages.reason}): the files of the addon(s) {names} are not checked")
     for rule_id in sorted(report.catalog.left_out):
         warnings.append(f"custom rule {rule_id} needs an addon that is not loaded; left out")
-    if not report.result.files_analyzed:
+    if not report.result.files_analyzed and report.exit_code is not ExitCode.TIMEOUT:
         warnings.append(f"no file to analyse under '{report.root}' (check the include/exclude settings and .gitignore)")
     for warning in warnings:
         services.stderr.write(f"jccs: warning: {warning}\n")
@@ -1071,7 +1073,7 @@ def run_check(arguments: ParsedArguments, services: Services,
         Returns
         ----------
         ExitCode
-            OK, FINDINGS (unless --exit-zero) or INTERNAL when a check crashed.
+            OK, FINDINGS (unless --exit-zero), INTERNAL when a check crashed, or TIMEOUT when --timeout cut the run.
 
         Raises
         ----------

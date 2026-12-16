@@ -32,6 +32,7 @@ from sources.constants import (
 from sources.services import Services
 from sources.diagnostics.model import Diagnostic
 from sources.diagnostics.suppression import build_context
+from sources.engine.budget import RunBudget
 from sources.engine.forecast import RunForecast, estimate_run
 from sources.engine.progress import CheckProgress, StepCallback
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
@@ -112,6 +113,9 @@ class CheckOptions:
         no_suppressions : bool
             `--no-suppressions`: directives are read but none is honoured, and no hygiene diagnostic (plan 25,
             section 7.4).
+        timeout : float | None
+            `--timeout`: seconds the run may take from the start of `check_project` (`budget.RunBudget`, IDEAS 1.2);
+            None for no budget.
     """
 
     targets: tuple[Path, ...] = ()
@@ -135,6 +139,7 @@ class CheckOptions:
     on_progress: Callable[[CheckProgress], None] | None = None
     parallel: int | None = None
     no_suppressions: bool = False
+    timeout: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -916,7 +921,7 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
                        project_files)
 
 
-def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None) -> tuple[ProjectContext, CachedProject | None]:
+def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None, stop: Callable[[], bool] | None = None) -> tuple[ProjectContext, CachedProject | None]:
     """
         Project context of a prepared run: from the result cache when there is one (unchanged files reuse their
         names and facts), else built from the files.
@@ -929,6 +934,8 @@ def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None
             The open result cache, or None.
         step : StepCallback | None
             Progress callback, or None.
+        stop : Callable[[], bool] | None
+            Asked before each file to lex or parse (`RunBudget.expired` of `--timeout`), or None.
 
         Returns
         ----------
@@ -936,7 +943,7 @@ def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None
             The project, and its cached form (None without cache).
     """
     context: dict[str, Any] = {"languages": prepared.registry, "checked": prepared.languages.checked, "file_kinds": prepared.config.files,
-                               "addon_settings": prepared.config.addon_settings, "project_files": prepared.project_files, "progress": step}
+                               "addon_settings": prepared.config.addon_settings, "project_files": prepared.project_files, "progress": step, "stop": stop}
     cached: CachedProject | None = load_project(prepared.contents, root=str(prepared.root), skipped=prepared.skipped, store=store, **context) if store is not None else None
     project: ProjectContext = cached.project if cached is not None else build_project_context(prepared.contents, root=str(prepared.root), skipped=prepared.skipped,
                                                                                              **context)
@@ -1067,6 +1074,7 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
             The project cannot be read or `.JCCS` cannot be created.
     """
     settings: CheckOptions = options or CheckOptions()
+    budget: RunBudget | None = RunBudget(settings.timeout) if settings.timeout is not None else None
     watch: _Stopwatch = _Stopwatch()
     prepared: PreparedRun = prepare_run(start, settings, watch)
     root: Path = prepared.root
@@ -1100,16 +1108,16 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         if settings.on_progress is not None:
             report_step: Callable[[CheckProgress], None] = settings.on_progress
             step = lambda name, done, total: report_step(CheckProgress(name, done, total))  # noqa: E731
-        project, cached = project_context(prepared, store, step)
+        project, cached = project_context(prepared, store, step, budget.expired if budget is not None else None)
         watch.lap("analyze")
         analysed: list[str] = _analysed_files(root, project.files, settings, prepared.include, buffered)
         on_file: Callable[[Sequence[str]], None] | None = _checking_progress(step, project, analysed) if step is not None else None
         result: RunResult
         hits: int = 0
         if store is not None and cached is not None:
-            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild)
+            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild, budget)
         else:
-            result = run_plan(plan, project, analysed, on_file, workers, rebuild)
+            result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget)
     finally:
         if store is not None:
             store.close()
@@ -1121,6 +1129,7 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     fail_on: SeverityLevel = settings.fail_on or config.fail_on
     max_errors: int = config.max_errors if settings.max_errors is None else settings.max_errors
     strict: bool = config.strict_heuristics if settings.strict_heuristics is None else settings.strict_heuristics
-    outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict, limits=config.limits)
+    outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict, limits=config.limits,
+                                        timeout=budget.reason() if budget is not None and budget.cut else None)
     return CheckReport(root, config, prepared.catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases), cache=statistics,
                        addons=prepared.addons, languages=languages, unchecked_files=MappingProxyType(_unchecked_files(prepared.paths, languages)), workers=workers)

@@ -389,7 +389,7 @@ def JT_system_doctor_groups_offline_and_refusals() -> None:
             await show_tab(app, pilot, "system", "doctor")
             await pilot.pause()
             view: Any = _system(app).view("doctor")
-            for group in ("install", "global", "integrations", "addons"):
+            for group in ("install", "environment", "global", "integrations", "addons"):
                 view.query_one(f"#doctor-group-{group}").value = False
             view.query_one("#doctor-tree").focus()
             await pilot.press("o")
@@ -419,7 +419,7 @@ def JT_system_doctor_groups_offline_and_refusals() -> None:
 def JT_system_doctor_repair_and_export() -> None:
     """
         A corrupt history store is a doctor error: System is marked, `f` asks a confirmation listing the repair, the
-        repair runs `doctor --fix -y` in the write group, moves the file aside, logs it and clears the mark; `X`
+        repair runs `doctor --fix -y --no-install` in the write group, moves the file aside, logs it and clears the mark; `X`
         writes the `doctor --json` object (ui/09 sections 3.3, 3.4).
 
         Returns
@@ -444,7 +444,7 @@ def JT_system_doctor_repair_and_export() -> None:
             await pilot.press("f")
             await pilot.pause()
             modal: str = type(app.screen).__name__
-            body: str = "\n".join(screen_text(app))
+            body: str = app.screen._body
             await pilot.press("enter")
             await wait_for(pilot, lambda: view.last is not None and view.last.fix, 20)
             await wait_idle(app, pilot)
@@ -464,14 +464,38 @@ def JT_system_doctor_repair_and_export() -> None:
         marked, modal, body, fix_job, repairs, after, export = run_pilot(app, scenario)
         Assertion(marked[0] and marked[1] and marked[2].endswith("•"), f"mark {marked}")
         Assertion.eq(modal, "ConfirmModal", "confirmation")
-        Assertion("move" in body and "never deleted" in body, f"confirmation body {body}")
-        Assertion(fix_job.group is LockGroup.WRITE and fix_job.argv[-2:] == ("--fix", "-y"), f"repair job {fix_job.argv}")
+        Assertion("move" in body and "never deleted" in body and "in a terminal" in body, f"confirmation body {body}")
+        Assertion(fix_job.group is LockGroup.WRITE and fix_job.argv[-3:] == ("--fix", "-y", "--no-install"), f"repair job {fix_job.argv}")
         Assertion(not store.exists() or store.read_bytes()[:16] == b"SQLite format 3\x00", "store not moved aside")
         Assertion("done" in repairs and "doctor-" in repairs, f"repairs box {repairs}")
         Assertion.eq(after, (False, False), "mark kept after the repair")
         document: dict[str, Any] = json.loads(export.read_text(encoding="utf-8"))
         Assertion(document["schema_version"] >= 1 and document["repairs"] and document["summary"]["error"] == 0, "export")
         Assertion(copied and json.loads(copied[-1])["offline"] is True, "support report")
+
+
+def JT_system_doctor_detail_levels() -> None:
+    """
+        The detail of a result names its repair by level: `f` for an `auto` repair, `jccs doctor --fix` in a terminal
+        for a `confirm` one, nothing for a hint (plan 29, section 5).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import DOCTOR_LEVEL_CONFIRM
+    from sources.enums import DoctorGroup, DoctorStatus
+    from sources.setup.doctor import CheckResult, Repair
+    from sources.ui.tabs.system.doctor import detail_lines
+
+    def lines(level: str | None) -> list[str]:
+        repair: Repair | None = None if level is None else Repair("run uv sync", lambda: None, level=level)
+        return detail_lines(CheckResult("install.dependencies", DoctorGroup.INSTALL, DoctorStatus.ERROR, "textual missing", "uv sync", repair=repair))
+
+    Assertion("Repairable (f): run uv sync" in lines("auto"), f"auto: {lines('auto')}")
+    Assertion("Repairable in a terminal (jccs doctor --fix asks first): run uv sync" in lines(DOCTOR_LEVEL_CONFIRM), f"confirm: {lines(DOCTOR_LEVEL_CONFIRM)}")
+    Assertion(not any(line.startswith("Repairable") for line in lines(None)), f"hint: {lines(None)}")
 
 
 def JT_system_run_doctor_from_error() -> None:

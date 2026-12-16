@@ -12,6 +12,7 @@ shell commands and reads JUnit reports.
 - [Run the check](#run-the-check)
 - [Cache results between jobs](#cache-results-between-jobs)
 - [Use several cores](#use-several-cores)
+- [Bound the time of the check](#bound-the-time-of-the-check)
 - [Gate on the score](#gate-on-the-score)
 - [Jenkins](#jenkins)
 - [Other services](#other-services)
@@ -31,13 +32,14 @@ files and configuration, the reports of two `--ci` runs are byte-identical.
 
 | Exit code | Meaning                                    |
 |----------:|--------------------------------------------|
-| `0`       | No failing finding                         |
-| `84`      | Findings at or above the threshold         |
-| `1`       | A check or **JCCS** crashed                |
-| `2`       | Bad command line                           |
-| `3`       | Invalid configuration or rule file         |
-| `4`       | Environment problem (git, network, files)  |
-| `130`     | Interrupted (<kbd>Ctrl</kbd>+<kbd>C</kbd>) |
+|       `0` | No failing finding                         |
+|      `84` | Findings at or above the threshold         |
+|       `1` | A check or **JCCS** crashed                |
+|       `2` | Bad command line                           |
+|       `3` | Invalid configuration or rule file         |
+|       `4` | Environment problem (git, network, files)  |
+|       `5` | Time budget of `--timeout` exceeded        |
+|     `130` | Interrupted (<kbd>Ctrl</kbd>+<kbd>C</kbd>) |
 
 [`--exit-zero`](../reference/cli/check.md#--exit-zero) turns exit code `84` into `0` for report-only stages. It never
 hides the other exit codes.
@@ -58,13 +60,13 @@ jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3
 The job needs **Python** 3.12, **pipx**, `git`, and access to **PyPI**.
 
 ```bash
-pipx install "jarbin-c-coding-style==3.5.1"
+pipx install "jarbin-c-coding-style==3.6.0"
 export PATH="$HOME/.local/bin:$PATH"
 jccs info --check-env
 ```
 
-Replace `3.5.1` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
-the `python:3.12` image, `pip install "jarbin-c-coding-style==3.5.1"` works too. `jccs info --check-env` exits with
+Replace `3.6.0` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
+the `python:3.12` image, `pip install "jarbin-c-coding-style==3.6.0"` works too. `jccs info --check-env` exits with
 exit code `4` when **Python**, a dependency or `git` is wrong, so a broken install fails the job before the check.
 
 ## Run the check
@@ -119,6 +121,20 @@ Since 3.3.0, `jccs check` checks a large project in several worker processes, on
   ```bash
   jccs check --ci -p 1 --report json:jccs.json
   ```
+
+## Bound the time of the check
+
+Since 3.6.0, `--timeout <seconds>` stops the check once it has taken that long, so that a slow file (huge generated
+code, deep macros) cannot hold the job until the runner kills it without a report:
+
+```bash
+jccs check --ci --timeout 300 --report junit:jccs-junit.xml --report json:jccs.json
+```
+
+The files left get one `jccs/timeout` line each, the findings of the files checked are kept in every report, and the
+exit code is `5`, which `--exit-zero` keeps. The JSON report says `"status": "timeout"`. A file in progress is never
+interrupted: the check can end a little after its budget. `--timeout` cannot be combined with `--fix`. See
+[Time budget exceeded](../troubleshooting.md#time-budget-exceeded).
 
 ## Gate on the score
 

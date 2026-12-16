@@ -37,6 +37,7 @@ the worker results) import `sources/cache/`. See section 7 for the current excep
 | `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                             |
 | `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1) |
 | `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                  |
+| `budget.py`      | `RunBudget` (`expired`, `leave`, `reason`, `diagnostics`): the time budget of `check --timeout` (section 3.5.2)                                                                    |
 
 ## 3. Data flow
 
@@ -114,7 +115,8 @@ catalog is loaded),
 `cache_directory` (the `--cache` directory, replacing `[jccs] cache_dir`), `no_addons` (`--no-addons`) and `services`
 (the `Services` whose `env` and `candidates` find the addons; None: the process), `on_forecast` (called once
 with a `RunForecast` after the files are loaded and the cache is opened, before the project context is built; never
-with a `buffer`) and `parallel` (`--parallel`: None for auto, 1 for serial, N workers; section 3.5.1).
+with a `buffer`), `parallel` (`--parallel`: None for auto, 1 for serial, N workers; section 3.5.1) and `timeout`
+(`--timeout`: seconds, or None; section 3.5.2).
 
 `CheckReport` bundles the root, config, catalog, plan, project context, result, outcome, thresholds, timing,
 `cache` (`sources/engine/incremental.py:CacheStatistics`, section 3.8), `addons` (the `AddonSet`, `EMPTY_ADDONS`
@@ -406,6 +408,26 @@ Diagnostics whose `data` the codec refuses come back as the `Diagnostic` with re
 Measured on the 1642-file benchmark corpus (`scripts/bench_check.py`, 12 logical CPUs, 4 P-cores with HT and 4
 E-cores): 27.9 s serial, 10.6 s with 4 workers, 8.2 s with 12 (auto); same digest.
 
+### 3.5.2 Time budget
+
+`check --timeout <seconds>` (3.6.0, IDEAS 1.2) gives `CheckOptions.timeout`; `check_project` starts a
+`budget.RunBudget` before `prepare_run`, so the budget counts the whole run. Nothing interrupts a file: the run asks
+`RunBudget.expired()` between files, and once it answers True (and from then on), it stops:
+
+| Point                                                   | Once the budget is spent                                                       |
+|---------------------------------------------------------|--------------------------------------------------------------------------------|
+| `build_project_context(stop=)`, `load_project(stop=)`   | The C/H files left are neither lexed nor parsed (no facts); nothing is checked |
+| `execute_plan`, serial loop                             | `RunBudget.leave` records the files left; they get no diagnostic here          |
+| `pool.run_pool`, after each batch                       | The batches not started are cancelled and left; the running ones finish        |
+| `execute_plan`, before the checks spanning the file set | They do not run (the run is cut even when no file is left)                     |
+| `incremental.run_with_cache`, before the fresh checks   | They do not run; a miss left is never stored                                   |
+
+`run_plan` and `run_with_cache` add `RunBudget.diagnostics()`, one `jccs/timeout` (`TIMEOUT_CODE`, `info`, in
+`NEVER_COUNTED_CODES`) per file left, before `finish_diagnostics`; `files_analyzed` leaves them out, and their
+directives are not read. `RunBudget.cut` makes `describe_outcome(timeout=RunBudget.reason())` return exit `5`
+(section 3.6). The files served by the cache are never left: they cost nothing. The pool cancels every pending batch
+before it waits for the running ones: waiting first would let the executor start the pending ones meanwhile.
+
 ### 3.6 Outcome
 
 `sources/engine/outcome.py:counts_toward_failure` decides whether a diagnostic counts: severity at or above
@@ -428,6 +450,10 @@ review items are counted, the reason adds `(including N heuristic review item(s)
    `LimitsVerdict.summary()` is `fatal 0/0, major 5/0, minor 12/3` (findings/tolerated, most severe first).
 4. The exit code is `84` when the count exceeds `max_errors` or the verdict did not pass; a crash still gives `1`.
    `Outcome.limits` keeps the verdict for the outputs.
+
+`describe_outcome(..., timeout=)` (section 3.5.2): with a reason, the exit code is `5` (`ExitCode.TIMEOUT`) whatever
+the count and the limits, with the reason `<budget reason>; N finding(s) >= <fail_on> in the files analysed`; a crash
+still gives `1`, its reason followed by the budget one.
 
 Helpers shared by the outputs (outputs.md §6) and `check` (subcommands.md §4.1):
 
@@ -615,6 +641,7 @@ Rules and primitives are added in `sources/rules/` without touching the engine (
 | `1`  | `describe_outcome`: a check crashed, or a frontend raised on a file                  |
 | `3`  | `ProjectConfigError` from config loading or `build_plan`                             |
 | `4`  | `ProjectEnvironmentError`: missing start directory, unreadable project, outside root |
+| `5`  | `describe_outcome`: the `--timeout` budget cut the run (section 3.5.2)               |
 | `84` | `describe_outcome`: counted diagnostics above `max_errors`, or a `[limits]` exceeded |
 
 ## 7. Invariants and limits
@@ -684,7 +711,11 @@ LIMIT:     `check_project` loads the built-in catalog a second time only to writ
 (`api.py:_builtin_rules`, iterated by `ensure_project_directory` only then).
 HACK:      `examples.py` imports `sources/fixers/engine.py`, outside the engine's allowed dependencies (plan 01), to
 verify the fixes of rule examples.
-TODO:      `--timeout` and `--baseline` are refused before reaching the engine (plan 02).
+TODO:      `--baseline` is refused before reaching the engine (plan 02).
+LIMIT:     the budget is asked between files only: one slow file, or the batches running in a pool, can make the run
+           end after its budget (`budget.py`, `JT_ENGINE_JCCS_Budget`).
+INVARIANT: with a budget, every file to analyse is analysed or left, never both, and each file left has exactly one
+           diagnostic, its `jccs/timeout` (`JT_ENGINE_JCCS_Budget:JT_budget_pool_cut`).
 INVARIANT: a run with a process pool gives the same report as a serial run: diagnostics, order, data, fingerprints,
            counters and exit code, whatever the completion order of the batches (`pool.py:_merge`,
            `JT_ENGINE_JCCS_Pool`, `scripts/bench_check.py` digests).

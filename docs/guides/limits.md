@@ -38,7 +38,7 @@ with every severity counted, whatever `fail_on`:
 
 - manual review items never count;
 - heuristic review items count only with `strict_heuristics = true` or `--strict`;
-- `jccs/file-skipped` and `jccs/fix-rejected` never count.
+- `jccs/file-skipped`, `jccs/fix-rejected` and `jccs/timeout` never count.
 
 `--min-severity` only hides results: hidden findings are still counted. `--exit-zero` still turns `84` into `0`, and a
 crashed check still gives exit code `1`.

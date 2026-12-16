@@ -58,19 +58,20 @@ The end column is the column just after the span (exclusive), as in SARIF.
 
 Internal codes:
 
-| Constant              | Code                  | Emitted by                                                                  |
-|-----------------------|-----------------------|-----------------------------------------------------------------------------|
-| `INTERNAL_ERROR_CODE` | `jccs/internal-error` | `sources/engine/runner.py` when a check crashes (exit `1`)                  |
-| `ANALYSIS_ERROR_CODE` | `jccs/analysis-error` | `sources/engine/runner.py`, once per file whose frontend raised (exit `1`)  |
-| `SYNTAX_ERROR_CODE`   | `jccs/syntax-error`   | `sources/engine/runner.py`, once per partially parsed file                  |
-| `ENCODING_CODE`       | `jccs/encoding`       | `sources/engine/runner.py`, for invalid UTF-8                               |
-| `FILE_SKIPPED_CODE`   | `jccs/file-skipped`   | `sources/engine/runner.py`, for files not loaded                            |
-| `FIX_REJECTED_CODE`   | `jccs/fix-rejected`   | `sources/subcommands/check/fixing.py:_rejected`                             |
-| `INVALID_SUPPRESSION_CODE` | `jccs/invalid-suppression` | `suppression.py:apply_suppressions`, `minor`                      |
-| `UNUSED_SUPPRESSION_CODE`  | `jccs/unused-suppression`  | `suppression.py:apply_suppressions`, `[suppressions] unused`      |
-| `IGNORED_SUPPRESSION_CODE` | `jccs/ignored-suppression` | `suppression.py:apply_suppressions`, `info`                       |
+| Constant                   | Code                       | Emitted by                                                                           |
+|----------------------------|----------------------------|--------------------------------------------------------------------------------------|
+| `INTERNAL_ERROR_CODE`      | `jccs/internal-error`      | `sources/engine/runner.py` when a check crashes (exit `1`)                           |
+| `ANALYSIS_ERROR_CODE`      | `jccs/analysis-error`      | `sources/engine/runner.py`, once per file whose frontend raised (exit `1`)           |
+| `SYNTAX_ERROR_CODE`        | `jccs/syntax-error`        | `sources/engine/runner.py`, once per partially parsed file                           |
+| `ENCODING_CODE`            | `jccs/encoding`            | `sources/engine/runner.py`, for invalid UTF-8                                        |
+| `FILE_SKIPPED_CODE`        | `jccs/file-skipped`        | `sources/engine/runner.py`, for files not loaded                                     |
+| `FIX_REJECTED_CODE`        | `jccs/fix-rejected`        | `sources/subcommands/check/fixing.py:_rejected`                                      |
+| `TIMEOUT_CODE`             | `jccs/timeout`             | `sources/engine/budget.py:RunBudget.diagnostics`, per file a cut run left (exit `5`) |
+| `INVALID_SUPPRESSION_CODE` | `jccs/invalid-suppression` | `suppression.py:apply_suppressions`, `minor`                                         |
+| `UNUSED_SUPPRESSION_CODE`  | `jccs/unused-suppression`  | `suppression.py:apply_suppressions`, `[suppressions] unused`                         |
+| `IGNORED_SUPPRESSION_CODE` | `jccs/ignored-suppression` | `suppression.py:apply_suppressions`, `info`                                          |
 
-`NEVER_COUNTED_CODES` (`file-skipped`, `fix-rejected`, `ignored-suppression`) are excluded from the failure count whatever the threshold
+`NEVER_COUNTED_CODES` (`file-skipped`, `fix-rejected`, `ignored-suppression`, `timeout`) are excluded from the failure count whatever the threshold
 (`sources/engine/outcome.py:counts_toward_failure`). `CRASH_CODES` (`internal-error`, `analysis-error`) make the run
 exit `1` and keep its results out of the cache.
 

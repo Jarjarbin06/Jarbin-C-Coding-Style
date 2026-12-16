@@ -652,3 +652,41 @@ def _loads(text: str | None) -> Any:
         return json.loads(text)
     except ValueError:
         return None
+
+
+def compact_database(path: Path) -> None:
+    """
+        Prune and compact a result cache in place (`jccs doctor --fix`, plan 29, `project.cache`): the least recently
+        used rows beyond `CACHE_ROW_SIZES` go, and `VACUUM` returns the free pages to the file system (a database
+        written before incremental vacuum keeps them forever).
+
+        Parameters
+        ----------
+        path : Path
+            The cache database.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        OSError
+            The database cannot be opened or written (`sqlite3.Error` is raised as `OSError`).
+    """
+    try:
+        connection: sqlite3.Connection = _connect(path, read_only=False)
+        try:
+            tables: set[str] = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if {"facts", "files"} <= tables:
+                connection.execute("BEGIN IMMEDIATE")
+                for table, size, entries, size_limit in CACHE_ROW_SIZES:
+                    connection.execute(CACHE_PRUNE_STATEMENT.format(table=table, size=size), (entries, size_limit))
+                connection.execute("COMMIT")
+            connection.execute("PRAGMA auto_vacuum = INCREMENTAL")
+            connection.execute("VACUUM")
+        finally:
+            connection.close()
+    except sqlite3.Error as error:
+        raise OSError(f"cannot compact {path}: {error}") from error

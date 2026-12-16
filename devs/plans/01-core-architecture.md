@@ -297,7 +297,7 @@ the global directory never change it.
 | `2`   | `USAGE`            | Invalid command line, refused flag combination                          |
 | `3`   | `CONFIG`           | Invalid config or rule file                                             |
 | `4`   | `ENVIRONMENT`      | Filesystem, git, network, missing dependency                            |
-| `5`   | `TIMEOUT`          | Reserved; unused while `--timeout` is deferred                          |
+| `5`   | `TIMEOUT`          | `check --timeout` budget reached (3.6.0)                                |
 | `10`  | `UPDATE_AVAILABLE` | `update --check` found a newer version (10 to 19: command-specific)     |
 | `84`  | `FINDINGS`         | Coding-style violations found (Epitech convention)                      |
 | `130` | `INTERRUPTED`      | Interrupted by the user                                                 |
@@ -417,7 +417,6 @@ LIMIT:     `outputs` imports `engine` (`sources/outputs/report.py` uses `sources
 `rules` (`sources/rules/definition.py` for SARIF metadata), which section 4.2 forbids.
 LIMIT:     `errors`, `cli/context.py` and `configs/project.py` use the jarbin toolkit directly, not through adapters.
 LIMIT:     the import name `sources` is generic and can clash with another installed top-level package.
-LIMIT:     `ExitCode.TIMEOUT` is defined and never returned.
 LIMIT:     `explain` imports `sources/engine/plan.py` (`build_plan`, `rule_settings`) to show the effective values of a
 project, and `sources/explain/render.py` renders `jccs explain` with `sources/outputs/terminal/style.py`
 (15-explanations.md, EXP-17); it never imports `sources/engine/api.py`.

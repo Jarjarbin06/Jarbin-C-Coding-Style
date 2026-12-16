@@ -123,17 +123,23 @@ Read by `jccs update` only.
 
 Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the update variables above and `PATH`.
 
-| Variable          | Value           | Used for                                                             | Default              |
-|-------------------|-----------------|----------------------------------------------------------------------|----------------------|
-| `SHELL`           | Path of a shell | Your shell: a missing completion file is a `warning` for it only     | Not set              |
-| `XDG_DATA_HOME`   | Directory       | **Bash** completion file `bash-completion/completions/jccs` under it | `$HOME/.local/share` |
-| `XDG_CONFIG_HOME` | Directory       | **fish** completion file and `fish/config.fish` under it             | `$HOME/.config`      |
-| `ZDOTDIR`         | Directory       | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it         | `$HOME`              |
+| Variable                     | Value           | Used for                                                                                | Default              |
+|------------------------------|-----------------|-----------------------------------------------------------------------------------------|----------------------|
+| `SHELL`                      | Path of a shell | Your shell: a missing completion file is a `warning` for it only                        | Not set              |
+| `XDG_DATA_HOME`              | Directory       | **Bash** completion file `bash-completion/completions/jccs` under it                    | `$HOME/.local/share` |
+| `XDG_CONFIG_HOME`            | Directory       | **fish** completion file and `fish/config.fish` under it                                | `$HOME/.config`      |
+| `ZDOTDIR`                    | Directory       | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                            | `$HOME`              |
+| `LC_ALL`, `LC_CTYPE`, `LANG` | Locale          | `environment.encoding`: the first one set must name a UTF-8 character set (since 3.6.0) | Not set              |
+| `TERM`                       | Terminal type   | `environment.terminal`: empty or `dumb` cannot draw `jccs ui` (since 3.6.0)             | Not set              |
 
-- `PATH` tells `install.path` which `jccs` comes first, `install.launchers` every `jccs` on it, and `integrations.git`
-  where `git` is.
+- `PATH` tells `install.path` which `jccs` comes first, `install.launchers`, `install.interpreters` and
+  `install.checkout` every `jccs` on it, and `integrations.git`, `integrations.notify` and `integrations.pre_commit`
+  where `git`, `notify-send` or `gdbus`, and `pre-commit` are.
 - `PIPX_HOME` and `PIPX_BIN_DIR` (default `~/.local/share/pipx` and `~/.local/bin`) tell `install.pipx` where the
-  **pipx** environment of **JCCS** and its `jccs` link are.
+  **pipx** environment of **JCCS** and its `jccs` link are, and `install.pipx_path` which folder must be on `PATH`.
+- `HOME`, `JCCS_GLOBAL_DIR`, `JCCS_ADDON_PATH` and `JCCS_DISABLE_ADDONS` are checked by the `environment` group
+  (since 3.6.0); `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR` tell `integrations.notify` whether a desktop session
+  runs.
 - `jccs doctor` only reads these files: it never edits a shell start-up file. See [Doctor](../guides/doctor.md).
 
 ## Init

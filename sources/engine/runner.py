@@ -13,6 +13,7 @@ from sources.diagnostics.model import Diagnostic, Location
 from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.diagnostics.directives import DirectiveFile
 from sources.diagnostics.suppression import apply_suppressions, file_directives
+from sources.engine.budget import RunBudget
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.enums import Detection, Layer, ReportMode, SeverityLevel
 from sources.rules.primitives.base import CheckRun, Finding
@@ -734,6 +735,7 @@ def execute_plan(
         selection: CheckSelection | None = None,
         workers: int = 1,
         rebuild: Any = None,
+        budget: RunBudget | None = None,
 ) -> tuple[list[Diagnostic], tuple[str, ...], int, int]:
     """
         Run the active checks on the files to analyse, without merging the diagnostics (see `run_plan`). The files
@@ -768,12 +770,17 @@ def execute_plan(
         rebuild : RunSpec | None
             With a pool, the description of the run its `forkserver` workers rebuild (`pool.RunSpec`, plan 26
             section 5.3); None forks workers that inherit the run state.
+        budget : RunBudget | None
+            Time budget of `check --timeout`, asked before each file (each batch with a pool) and before the checks
+            that span the file set: once spent, the files left are recorded in it as not analysed and get no
+            diagnostic here, and the spanning checks do not run.
 
         Returns
         ----------
         tuple[list[Diagnostic], tuple[str, ...], int, int]
-            The raw diagnostics, the files analysed (sorted), the number of checks run on at least one file and the
-            number of checks that crashed plus the files whose analysis raised (plus one when a worker process died).
+            The raw diagnostics, the files analysed (sorted, without the files the budget left), the number of checks
+            run on at least one file and the number of checks that crashed plus the files whose analysis raised (plus
+            one when a worker process died).
     """
     paths: list[str] = sorted(set(targets)) if targets is not None else list(project.files)
     sources: list[SourceFile] = [project.files[path] for path in paths if path in project.files]
@@ -790,13 +797,17 @@ def execute_plan(
     pooled: Any = None
     if workers > 1 and len(sources) > 1 and (per_file or file_diagnostics):
         from sources.engine.pool import loop_spec, run_pool
-        pooled = run_pool(loop, sources, workers, on_file, loop_spec(rebuild, sources, chooser, allowed, file_diagnostics) if rebuild is not None else None)
+        pooled = run_pool(loop, sources, workers, on_file, loop_spec(rebuild, sources, chooser, allowed, file_diagnostics) if rebuild is not None else None,
+                          budget)
         diagnostics.extend(pooled.diagnostics)
         failed = pooled.failed
         ran.update(pooled.ran)
         crashed.update(pooled.crashed)
     else:
-        for source in sources:
+        for position, source in enumerate(sources):
+            if budget is not None and budget.expired():
+                budget.leave(other.path for other in sources[position:])
+                break
             items, ran_here, crashed_here = check_file(loop, source, failures, crashed.__contains__,
                                                        lambda files, path=source.path: tuple(other for other in files if other.path > path and other.path not in failures))
             diagnostics.extend(item for _, item in items)
@@ -804,9 +815,11 @@ def execute_plan(
             crashed.update(crashed_here)
             if on_file is not None:
                 on_file((source.path,))
-    for index, (rule, bound, files) in enumerate(selected):
-        if not spans_files(bound):
-            continue
+    spanning: list[int] = [index for index, (_, bound, _) in enumerate(selected) if spans_files(bound)]
+    if spanning and budget is not None and budget.expired():
+        spanning = []
+    for index in spanning:
+        rule, bound, files = selected[index]
         kept: tuple[SourceFile, ...] = tuple(source for source in files if source.path not in failed)
         if not kept:
             continue
@@ -816,8 +829,11 @@ def execute_plan(
             crashed.add(index)
         diagnostics.extend(produced)
     internal_errors: int = len(crashed)
+    left: Collection[str] = budget.not_analysed if budget is not None else ()
     if file_diagnostics:
         for source in sources:
+            if source.path in left:
+                continue
             error: Diagnostic | None = pooled.analysis_errors.get(source.path) if pooled is not None else None
             if error is None:
                 error = analysis_error_of(project, source, failures)
@@ -827,7 +843,7 @@ def execute_plan(
     if pooled is not None and pooled.broken is not None:
         diagnostics.append(pooled.broken)
         internal_errors += 1
-    return diagnostics, tuple(source.path for source in sources), len(ran), internal_errors
+    return diagnostics, tuple(source.path for source in sources if source.path not in left), len(ran), internal_errors
 
 
 def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic], plan: ActivePlan | None = None, files: Iterable[str] = (),
@@ -867,7 +883,7 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
 
 
 def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] | None = None, on_file: Callable[[Sequence[str]], None] | None = None,
-             workers: int = 1, rebuild: Any = None) -> RunResult:
+             workers: int = 1, rebuild: Any = None, budget: RunBudget | None = None) -> RunResult:
     """
         Run every active check on the files to analyse. Every check receives the whole project context and
         the files it must analyse (filtered by file kind, rule include/exclude and path overrides).
@@ -886,13 +902,17 @@ def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] |
             Worker processes of the per-file part (`execute_plan`); 1 runs serial.
         rebuild : RunSpec | None
             Run the `forkserver` workers rebuild (`execute_plan`); None forks.
+        budget : RunBudget | None
+            Time budget of `check --timeout` (`execute_plan`); each file it left gets one `jccs/timeout` diagnostic.
 
         Returns
         ----------
         RunResult
             Sorted, de-duplicated diagnostics and counters.
     """
-    diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets, on_file=on_file, workers=workers, rebuild=rebuild)
+    diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets, on_file=on_file, workers=workers, rebuild=rebuild, budget=budget)
+    if budget is not None:
+        diagnostics.extend(budget.diagnostics())
     return RunResult.split(finish_diagnostics(project, diagnostics, plan, analysed), analysed, checks_run, internal_errors)
 
 

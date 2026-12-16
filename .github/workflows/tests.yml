@@ -1,4 +1,5 @@
-# Full test gate of every pull request to main: the JCCS suite and the suite of every official addon.
+# `make tests` on every pull request to main: the JCCS suite. The addon suites and the install matrix of `jccs doctor`
+# run in their own workflows (tests-addons.yml, tests-doctor-install.yml), in parallel; each can be cancelled alone.
 # Runs again on each push to the pull request; one failing or erroring test fails the job.
 name: Tests
 
@@ -9,7 +10,7 @@ on:
 
 # A new push to the same pull request cancels the run of the previous push.
 concurrency:
-  group: tests-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -17,7 +18,7 @@ permissions:
 
 jobs:
   tests:
-    name: make tests tests-addons
+    name: make tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -41,4 +42,4 @@ jobs:
         run: uv sync
 
       - name: Run the tests
-        run: make tests tests-addons
+        run: make tests

@@ -92,6 +92,36 @@ def JT_entry_errors() -> None:
     Assertion(code == 0 and "complete -F _jccs jccs" in out, "bash completion not printed")
 
 
+def JT_entry_missing_module() -> None:
+    """
+        A missing module of a dependency is a broken installation (exit 4, hint to reinstall, no traceback hint); a
+        missing module of JCCS itself stays an internal error (exit 1), found by the install matrix of plan 29.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.subcommands.runner as runner_module
+
+    original = runner_module.dispatch
+    for name in ("jarbin_toolkit_time", "sources.rules.gone"):
+        def dispatch(*_: object, missing: str = name) -> int:
+            raise ModuleNotFoundError(f"No module named '{missing}'", name=missing)
+
+        runner_module.dispatch = dispatch
+        try:
+            code, _, err = run_main(["--version"])
+        finally:
+            runner_module.dispatch = original
+        if name.startswith("sources"):
+            Assertion(code == 1 and "internal error: ModuleNotFoundError" in err, f"own module: {err}")
+        else:
+            Assertion.eq((code, err.splitlines()), (4, ["jccs: error: the Python module 'jarbin_toolkit_time' is missing: this installation of JCCS is incomplete.",
+                                                         "hint: Reinstall JCCS with its installer (pipx reinstall jarbin-c-coding-style, or uv sync in a checkout), then run jccs doctor."]),
+                         "dependency module")
+
+
 def JT_entry_paths() -> None:
     """
         --paths prints the directories JCCS uses for the project of the working directory.

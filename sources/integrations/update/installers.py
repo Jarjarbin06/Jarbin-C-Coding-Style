@@ -19,7 +19,9 @@ from sources.constants import (
     INSTALLER_UV,
     METHOD_GIT,
     METHOD_RELEASE,
+    PIPX_METADATA_FILE,
     UI_EXTRA_MODULE,
+    UV_TOOL_RECEIPT_FILE,
 )
 from sources.errors.environment import ProjectEnvironmentError
 from sources.integrations.git.repository import run_git
@@ -177,7 +179,9 @@ def detect_install(
 ) -> InstallTarget:
     """
         Install method of the running JCCS (build_info source, plan 12) and, for PyPI, the installer that owns
-        it (pipx venv, uv tool, or a virtual environment for pip).
+        it (pipx venv, uv tool, or a virtual environment for pip). pipx and uv are known by the file they write in their
+        environment (`PIPX_METADATA_FILE`, `UV_TOOL_RECEIPT_FILE`), else by their default folder names, so that a moved
+        `PIPX_HOME` or `UV_TOOL_DIR` is still recognised.
 
         Parameters
         ----------
@@ -203,9 +207,9 @@ def detect_install(
         return InstallTarget(METHOD_GIT, None, root)
     if source == METHOD_PYPI:
         parts: tuple[str, ...] = Path(prefix).parts
-        if any(parts[index:index + 2] == ("pipx", "venvs") for index in range(len(parts))):
+        if (Path(prefix) / PIPX_METADATA_FILE).is_file() or any(parts[index:index + 2] == ("pipx", "venvs") for index in range(len(parts))):
             return InstallTarget(METHOD_PYPI, INSTALLER_PIPX, Path(prefix))
-        if any(parts[index:index + 2] == ("uv", "tools") for index in range(len(parts))):
+        if (Path(prefix) / UV_TOOL_RECEIPT_FILE).is_file() or any(parts[index:index + 2] == ("uv", "tools") for index in range(len(parts))):
             return InstallTarget(METHOD_PYPI, INSTALLER_UV, Path(prefix))
         if prefix != base_prefix:
             return InstallTarget(METHOD_PYPI, INSTALLER_PIP, Path(prefix))

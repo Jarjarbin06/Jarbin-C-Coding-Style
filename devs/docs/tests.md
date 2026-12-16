@@ -27,15 +27,16 @@ is not part of `tests/`.
 
 ## 2. Running
 
-| Command                                                  | Runs                                                   |
-|----------------------------------------------------------|--------------------------------------------------------|
-| `make tests`                                             | `uv run python -m tests`: every group, JarTest display; then `make tests-addons` |
-| `make tests-addons`                                      | The suite of every official addon (§11), each in its own process |
-| `uv run python -m tests.JT.ADDONS.JT_ADDONS_JCCS_Install` | Opt-in: the sample wheel built with `uv` and installed next to JCCS (§5.11) |
-| `uv run python -m tests.JT.JT_ENGINE`                    | One area and its groups                                |
-| `uv run python -m tests.JT.ENGINE.JT_ENGINE_JCCS_Runner` | One group                                              |
-| `bin/jccs test --filter jartest/ENGINE`                  | Same tests through the JCCS runner (filter, seed, ...) |
-| `bin/jccs test --list --filter jartest`                  | IDs of every JarTest test, without running them        |
+| Command                                                   | Runs                                                                             |
+|-----------------------------------------------------------|----------------------------------------------------------------------------------|
+| `make tests`                                              | `uv run python -m tests`: every group, JarTest display                           |
+| `make tests-addons`                                       | The suite of every official addon (§11), each in its own process                 |
+| `uv run python -m tests.JT.ADDONS.JT_ADDONS_JCCS_Install` | Opt-in: the sample wheel built with `uv` and installed next to JCCS (§5.11)      |
+| `make tests-doctor-install`                               | Opt-in: `jccs doctor` on each install method, offline (§5.12)                    |
+| `uv run python -m tests.JT.JT_ENGINE`                     | One area and its groups                                                          |
+| `uv run python -m tests.JT.ENGINE.JT_ENGINE_JCCS_Runner`  | One group                                                                        |
+| `bin/jccs test --filter jartest/ENGINE`                   | Same tests through the JCCS runner (filter, seed, ...)                           |
+| `bin/jccs test --list --filter jartest`                   | IDs of every JarTest test, without running them                                  |
 
 Every module of `tests/` is runnable on its own: run from the repository root, with `-m`.
 
@@ -66,6 +67,7 @@ tests/
     JT_API.py        API/          area (fake_addon.py helper, surface.json snapshot)
     JT_ADDONS.py     ADDONS/       area (sandbox.py helper)
     JT_SETUP.py      SETUP/        area
+    JT_DOCTOR.py     DOCTOR/       area (sandbox.py, faults.py helpers)
     JT_APPLICATION.py APPLICATION/ area
     JT_UI.py         UI/           area (auto-discovered groups, helpers.py, fakes_*.py, snapshots/)
 ```
@@ -121,6 +123,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `JT_API`            | `jccs_api/`: public surface, manifest objects, addon errors, test kit, rule pages        |
 | `JT_ADDONS`         | `sources/addons/` and the schema 3 addon keys of `sources/configs/project.py`            |
 | `JT_SETUP`          | `sources/setup/` (file operations of `init`), `sources/configs/preset.py`                |
+| `JT_DOCTOR`         | `jccs doctor` against a sandbox machine: fault catalogue and coverage (plan 29)          |
 | `JT_APPLICATION`    | End to end: `sources/application.py:main` with in-memory streams, per subcommand         |
 | `JT_UI`             | `sources/ui/` and the UI seams of the domain packages, through Textual pilots and fakes  |
 
@@ -224,7 +227,7 @@ The primitive groups of the `linux` and `gnu` sets (`devs/docs/sources/rules.md`
 | Group                 | Tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 |-----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `Plan`                | Active plan: default selection, enable/disable, `--only`, overrides; `CheckSelection` against the check-by-check filter, memoised per path and kind                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `Runner`              | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints; outcome of `jccs/analysis-error`; files one by one (`on_file`, one crash per check); `compile_message` and messages same as `string.Formatter`; `execute_plan(selection=...)`; units dropped after their file and rebuilt (`FileLoop.kept`); bytes of a non-UTF-8 file escaped in diagnostics                                                                                                                                                                                                                                                                                                                                             |
+| `Runner`              | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints; outcome of `jccs/analysis-error`; files one by one (`on_file`, one crash per check); `compile_message` and messages same as `string.Formatter`; `execute_plan(selection=...)`; units dropped after their file and rebuilt (`FileLoop.kept`); bytes of a non-UTF-8 file escaped in diagnostics                                                                                                                                                                                                                                                                                           |
 | `Examples`            | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `Project`             | Globs, discovery (git, walk, ignored root), `read_project_files`, `.JCCS` creation, root and config, schema 2 and `[limits]`, limits verdict, `check_project`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `Cache`               | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`, `run_fingerprint` with addons, `analysis_settings`; codec                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -234,7 +237,8 @@ The primitive groups of the `linux` and `gnu` sets (`devs/docs/sources/rules.md`
 | `Forecast`            | `estimate_run` (file sizes, last run, cache), `describe_duration`, `long_run_warning` threshold and text; `check_project` `on_forecast` with targets, `include`, warm cache, never under `--stdin`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Progress`            | `CheckProgress` percent and text; `check_project` `on_progress`: `Reading`, `Parsing`, `Checking` counts, targets, warm and changed cache, same diagnostics                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `Pool`                | `resolve_workers` (auto, thresholds, explicit count, `--stdin`), `make_batches`; serial and pool reports identical on 60 C files, on a Python project (skipped without `jccs_python`) and on a C++ project whose index the pool links once before the fork (skipped without `jccs_cpp`); crash merge, analysis errors, progress paths once, worker process crash (`jccs:pool`, data shape of a serial crash); `forkserver` workers (plan 26 §5.3): same report as serial and fork on 60 C files and a Python project, `rebuild_run`, a project changed on disk checked by the parent, refusals of `rebuild_loop`, unpicklable candidates and `PoolStart.SERIAL` run serial |
-| `Suppressions`        | `check_project` with directives: suppressed and never counted, `code:check` selectors, next-line and block scopes, unused and inactive selectors, `unused = off`, invalid selectors, `forbid` / `require-reason` / `--no-suppressions`, `[rule:<id>] suppressible = false`, `[suppressions]` needs schema 4, directives served from the cache on a warm run (and with another policy), directive codec                                                                                                                                                                                                                                                                                                                                                               |
+| `Budget`              | `RunBudget` of `check --timeout`: clock, serial and pool cuts (pending batches cancelled), spanning checks skipped, parse phase stopped, outcome `5`, nothing cached for the files left                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `Suppressions`        | `check_project` with directives: suppressed and never counted, `code:check` selectors, next-line and block scopes, unused and inactive selectors, `unused = off`, invalid selectors, `forbid` / `require-reason` / `--no-suppressions`, `[rule:<id>] suppressible = false`, `[suppressions]` needs schema 4, directives served from the cache on a warm run (and with another policy), directive codec                                                                                                                                                                                                                                                                     |
 | `SuppressionInsights` | Plan 25 counts: `runs.suppressed` (schema 4) and the migration of a schema 3 store, snapshot `suppressed` entries (never counted, read back from schema 2), stats totals and rule rows, watch `new_fixed_suppressed`, `rule_suppressibility` (fatal, rule file, project, internal)                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### 5.5 JT_FIXERS
@@ -529,7 +533,7 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | `JobsModel`     | `sources/ui/jobs.py`: states of exit codes, lock groups, free limit, cancel rules, keys, output, input, check progress |
 | `ConsoleRunner` | `sources/ui/console/runner.py`: `ui` refused, leading `jccs`, groups, child commands, completion, history |
 | `Coverage`      | `sources/ui/controls.py`: every flag of every command has a control or is console-only (ui/00 gate)       |
-| `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console, state file, invalid config, size, check workers (forkserver start, serial fallback toast, no `os.fork` from a job thread) |
+| `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console (a line right after a command ended), state file, invalid config, size, check workers (forkserver start, serial fallback toast, no `os.fork` from a job thread) |
 | `Check`         | Run settings and their argv, Run panel, presets, persistence, Overview tiles and banners, long-run toast  |
 | `Findings`      | Filters, sort, groups, marks, summary, File screen, export dialog and parity with `--report`              |
 | `Fixes`         | Fix session decisions, apply, journals, rollback, diff views, Fix all                                     |
@@ -674,6 +678,123 @@ gives its candidates from `addons/jccs-sample/`, `fixture_addon_set` its loaded 
 with `uv build --offline`, installs it with `uv pip install --offline --no-deps --target` and runs `jccs addons`,
 `jccs addons --test sample` and `jccs check` with that directory on `PYTHONPATH`, in about one second. It needs `uv`
 and hatchling in the uv cache.
+
+### 5.12 JT_DOCTOR
+
+Aggregator `tests/JT/JT_DOCTOR.py` (`JTT_JCCS_DOCTOR`), registered in `tests/__main__.py` after `JT_SETUP` (plan 29,
+section 6.1): `jccs doctor` against a sandbox machine, through `sources/application.py:main` in this process.
+
+| Group      | Tests                                                                                                                                                                                                                                                                                                                 |
+|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Faults`   | `baseline_healthy`, `faults_combined`, and one `fault_<id>` per fault below, generated from `faults.py:FAULTS`                                                                                                                                                                                                        |
+| `Coverage` | `coverage_ids_match_code`, `coverage_every_check_has_a_fault`, `coverage_faults_documented`                                                                                                                                                                                                                           |
+| `Contract` | `contract_fix_needs_terminal_or_yes`, `contract_failing_repair_reported`, `contract_foreign_files_untouched`, `contract_doctor_writes_nothing_with_stores`, `contract_addon_copies_through_links`, `contract_confirm_needs_an_answer`, `contract_installer_failure_reported`, `contract_history_records_after_repair` |
+| `Install`  | Opt-in (`make tests-doctor-install`): `install_checkout`, `install_pipx`, `install_uv_tool`, `install_pip_venv`, `install_pip_user`                                                                                                                                                                                   |
+
+- `tests/JT/DOCTOR/sandbox.py` holds no test. `sandbox(setup=None)` yields a `Sandbox`: its own `HOME`, `XDG_*`,
+  `PIPX_HOME`, `PIPX_BIN_DIR` and `JCCS_GLOBAL_DIR` (created, mode `0700`), a `PATH` of a fake-command directory (with a
+  healthy `jccs` launcher) and the directory of `git`, and a git project with `.JCCS/`. `run` calls `main` with its
+  environment and `patches` (attributes replaced during the run); `doctor` returns the checks of
+  `doctor --offline --json` by ID; `fix` runs `doctor --offline --fix -y`; `fix_asking(answers)` runs
+  `doctor --offline --fix` on a fake terminal that answers each question in turn; `command` writes a fake command that
+  records its arguments in `calls/<name>.log` (`recorded`), runs `calls/<name>.py` when it exists and exits with the
+  status in `calls/<name>.status` (0 by default): the fake installers `uv`, `pipx` and `make` are such commands; `tree`
+  lists every file with its mode and hash; `addon_box` gives an `AddonSandbox` (section 5.11) for broken addons. The
+  completion files of the system are left out, so the machine never changes a result.
+- `tests/JT/DOCTOR/faults.py` holds the `Fault`s: ID, check, status, level (`auto`: `fixable`; `confirm`: asked one by
+  one; `hint`), `apply`, the expected message text, `repaired` (the state after `--fix`), `changes` (path prefixes the
+  repair may touch) and `installer` (the fake command and arguments a `confirm` repair must run).
+- Each `fault_<id>` test runs four steps: `doctor` reports the check with its status, message and level, and writes
+  nothing; `--fix -y` repairs an `auto` fault (`repaired`, the check `ok` again) and leaves a `hint` fault untouched;
+  for a `confirm` fault, `--fix -y` runs nothing and lists it as needing a terminal, then `fix_asking("y")` runs it (the
+  `installer` call is checked); a second `--fix` repairs nothing; the tree changes only under `changes` and the repair
+  log, and no file disappears without its `.corrupt-` or `.bak-` copy.
+- Faults with status `ok` and no level replay an incident `doctor` cannot see (a LIMIT): the test checks it stays `ok`
+  and `--fix` changes nothing (`hook_blocks_commits`). The incident replays of plan 29 section 6.2 are
+  `pip_user_shadow`, `pipx_force_lost_addons`, `checkout_venv_gone`, `hook_blocks_commits`, `history_read_only`,
+  `history_sidecars_read_only`, `bad_interpreter` and `stdout_latin1`; the pipx "no preinstall history" incident has
+  no fault (it needs the metadata of an older pipx) and is a troubleshooting entry only.
+- `JT_DOCTOR_JCCS_Install.py` is an opt-in group, not imported by `tests/JT/JT_DOCTOR.py` (`make tests-doctor-install`,
+  run by the `Doctor install tests` workflow):
+  it copies the checkout (the files git knows, with `uv.lock`), commits the copy, builds its wheel as a PyPI release,
+  then installs it by `make install` (checkout), `pipx install --backend uv` with a moved `PIPX_HOME`,
+  `uv tool install` with a moved `UV_TOOL_DIR`, a `python -m venv`, and a `pip install --user` layout; every install
+  runs offline (`UV_OFFLINE`). Before the group, the target installs the dependencies of JCCS into a throwaway venv,
+  online, so that the uv cache holds the registry entries an offline `uv pip install` reads: a `uv sync` alone does
+  not cache them, and a fresh cache (a CI runner) failed every method but the checkout. Offline, that step only
+  warns. Each `jccs` runs `doctor --json` with its own home and a `PATH` without the user's
+  `jccs`: the install method, the launchers, and the addon installer `--fix --no-install` would offer. The checkout
+  test removes a dependency (the missing-module error, then `uv sync`); the pipx test removes the link and lets
+  `doctor --fix` run the real `pipx reinstall` after a `y` on a pseudo-terminal.
+- `Coverage` checks `sources/constants.py:DOCTOR_CHECK_IDS` against the runs and the literal IDs of
+  `sources/setup/doctor.py`, a fault (or an `UNBREAKABLE` reason) per check, a fault of the same level for every check a
+  run gives an `auto` or `confirm` repair, and that each fault is listed here.
+
+| Fault                              | Check                     | Status    | Level   |
+|------------------------------------|---------------------------|-----------|---------|
+| `old_python`                       | `install.python`          | `error`   | hint    |
+| `dependency_missing`               | `install.dependencies`    | `error`   | confirm |
+| `rules_broken`                     | `install.rules`           | `error`   | confirm |
+| `unknown_method`                   | `install.method`          | `warning` | hint    |
+| `no_jccs_on_path`                  | `install.path`            | `warning` | hint    |
+| `pip_user_shadow`                  | `install.launchers`       | `warning` | hint    |
+| `foreign_interpreter`              | `install.launchers`       | `warning` | hint    |
+| `pipx_link_taken`                  | `install.pipx`            | `warning` | confirm |
+| `pipx_bad_interpreter`             | `install.interpreters`    | `error`   | confirm |
+| `checkout_launcher_shadow`         | `install.launchers`       | `warning` | confirm |
+| `update_unreachable`               | `install.update`          | `warning` | hint    |
+| `bash_completion_stale`            | `shell.completion.bash`   | `warning` | auto    |
+| `zsh_completion_old`               | `shell.completion.zsh`    | `error`   | auto    |
+| `fish_completion_foreign`          | `shell.completion.fish`   | `warning` | hint    |
+| `no_project_directory`             | `project.directory`       | `warning` | auto    |
+| `config_invalid`                   | `project.config`          | `error`   | hint    |
+| `custom_rule_invalid`              | `project.rules`           | `error`   | hint    |
+| `cache_too_large`                  | `project.cache`           | `warning` | auto    |
+| `cache_corrupt`                    | `project.cache`           | `warning` | auto    |
+| `journal_unreadable`               | `project.journal`         | `warning` | auto    |
+| `hook_stale`                       | `project.hooks`           | `warning` | auto    |
+| `gitignore_incomplete`             | `project.gitignore`       | `warning` | auto    |
+| `global_mode_open`                 | `global.directory`        | `warning` | auto    |
+| `global_read_only`                 | `global.directory`        | `error`   | hint    |
+| `global_config_invalid`            | `global.config`           | `error`   | hint    |
+| `history_corrupt`                  | `global.history`          | `error`   | auto    |
+| `history_read_only`                | `global.history`          | `warning` | auto    |
+| `history_sidecars_read_only`       | `global.history`          | `warning` | auto    |
+| `snapshot_invalid`                 | `global.projects`         | `warning` | auto    |
+| `no_git`                           | `integrations.git`        | `warning` | hint    |
+| `addon_manifest_invalid`           | `addons.broken.manifest`  | `error`   | hint    |
+| `addon_api_newer`                  | `addons.future.api`       | `error`   | hint    |
+| `addon_slow_import`                | `addons.slow.startup`     | `warning` | hint    |
+| `pipx_force_lost_addons`           | `addons.project`          | `error`   | confirm |
+| `addon_path_set`                   | `environment.addons`      | `warning` | hint    |
+| `addons_disabled_set`              | `environment.addons`      | `warning` | hint    |
+| `bad_interpreter`                  | `install.interpreters`    | `error`   | hint    |
+| `checkout_venv_gone`               | `install.checkout`        | `error`   | confirm |
+| `pipx_not_on_path`                 | `install.pipx_path`       | `warning` | hint    |
+| `textual_other_version`            | `install.ui`              | `warning` | confirm |
+| `no_home`                          | `environment.home`        | `error`   | hint    |
+| `global_dir_file`                  | `environment.global_dir`  | `error`   | hint    |
+| `stdout_latin1`                    | `environment.encoding`    | `warning` | hint    |
+| `dumb_terminal`                    | `environment.terminal`    | `warning` | hint    |
+| `prompt_without_jccs`              | `shell.prompt`            | `warning` | hint    |
+| `project_read_only`                | `project.writable`        | `error`   | hint    |
+| `config_old_schema`                | `project.schema`          | `warning` | confirm |
+| `config_newer_schema`              | `project.schema`          | `error`   | hint    |
+| `precommit_rev_old`                | `project.hooks`           | `warning` | confirm |
+| `precommit_not_installed`          | `project.hooks`           | `warning` | hint    |
+| `hook_languages_unchecked`         | `project.hook_languages`  | `warning` | hint    |
+| `hook_blocks_commits`              | `project.hook_languages`  | `ok`      | -       |
+| `history_old_store`                | `global.history_old`      | `warning` | hint    |
+| `backups_large`                    | `global.backups`          | `warning` | hint    |
+| `notify_wanted_missing`            | `integrations.notify`     | `warning` | hint    |
+| `precommit_missing_tool`           | `integrations.pre_commit` | `warning` | hint    |
+| `action_old`                       | `integrations.action`     | `warning` | hint    |
+| `addon_requires_other`             | `addons.needy.requires`   | `error`   | confirm |
+| `addon_installed_twice`            | `addons.twice.copies`     | `warning` | hint    |
+| `installed_addon_manifest_invalid` | `addons.cracked.manifest` | `error`   | confirm |
+| `installed_addon_api_newer`        | `addons.ahead.api`        | `error`   | confirm |
+
+`UNBREAKABLE` is empty since plan 29 M3: every check has a fault.
 
 ## 6. Bridge with jccs test
 
@@ -848,6 +969,9 @@ the suite would recurse.
 LIMIT:     `JT_APPLICATION_JCCS_Doctor` runs every check with `--offline`: `install.update` online and the
 `project.gitignore` repair have no test.
 LIMIT:     the install path of an addon (`JT_ADDONS_JCCS_Install`) is opt-in: `make tests` does not build wheels.
+LIMIT:     the install matrix of `doctor` (`JT_DOCTOR_JCCS_Install`) is out of `make tests` and runs outside a
+           sandbox that keeps the uv cache read-only; its own workflow runs it, in parallel with `make tests`
+           and `make tests-addons`.
 LIMIT:     `python -m tests.JT.API.JT_API_JCCS_Surface --update` writes `tests/JT/API/surface.json` in the repository;
 without it the group only reads the snapshot.
 

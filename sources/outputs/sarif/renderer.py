@@ -14,6 +14,7 @@ from sources.constants import (
     PROGRAM_VERSION,
     PROJECT_PACKAGE,
     SYNTAX_ERROR_CODE,
+    TIMEOUT_CODE,
     UNUSED_SUPPRESSION_CODE,
 )
 from sources.diagnostics.model import Diagnostic
@@ -58,6 +59,7 @@ INTERNAL_RULES: dict[str, str] = {
     SYNTAX_ERROR_CODE: "File only partially parsed",
     ENCODING_CODE: "File is not valid UTF-8",
     FILE_SKIPPED_CODE: "File not analysed",
+    TIMEOUT_CODE: "File not analysed: the run reached its time budget",
     INVALID_SUPPRESSION_CODE: "Suppression directive that does not parse or cannot apply",
     UNUSED_SUPPRESSION_CODE: "Suppression directive selector that suppresses nothing",
     IGNORED_SUPPRESSION_CODE: "Suppression directive the project does not honour",
@@ -298,7 +300,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
         "tool": tool,
         "originalUriBaseIds": {SOURCE_ROOT: {"uri": root_uri}},
         "invocations": [{
-            "executionSuccessful": report.exit_code is not ExitCode.INTERNAL,
+            "executionSuccessful": report.exit_code not in (ExitCode.INTERNAL, ExitCode.TIMEOUT),
             "exitCode": int(report.exit_code),
             "exitCodeDescription": report.outcome.reason,
         }],

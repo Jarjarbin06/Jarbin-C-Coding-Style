@@ -169,7 +169,7 @@ loaded as context.
 | `--strict`          | -                                       | off                                              | `strict_heuristics`   | `JCCS_STRICT`     | no         | implemented | `--fail-on info` plus heuristic review items counted (CLI-12)                          |
 | `--include`         | glob, variadic                          | config, then `**/*.c **/*.h`                     | `include`             | -                 | yes        | implemented | Only matching files are analysed; every file stays in the context                      |
 | `-p`, `--parallel`  | int >= 1 or `auto`                      | `auto`                                           | -                     | `JCCS_PARALLEL`   | no         | deferred    | Refused (exit 2); single process (plan 09)                                             |
-| `--timeout`         | seconds > 0                             | none                                             | -                     | `JCCS_TIMEOUT`    | no         | deferred    | Refused (exit 2); exit 5 stays reserved                                                |
+| `--timeout`         | seconds > 0                             | none                                             | -                     | `JCCS_TIMEOUT`    | no         | implemented | 3.6.0: whole-run budget, files left reported, exit 5                                   |
 | `--cache`           | dir                                     | `cache_dir` (`.JCCS/cache`)                      | `cache`, `cache_dir`  | `JCCS_CACHE`      | no         | implemented | 2.1.0; relative to the current directory; turns the cache on under `--ci`              |
 | `--no-cache`        | -                                       | off                                              | `cache = false`       | `JCCS_NO_CACHE`   | no         | implemented | 2.1.0; no cache read or write                                                          |
 | `--stdin-filelist`  | -                                       | off                                              | -                     | -                 | no         | implemented | Newline-separated paths on stdin; empty list exit 2                                    |
@@ -241,7 +241,7 @@ Semantics, normative for every plan:
 | K13 | `--override` on a disabled rule that is not selected                                                 | allowed; warning on stderr                     | accepted    |
 | K14 | `--exit-zero` with `--max-errors`                                                                    | allowed; `--exit-zero` masks exit 84 only      | implemented |
 | K15 | `--root`, `--changed-only` ref or `--stdin-filelist` input unreadable                                | exit 4                                         | implemented |
-| K31 | `--baseline`, `--parallel`, `--timeout` given                                                        | exit 2 (`not available yet`)                   | implemented |
+| K31 | `--baseline` given (`--parallel` works since 3.3.0, `--timeout` since 3.6.0)                         | exit 2 (`not available yet`)                   | implemented |
 | K32 | `--diff` with a non-`text` `--format`                                                                | exit 2; use `--report FORMAT:PATH`             | implemented |
 | K33 | `--no-backup` without `--fix`, or with `--diff`                                                      | exit 2                                         | implemented |
 | K34 | `--rollback` with `--fix` or `--diff`                                                                | exit 2                                         | implemented |
@@ -925,7 +925,7 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 | 2    | USAGE            | Invalid command line: syntax, value, combination, missing terminal                                                               |
 | 3    | CONFIG           | Invalid config, rule file, baseline, or unknown rule selector                                                                    |
 | 4    | ENVIRONMENT      | Filesystem, git, network, dependency, store problem                                                                              |
-| 5    | TIMEOUT          | Reserved for `--timeout` (deferred); never returned                                                                              |
+| 5    | TIMEOUT          | `check --timeout` budget reached before every file was checked (3.6.0)                                                           |
 | 10   | UPDATE_AVAILABLE | `update --check` only                                                                                                            |
 | 84   | FINDINGS         | Counted findings over the budget or a `[limits]` exceeded (`check`), failing test (`test`), score below `--fail-under` (`score`) |
 | 130  | INTERRUPTED      | SIGINT; partial results flushed                                                                                                  |
@@ -1092,7 +1092,7 @@ jccs addons [--list | --show <name> | --check [<name>] | --test [<name>]] [--jso
 | `CLI-13` | `-j` assignment             | Give `-j` to `--parallel`: rejected, `-j` stays `--json-log`                                                       | rejected               |
 | `CLI-14` | `--summary-only` vs silent  | Separate: report content vs console                                                                                | implemented            |
 | `CLI-15` | `--min-severity` (2.1.0)    | Display filter after the outcome; counted diagnostics always shown                                                 | implemented            |
-| `CLI-16` | `--parallel`, `--timeout`   | Not built for now; declared and refused with exit 2; exit 5 stays reserved                                         | deferred               |
+| `CLI-16` | `--parallel`, `--timeout`   | `--parallel` built in 3.3.0, `--timeout` in 3.6.0 (whole-run budget, exit 5)                                       | implemented            |
 | `CLI-17` | `--baseline`                | Declared, refused with exit 2 until plan 06 baselines exist                                                        | accepted               |
 | `CLI-18` | Unlisted check rules        | K31 to K38 record the rules the code enforces                                                                      | implemented            |
 | `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                                                 | implemented            |

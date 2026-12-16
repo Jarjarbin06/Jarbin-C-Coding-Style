@@ -1,7 +1,7 @@
 import dataclasses
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePath
@@ -18,6 +18,7 @@ from sources.constants import C_LANGUAGE, CRASH_CODES, PROGRESS_READING, SUPPRES
 from sources.diagnostics.directives import DirectiveFile
 from sources.diagnostics.model import Diagnostic
 from sources.diagnostics.suppression import directive_signature, file_directives, may_hold_directives
+from sources.engine.budget import RunBudget
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.engine.progress import StepCallback
 from sources.engine.runner import RunResult, execute_plan, finish_diagnostics, spans_files
@@ -452,7 +453,7 @@ def remember_project(project: ProjectContext, store: CacheStore) -> CachedProjec
 def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[str, str], store: CacheStore, languages: Any = None,
                  checked: Iterable[str] | None = None, file_kinds: Iterable[tuple[str, str]] = (),
                  addon_settings: Mapping[str, Mapping[str, Any]] | None = None, project_files: Mapping[str, str] | None = None,
-                 progress: StepCallback | None = None) -> CachedProject:
+                 progress: StepCallback | None = None, stop: Callable[[], bool] | None = None) -> CachedProject:
     """
         Build the project context with the cached lexical typedef names (key `lex:<content>`) and facts (key
         `facts:<content>:<types>`): files with cached facts are not parsed now (only if a check needs their unit).
@@ -481,6 +482,9 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
             Text of the declared project files, by relative path.
         progress : StepCallback | None
             Called after each C/H file lexed (names missing from the cache) and parsed (facts missing from the cache).
+        stop : Callable[[], bool] | None
+            Asked before each file to lex or parse (`check --timeout`); once True, the files left are not lexed nor
+            parsed (`build_project_context`).
 
         Returns
         ----------
@@ -488,7 +492,7 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
             The context and the hashes of the keys.
     """
     context: dict[str, Any] = {"languages": languages, "checked": checked, "file_kinds": tuple(file_kinds), "addon_settings": addon_settings,
-                               "project_files": project_files, "progress": progress}
+                               "project_files": project_files, "progress": progress, "stop": stop}
     hashes: dict[str, str] = {path: hashlib.sha256(content).hexdigest() for path, content in contents.items() if path not in skipped}
     c_like: list[str] = [path for path in sorted(hashes) if VANILLA_KIND_REGISTRY.language_of(detect_file_kind(path)) == "c" and b"\0" not in contents[path]]
     names: dict[str, frozenset[str]] = {}
@@ -502,6 +506,8 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
     if missing and not names:
         return remember_project(build_project_context(contents, root=root, skipped=skipped, **context), store)
     for done, path in enumerate(missing, 1):
+        if stop is not None and stop():
+            break
         names[path] = lexical_typedef_names(build_source_file(path, contents[path]))
         store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(names[path])})
         if progress is not None:
@@ -751,7 +757,8 @@ def _frontend_version(project: ProjectContext, language: str) -> str:
 
 
 def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str,
-                   on_file: Callable[[Sequence[str]], None] | None = None, workers: int = 1, rebuild: Any = None) -> tuple[RunResult, int]:
+                   on_file: Callable[[Sequence[str]], None] | None = None, workers: int = 1, rebuild: Any = None,
+                   budget: RunBudget | None = None) -> tuple[RunResult, int]:
     """
         Run a plan like `run_plan`, reusing the cached diagnostics of the files whose key did not change (plan 09,
         section 8). The other files are parsed and checked in one run, and their diagnostics are stored unless a
@@ -780,6 +787,9 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
             the calling process only.
         rebuild : RunSpec | None
             Run the `forkserver` workers rebuild (`execute_plan`); None forks.
+        budget : RunBudget | None
+            Time budget of `check --timeout`: the files served by the cache are always kept; a miss the budget left
+            is not stored and gets one `jccs/timeout` diagnostic, and once it is spent the fresh checks do not run.
 
         Returns
         ----------
@@ -805,16 +815,19 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
         on_file([path for path in paths if path not in missed])
     if misses:
         fresh, _, _, crashes = execute_plan(plan, project, misses, include=signer.is_cached, on_file=on_file, selection=signer.selection,
-                                            workers=workers, rebuild=rebuild)
+                                            workers=workers, rebuild=rebuild, budget=budget)
         if not crashes:
-            _store_files(store, {path: keys[path] for path in misses if path in keys}, fresh)
+            _store_files(store, {path: keys[path] for path in misses if path in keys and not (budget is not None and path in budget.not_analysed)}, fresh)
     spanning: list[Diagnostic] = []
-    if signer.fresh and paths:
+    if signer.fresh and paths and not (budget is not None and budget.expired()):
         spanning, _, _, spanning_crashes = execute_plan(plan, project, paths, include=signer.is_fresh, file_diagnostics=False,
                                                         selection=signer.selection, workers=workers, rebuild=rebuild)
         crashes += spanning_crashes
-    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning], plan, paths, directive_reader(store, loaded))
-    return RunResult.split(diagnostics, tuple(paths), len(used), crashes), len(paths) - len(misses)
+    left: Collection[str] = budget.not_analysed if budget is not None else ()
+    analysed: tuple[str, ...] = tuple(path for path in paths if path not in left)
+    timeouts: list[Diagnostic] = budget.diagnostics() if budget is not None else []
+    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning, *timeouts], plan, analysed, directive_reader(store, loaded))
+    return RunResult.split(diagnostics, analysed, len(used), crashes), len(paths) - len(misses)
 
 
 def directive_reader(store: CacheStore, loaded: CachedProject) -> Callable[[Any, str], DirectiveFile]:

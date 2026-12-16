@@ -88,6 +88,7 @@ files:
 | `jccs/encoding`            | File is not valid UTF-8                                                                         | `minor`  | By threshold                 | implemented |
 | `jccs/file-skipped`        | File listed but not loaded (size cap)                                                           | `info`   | Never                        | implemented |
 | `jccs/fix-rejected`        | Verification rejected a fix (plan 07)                                                           | `info`   | Never                        | implemented |
+| `jccs/timeout`             | File not checked: the run reached its `--timeout` budget (3.6.0, IDEAS 1.2)                     | `info`   | Never: the run exits 5       | implemented |
 | `jccs/rule-timeout`        | Rule exceeded its time budget on a file                                                         | `major`  | Yes                          | deferred    |
 | `jccs/unreadable-file`     | Permission or I/O error on a file                                                               | `major`  | Exit 4 when nothing was read | proposed    |
 | `jccs/unused-suppression`  | A selector of a JCCS directive matched no finding (plan 25 §9)                                  | `info`   | By threshold (configurable)  | accepted    |
@@ -98,7 +99,8 @@ files:
 - `NEVER_COUNTED_CODES` holds the codes that never count, whatever the threshold.
 - `sources/engine/outcome.py` returns exit 1 as soon as one `jccs/internal-error` exists; it is never masked by
   `--exit-zero` or thresholds.
-- `jccs/rule-timeout` follows `--timeout`, deferred (plan 09).
+- `jccs/rule-timeout` stays deferred (plan 09): a per-rule budget needs an interruptible check. `--timeout` (3.6.0)
+  is a whole-run budget; each file it leaves gets `jccs/timeout`.
 - `jccs explain jccs/<code>` takes its text from a table in code (plan 15).
 - 3.0.0 (DIAG-15): a `jccs/internal-error` raised by a primitive or fixer of an addon, and every
   `jccs/analysis-error`, names the language, the addon and its version in the message, and the `issues` URL of the
