@@ -11,7 +11,8 @@ from sources.analysis.source import SourceFile
 from sources.constants import ANALYSIS_ERROR_CODE, ENCODING_CODE, FILE_SKIPPED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE
 from sources.diagnostics.model import Diagnostic, Location
 from sources.diagnostics.fingerprint import assign_fingerprints
-from sources.diagnostics.suppression import apply_suppressions
+from sources.diagnostics.directives import DirectiveFile
+from sources.diagnostics.suppression import apply_suppressions, file_directives
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.enums import Detection, Layer, ReportMode, SeverityLevel
 from sources.rules.primitives.base import CheckRun, Finding
@@ -829,7 +830,8 @@ def execute_plan(
     return diagnostics, tuple(source.path for source in sources), len(ran), internal_errors
 
 
-def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic], plan: ActivePlan | None = None, files: Iterable[str] = ()) -> tuple[Diagnostic, ...]:
+def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic], plan: ActivePlan | None = None, files: Iterable[str] = (),
+                       read: Callable[[Any, str], DirectiveFile] | None = None) -> tuple[Diagnostic, ...]:
     """
         Final form of the diagnostics of a run: de-duplicated (same rule, check, location and message), the
         inline directives of the files applied (plan 25: suppressed diagnostics marked, hygiene diagnostics added),
@@ -845,6 +847,8 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
             The plan, whose `suppressions` context applies the directives (None: no directive is honoured).
         files : Iterable[str]
             Files analysed by the run, whose directives are read.
+        read : Callable[[Any, str], DirectiveFile] | None
+            Reads the directives of one file (None: `file_directives`; the cached run passes its cached reader).
 
         Returns
         ----------
@@ -857,7 +861,7 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
     ordered: list[Diagnostic] = list(unique.values())
     context: Any = plan.suppressions if plan is not None else None
     if context is not None:
-        ordered = apply_suppressions(project, ordered, context, files)
+        ordered = apply_suppressions(project, ordered, context, files, read or file_directives)
     ordered.sort(key=Diagnostic.sort_key)
     return assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line))
 

@@ -54,7 +54,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "3.5.0"
+PROGRAM_VERSION: str = "3.5.1"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -1240,6 +1240,13 @@ ADDONS_HEADER: str = "# Addons: "
 INSTALLER_PIP: str = "pip"
 INSTALLER_PIPX: str = "pipx"
 INSTALLER_UV: str = "uv"
+
+# Where pipx keeps its virtual environments and its command links, and the variables that move them
+# (`jccs doctor` check `install.pipx`, IDEAS 8.3).
+PIPX_HOME_VARIABLE: str = "PIPX_HOME"
+PIPX_BIN_DIR_VARIABLE: str = "PIPX_BIN_DIR"
+PIPX_DEFAULT_HOME: str = ".local/share/pipx"
+PIPX_DEFAULT_BIN_DIR: str = ".local/bin"
 
 # Optional extra of `jccs ui`, and the module that tells whether it is installed (plan 12 section 3.4, DIST-09).
 UI_EXTRA_MODULE: str = "textual"

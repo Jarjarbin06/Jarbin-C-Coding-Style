@@ -424,8 +424,10 @@ would break the trend. `ESLint --no-inline-config` and `flake8 --disable-noqa` a
 
 ### 7.7 Cache
 
-- The parsed directives of a file are stored with its file entry, keyed like the file's diagnostics (content,
-  frontend version) plus `DIRECTIVE_GRAMMAR_VERSION` and a digest of the native forms declared for its language.
+- The parsed directives of a file are stored in the cache (JCCS 3.5.1, IDEAS 1.8), in a `facts` entry keyed by the
+  path, the language, its frontend version and hints hash, the content and a digest of the comment markers and native
+  forms of the language (`directive_signature`), never the plan. No `DIRECTIVE_GRAMMAR_VERSION`: a grammar change is a
+  code change, and the engine fingerprint resets the cache.
 - Native forms are parsed whatever `[suppressions] native` says; the policy and the tool selection are applied after
   the cache. Changing the policy never invalidates the cache.
 
@@ -621,7 +623,7 @@ bumped the same schema, in which case that bump is shared. The 3.4.0 values are 
 | `.jccs.ini`                 | `[suppressions]`, `[rule:<id>] suppressible`                             | `3`                                   | `4`                                   |
 | Presets                     | Same keys                                                                | `2`                                   | `3`                                   |
 | Rule files                  | None: `suppressible` exists                                              | `5`                                   | `5`                                   |
-| Result cache                | None: directives are not cached (TODO of section 18)                     | `2`                                   | `2`                                   |
+| Result cache                | None in 3.5.0; 3.5.1 adds `directives:` entries to `facts` (section 7.7) | `2`                                   | `2`                                   |
 | Cache file keys             | None: directives apply after the cache                                   | `2`                                   | `2`                                   |
 | History store               | `suppressed` column                                                      | `3`                                   | `4`                                   |
 | History snapshots           | `suppressed` per diagnostic                                              | `2`                                   | `3`                                   |
@@ -774,8 +776,8 @@ LIMIT:     a name list wrapped over several line comments is read on its first l
            block comment is read whole since the lift of 2026-12-15, IDEAS 1.10, with the separator as a regex).
 LIMIT:     the hygiene diagnostics are left out of the regression check of the fix engine (plan 28, C3): the directives
            are verified by `_directives_kept` instead, so a fix that leaves a directive unused is accepted.
-TODO:      the parsed directives are not stored in the result cache (section 7.7): a cached run reads them again from
-           the files that hold `jccs` or a native marker (the pre-scan keeps it cheap).
+LIMIT:     without the cache, a file that may hold a directive is analysed twice, once by the checks and once for
+           its comments (section 7.7 covers cached runs, 3.5.1).
 TODO:      the warning of section 5.2 is not given by `jccs addons --test` (a pattern that does not compile is already
            refused when the manifest loads); the examples of each form (`NativeExample`, IDEAS 1.9) are its test cases.
 

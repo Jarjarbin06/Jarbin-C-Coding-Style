@@ -857,7 +857,7 @@ jccs init --hooks git --force
 jccs: error: Cannot edit .pre-commit-config.yaml: its repos list is in flow style ([...]).
 hint: Add this entry under repos: by hand:
 hint:   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-hint:     rev: v3.5.0
+hint:     rev: v3.5.1
 hint:     hooks:
 hint:       - id: jccs-check
 hint:         args: [--cache, .JCCS/cache]
@@ -958,12 +958,13 @@ TERM=xterm-256color jccs ui
 ## Textual is not installed
 
 ```text
-jccs: error: jccs ui needs the optional package textual.
+jccs: error: jccs ui needs the optional package textual, which /home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python cannot import.
 hint: uv sync --extra ui (in /home/user/tools/Jarbin-C-Coding-Style)
 ```
 
-**Cause:** **Textual**, the optional `[ui]` extra, is not installed. The hint gives the command for your installation:
-`uv sync --extra ui` in a checkout, `pipx inject jarbin-c-coding-style textual==8.2.8` for **pipx**. The command stops
+**Cause:** **Textual**, the optional `[ui]` extra, is not installed for the **Python** the error names. The hint gives
+the command for your installation: `uv sync --extra ui` in a checkout, `pipx inject jarbin-c-coding-style
+textual==8.2.8` for **pipx**. The command stops
 with exit code `4`. When **Textual** is installed but fails to load, the error reads
 `jccs: error: cannot load textual: <error>.` and the hint `reinstall it: <command>`.
 
@@ -972,6 +973,30 @@ with exit code `4`. When **Textual** is installed but fails to load, the error r
 ```bash
 pipx inject jarbin-c-coding-style textual==8.2.8
 ```
+
+When the error names another **Python** than the one you installed **Textual** for, another `jccs` comes first on
+`PATH`, such as a `pip install --user` copy next to a **pipx** install. Its installer is unknown, and the hint says so:
+
+```text
+jccs: error: jccs ui needs the optional package textual, which /usr/bin/python3 cannot import.
+hint: the installer of this JCCS is unknown. If you installed textual with pipx or uv, another jccs is first on PATH: run jccs doctor. Otherwise install it for this Python: /usr/bin/python3 -m pip install textual==8.2.8
+```
+
+Remove the other copy and reinstall the one you keep, then check that one `jccs` is left:
+
+```bash
+pip uninstall --user jarbin-c-coding-style
+```
+
+```bash
+pipx reinstall jarbin-c-coding-style
+```
+
+```bash
+jccs doctor --offline
+```
+
+`install.launchers` and `install.pipx` are `ok` once a single `jccs` is on `PATH`. See [Doctor](guides/doctor.md).
 
 Another version of **Textual** than `8.2.8` only prints `jccs: warning: Textual <version> is installed: jccs ui is
 tested with 8.2.8.` and the UI starts. See [Install the terminal UI](getting-started/installation.md#install-the-terminal-ui).

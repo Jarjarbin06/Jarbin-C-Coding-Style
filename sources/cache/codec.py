@@ -3,8 +3,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
+from sources.diagnostics.directives import CommentPlace, Directive, DirectiveFile, DirectiveProblem, Selector
 from sources.diagnostics.model import Diagnostic, Location
-from sources.enums import Detection, FixApplicability, SeverityLevel
+from sources.enums import Detection, DirectiveVerb, FixApplicability, SeverityLevel, SuppressionScope
 from sources.errors.internal import CacheCodecError
 
 
@@ -217,3 +218,143 @@ def decode_diagnostic(data: Mapping[str, Any]) -> Diagnostic:
         )
     except (TypeError, ValueError, KeyError, AttributeError) as error:
         raise CacheCodecError(f"invalid cached diagnostic: {error}.") from error
+
+
+def _encode_directive(directive: Directive) -> list[Any]:
+    """
+        Encode one directive as a list of plain values, its closing directive (a block's `ignore-end`) nested.
+
+        Parameters
+        ----------
+        directive : Directive
+            The directive.
+
+        Returns
+        ----------
+        list[Any]
+            JSON-compatible data.
+    """
+    place: CommentPlace = directive.comment
+    return [
+        directive.verb.value, directive.form, directive.line, directive.column, directive.end_column,
+        [[item.text, item.line, item.column, item.end_column] for item in directive.selectors],
+        directive.reason, directive.scope.value, directive.first, directive.last,
+        [place.line, place.column, place.end_line, place.end_column, place.marker_column, place.block, place.own_line, place.alone],
+        _encode_directive(directive.end) if directive.end is not None else None,
+    ]
+
+
+def _decode_directive(data: Any) -> Directive:
+    """
+        Rebuild a directive encoded by `_encode_directive`.
+
+        Parameters
+        ----------
+        data : Any
+            Encoded directive.
+
+        Returns
+        ----------
+        Directive
+            An equal directive.
+
+        Raises
+        ----------
+        CacheCodecError
+            The data is not a valid encoded directive.
+    """
+    if type(data) is not list or len(data) != 12:
+        raise CacheCodecError(f"invalid cached directive {data!r}.")
+    verb, form, line, column, end_column, selectors, reason, scope, first, last, place, end = data
+    if type(selectors) is not list or any(type(item) is not list or len(item) != 4 for item in selectors) or type(place) is not list or len(place) != 8:
+        raise CacheCodecError(f"invalid cached directive {data!r}.")
+    return Directive(DirectiveVerb(verb), form, line, column, end_column, tuple(Selector(*item) for item in selectors), reason, SuppressionScope(scope),
+                     first, last, CommentPlace(*place), _decode_directive(end) if end is not None else None)
+
+
+def _encode_problems(problems: tuple[DirectiveProblem, ...]) -> list[list[Any]]:
+    """
+        Encode directive problems (invalid directives, or native forms never honoured).
+
+        Parameters
+        ----------
+        problems : tuple[DirectiveProblem, ...]
+            The problems.
+
+        Returns
+        ----------
+        list[list[Any]]
+            JSON-compatible data.
+    """
+    return [[item.line, item.column, item.end_column, item.message, item.hint, item.tool] for item in problems]
+
+
+def _decode_problems(data: Any) -> tuple[DirectiveProblem, ...]:
+    """
+        Rebuild directive problems encoded by `_encode_problems`.
+
+        Parameters
+        ----------
+        data : Any
+            Encoded problems.
+
+        Returns
+        ----------
+        tuple[DirectiveProblem, ...]
+            The problems.
+
+        Raises
+        ----------
+        CacheCodecError
+            The data is not a valid list of encoded problems.
+    """
+    if type(data) is not list or any(type(item) is not list or len(item) != 6 for item in data):
+        raise CacheCodecError(f"invalid cached directive problems {data!r}.")
+    return tuple(DirectiveProblem(*item) for item in data)
+
+
+def encode_directives(found: DirectiveFile) -> dict[str, Any]:
+    """
+        Encode the directives of a file for the cache (plan 25, section 7.7): its directives, problems and native forms
+        never honoured, as plain lists.
+
+        Parameters
+        ----------
+        found : DirectiveFile
+            The directives of one file (`read_directives`).
+
+        Returns
+        ----------
+        dict[str, Any]
+            JSON-compatible data (`directives`, `problems`, `ignored`).
+    """
+    return {"directives": [_encode_directive(item) for item in found.directives], "problems": _encode_problems(found.problems),
+            "ignored": _encode_problems(found.ignored)}
+
+
+def decode_directives(data: Mapping[str, Any]) -> DirectiveFile:
+    """
+        Rebuild the directives of a file encoded by `encode_directives`.
+
+        Parameters
+        ----------
+        data : Mapping[str, Any]
+            Encoded directives.
+
+        Returns
+        ----------
+        DirectiveFile
+            Directives equal to the encoded ones.
+
+        Raises
+        ----------
+        CacheCodecError
+            The data is not valid encoded directives (the caller reads the file again).
+    """
+    try:
+        if set(data) != {"directives", "problems", "ignored"} or type(data["directives"]) is not list:
+            raise CacheCodecError(f"invalid cached directives fields {sorted(data)!r}.")
+        return DirectiveFile(tuple(_decode_directive(item) for item in data["directives"]), _decode_problems(data["problems"]),
+                             _decode_problems(data["ignored"]))
+    except (TypeError, ValueError, KeyError, AttributeError) as error:
+        raise CacheCodecError(f"invalid cached directives: {error}.") from error

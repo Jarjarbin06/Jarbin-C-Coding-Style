@@ -17,7 +17,6 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 1.5  | ESLint parity suite (forms done in plan 25)      | Leftover   | M    | 2 days     |
 | 1.6  | C parser reads type names                        | Leftover   | M    | 3 days     |
 | 1.7  | Cross-file call index for Python (N803)          | Leftover   | M    | 3 days     |
-| 1.8  | Cache the parsed directives                      | Leftover   | S    | 1 day      |
 | 2.1  | Diff mode: `--changed`, `--since <ref>`          | Team / CI  | M    | 3 days     |
 | 2.2  | `codeclimate` format (GitLab Code Quality)       | Team / CI  | S    | 1 day      |
 | 2.3  | Review comments with fix suggestions             | Team / CI  | M    | 4 days     |
@@ -47,13 +46,11 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 7.2  | `jccs addons new <name>`                         | Addons     | S    | 1.5 days   |
 | 7.3  | Declarative AST pattern rules                    | Addons     | L    | 8 days     |
 | 8.1  | Benchmark harness (PERF-01)                      | Quality    | S    | 2 days     |
-| 8.3  | Install diagnostics (shadowed `jccs`, ui hint)   | Quality    | S    | 1 day      |
 
-Total: about 185 working days (open ideas only; done ideas are listed at the end).
+Total: about 183 working days (open ideas only; done ideas are listed at the end).
 
-- Quick wins (short and useful, about 6 days together): 2.2, 1.2, 3.4, 2.4, 8.3.
-- Suggested order: 2.2, 1.1, 2.1, 8.3, 8.1, 1.3, 5.3, 3.2, 3.1, 4.2; the rest on demand.
-- 3.5.1: 1.8 (directive cache) and 8.3 (install diagnostics), decided on 2026-12-15.
+- Quick wins (short and useful, about 5 days together): 2.2, 1.2, 3.4, 2.4.
+- Suggested order: 2.2, 1.1, 2.1, 8.1, 1.3, 5.3, 3.2, 3.1, 4.2; the rest on demand.
 - For Epitech students, the language order is 4.6 (Haskell), 4.7 (ASM), 4.9 (JavaScript), 4.3 (Rust), 4.1 (shell),
   4.8 (web), with 4.4 (`epitech` rulesets) when the official guides are at hand.
 
@@ -134,17 +131,6 @@ come from them and may change per intake year.
 - How: extend the jccs-python project facts (already built for imports) with call sites resolved through the import
   graph; only static, unambiguous calls (no `**kwargs`, no `getattr`).
 - Open points: memory cost on large projects; reuse the facts cache.
-
-### 1.8 Cache the parsed directives (S, 1 day)
-
-- What: keep the directives of each file in the per-file cache entry, next to the cached findings.
-- Why: plan 25 parses directives again on every run, even on a fully cached run; the pre-scan (`has_candidate`)
-  keeps the cost low, but a warm run of a large project still reads every file with a `jccs` or native marker.
-- How: store the parsed directives (verb, selectors, span, reason, native tool) in the cache entry; key them by the
-  file hash already used; `apply_suppressions` takes them from the cache. Cache schema bump (record it in
-  `devs/docs/schemas.md`). Plan 25 TODO.
-- Open points: the policy and the `native` key change what is honoured, not what is parsed, so they stay out of the
-  key; the language's native forms (addon version) must be in it.
 
 ## 2. Team and CI
 
@@ -456,17 +442,6 @@ come from them and may change per intake year.
 - Why: plan 26 TODO; speed regressions are found by chance today.
 - How: reuse the plan 26 measurement scripts; median of several runs; JSON results.
 
-### 8.3 Install diagnostics (S, 1 day)
-
-- What: three changes seen on a user machine (2026-12-14, `jccs ui` said textual was missing although it was
-  injected): the `jccs ui` error names the interpreter that looked for textual (`sys.executable`); the install hint
-  says when the installer is unknown instead of always printing `pipx inject` (`install_command()` in
-  `sources/subcommands/ui/handler.py`); `jccs doctor` reports several `jccs` on the `PATH`, a launcher whose
-  interpreter is not the running one, and a pipx venv whose `jccs` link is missing.
-- Why: a second install (`pip install --user`) shadowed the pipx one; the hint sent the user to the wrong venv twice.
-- How: `shutil.which` over each `PATH` entry, shebang read of each hit, compared with `sys.executable`; JarTests in
-  APPLICATION (`run_main` with a fake `PATH`); docs in `docs/troubleshooting.md` (real message) and the doctor page.
-
 ## Done
 
 | #    | Idea                                    | Done       | Where                                                       |
@@ -474,6 +449,8 @@ come from them and may change per intake year.
 | 1.4  | Unsafe fixer removing unused directives | 2026-12-15 | Plan 25 (SUP-23, section 9.4), JCCS 3.5.0                   |
 | 1.9  | `addons --test` cases for native forms  | 2026-12-15 | `NativeExample`, `sources/addons/selftest.py`, JCCS 3.5.0   |
 | 1.10 | Native forms: separators, wrapped lists | 2026-12-15 | `sources/diagnostics/directives.py`, JCCS 3.5.0             |
+| 1.8  | Cache the parsed directives             | 2026-12-16 | `sources/engine/incremental.py:directive_reader`, JCCS 3.5.1 |
+| 8.3  | Install diagnostics                     | 2026-12-16 | `jccs doctor` launchers and pipx, `jccs ui` hint, JCCS 3.5.1 |
 | 8.2  | `RELEASING.md` and release skill update | 2026-12-15 | `devs/RELEASING.md`, `.claude/skills/release/SKILL.md`      |
 
 - 1.4: `remove_unused_suppression` (`sources/fixers/suppression.py`), applied by `--fix --unsafe-fixes`: it removes
@@ -492,3 +469,10 @@ come from them and may change per intake year.
   only for a check J7 already passed); `/tmp` instead of `$TMPDIR` for files shared between steps and for the
   skill's state file; the single-launcher check after J18; A7 pinned to the JCCS of the same run with `--refresh`;
   A9 with `pipx inject --force` and the exact version; new troubleshooting rows.
+- 1.8: the directives of a file are kept in the `facts` table of the result cache (key: path, language, frontend
+  version, hints, content, comment markers and native forms; never the plan or the policy), and the pre-scan reads a
+  file only when it holds `jccs:` or `jccs <verb>[`, not any `jccs`. Warm run of the JCCS repository: 40 s to 12 s.
+  Without the cache, a candidate file is still analysed twice (LIMIT of plan 25).
+- 8.3: `jccs doctor` checks `install.launchers` (several `jccs` on `PATH`, or a `#!` Python other than the running one)
+  and `install.pipx` (the pipx link taken or missing); `jccs ui` names the interpreter without textual, and its hint
+  says when the installer is unknown instead of printing `pipx inject`.

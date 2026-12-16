@@ -161,8 +161,40 @@ def JT_ui_textual_missing() -> None:
     finally:
         importlib.util.find_spec = original  # type: ignore[assignment]
     Assertion.eq(code, 4, "exit code")
-    Assertion.contain(stderr, "jccs ui needs the optional package textual.", "message")
+    Assertion.contain(stderr, f"jccs ui needs the optional package textual, which {sys.executable} cannot import.", "message")
     Assertion.contain(stderr, "hint", "install hint")
+
+
+def JT_ui_textual_missing_unknown_installer() -> None:
+    """
+        Without Textual, in a JCCS whose installer is unknown (a system Python, `pip install --user`), the hint says
+        so, points to `jccs doctor` for another `jccs` on PATH, and installs textual for the running Python; a known
+        installer keeps its own command (IDEAS 8.3).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.integrations.update import installers
+
+    original_spec = importlib.util.find_spec
+    original_detect = installers.detect_install
+    importlib.util.find_spec = lambda name, *args: None if name == "textual" else original_spec(name, *args)  # type: ignore[assignment]
+    try:
+        installers.detect_install = lambda *args, **kwargs: installers.InstallTarget("pypi", None, Path(sys.prefix), "system Python")  # type: ignore[assignment]
+        with tempfile.TemporaryDirectory() as directory:
+            code, stderr = _run_tty(["ui"], Path(directory))
+        installers.detect_install = lambda *args, **kwargs: installers.InstallTarget("pypi", "pipx", Path(sys.prefix))  # type: ignore[assignment]
+        pipx_hint: str = handler.install_hint()
+    finally:
+        importlib.util.find_spec = original_spec  # type: ignore[assignment]
+        installers.detect_install = original_detect  # type: ignore[assignment]
+    Assertion.eq(code, 4, "exit code")
+    Assertion.contain(stderr, "the installer of this JCCS is unknown", "unknown installer")
+    Assertion.contain(stderr, "run jccs doctor", "doctor pointer")
+    Assertion.contain(stderr, f"{sys.executable} -m pip install textual==", "command for the running Python")
+    Assertion(pipx_hint.startswith("pipx inject jarbin-c-coding-style textual=="), f"pipx hint: {pipx_hint}")
 
 
 def JT_ui_lazy_import() -> None:

@@ -5,7 +5,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -573,7 +573,11 @@ fresh checks left out, nothing when a check crashed). The fix verification never
 - `runner.py:finish_diagnostics(project, diagnostics, plan, files)` de-duplicates, applies the directives of the
   analysed files (`apply_suppressions`), sorts and fingerprints; `RunResult.split` keeps the suppressed diagnostics in
   `RunResult.suppressed`, out of `RunResult.diagnostics`, so every counter and the fix engine skip them.
-- `incremental.py:run_with_cache` applies them the same way after merging cached and fresh diagnostics;
+- `incremental.py:run_with_cache` applies them the same way after merging cached and fresh diagnostics, with the
+  reader of `directive_reader`: the directives of a file that may hold one (`suppression.py:may_hold_directives`) are
+  kept in the `facts` table under `DIRECTIVES_KEY_PREFIX` and a hash of the path, the language, its frontend version
+  and hints hash, the content and `suppression.py:directive_signature` (comment markers and native forms), never the
+  plan; a warm run never analyses a file again only to read its comments (3.5.1, IDEAS 1.8);
   `store_results` stores the suppressed diagnostics without their mark and never the hygiene codes, so the cache does
   not depend on the directives.
 - `outcome.py:counts_toward_failure` returns false for a suppressed diagnostic and for `jccs/ignored-suppression`.

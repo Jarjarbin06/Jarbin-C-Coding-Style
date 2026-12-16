@@ -2,7 +2,7 @@
 
 Code:    sources/setup/, sources/configs/preset.py, sources/configs/presets/, sources/subcommands/{init,doctor}/
 Plans:   02-cli-specification.md, 05-configuration-system.md, 10-integrations.md, 12-distribution-and-maintenance.md,
-         18-addon-system.md, 21-extension-registries.md
+         18-addon-system.md, 21-extension-registries.md, 29-doctor-coverage.md
 Checked: 2026-12-10
 Status:  partial
 Version: 2.2.0

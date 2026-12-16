@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 import time
 import traceback
 from dataclasses import replace
@@ -35,7 +36,8 @@ DUMB_TERMINALS: frozenset[str] = frozenset({"", "dumb"})
 
 def install_command() -> str:
     """
-        Command that installs the `[ui]` extra for the running installation (plan 12 section 3.4).
+        Command that installs the `[ui]` extra for the running installation (plan 12 section 3.4). When the installer
+        is unknown (a system Python, `pip install --user`), it installs textual for the Python that runs JCCS.
 
         Returns
         ----------
@@ -50,10 +52,11 @@ def install_command() -> str:
     from sources.utils.build_info import collect_build_info
 
     pin: str = UI_DEPENDENCIES[UI_EXTRA_MODULE]
+    unknown: str = f"{sys.executable} -m pip install {UI_EXTRA_MODULE}=={pin}"
     try:
         target = detect_install(collect_build_info().source, INSTALL_ROOT)
     except (OSError, ValueError):
-        return f"pipx inject jarbin-c-coding-style {UI_EXTRA_MODULE}=={pin}"
+        return unknown
     if target.method == METHOD_GIT:
         return f"uv sync --extra ui (in {target.location})"
     if target.installer == INSTALLER_UV:
@@ -62,7 +65,31 @@ def install_command() -> str:
         return "python -m pip install \"jarbin-c-coding-style[ui]\""
     if target.installer == INSTALLER_PIPX:
         return f"pipx inject jarbin-c-coding-style {UI_EXTRA_MODULE}=={pin}"
-    return f"pipx inject jarbin-c-coding-style {UI_EXTRA_MODULE}=={pin}"
+    return unknown
+
+
+def install_hint() -> str:
+    """
+        Hint of the error `jccs ui` gives without textual (IDEAS 8.3): the command of `install_command`, and, when
+        the installer is unknown, why: another `jccs` on PATH may be the one that has textual.
+
+        Returns
+        ----------
+        str
+            The hint.
+    """
+    from sources.integrations.update.installers import METHOD_GIT, detect_install
+    from sources.utils.build_info import collect_build_info
+
+    command: str = install_command()
+    try:
+        target = detect_install(collect_build_info().source, INSTALL_ROOT)
+    except (OSError, ValueError):
+        target = None
+    if target is not None and (target.method == METHOD_GIT or target.installer is not None):
+        return command
+    return (f"the installer of this JCCS is unknown. If you installed textual with pipx or uv, another {PROGRAM_NAME} is first on PATH: "
+            f"run {PROGRAM_NAME} doctor. Otherwise install it for this Python: {command}")
 
 
 def _check_terminal(services: Services) -> None:
@@ -113,7 +140,7 @@ def _check_textual(services: Services) -> str | None:
             Textual is not installed.
     """
     if importlib.util.find_spec(UI_EXTRA_MODULE) is None:
-        raise UiUnavailableError("jccs ui needs the optional package textual.", install_command())
+        raise UiUnavailableError(f"jccs ui needs the optional package textual, which {sys.executable} cannot import.", install_hint())
     pin: str = UI_DEPENDENCIES[UI_EXTRA_MODULE]
     try:
         installed: str = metadata.version(UI_EXTRA_MODULE)

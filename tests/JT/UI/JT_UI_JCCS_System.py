@@ -491,7 +491,7 @@ def JT_system_run_doctor_from_error() -> None:
             app.show_error("Something failed", "Because.", doctor=True)
             await pilot.pause()
             app.screen.query_one("#doctor").press()
-            await pilot.pause()
+            await wait_for(pilot, lambda: app.active_tab == "system" and _system(app).sub_tab == "doctor")
             return app.active_tab, _system(app).sub_tab
         Assertion.eq(run_pilot(app, scenario), ("system", "doctor"), "Run doctor")
 

@@ -151,6 +151,92 @@ def JT_doctor_report() -> None:
         Assertion.eq(_tree(Path(directory)), before, "doctor wrote files")
 
 
+def _command(folder: Path, first_line: str) -> Path:
+    """
+        An executable `jccs` script in a folder.
+
+        Parameters
+        ----------
+        folder : Path
+            The folder (created).
+        first_line : str
+            Its `#!` line.
+
+        Returns
+        ----------
+        Path
+            The script.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    script: Path = folder / "jccs"
+    script.write_text(first_line + "\nexit 0\n", encoding="utf-8")
+    script.chmod(0o755)
+    return script
+
+
+def JT_doctor_launchers() -> None:
+    """
+        `install.launchers` (IDEAS 8.3): two `jccs` on PATH are a warning that lists both with their interpreters; one
+        whose `#!` names another Python than the running one is a warning; one of the running Python, or a shell
+        launcher, is ok. A directory listed twice counts once.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sys
+
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _sandbox(Path(directory))
+        user: Path = Path(directory) / "user-bin"
+        pipx: Path = Path(directory) / "pipx-bin"
+        _command(user, "#!/usr/bin/python3")
+        _command(pipx, f"#!{sys.executable}")
+        cases: list[tuple[str, str, str]] = [
+            (f"{user}{os.pathsep}{pipx}", "warning", "2 jccs on PATH: "),
+            (f"{user}{os.pathsep}{user}", "warning", "runs /usr/bin/python3, not the Python of this JCCS"),
+            (str(pipx), "ok", str(pipx / "jccs")),
+        ]
+        for path, status, text in cases:
+            code, out, err = _run(["doctor", "--offline", "--json"], root, {**env, "PATH": path})
+            check: dict = _checks(out)["install.launchers"]
+            Assertion.eq(check["status"], status, f"status with PATH={path}: {check}")
+            Assertion(text in check["message"], f"message with PATH={path}: {check['message']}")
+        Assertion("/usr/bin/python3" in _checks(_run(["doctor", "--offline", "--json"], root, {**env, "PATH": f"{user}{os.pathsep}{pipx}"})[1])["install.launchers"]["message"],
+                  "interpreters not listed")
+        shell: Path = Path(directory) / "shell-bin"
+        _command(shell, "#!/bin/sh")
+        Assertion.eq(_checks(_run(["doctor", "--offline", "--json"], root, {**env, "PATH": str(shell)})[1])["install.launchers"]["status"], "ok", "shell launcher")
+
+
+def JT_doctor_pipx_link() -> None:
+    """
+        `install.pipx` (IDEAS 8.3): with a pipx environment of JCCS, its `jccs` link in the pipx command directory is
+        ok; another file in its place, or no file, is a warning ("symlink missing"); without a pipx environment, the
+        check is not shown.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _sandbox(Path(directory))
+        home: Path = Path(env["HOME"])
+        Assertion("install.pipx" not in _checks(_run(["doctor", "--offline", "--json"], root, env)[1]), "check shown without pipx")
+        target: Path = _command(home / ".local/share/pipx/venvs/jarbin-c-coding-style/bin", "#!/bin/sh")
+        link: Path = home / ".local/bin/jccs"
+        link.parent.mkdir(parents=True)
+        Assertion.eq(_checks(_run(["doctor", "--offline", "--json"], root, env)[1])["install.pipx"]["status"], "warning", "missing link")
+        _command(link.parent, "#!/usr/bin/python3")
+        taken: dict = _checks(_run(["doctor", "--offline", "--json"], root, env)[1])["install.pipx"]
+        Assertion(taken["status"] == "warning" and "is another file" in taken["message"] and "symlink missing" in taken["message"], f"taken link: {taken}")
+        link.unlink()
+        link.symlink_to(target)
+        Assertion.eq(_checks(_run(["doctor", "--offline", "--json"], root, env)[1])["install.pipx"]["status"], "ok", "pipx link")
+
+
 def JT_doctor_completion() -> None:
     """
         Completion files: the old zsh script is an error (exit 4), a stale JCCS script a repairable warning, a

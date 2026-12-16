@@ -49,6 +49,7 @@ install
   ok       rules                 45 built-in rules of 3 rulesets load
   ok       method                git
   ok       path                  /home/user/.local/bin/jccs
+  ok       launchers             ~/.local/bin/jccs (launcher)
   skipped  update                offline
   ok       ui                    not installed (optional, needed by jccs ui)
 shell
@@ -113,14 +114,28 @@ used by the [JSON output](#use-the-json-output).
 | `install.rules`        | The built-in rulesets and their rules load          | Reinstall **JCCS**                            |
 | `install.method`       | How **JCCS** was installed (`git`, `pipx`, ...)     | Reinstall with **pipx** or from a checkout    |
 | `install.path`         | The `jccs` found first on `PATH` is the one running | Fix the order of `PATH`, or add its directory |
+| `install.launchers`    | One `jccs` on `PATH`, with the Python of **JCCS**   | Remove the extra copy, reinstall the other    |
+| `install.pipx`         | The `jccs` link of a **pipx** install is in place   | `pipx reinstall jarbin-c-coding-style`        |
 | `install.update`       | A newer stable release exists                       | `jccs update`                                 |
 | `install.ui`           | The optional **Textual** package for `jccs ui`      | None: `ok` whether installed or not           |
+
+`install.launchers` and `install.pipx` find a second install that hides the first one, such as a `pip install --user`
+next to **pipx**: each copy has its own packages, so `jccs ui` can miss **Textual** although you installed it.
+`install.pipx` appears only when **JCCS** has a **pipx** environment. With a `pip install --user` copy in
+`~/.local/bin`, the lines read:
+
+```text
+  warning  launchers             ~/.local/bin/jccs runs /usr/bin/python3, not the Python of this JCCS (/home/user/.local/share/pipx/venvs/jarbin-c-coding-style/bin/python)
+           fix: packages installed for one are missing in the other: run ~/.local/bin/jccs doctor, or reinstall JCCS with one installer
+  warning  pipx                  the pipx environment of JCCS has no jccs link: ~/.local/bin/jccs is another file (pipx list: symlink missing)
+           fix: remove the other jccs in ~/.local/bin if any, then run pipx reinstall jarbin-c-coding-style
+```
 
 `install.update` is the only check that uses the network. It gives up after 3 seconds, for the release page and for
 `git ls-remote`, and a failure is a `warning`, never an `error`. Online, its line reads one of:
 
 ```text
-  ok       update                3.5.0 is the latest release
+  ok       update                3.5.1 is the latest release
   warning  update                <version> is available (running 3.4.0)
   warning  update                could not check for updates: git ls-remote failed: fatal: Could not read from remote repository
 ```
@@ -361,7 +376,7 @@ jccs doctor --offline --only global --json
 ```json
 {
   "schema_version": 2,
-  "jccs_version": "3.5.0",
+  "jccs_version": "3.5.1",
   "root": "/home/user/project",
   "offline": true,
   "groups": [

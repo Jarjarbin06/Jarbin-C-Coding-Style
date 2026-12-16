@@ -27,8 +27,8 @@ This page shows how the cache works on your machine, how to control it, and how 
 ## What the cache stores
 
 The cache is one **SQLite** file, `.JCCS/cache/cache.sqlite`, at the project root. For each analysed file, it keeps
-the diagnostics of the file and the facts other files need from it (functions, prototypes, typedefs, calls,
-includes). It stores no copy of your sources.
+the diagnostics of the file, its inline suppression directives, and the facts other files need from it (functions,
+prototypes, typedefs, calls, includes). It stores no copy of your sources.
 
 | Run                             | Reads the cache | Writes the cache  |
 |---------------------------------|-----------------|-------------------|

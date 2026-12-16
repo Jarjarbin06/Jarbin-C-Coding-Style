@@ -16,6 +16,10 @@ JCCS_FORM: str = "jccs"
 # parse is reported, never read as prose. `JCCS reads the file` is prose.
 DIRECTIVE_CLAIM: re.Pattern[str] = re.compile(r"[ \t]*jccs(?=[ \t]*:|[ \t]+[A-Za-z][A-Za-z-]*\[)", re.IGNORECASE)
 
+# Text a file must hold to be read for JCCS directives (the pre-scan, plan 25 section 5.3): what `DIRECTIVE_CLAIM`
+# claims, anywhere in the file. A file that only names `jccs_api` or `.JCCS` is never read.
+DIRECTIVE_CANDIDATE: re.Pattern[str] = re.compile(r"jccs(?:[ \t]*:|[ \t]+[A-Za-z][A-Za-z-]*\[)", re.IGNORECASE)
+
 # A JCCS directive: `jccs:` verb `[` selectors `]` and the rest of the segment (plan 25, section 4.1).
 DIRECTIVE_PATTERN: re.Pattern[str] = re.compile(r"[ \t]*jccs[ \t]*:[ \t]*(?P<verb>[A-Za-z][A-Za-z-]*)\[(?P<selectors>[^\]]*)\](?P<rest>.*)", re.IGNORECASE | re.DOTALL)
 
@@ -315,7 +319,7 @@ def has_candidate(text: str, markers: Iterable[str] = ()) -> bool:
         bool
             False when the file surely holds no directive.
     """
-    if "jccs" in text.casefold():
+    if "jccs" in text.casefold() and DIRECTIVE_CANDIDATE.search(text) is not None:
         return True
     return any(marker and marker in text for marker in markers)
 

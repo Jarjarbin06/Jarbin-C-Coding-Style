@@ -1,5 +1,6 @@
 import difflib
-from collections.abc import Iterable, Mapping, Sequence
+import hashlib
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any
@@ -198,6 +199,59 @@ def build_context(catalog: Any, plan: Any, config: Any, honoured: bool = True, r
     )
 
 
+def may_hold_directives(project: Any, path: str) -> bool:
+    """
+        The pre-scan of one project file (plan 25, section 5.3): whether its text may hold a JCCS directive or a
+        native form of its language. A file of no language, binary or skipped never does.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project.
+        path : str
+            Relative POSIX path.
+
+        Returns
+        ----------
+        bool
+            False when the file surely holds no directive (`file_directives` then reads nothing).
+    """
+    source: Any = project.files.get(path)
+    if source is None or source.binary or source.skipped is not None or not source.language:
+        return False
+    registry: Any = project.languages
+    forms: tuple[Any, ...] = registry.native_forms(source.language) if registry is not None else ()
+    return has_candidate(source.text, tuple(form.marker for form in forms))
+
+
+def directive_signature(project: Any, language: str) -> str:
+    """
+        What the reading of the directives of a language depends on besides the file (the cache key of plan 25,
+        section 7.7): its comment markers and the fields of its native forms that change what is read.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project.
+        language : str
+            The language.
+
+        Returns
+        ----------
+        str
+            Hexadecimal sha256.
+    """
+    registry: Any = project.languages
+    markers: tuple[str, ...] = registry.comment_markers(language) if registry is not None else VANILLA_COMMENT_MARKERS.get(language, ())
+    forms: tuple[Any, ...] = registry.native_forms(language) if registry is not None else ()
+    digest: "hashlib._Hash" = hashlib.sha256(f"jccs-directives\0{language}\0{markers!r}".encode("utf-8"))
+    for form in forms:
+        fields: tuple[Any, ...] = (form.tool, form.marker, form.pattern, str(form.scope), str(form.next_line), form.separator, form.case_sensitive,
+                                   str(form.position), form.header_file)
+        digest.update(f"\0{fields!r}".encode("utf-8"))
+    return digest.hexdigest()
+
+
 def file_directives(project: Any, path: str) -> DirectiveFile:
     """
         Directives of one project file: from its comment tokens when its language has tokens, from its lines with
@@ -216,14 +270,12 @@ def file_directives(project: Any, path: str) -> DirectiveFile:
         DirectiveFile
             The directives and problems (none for a file of no language, binary or skipped).
     """
-    source: Any = project.files.get(path)
-    if source is None or source.binary or source.skipped is not None or not source.language:
+    if not may_hold_directives(project, path):
         return NO_DIRECTIVES
+    source: Any = project.files[path]
     registry: Any = project.languages
     markers: tuple[str, ...] = registry.comment_markers(source.language) if registry is not None else VANILLA_COMMENT_MARKERS.get(source.language, ())
     forms: tuple[Any, ...] = registry.native_forms(source.language) if registry is not None else ()
-    if not has_candidate(source.text, tuple(form.marker for form in forms)):
-        return NO_DIRECTIVES
     unit: Any = project.unit(path) if source.language == "c" else project.language_unit(path)
     tokens: Sequence[Any] = tuple(getattr(unit, "tokens", ()) or ()) if unit is not None else ()
     frontend: Any = project.frontend(source.language) if registry is not None else None
@@ -459,7 +511,8 @@ def _removal_edits(source: Any, directive: Directive, unused: Sequence[Selector]
     return edits
 
 
-def apply_suppressions(project: Any, diagnostics: Sequence[Diagnostic], context: SuppressionContext | None, files: Iterable[str]) -> list[Diagnostic]:
+def apply_suppressions(project: Any, diagnostics: Sequence[Diagnostic], context: SuppressionContext | None, files: Iterable[str],
+                       read: Callable[[Any, str], DirectiveFile] = file_directives) -> list[Diagnostic]:
     """
         Mark the diagnostics the directives of their files suppress, and add the hygiene diagnostics of the
         directives (plan 25, sections 7 and 9). Never drops a diagnostic.
@@ -474,6 +527,8 @@ def apply_suppressions(project: Any, diagnostics: Sequence[Diagnostic], context:
             The run's context (None: nothing to apply).
         files : Iterable[str]
             Files analysed by the run (their directives are read even when they have no finding).
+        read : Callable[[Any, str], DirectiveFile]
+            Reads the directives of one file (`file_directives`, or the cached reader of `engine/incremental.py`).
 
         Returns
         ----------
@@ -488,7 +543,7 @@ def apply_suppressions(project: Any, diagnostics: Sequence[Diagnostic], context:
     result: list[Diagnostic] = list(diagnostics)
     hygiene: list[Diagnostic] = []
     for path in sorted(set(files)):
-        found: DirectiveFile = file_directives(project, path)
+        found: DirectiveFile = read(project, path)
         selected: list[Directive] = [item for item in found.directives if item.form == JCCS_FORM or context.native is None or item.form in context.native]
         if not selected and not found.problems and not found.ignored:
             continue
