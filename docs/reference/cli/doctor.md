@@ -16,6 +16,7 @@ doctor`, in the order of `jccs doctor --help`.
 - [`--json`](#--json)
 - [`--fix`](#--fix)
 - [`--yes`](#--yes)
+- [`--no-install`](#--no-install)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
@@ -42,12 +43,12 @@ jccs doctor --root src
 
 ## `--only`
 
-| Syntax                                                           | Default | Since |
-|------------------------------------------------------------------|---------|-------|
-| `--only <install\|shell\|project\|global\|integrations\|addons>` | none    | 2.2.0 |
+| Syntax                                                                        | Default | Since |
+|-------------------------------------------------------------------------------|---------|-------|
+| `--only <install\|environment\|shell\|project\|global\|integrations\|addons>` | none    | 2.2.0 |
 
-Run only this group of checks (repeatable). `<group>` is one of `install`, `shell`, `project`, `global`, `integrations`,
-`addons`. Can be given several times; the values add up.
+Run only this group of checks (repeatable). `<group>` is one of `install`, `environment`, `shell`, `project`, `global`,
+`integrations`, `addons`. Can be given several times; the values add up.
 
 Example:
 
@@ -89,7 +90,7 @@ jccs doctor --json
 |---------|---------|-------|
 | `--fix` | off     | 2.2.0 |
 
-Apply the safe local repairs (after a confirmation), then check again.
+Apply the safe local repairs (after a confirmation), ask about each repair that runs an installer, then check again.
 
 Example:
 
@@ -103,12 +104,27 @@ jccs doctor --fix
 |-------------|---------|-------|
 | `-y, --yes` | off     | 2.2.0 |
 
-Do not ask for confirmation before --fix. Requires [`--fix`](#--fix).
+Do not ask for confirmation before --fix (the repairs that run an installer or edit a committed file still ask).
+Requires [`--fix`](#--fix).
 
 Example:
 
 ```bash
 jccs doctor --fix -y
+```
+
+## `--no-install`
+
+| Syntax         | Default | Since |
+|----------------|---------|-------|
+| `--no-install` | off     | 3.6.0 |
+
+With --fix, offer no repair that runs an installer or edits a committed file (CI, scripts). Requires [`--fix`](#--fix).
+
+Example:
+
+```bash
+jccs doctor --fix --no-install
 ```
 
 ## Global flags

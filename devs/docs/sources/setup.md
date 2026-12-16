@@ -66,14 +66,15 @@ results, asks for the confirmation and applies the repairs (`devs/docs/sources/s
 
 Model (`doctor.py`, frozen slotted dataclasses):
 
-| Class           | Fields                                                                                           |
-|-----------------|--------------------------------------------------------------------------------------------------|
-| `CheckResult`   | `id`, `group` (`DoctorGroup`), `status` (`DoctorStatus`), `message`, `hint`, `details`, `repair` |
-| `Repair`        | `action` (text shown before the confirmation), `apply` (callable, raises `OSError`/`JccsError`)  |
-| `DoctorContext` | `services`, `root` (or `None`), `global_directory` (or `None`), `offline`, `git_work_tree`       |
+| Class           | Fields                                                                                                      |
+|-----------------|-------------------------------------------------------------------------------------------------------------|
+| `CheckResult`   | `id`, `group` (`DoctorGroup`), `status` (`DoctorStatus`), `message`, `hint`, `details`, `repair`            |
+| `Repair`        | `action` (shown before the question), `apply` (raises `OSError`/`JccsError`), `level` (`auto` or `confirm`) |
+| `DoctorContext` | `services`, `root` (or `None`), `global_directory` (or `None`), `offline`, `git_work_tree`                  |
 
-`CheckResult.fixable` is true when a `repair` exists and the status is `warning` or `error`. `_result` builds a result
-and takes the group from the first part of the ID.
+`CheckResult.fixable` is true when a `repair` of level `auto` exists and the status is `warning` or `error`;
+`CheckResult.level` is the level of the repair, `hint` without one, None for `ok` and `skipped`. `_result` builds a
+result and takes the group from the first part of the ID.
 
 ## 3. Data flow
 
@@ -89,7 +90,9 @@ setup.doctor.run_checks(context, groups)       GROUP_CHECKS in DoctorGroup order
   |  _integration_checks    shutil.which("git")
   v
 list[CheckResult]  ->  handler: render_text | render_json
-                   ->  handler.apply_repairs: Repair.apply (setup.repairs) -> run_checks again
+                   ->  handler._repair: auto repairs (one question or -y), then each confirm repair
+                       (its own question, terminal only, never -y; --no-install lists them)
+                   ->  handler.apply_repairs: Repair.apply (setup.repairs, doctor.run_command) -> run_checks again
                    ->  handler.write_repair_log: <global>/logs/doctor-<UTC time>.log
 
 subcommands.init.handler.run_init               flags, wizard answers (_choose)
@@ -102,40 +105,98 @@ ui.backend.project                              InitAnswers -> plan_answers (Ini
 ## 4. Check catalogue
 
 The IDs, groups and order follow plan 16 §4.3. `DOCTOR_HTTP_TIMEOUT`, `CACHE_WARNING_SIZE`, `HOOK_MARKER`,
-`DIRECTORY_PRIVATE_MODE` and `UTC_STAMP_FORMAT` are in `sources/constants.py`.
+`DIRECTORY_PRIVATE_MODE` and `UTC_STAMP_FORMAT` are in `sources/constants.py`, and so is `DOCTOR_CHECK_IDS`, the list
+of every ID below (`<name>` for an addon) that the fault catalogue of `tests/JT/DOCTOR/` checks against this module
+(plan 29; `devs/docs/tests.md` §5.12). A new check MUST enter `DOCTOR_CHECK_IDS` and get a fault there.
 
-| ID                         | Problem statuses                                        | Repair (`Repair.action`)           |
-|----------------------------|---------------------------------------------------------|------------------------------------|
-| `install.python`           | `error` under `MINIMUM_PYTHON`                          | -                                  |
-| `install.dependencies`     | `error`: a pin missing or at another version            | -                                  |
-| `install.rules`            | `error`: the built-in rulesets or rules fail to load    | -                                  |
-| `install.method`           | `warning`: `detect_install` method `unknown`            | -                                  |
-| `install.path`             | `warning`: no `jccs` on `PATH`, or another one first    | -                                  |
-| `install.launchers`        | `warning`: several `jccs`, or a foreign `#!` Python     | -                                  |
-| `install.pipx`             | `warning`: pipx venv of JCCS without its `jccs` link    | -                                  |
-| `install.update`           | `warning`: newer stable release, or check failed        | -                                  |
-| `install.ui`               | none: `ok` with or without `textual`                    | -                                  |
-| `shell.completion.<shell>` | `warning` stale, foreign or missing; zsh `error` (old)  | `regenerate <path>` (JCCS header)  |
-| `shell.prompt`             | none: `ok` with or without `jccs prompt` in the rc file | -                                  |
-| `project.directory`        | `warning`: no `.JCCS/`; the other project checks skip   | `create <path>`                    |
-| `project.config`           | `error`: the config, its selectors or rulesets fail     | -                                  |
-| `project.rules`            | `error`: the custom rules fail to load                  | -                                  |
-| `project.cache`            | `warning`: corrupt, or larger than `CACHE_WARNING_SIZE` | `move <path> aside` (corrupt only) |
-| `project.journal`          | `warning`: a `manifest.json` is unreadable              | -                                  |
-| `project.hooks`            | none: `ok` with or without a hook                       | -                                  |
-| `project.gitignore`        | `warning`: a local state path is not ignored            | `update .JCCS/.gitignore`          |
-| `global.directory`         | `error` not writable; `warning` mode not `0700`         | `chmod 700 <path>` (mode only)     |
-| `global.config`            | `error`: `load_global_config` raised                    | -                                  |
-| `global.history`           | `error`: corrupt, unreadable or newer schema            | `move <path> aside`                |
-| `global.projects`          | `warning`: a snapshot is not valid JSON                 | `move N snapshot(s) aside`         |
-| `integrations.git`         | `warning`: no `git` on `PATH`                           | -                                  |
-| `addons.<name>.manifest`   | `error`: refused entry point, import failure, invalid   | - (hint: fix or uninstall)         |
-| `addons.<name>.api`        | `error`: `check_api` refuses the API of the manifest    | -                                  |
-| `addons.<name>.startup`    | `warning`: import over `ADDON_STARTUP_LIMIT` (50 ms)    | -                                  |
-| `addons.project`           | `error`: an enabled addon missing or out of range       | - (hint: `install_command`)        |
-| `addons.path`              | `warning`: `JCCS_ADDON_PATH` is set                     | -                                  |
+| ID                         | Problem statuses                                                     | Repair (`Repair.action`)            |
+|----------------------------|----------------------------------------------------------------------|-------------------------------------|
+| `install.python`           | `error` under `MINIMUM_PYTHON`                                       | -                                   |
+| `install.dependencies`     | `error`: a pin missing or at another version                         | confirm: reinstall                  |
+| `install.rules`            | `error`: the built-in rulesets or rules fail to load                 | confirm: reinstall                  |
+| `install.method`           | `warning`: `detect_install` method `unknown`                         | -                                   |
+| `install.path`             | `warning`: no `jccs` on `PATH`, or another one first                 | -                                   |
+| `install.launchers`        | `warning`: several `jccs`, or a foreign `#!` Python                  | confirm: move other checkout        |
+| `install.interpreters`     | `error`: a `#!` interpreter path that does not exist                 | confirm: `pipx reinstall`           |
+| `install.checkout`         | `error`: a checkout launcher whose checkout or `.venv` is gone       | confirm: move aside; `make install` |
+| `install.pipx`             | `warning`: pipx venv of JCCS without its `jccs` link                 | confirm: move aside, reinstall      |
+| `install.pipx_path`        | `warning`: the pipx command directory is not on `PATH`               | -                                   |
+| `install.update`           | `warning`: newer stable release, or check failed                     | -                                   |
+| `install.ui`               | `warning`: textual at another version than its pin                   | confirm: `textual==<pin>`           |
+| `environment.home`         | `error`: `HOME` unset or not a writable directory                    | -                                   |
+| `environment.global_dir`   | `error`: `JCCS_GLOBAL_DIR` a file, or cannot be created              | -                                   |
+| `environment.encoding`     | `warning`: output or locale not UTF-8                                | -                                   |
+| `environment.addons`       | `warning`: `JCCS_ADDON_PATH` or `JCCS_DISABLE_ADDONS` set            | - (alias `addons.path` in JSON)     |
+| `environment.terminal`     | `warning`: `TERM` empty or `dumb` on a terminal                      | -                                   |
+| `shell.completion.<shell>` | `warning` stale, foreign or missing; zsh `error` (old)               | `regenerate <path>` (JCCS header)   |
+| `shell.prompt`             | `warning`: the rc file loads `jccs prompt`, no `jccs` on `PATH`      | -                                   |
+| `project.directory`        | `warning`: no `.JCCS/`; the other project checks skip                | `create <path>`                     |
+| `project.writable`         | `error`: `.JCCS/`, `jccs.ini`, `cache/` or `status` not writable     | -                                   |
+| `project.config`           | `error`: the config, its selectors or rulesets fail                  | -                                   |
+| `project.schema`           | `warning` older `[jccs] version`; `error` newer                      | confirm: `set [jccs] version`       |
+| `project.rules`            | `error`: the custom rules fail to load                               | -                                   |
+| `project.cache`            | `warning`: corrupt, or larger than `CACHE_WARNING_SIZE`              | `move aside`; `compact <path>`      |
+| `project.journal`          | `warning`: a `manifest.json` is unreadable                           | `move N journal(s) aside`           |
+| `project.hooks`            | `warning`: JCCS hook differs; pre-commit `rev:` old or not installed | `rewrite <path>`; confirm: `rev:`   |
+| `project.hook_languages`   | `warning`: config languages without files, or files unchecked        | -                                   |
+| `project.gitignore`        | `warning`: a local state path is not ignored                         | `update .JCCS/.gitignore`           |
+| `global.directory`         | `error` not writable; `warning` mode not `0700`                      | `chmod 700 <path>` (mode only)      |
+| `global.config`            | `error`: `load_global_config` raised                                 | -                                   |
+| `global.history`           | `error` corrupt, unreadable, newer; `warning` read-only              | `move <path> aside`; `chmod u+w`    |
+| `global.history_old`       | `warning`: `history*.sqlite` of older versions left                  | -                                   |
+| `global.projects`          | `warning`: a snapshot is not valid JSON                              | `move N snapshot(s) aside`          |
+| `global.backups`           | `warning`: `backups/` over `BACKUPS_WARNING_SIZE` (256 MiB)          | -                                   |
+| `integrations.git`         | `warning`: no `git` on `PATH`                                        | -                                   |
+| `integrations.notify`      | `warning`: no backend while `[watch] notify = true`                  | -                                   |
+| `integrations.pre_commit`  | `warning`: `jccs-check` entry, no `pre-commit` on `PATH`             | -                                   |
+| `integrations.action`      | `warning`: a workflow uses the action at an older `@v`               | -                                   |
+| `addons.<name>.manifest`   | `error`: refused entry point, import failure, invalid                | confirm: install again              |
+| `addons.<name>.api`        | `error`: `check_api` refuses the API of the manifest                 | confirm: install again              |
+| `addons.<name>.startup`    | `warning`: import over `ADDON_STARTUP_LIMIT` (50 ms)                 | -                                   |
+| `addons.<name>.requires`   | `error`: its `jarbin-c-coding-style` range excludes JCCS             | confirm: install again              |
+| `addons.<name>.copies`     | `warning`: several distributions of the addon                        | -                                   |
+| `addons.project`           | `error`: an enabled addon missing or out of range                    | confirm: install the one addon      |
 
 Details of the checks:
+
+- Plan 29 M3 (3.6.0): every result has a `level` (`CheckResult.level`: `DOCTOR_LEVEL_AUTO` with a repair,
+  `DOCTOR_LEVEL_HINT` otherwise, None for `ok` and `skipped`), printed in the JSON with `summary.confirm`
+  (`DOCTOR_SCHEMA_VERSION` 3). `DOCTOR_ID_ALIASES` copies `environment.addons` under its old ID `addons.path` in the
+  JSON only (`handler.py:_json_checks`, `deprecated`).
+- Plan 29 M4 (3.6.0): `confirm` repairs (`Repair.level = DOCTOR_LEVEL_CONFIRM`) run an installer or edit a committed
+  file. The installer follows `_install_target()` (`detect_install`): `_reinstall_command` gives `uv sync` in the
+  checkout (git method), `pipx reinstall`, `uv tool install --reinstall` or `<sys.executable> -m pip install
+  --force-reinstall jarbin-c-coding-style==<version>`; `_add_package_command(target, spec)` gives
+  `uv pip install --python <checkout>/.venv/bin/python <spec>`, `pipx inject --force`, `uv tool install --force --with`
+  or `-m pip install`. An unknown installer gives no repair (the result stays `hint`). `_command_repair` wraps a command
+  in a `Repair` whose action is `run <shlex.join(argv)> (in <cwd>)`; `_move_repair` moves a launcher or link aside
+  (`move_aside`) and then runs the command. `run_command` runs it with `services.env`, `DOCTOR_INSTALL_TIMEOUT`
+  (300 s) and copies its output to stderr; a missing command, a timeout or a non-zero exit raise `OSError`
+  (`exited with <code>: <reason>`, `_failure_reason`: the last output line naming an error, else the last line, since
+  pipx and uv wrap paths after it), reported as a failed repair.
+- The `confirm` repairs: `install.dependencies` and `install.rules` (reinstall); `install.ui` (`textual==<pin>`);
+  `install.launchers` (launchers of another checkout, `_checkout_home` differs from `PROGRAM_ROOT`, moved aside);
+  `install.interpreters` (`pipx reinstall` when the pipx link is the only broken launcher); `install.checkout` (a
+  launcher whose checkout is gone moved aside; a checkout without `.venv`: `make install` in it); `install.pipx` (the
+  file in place of the link moved aside, then the reinstall); `project.schema` older (`repairs.set_config_schema`);
+  `project.hooks` old `rev:` (`repairs.set_precommit_rev`); `addons.project` with one problem (the enabled spec of
+  the addon); `addons.<name>.manifest`, `api` and `requires` of an installed addon (`_with_addon_repair`, its
+  distribution).
+- `environment.encoding` reads the `encoding` of `services.stdout` (when it has one), then the first of
+  `LOCALE_VARIABLES` that is set: a character set other than UTF-8 is a `warning`. `environment.terminal` is
+  `skipped` when stdout is not a terminal, so CI runs stay quiet.
+- `install.interpreters` and `install.checkout` read the `#!` line and the `JCCS_HOME=` line of each `jccs` of
+  `_launchers`; a launcher holding `LAUNCHER_HEADER` with the placeholder finds its checkout as `bin/..`.
+- `project.schema` reads `[jccs] version` with a regular expression, so it also reports a file the loader refuses.
+  `project.hook_languages` (DOCTOR-12) classifies `git ls-files` with the `KindRegistry` of
+  `sources/addons/project.py:project_addons` and `assign_kind` (and `[files]`), and compares the languages with
+  `[jccs] languages` (empty: every loaded language); it runs no check.
+- `integrations.notify` uses `sources/integrations/notify/notifier.py:select_backend`; without a backend it warns only
+  when the project sets `[watch] notify = true`. `integrations.action` reads `.github/workflows/*.y*ml` for
+  `ACTION_USE`.
+- `addons.<name>.requires` reads the `Requires-Dist` of the distribution (`importlib.metadata.requires`) and tests the
+  `jarbin-c-coding-style` specifiers with `sources/addons/versions.py:parse_requirement`; a path addon is `skipped`.
+  `addons.<name>.copies` counts the distributions of that name (`_distributions`).
 
 - `install.update` is the only network access: `available_releases` with `http_fetcher(env, DOCTOR_HTTP_TIMEOUT)`
   and `git_timeout=DOCTOR_HTTP_TIMEOUT`. A `JccsError` becomes `could not check for updates: <first line>`. With
@@ -160,10 +221,23 @@ Details of the checks:
   `[rules] custom_prefix` of the project (an error there is `project.rules`), then runs
   `sources/engine/plan.py:build_plan` as `check` does, so that a 2.x rule ID, an unknown selector or an unknown set
   of `[rulesets]` is reported on `project.config` with the hint of the error (plan 22, SET-11).
-- `project.cache` and `global.history` run `PRAGMA quick_check` on a read-only connection (`_sqlite_problem`).
-  `global.history` then opens `HistoryStore.open_reader`, which raises `HistoryStoreError` for a newer schema.
+- `project.cache` and `global.history` run `PRAGMA quick_check` on a read-only, immutable connection
+  (`_sqlite_problem`, `mode=ro&immutable=1`): SQLite creates no `-wal` or `-shm` file, so doctor writes nothing even
+  next to a store in WAL mode (plan 29 M2). `global.history` then opens `HistoryStore.open_reader(immutable=True)`,
+  which raises `HistoryStoreError` for a newer schema; a store the user cannot write is a `warning`, repaired with
+  `repairs.py:make_writable` when the user owns it. The `-wal` and `-shm` files (`SQLITE_SIDECAR_SUFFIXES`) count as
+  well: SQLite creates them with the mode of the store, so a run on a read-only store leaves read-only ones that keep
+  every later run from recording (plan 29 M5); the message and the repair name them, and the repair unlocks each.
+- `project.cache` over `CACHE_WARNING_SIZE` is compacted by `sources/cache/store.py:compact_database` (the pruning of
+  `CACHE_ROW_SIZES`, then `VACUUM`); a file still over the limit after it stays a `warning`.
+- `project.journal` moves each journal with an unreadable manifest aside (`move_aside` on the folder); its new name no
+  longer matches `JOURNAL_ID_PATTERN`, so `--rollback` ignores it.
 - `project.hooks`: `.pre-commit-config.yaml` holding `PRE_COMMIT_ENTRY` (`id: jccs-check`), else the file of
-  `git rev-parse --git-path hooks/pre-commit` holding `HOOK_MARKER`.
+  `git rev-parse --git-path hooks/pre-commit`. A file with `HOOK_MARKER` is compared with `hooks.py:render_git_hook`
+  for the project (subdirectory, `[jccs] cache_dir`) without the marker line (`_hook_marker_line`: it names the
+  version of `init`); a format under `HOOK_VERSION` or another body is a `warning`, repaired by
+  `repairs.py:rewrite_hook` (copy to `pre-commit.bak-<stamp>` with `back_up`, then the new script, mode `0755`). A file
+  without the marker is `ok` and never touched.
 - `project.gitignore`: `git check-ignore -q` on `.JCCS/status`, `.JCCS/cache/x`, `.JCCS/logs/x` and
   `.JCCS/fix-journal/x`; exit `1` (`GIT_NOT_IGNORED`) is a missing path, another non-zero exit skips the check.
 - `global.*` never creates the global directory: a missing one is `ok` (`not created yet`), the other global checks
@@ -177,8 +251,8 @@ Details of the checks:
   that an API mismatch is reported only by `addons.<name>.api` (`check_api`). A module already imported by the
   process measures near 0 ms. JCCS_DISABLE_ADDONS or the global `[addons] disable` skip the three results without
   importing anything. `addons.project` compares `[addons] enable` with the candidates (metadata only) and, when
-  addons are not disabled, the `requires` chain through `addon_statuses`. No `addons.*` result has a `Repair`:
-  `--fix` never installs or removes an addon (SETUP-17).
+  addons are not disabled, the `requires` chain through `addon_statuses`. No `addons.*` result has an `auto`
+  repair: `--fix` installs an addon only after its own question (`confirm`, plan 29 M4), and never removes one.
 - `shell.completion.<shell>` compares with the script made with `addons.completion_addons(services)`; a JCCS script
   whose `# Addons:` line differs is `stale, generated with other addons` (plan 18 §11.9), and the repair writes the
   script with the current addons.
@@ -194,8 +268,16 @@ Details of the checks:
 | `move_aside`            | Renames to `<name>.corrupt-<UTC UTC_STAMP_FORMAT>`, `-2`, `-3` when taken; returns it       |
 | `doctor._ignore_state`  | Appends the missing lines of `PROJECT_GITIGNORE` to `.JCCS/.gitignore` (writes it if empty) |
 | `make_private`          | `os.chmod(directory, DIRECTORY_PRIVATE_MODE)`                                               |
+| `make_writable`         | `chmod u+w` on a file the user owns (`global.history`, its `-wal` and `-shm` files)         |
+| `compact_database`      | `sources/cache/store.py`: prunes `CACHE_ROW_SIZES`, then `VACUUM` (`project.cache`)        |
+| `back_up`               | Copies a file to `<name>.bak-<UTC stamp>` before an edit; returns the copy                  |
+| `rewrite_hook`          | `back_up`, then writes the JCCS git hook of today, mode `0755`                              |
+| `set_config_schema`     | `back_up`, then sets or inserts `[jccs] version = <n>` in `jccs.ini` (confirm)              |
+| `set_precommit_rev`     | `back_up`, then sets the `rev:` of the repository holding `id: jccs-check` (confirm)        |
+| `doctor.run_command`    | Runs an installer (confirm): `services.env`, `DOCTOR_INSTALL_TIMEOUT`, output to stderr     |
 
-No repair installs a package, edits a shell rc file, writes a hook or a pre-commit file, or deletes a file.
+No repair edits a shell rc file, writes a hook JCCS did not write, or deletes a file. Only a `confirm` repair runs an
+installer or edits a committed file (`jccs.ini`, `.pre-commit-config.yaml`), and only after its own `y` on a terminal.
 
 ## 6. init operations
 
@@ -329,19 +411,21 @@ primitive or fixer. `usable_manifests` leaves out addons disabled for the run or
 
 ## 7. Extension points
 
-| Change               | Where                                                                                      |
-|----------------------|--------------------------------------------------------------------------------------------|
-| New check            | A `_result(...)` in the function of its group, at its catalogue place; ID `<group>.<name>` |
-| New group            | A `DoctorGroup` member (order = run order) and an entry in `GROUP_CHECKS`                  |
-| New repair           | An operation in `repairs.py`, a `Repair(action, apply)` on the result; never a deletion    |
-| New shell            | `Shell` member, `completion_candidates` and `rc_file` branches                             |
-| New `init` step kind | An `InitAction` member and its `DONE_WORDS` entry                                          |
-| New `init` step      | A step builder in `project_init.py`, called from `plan_init`; a flag in `InitAnswers.argv` |
-| New `info` key       | `info.py:info_summary`, `SUMMARY_KEYS` or `QUERY_FLAGS`; rendering in the info handler     |
+| Change               | Where                                                                                                                                                                 |
+|----------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| New check            | A `_result(...)` in the function of its group, at its catalogue place; ID `<group>.<name>` in `DOCTOR_CHECK_IDS`, and a fault in `tests/JT/DOCTOR/faults.py`          |
+| New group            | A `DoctorGroup` member (order = run order) and an entry in `GROUP_CHECKS`                                                                                             |
+| New repair           | An operation in `repairs.py`, a `Repair(action, apply, level)` on the result (`confirm` for an installer or a committed file); never a deletion; a fault of its level |
+| New shell            | `Shell` member, `completion_candidates` and `rc_file` branches                                                                                                        |
+| New `init` step kind | An `InitAction` member and its `DONE_WORDS` entry                                                                                                                     |
+| New `init` step      | A step builder in `project_init.py`, called from `plan_init`; a flag in `InitAnswers.argv`                                                                            |
+| New `info` key       | `info.py:info_summary`, `SUMMARY_KEYS` or `QUERY_FLAGS`; rendering in the info handler                                                                                |
 
 Tests: `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Doctor.py`, through `run_main` with a temporary `HOME` and
-`JCCS_GLOBAL_DIR`. Document a new check in `docs/guides/doctor.md`. The `init` operations are tested in the `SETUP`
-group (`tests/JT/SETUP/JT_SETUP_JCCS_Hooks.py`, `JT_SETUP_JCCS_PreCommit.py`) and through
+`JCCS_GLOBAL_DIR`; the fault catalogue, its coverage and the repair contract in `tests/JT/DOCTOR/` (`devs/docs/tests.md`
+§5.12); a change of an install method, an installer or a launcher also runs `make tests-doctor-install` (the Tests
+workflow runs it on every pull request). Document a new check in `docs/guides/doctor.md`. The `init` operations are
+tested in the `SETUP` group (`tests/JT/SETUP/JT_SETUP_JCCS_Hooks.py`, `JT_SETUP_JCCS_PreCommit.py`) and through
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Init.py`; document a change in `docs/guides/init.md`.
 
 ## 8. Invariants and limits
@@ -363,7 +447,10 @@ INVARIANT: a corrupt file is moved aside, never deleted (`repairs.py:move_aside`
 INVARIANT: only a file with the JCCS completion header is rewritten (`JT_doctor_completion`).
 INVARIANT: without addon installed or enabled, `doctor`, `info` and `init` print what they printed before the addon
            system, plus the single `addons` line of `doctor` (`JT_doctor_addons_vanilla`, `JT_info_addons`).
-INVARIANT: no `addons.*` result is repairable (`JT_doctor_addons`).
+INVARIANT: no `addons.*` result is `fixable`; their repairs are `confirm` (`JT_doctor_addons`).
+INVARIANT: a `confirm` repair runs only after its own `y` on a terminal: `-y` never answers it, without a terminal it
+           is listed as `needs a terminal`, and `--no-install` does not offer it
+           (`JT_DOCTOR_JCCS_Contract:JT_contract_confirm_needs_an_answer`, `JT_DOCTOR_JCCS_Faults`).
 LIMIT:     `addons.<name>.startup` measures the first import in the process; a manifest imported earlier (tests,
            `project.config`) reads near 0 ms.
 LIMIT:     the configuration written from an addon preset lists only the vanilla rules as commented `[rule:<id>]`
@@ -375,11 +462,13 @@ directory is not seen.
 LIMIT:     `shell.prompt` and the rc part of `shell.completion.*` look for literal text and miss rc files that source
 other files.
 LIMIT:     `project.hooks` and `project.gitignore` call `git_run` with a literal 2 s timeout, not a named constant.
-LIMIT:     `project.hooks` only detects a hook; the old marker, old `rev` and uninstalled pre-commit warnings of plan 16
-§4.3 are not checked.
+LIMIT:     an installer that finds the package already installed may change nothing (`pip install`, `uv pip install`
+           without an upgrade flag): the repair reads `done` and the second run keeps the `error` and its hint.
+LIMIT:     `install.dependencies` sees only a pinned package JCCS does not import before the checks run; a missing
+           `jarbin-toolkit-*` stops every command first, with the missing-module error of `application.py:main`
+           (exit `4`, `MISSING_MODULE_HINT`).
+LIMIT:     `pipx inject` takes no pin for JCCS itself: pip may upgrade JCCS when the addon needs it; the question shows
+           the command.
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
 LIMIT:     `hooks.py` holds its own `GIT_SETUP_TIMEOUT` (5 s) while `doctor.py` uses a literal 2 s.
-LIMIT:     `install.ui` does not compare the `textual` version with its pin `sources/constants.py:UI_DEPENDENCIES`.
-TODO:      `integrations.notify` (`notify-send`, `gdbus`): `watch --notify` exists, the check is still deferred
-           (SETUP-28, plan 16 §4.3).
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test for `doctor --json` (plan 16 §4.5).

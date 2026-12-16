@@ -7,6 +7,8 @@ from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
 from sources.constants import (
     CONFIRMATIONS,
+    DOCTOR_ID_ALIASES,
+    DOCTOR_LEVEL_CONFIRM,
     DOCTOR_SCHEMA_VERSION,
     DOCTOR_STATUS_WIDTH,
     PROGRAM_VERSION,
@@ -114,10 +116,11 @@ def summary(results: list[CheckResult]) -> dict[str, int]:
         Returns
         ----------
         dict[str, int]
-            ok, warning, error, skipped and fixable counts.
+            ok, warning, error, skipped, fixable (level `auto`) and confirm counts.
     """
     counts: dict[str, int] = {status.value: sum(1 for result in results if result.status is status) for status in DoctorStatus}
     counts["fixable"] = sum(1 for result in results if result.fixable)
+    counts["confirm"] = sum(1 for result in results if result.level == DOCTOR_LEVEL_CONFIRM)
     return counts
 
 
@@ -150,14 +153,39 @@ def render_text(results: list[CheckResult], root: Path | None, style: Style) -> 
         name: str = result.id.split(".", 1)[1]
         lines.append(f"{TEXT_INDENT}{word}{name:<{NAME_WIDTH}}{result.message}".rstrip())
         if result.hint and result.status in (DoctorStatus.WARNING, DoctorStatus.ERROR):
-            suffix: str = "   (jccs doctor --fix)" if result.fixable and "jccs doctor --fix" not in result.hint else ""
+            suffix: str = "   (jccs doctor --fix)" if result.fixable and "jccs doctor --fix" not in result.hint else \
+                "   (jccs doctor --fix, asks first)" if result.level == DOCTOR_LEVEL_CONFIRM else ""
             lines.append(f"{HINT_INDENT}{style.dim('fix: ' + result.hint + suffix)}")
     counts: dict[str, int] = summary(results)
     text: str = f"Summary: {counts['ok']} ok, {counts['warning']} warning, {counts['error']} error, {counts['skipped']} skipped."
     if counts["fixable"]:
         text += f" {counts['fixable']} problem{'s' if counts['fixable'] != 1 else ''} can be repaired with jccs doctor --fix."
+    if counts["confirm"]:
+        text += f" {counts['confirm']} more after a question each (jccs doctor --fix, in a terminal)."
     lines.extend(["", text])
     return "\n".join(lines) + "\n"
+
+
+def _json_checks(result: CheckResult) -> list[dict[str, Any]]:
+    """
+        JSON objects of one result: the result, and a copy under its old ID with `deprecated` (`DOCTOR_ID_ALIASES`,
+        plan 29, DOCTOR-07).
+
+        Parameters
+        ----------
+        result : CheckResult
+            The result.
+
+        Returns
+        ----------
+        list[dict[str, Any]]
+            One or two objects.
+    """
+    check: dict[str, Any] = {"id": result.id, "group": result.group.value, "status": result.status.value, "message": result.message,
+                             "hint": result.hint or None, "fixable": result.fixable, "level": result.level, "details": result.details}
+    aliases: list[dict[str, Any]] = [{**check, "id": old, "group": old.split(".", 1)[0], "deprecated": result.id}
+                                     for old, new in DOCTOR_ID_ALIASES.items() if new == result.id]
+    return [check, *aliases]
 
 
 def render_json(results: list[CheckResult], root: Path | None, offline: bool, groups: list[DoctorGroup], repairs: list[dict[str, str]]) -> str:
@@ -188,11 +216,7 @@ def render_json(results: list[CheckResult], root: Path | None, offline: bool, gr
         "root": None if root is None else str(root),
         "offline": offline,
         "groups": [group.value for group in groups],
-        "checks": [
-            {"id": result.id, "group": result.group.value, "status": result.status.value, "message": result.message,
-             "hint": result.hint or None, "fixable": result.fixable, "details": result.details}
-            for result in results
-        ],
+        "checks": [check for result in results for check in _json_checks(result)],
         "summary": summary(results),
         "repairs": repairs,
     }
@@ -264,8 +288,10 @@ def apply_repairs(todo: list[CheckResult], services: Services) -> list[dict[str,
 
 def _repair(results: list[CheckResult], flags: CommandArguments, services: Services, context: DoctorContext) -> list[dict[str, str]] | None:
     """
-        `--fix`: list the repairs, ask for a confirmation (unless `-y`), apply each one (a failure does not stop the
-        others) and log them.
+        `--fix`: list the `auto` repairs, ask for one confirmation (unless `-y`) and apply them; then ask about each
+        `confirm` repair on its own (plan 29, section 2: an installer or a committed file), which `-y` never answers
+        and which are only listed without a terminal or with `--no-install`. A failure does not stop the others; every
+        repair is logged.
 
         Parameters
         ----------
@@ -289,21 +315,45 @@ def _repair(results: list[CheckResult], flags: CommandArguments, services: Servi
             No terminal to ask and no `-y`.
     """
     todo: list[CheckResult] = [result for result in results if result.fixable]
-    if not todo:
+    asked: list[CheckResult] = [result for result in results if result.level == DOCTOR_LEVEL_CONFIRM]
+    if flags["no_install"].is_called:
+        for result in asked:
+            assert result.repair is not None
+            services.stderr.write(f"not offered (--no-install): {result.repair.action}\n")
+        asked = []
+    if not todo and not asked:
         services.stderr.write("Nothing to repair.\n")
         return []
-    for result in todo:
+    done: list[dict[str, str]] = []
+    declined: bool = False
+    if todo:
+        for result in todo:
+            assert result.repair is not None
+            services.stderr.write(f"repair: {result.repair.action}\n")
+        if not flags["yes"].is_called:
+            if not services.is_tty(services.stdin):
+                raise UsageError("--fix needs a terminal to confirm.", "Add -y to repair without a question.")
+            services.stderr.write(f"Apply {len(todo)} repair{'s' if len(todo) != 1 else ''}? [y/N] ")
+            services.stderr.flush()
+            if services.stdin.readline().strip().lower() not in CONFIRMATIONS:
+                services.stderr.write("Nothing repaired.\n")
+                declined = True
+        if not declined:
+            done.extend(apply_repairs(todo, services))
+    terminal: bool = services.is_tty(services.stdin)
+    for result in asked:
         assert result.repair is not None
-        services.stderr.write(f"repair: {result.repair.action}\n")
-    if not flags["yes"].is_called:
-        if not services.is_tty(services.stdin):
-            raise UsageError("--fix needs a terminal to confirm.", "Add -y to repair without a question.")
-        services.stderr.write(f"Apply {len(todo)} repair{'s' if len(todo) != 1 else ''}? [y/N] ")
+        if not terminal:
+            services.stderr.write(f"needs a terminal: {result.repair.action} (run jccs doctor --fix in a terminal to be asked)\n")
+            continue
+        services.stderr.write(f"{result.repair.action[:1].upper()}{result.repair.action[1:]}? [y/N] ")
         services.stderr.flush()
-        if services.stdin.readline().strip().lower() not in CONFIRMATIONS:
-            services.stderr.write("Nothing repaired.\n")
-            return None
-    done: list[dict[str, str]] = apply_repairs(todo, services)
+        if services.stdin.readline().strip().lower() in CONFIRMATIONS:
+            done.extend(apply_repairs([result], services))
+        else:
+            services.stderr.write(f"skipped: {result.repair.action}\n")
+    if declined and not done:
+        return None
     write_repair_log(context, done)
     return done
 

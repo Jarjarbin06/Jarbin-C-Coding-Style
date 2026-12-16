@@ -96,7 +96,10 @@ the check and a message.
 
 - **fix line:** under each `warning` and `error`, `fix:` gives the command or the action that solves it.
 - **`(jccs doctor --fix)`:** the problem is one that [`--fix`](#repair-with-fix) repairs for you.
-- **Summary:** the count of each status, then the number of problems `--fix` can repair.
+- **`(jccs doctor --fix, asks first)`:** `--fix` can repair it too, but it runs an installer or edits a file you
+  commit, so it [asks about it on its own](#repairs-after-a-question), in a terminal (since 3.6.0).
+- **Summary:** the count of each status, the number of problems `--fix` can repair, then the number it repairs after
+  a question each.
 
 The status word is always written: the colours only repeat it. `--no-color` removes them.
 
@@ -107,22 +110,29 @@ used by the [JSON output](#use-the-json-output).
 
 ### Installation checks
 
-| Check                  | Looks at                                            | Typical fix                                   |
-|------------------------|-----------------------------------------------------|-----------------------------------------------|
-| `install.python`       | Python version, error under the required minimum    | Install a newer Python, then reinstall        |
-| `install.dependencies` | Each pinned package installed at its pinned version | Reinstall **JCCS** with its installer         |
-| `install.rules`        | The built-in rulesets and their rules load          | Reinstall **JCCS**                            |
-| `install.method`       | How **JCCS** was installed (`git`, `pipx`, ...)     | Reinstall with **pipx** or from a checkout    |
-| `install.path`         | The `jccs` found first on `PATH` is the one running | Fix the order of `PATH`, or add its directory |
-| `install.launchers`    | One `jccs` on `PATH`, with the Python of **JCCS**   | Remove the extra copy, reinstall the other    |
-| `install.pipx`         | The `jccs` link of a **pipx** install is in place   | `pipx reinstall jarbin-c-coding-style`        |
-| `install.update`       | A newer stable release exists                       | `jccs update`                                 |
-| `install.ui`           | The optional **Textual** package for `jccs ui`      | None: `ok` whether installed or not           |
+| Check                  | Looks at                                             | Typical fix                                   |
+|------------------------|------------------------------------------------------|-----------------------------------------------|
+| `install.python`       | Python version, error under the required minimum     | Install a newer Python, then reinstall        |
+| `install.dependencies` | Each pinned package installed at its pinned version  | Reinstall **JCCS** with its installer         |
+| `install.rules`        | The built-in rulesets and their rules load           | Reinstall **JCCS**                            |
+| `install.method`       | How **JCCS** was installed (`git`, `pipx`, ...)      | Reinstall with **pipx** or from a checkout    |
+| `install.path`         | The `jccs` found first on `PATH` is the one running  | Fix the order of `PATH`, or add its directory |
+| `install.launchers`    | One `jccs` on `PATH`, with the Python of **JCCS**    | Remove the extra copy, reinstall the other    |
+| `install.interpreters` | Each `jccs` on `PATH` names a Python that exists     | `pipx reinstall jarbin-c-coding-style`        |
+| `install.checkout`     | A checkout launcher names a checkout and its `.venv` | `make install` in the checkout                |
+| `install.pipx`         | The `jccs` link of a **pipx** install is in place    | `pipx reinstall jarbin-c-coding-style`        |
+| `install.pipx_path`    | The command folder of **pipx** is on `PATH`          | `pipx ensurepath`                             |
+| `install.update`       | A newer stable release exists                        | `jccs update`                                 |
+| `install.ui`           | **Textual** at the version `jccs ui` is tested with  | The install command of the fix line           |
 
 `install.launchers` and `install.pipx` find a second install that hides the first one, such as a `pip install --user`
 next to **pipx**: each copy has its own packages, so `jccs ui` can miss **Textual** although you installed it.
-`install.pipx` appears only when **JCCS** has a **pipx** environment. With a `pip install --user` copy in
-`~/.local/bin`, the lines read:
+`install.pipx` and `install.pipx_path` appear only when **JCCS** has a **pipx** environment. `install.interpreters`
+is an `error` when a **Python** upgrade removed the interpreter of a `jccs` ("bad interpreter"), and
+`install.checkout` when the launcher of `make install-bin` names a checkout or a `.venv` that is gone.
+`install.ui` is `ok` without **Textual**, a `warning` with another version than the one `jccs ui` is tested with.
+
+With a `pip install --user` copy in `~/.local/bin`, the lines read:
 
 ```text
   warning  launchers             ~/.local/bin/jccs runs /usr/bin/python3, not the Python of this JCCS (/home/user/.local/share/pipx/venvs/jarbin-c-coding-style/bin/python)
@@ -142,6 +152,29 @@ next to **pipx**: each copy has its own packages, so `jccs ui` can miss **Textua
 
 The fix line of the second one is `jccs update`, of the third one `retry later, or use --offline`. `--offline`
 skips the check (see [Run only some checks](#run-only-some-checks)).
+
+### Environment checks
+
+Since 3.6.0, the `environment` group checks the variables **JCCS** reads:
+
+| Check                    | Looks at                                                               | Typical fix                          |
+|--------------------------|------------------------------------------------------------------------|--------------------------------------|
+| `environment.home`       | `HOME` is set to a writable folder, `error` otherwise                  | Set `HOME`                           |
+| `environment.global_dir` | `JCCS_GLOBAL_DIR`, when set, names a folder that can exist             | Point it to a folder, or unset it    |
+| `environment.encoding`   | The output and the locale are **UTF-8**, `warning` otherwise           | `export LANG=C.UTF-8`                |
+| `environment.addons`     | `JCCS_ADDON_PATH` and `JCCS_DISABLE_ADDONS` are unset                  | Unset them outside addon development |
+| `environment.terminal`   | `TERM` can draw `jccs ui`; `skipped` when the output is not a terminal | Set `TERM`                           |
+
+```text
+environment
+  ok       home                  /home/user
+  ok       global_dir            JCCS_GLOBAL_DIR=/home/user/.JCCS-global
+  ok       encoding              UTF-8 (C.UTF-8)
+  ok       addons                JCCS_ADDON_PATH and JCCS_DISABLE_ADDONS unset
+  skipped  terminal              not a terminal
+```
+
+`environment.addons` replaces `addons.path`, which the [JSON output](#use-the-json-output) still gives until 3.7.0.
 
 ### Shell checks
 
@@ -177,25 +210,35 @@ The old **Zsh** script breaks file name completion: see
 rewritten: it may be yours, or come from a package. The start-up files are `~/.bashrc`, `${ZDOTDIR:-~}/.zshrc` and
 `${XDG_CONFIG_HOME:-~/.config}/fish/config.fish`.
 
-`shell.prompt` is always `ok`: the [shell prompt](../integrations/shell-prompt.md) is optional.
+`shell.prompt` is `ok` with or without the [shell prompt](../integrations/shell-prompt.md), which is optional. It is a
+`warning` when the start-up file loads `jccs prompt` but no `jccs` is on `PATH`.
 
 ### Project checks
 
 The project checks run when the project root found from the current folder holds `.JCCS/` or `.git`, or when you
 name it with `-r`. Elsewhere they are all `skipped` with `not inside a project`.
 
-| Check               | Looks at                                                        | Typical fix                           |
-|---------------------|-----------------------------------------------------------------|---------------------------------------|
-| `project.directory` | `.JCCS/` exists; when missing, the other project checks skip    | `jccs init`, `jccs check`, or `--fix` |
-| `project.config`    | `.JCCS/jccs.ini` is valid, rule selectors and rulesets too      | Fix the key named in the message      |
-| `project.rules`     | The custom rules of the project load; `error` otherwise         | `jccs rule --validate <file>`         |
-| `project.cache`     | The result cache opens, is not corrupt, and stays under 512 MiB | `--fix` when corrupt, `jccs --clean`  |
-| `project.journal`   | Every fix journal has a readable manifest                       | Delete the journal directories named  |
-| `project.hooks`     | A pre-commit entry `jccs-check` or a **JCCS** git hook, if any  | `ok` without one; `jccs init --hooks` |
-| `project.gitignore` | Git ignores the cache, logs, fix journals and status            | `--fix` adds the lines                |
+| Check                    | Looks at                                                                | Typical fix                             |
+|--------------------------|-------------------------------------------------------------------------|-----------------------------------------|
+| `project.directory`      | `.JCCS/` exists; when missing, the other project checks skip            | `jccs init`, `jccs check`, or `--fix`   |
+| `project.writable`       | `.JCCS/`, `jccs.ini`, the cache and the status can be written           | `chmod u+w` on the paths named          |
+| `project.config`         | `.JCCS/jccs.ini` is valid, rule selectors and rulesets too              | Fix the key named in the message        |
+| `project.schema`         | `[jccs] version` is the current schema (`warning` older, `error` newer) | `jccs ui`, Project > Configuration, `U` |
+| `project.rules`          | The custom rules of the project load; `error` otherwise                 | `jccs rule --validate <file>`           |
+| `project.cache`          | The result cache opens, is not corrupt, and stays under 512 MiB         | `--fix`, or `jccs --clean`              |
+| `project.journal`        | Every fix journal has a readable manifest                               | `--fix` moves the journal aside         |
+| `project.hooks`          | A pre-commit entry `jccs-check` or a **JCCS** git hook, if any          | `ok` without one; `--fix` if outdated   |
+| `project.hook_languages` | The languages the hook checks, against the files git tracks             | `[jccs] languages` of `jccs.ini`        |
+| `project.gitignore`      | Git ignores the cache, logs, fix journals and status                    | `--fix` adds the lines                  |
 
 Outside a git work tree, `project.gitignore` is `skipped`, and so is `project.hooks` unless `.pre-commit-config.yaml`
-holds the entry. `project.gitignore` asks
+holds the entry. With that entry, `project.hooks` is a `warning` when its `rev:` is older than **JCCS**, or when
+`pre-commit install` was not run in the repository.
+
+`project.hook_languages` runs only with a **JCCS** hook. It lists the languages the hook checks with their tracked
+files (`the hook checks c (40 files), python (512 files)`), and warns when `[jccs] languages` names a language
+without a tracked file, or leaves out tracked files of a loaded language. It never runs a check: a hook that fails on
+code that does not follow the rules of a checked language is still `ok`. `project.gitignore` asks
 `git check-ignore` about `.JCCS/status`, `.JCCS/cache/`, `.JCCS/logs/` and `.JCCS/fix-journal/`, so an entry in the
 root `.gitignore` counts too.
 
@@ -207,35 +250,43 @@ create it with the built-in defaults.
 
 The global folder is `~/.JCCS-global`, or the folder named by `JCCS_GLOBAL_DIR`. `jccs doctor` never creates it.
 
-| Check              | Looks at                                                                   | Typical fix                      |
-|--------------------|----------------------------------------------------------------------------|----------------------------------|
-| `global.directory` | It is writable (`error` otherwise) and private: mode `700`                 | `chmod 700`, or `--fix`          |
-| `global.config`    | `config.ini` is valid; `error` otherwise                                   | Fix the key named in the message |
-| `global.history`   | `history-3.sqlite` opens, is not corrupt and not from a newer **JCCS**     | `--fix` moves it aside           |
-| `global.projects`  | Every snapshot `projects-3/<id>.json` is valid JSON                        | `--fix` moves them aside         |
+| Check                | Looks at                                                                          | Typical fix                           |
+|----------------------|-----------------------------------------------------------------------------------|---------------------------------------|
+| `global.directory`   | It is writable (`error` otherwise) and private: mode `700`                        | `chmod 700`, or `--fix`               |
+| `global.config`      | `config.ini` is valid; `error` otherwise                                          | Fix the key named in the message      |
+| `global.history`     | `history-3.sqlite` opens, is not corrupt, not from a newer **JCCS**, and writable | `--fix`                               |
+| `global.history_old` | No history store of an older **JCCS** is left (`history.sqlite`...)               | Delete them by hand                   |
+| `global.projects`    | Every snapshot `projects-3/<id>.json` is valid JSON                               | `--fix` moves them aside              |
+| `global.backups`     | The `--clean-all` backups stay under 256 MiB                                      | `jccs --clean-backups <project\|all>` |
 
 Before the first recorded `jccs check`, the folder does not exist: `global.directory` is `ok` with
 `not created yet`, and the other global checks are `skipped`.
 
 ### Integration checks
 
-| Check              | Looks at                  | Typical fix |
-|--------------------|---------------------------|-------------|
-| `integrations.git` | A `git` command on `PATH` | Install git |
+| Check                     | Looks at                                                                 | Typical fix                        |
+|---------------------------|--------------------------------------------------------------------------|------------------------------------|
+| `integrations.git`        | A `git` command on `PATH`                                                | Install git                        |
+| `integrations.notify`     | `notify-send` or `gdbus` in a desktop session, for `watch --notify`      | Install libnotify                  |
+| `integrations.pre_commit` | A `pre-commit` command, when `.pre-commit-config.yaml` runs `jccs-check` | Install pre-commit                 |
+| `integrations.action`     | The workflows use the **JCCS** action at this version or newer           | Change the `@v` of the lines named |
 
 Without git, `.gitignore` support, `--changed-only` and git hooks do not work, so the check is a `warning`.
+`integrations.notify` is a `warning` only when `[watch] notify = true` in the project; otherwise the notifications
+are optional and the check is `ok`.
 
 ### Addon checks
 
 Since 3.0.0, the `addons` group checks every installed [addon](addons.md) and the addons your project enables.
 Without any addon installed or enabled, it is a single line: `ok  project  no addon installed or enabled`.
-| Check                    | Looks at                                                            | Typical fix                         |
-|--------------------------|---------------------------------------------------------------------|-------------------------------------|
-| `addons.<name>.manifest` | The manifest of the addon imports and is valid                      | Update or uninstall the addon       |
-| `addons.<name>.api`      | The addon targets the API of this **JCCS**                          | Update the addon or **JCCS**        |
-| `addons.<name>.startup`  | The manifest imports in less than 50 ms, `warning` otherwise        | Report it to the addon authors      |
-| `addons.project`         | Every addon of `[addons] enable` is installed, in its version range | The install command of the fix line |
-| `addons.path`            | `JCCS_ADDON_PATH` is not set, `warning` otherwise                   | Unset it outside addon development  |
+| Check                    | Looks at                                                                 | Typical fix                           |
+|--------------------------|--------------------------------------------------------------------------|---------------------------------------|
+| `addons.<name>.manifest` | The manifest of the addon imports and is valid                           | Update or uninstall the addon         |
+| `addons.<name>.api`      | The addon targets the API of this **JCCS**                               | Update the addon or **JCCS**          |
+| `addons.<name>.startup`  | The manifest imports in less than 50 ms, `warning` otherwise             | Report it to the addon authors        |
+| `addons.<name>.requires` | Its `jarbin-c-coding-style` range holds this **JCCS** (installed addons) | Install the version made for **JCCS** |
+| `addons.<name>.copies`   | One distribution of the addon in the **Python** of **JCCS**              | Uninstall the extra copy              |
+| `addons.project`         | Every addon of `[addons] enable` is installed, in its version range      | The install command of the fix line   |
 
 For a project that enables `demo>=1.0, ghost` with only `demo` installed from a source folder:
 
@@ -244,11 +295,13 @@ addons
   ok       demo.manifest         jccs-demo 1.2.0 (path)
   ok       demo.api              API 1
   ok       demo.startup          manifest imported in 0 ms
+  skipped  demo.requires         path addon (no distribution metadata)
+  ok       demo.copies           not installed as a distribution
   error    project               ghost: not installed
            fix: uv pip install --python /home/user/Jarbin-C-Coding-Style/.venv/bin/python jccs-ghost
-  warning  path                  JCCS_ADDON_PATH is set: ../addons/demo (development setting)
-           fix: unset JCCS_ADDON_PATH outside addon development
 ```
+
+Since 3.6.0, `JCCS_ADDON_PATH` is checked by `environment.addons`.
 
 The install command of the fix line follows the install method of **JCCS**. With `JCCS_DISABLE_ADDONS=1`, the
 checks of each addon are `skipped` and no addon code runs.
@@ -256,7 +309,8 @@ checks of each addon are `skipped` and no addon code runs.
 ## Repair with fix
 
 `--fix` runs the checks, lists the repairs on standard error, asks for a confirmation, applies them, then runs the
-checks again. The output and the exit code come from the second run.
+checks again. The output and the exit code come from the second run. Since 3.6.0, the repairs that run an installer
+or edit a file you commit come after, with [one question each](#repairs-after-a-question).
 
 ```bash
 jccs doctor --fix
@@ -279,44 +333,102 @@ The **Bash** file is still a `warning`: it was not generated by **JCCS**, so it 
 
 ### What it repairs
 
-| Check                      | Repair                                                                        |
-|----------------------------|-------------------------------------------------------------------------------|
-| `shell.completion.<shell>` | Writes the script of the running version over a stale script of **JCCS**      |
-| `project.directory`        | Creates `.JCCS/`, as `jccs check` does                                        |
-| `project.cache`            | Moves the corrupt cache aside; the next `jccs check` builds a new one         |
-| `project.gitignore`        | Adds the missing lines to `.JCCS/.gitignore` (never to the root `.gitignore`) |
-| `global.directory`         | Sets the mode of the global folder to `700`                                   |
-| `global.history`           | Moves the history aside; the next recorded `jccs check` starts a new one      |
-| `global.projects`          | Moves the unreadable snapshots aside                                          |
+| Check                      | Repair                                                                                                           |
+|----------------------------|------------------------------------------------------------------------------------------------------------------|
+| `shell.completion.<shell>` | Writes the script of the running version over a stale script of **JCCS**                                         |
+| `project.directory`        | Creates `.JCCS/`, as `jccs check` does                                                                           |
+| `project.cache`            | Moves a corrupt cache aside; compacts one over 512 MiB (old entries pruned)                                      |
+| `project.journal`          | Moves a journal with an unreadable manifest aside                                                                |
+| `project.hooks`            | Rewrites a **JCCS** git hook that differs from the one `jccs init` writes now                                    |
+| `project.gitignore`        | Adds the missing lines to `.JCCS/.gitignore` (never to the root `.gitignore`)                                    |
+| `global.directory`         | Sets the mode of the global folder to `700`                                                                      |
+| `global.history`           | Moves a corrupt history aside; makes a read-only history yours, with its `-wal` and `-shm` files, writable again |
+| `global.projects`          | Moves the unreadable snapshots aside                                                                             |
 
 A file moved aside is renamed `<name>.corrupt-<time>` in its folder, with the UTC time as `YYYYMMDDTHHMMSSZ`
-(`cache.sqlite.corrupt-20261208T111945Z`). You can still inspect it, or delete it yourself.
+(`cache.sqlite.corrupt-20261208T111945Z`). You can still inspect it, or delete it yourself. A rewritten git hook is
+first copied to `pre-commit.bak-<time>`. A hook that **JCCS** did not write reads `git hook not written by jccs (not
+checked)` and is never touched.
 
 After a **Zsh** script is regenerated, open a new terminal, or run `exec zsh`: a running shell keeps the old script.
 `--fix` does not delete `~/.zcompdump*`.
 
+### Repairs after a question
+
+Since 3.6.0, some problems are repaired by running the installer of **JCCS**, or by editing a file of the project
+that you commit. `--fix` asks about each of them on its own, after the other repairs, with the command it runs:
+
+```text
+repair: move ~/project/.JCCS/cache/cache.sqlite aside
+Apply 1 repair? [y/N] y
+Run uv sync (in ~/Jarbin-C-Coding-Style)? [y/N] y
+Set rev: v3.5.1 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)? [y/N] n
+skipped: set rev: v3.5.1 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)
+```
+
+| Check                                       | Repair after a question                                                                   |
+|---------------------------------------------|-------------------------------------------------------------------------------------------|
+| `install.dependencies`, `install.rules`     | Reinstalls **JCCS** with its installer                                                    |
+| `install.ui`                                | Installs **Textual** at the version `jccs ui` is tested with, next to **JCCS**            |
+| `install.launchers`                         | Moves aside the launchers of another checkout that hide this one                          |
+| `install.interpreters`                      | `pipx reinstall jarbin-c-coding-style` when only the **pipx** link names a missing Python |
+| `install.checkout`                          | Moves aside a launcher whose checkout is gone, or runs `make install` in the checkout     |
+| `install.pipx`                              | Moves aside the file that takes the place of the **pipx** link, then reinstalls with pipx |
+| `project.schema`                            | Sets `[jccs] version` of `.JCCS/jccs.ini` to the current schema, after a backup           |
+| `project.hooks`                             | Sets the `rev:` of the `jccs-check` entry of `.pre-commit-config.yaml`, after a backup    |
+| `addons.project`                            | Installs the one addon that is missing or out of range, with the installer of **JCCS**    |
+| `addons.<name>.manifest`, `api`, `requires` | Installs the addon again with the installer of **JCCS**                                   |
+
+The installer is the one of **JCCS**: `uv sync` or `uv pip install` in a checkout, `pipx reinstall` or
+`pipx inject --force` for **pipx**, `uv tool install` for **uv**, `python -m pip` for **pip**. Each one runs with a
+5-minute limit, and its output is shown. A file edited is first copied to `<name>.bak-<time>`. When the installer of
+**JCCS** is unknown, the problem keeps its fix line and no repair is offered.
+
+These repairs never run without your answer:
+
+- `-y` answers only the first question: it never answers a repair of this kind.
+- Without a terminal, as in a script or a pipeline, each one is listed and not run:
+
+  ```text
+  needs a terminal: run uv sync (in ~/Jarbin-C-Coding-Style) (run jccs doctor --fix in a terminal to be asked)
+  ```
+
+- `--no-install` does not offer them at all, for CI and scripts:
+
+  ```bash
+  jccs doctor --fix -y --no-install
+  ```
+
+  ```text
+  not offered (--no-install): run uv sync (in ~/Jarbin-C-Coding-Style)
+  ```
+
 ### What it never does
 
-- It never installs, upgrades or removes a package, addons included: run `jccs update` or your installer.
+- It never installs, upgrades or removes a package without a question of its own: run `jccs update` to upgrade.
+- It never removes a copy of **JCCS** installed by another installer (a `pip install --user` copy): the fix line
+  names it, and you remove it.
 - It never edits a shell start-up file (`~/.bashrc`, `~/.zshrc`, `config.fish`).
-- It never writes a git hook or a pre-commit configuration.
-- It never deletes a file: it moves corrupt files aside.
-- It never touches the network beyond the update check.
+- It never writes a git hook that **JCCS** did not write.
+- It never deletes a file: it moves corrupt files aside, and backs up the files it edits.
+- It never touches the network beyond the update check and the installers you accept.
 
 ### Confirm or skip the question
 
 The question `Apply N repairs? [y/N]` is written on standard error. Answer `y` or `yes` to apply them; any other
 answer prints `Nothing repaired.`, keeps the files as they are, and prints the results of the first run.
 
-`-y` (`--yes`) applies the repairs without the question. It needs `--fix`. Without a terminal to ask, as in a script
-or a pipeline, `--fix` stops with exit code `2` unless you add `-y`:
+`-y` (`--yes`) applies the repairs without the question. It needs `--fix`. It does not answer the
+[repairs after a question](#repairs-after-a-question). Without a terminal to ask, as in a script or a pipeline,
+`--fix` stops with exit code `2` unless you add `-y`:
 
 ```bash
 jccs doctor --fix -y
 ```
 
 When there is nothing to repair, `--fix` prints `Nothing to repair.` and the results. A repair that fails prints
-`repair failed: <action>: <reason>`; the other repairs still run.
+`repair failed: <action>: <reason>`; the other repairs still run. For an installer, the reason is its exit status and
+the last line of its output, or `timed out after 300 s`.
 
 ### The repair log
 
@@ -329,17 +441,18 @@ done  shell.completion.zsh  regenerate ~/.zfunc/_jccs
 done  project.cache  move ~/project/.JCCS/cache/cache.sqlite aside
 done  project.gitignore  update .JCCS/.gitignore
 done  global.directory  chmod 700 ~/.JCCS-global
+done  install.dependencies  run uv sync (in ~/Jarbin-C-Coding-Style)
 ```
 
 The log is best effort: without a global folder, or when it cannot be written, there is none.
 
 ## Run only some checks
 
-| Flag             | Effect                                                                                  |
-|------------------|-----------------------------------------------------------------------------------------|
-| `--only <group>` | Runs only this group: `install`, `shell`, `project`, `global`, `integrations`, `addons` |
-| `--offline`      | Skips `install.update`, the only check that uses the network                            |
-| `-r <path>`      | Looks for the project from `<path>`, and runs the project checks there                  |
+| Flag             | Effect                                                                                                 |
+|------------------|--------------------------------------------------------------------------------------------------------|
+| `--only <group>` | Runs only this group: `install`, `environment`, `shell`, `project`, `global`, `integrations`, `addons` |
+| `--offline`      | Skips `install.update`, the only check that uses the network                                           |
+| `-r <path>`      | Looks for the project from `<path>`, and runs the project checks there                                 |
 
 `--only` can be given several times; the groups add up and keep their usual order:
 
@@ -375,7 +488,7 @@ jccs doctor --offline --only global --json
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "jccs_version": "3.5.1",
   "root": "/home/user/project",
   "offline": true,
@@ -390,6 +503,7 @@ jccs doctor --offline --only global --json
       "message": "~/.JCCS-global: mode 755, other users can read it",
       "hint": "chmod 700 ~/.JCCS-global",
       "fixable": true,
+      "level": "auto",
       "details": {
         "path": "/home/user/.JCCS-global"
       }
@@ -401,34 +515,45 @@ jccs doctor --offline --only global --json
       "message": "no config.ini (built-in defaults)",
       "hint": null,
       "fixable": false,
+      "level": null,
       "details": {}
     },
     ...
   ],
   "summary": {
-    "ok": 3,
+    "ok": 5,
     "warning": 1,
     "error": 0,
     "skipped": 0,
-    "fixable": 1
+    "fixable": 1,
+    "confirm": 0
   },
   "repairs": []
 }
 ```
 
-| Field            | Content                                                                                            |
-|------------------|----------------------------------------------------------------------------------------------------|
-| `schema_version` | Always `2`                                                                                         |
-| `jccs_version`   | Version of **JCCS**                                                                                |
-| `root`           | Project root, or `null` outside a project                                                          |
-| `offline`        | Whether `--offline` was given                                                                      |
-| `groups`         | Groups that ran, in order                                                                          |
-| `checks`         | One object per check: `id`, `group`, `status`, `message`, `hint` (or `null`), `fixable`, `details` |
-| `summary`        | Count of each status, and `fixable`: the problems `--fix` can repair                               |
-| `repairs`        | With `--fix`: `id`, `action`, `result` (`done` or `failed`) and `message` of each repair           |
+| Field            | Content                                                                                                     |
+|------------------|-------------------------------------------------------------------------------------------------------------|
+| `schema_version` | Always `3`                                                                                                  |
+| `jccs_version`   | Version of **JCCS**                                                                                         |
+| `root`           | Project root, or `null` outside a project                                                                   |
+| `offline`        | Whether `--offline` was given                                                                               |
+| `groups`         | Groups that ran, in order                                                                                   |
+| `checks`         | One object per check: `id`, `group`, `status`, `message`, `hint` (or `null`), `fixable`, `level`, `details` |
+| `summary`        | Count of each status, `fixable`: the problems `--fix` can repair, `confirm`: those it asks about one by one |
+| `repairs`        | With `--fix`: `id`, `action`, `result` (`done` or `failed`) and `message` of each repair                    |
 
 Since 3.0.0, `schema_version` is `2`: the `addons` group and the checks of the selectors and rulesets of the
 project are new, and the messages name rules by qualified ID.
+
+Since 3.6.0, `schema_version` is `3`:
+
+- **`level`:** how a problem is repaired: `auto` (`--fix` repairs it, as `fixable` says), `confirm` (`--fix` repairs
+  it [after a question of its own](#repairs-after-a-question)), `hint` (you act from the hint), or `null` for `ok`
+  and `skipped`. `summary.confirm` counts the `confirm` problems.
+- **New group and checks:** the `environment` group and the checks of this page marked since 3.6.0.
+- **`addons.path`:** replaced by `environment.addons`. Until 3.7.0, the output also holds a copy of it under the old
+  ID, with `"deprecated": "environment.addons"`.
 
 `details` holds free values for scripts, such as `path`, `count` or `runs`; its keys depend on the check. With
 `--fix`, `checks` and `summary` come from the second run. Select a check with **jq**, for example:
@@ -447,8 +572,8 @@ jccs doctor --offline --json | jq -r '.checks[] | select(.status == "error") | .
 | `4`       | At least one check is an `error` (after the repairs with `--fix`) |
 | `130`     | Interrupted (<kbd>Ctrl</kbd>+<kbd>C</kbd>)                        |
 
-Exit code `2` covers `-y` without `--fix`, an unknown `--only` group, a `-r` path that is not a directory, and `--fix`
-without a terminal and without `-y`.
+Exit code `2` covers `-y` or `--no-install` without `--fix`, an unknown `--only` group, a `-r` path that is not a
+directory, and `--fix` without a terminal and without `-y` when there are repairs to confirm.
 
 ## Troubleshooting
 
@@ -456,6 +581,8 @@ without a terminal and without `-y`.
 |-----------------------------------------------------|-----------------------------------------------------------------|
 | `--fix needs a terminal to confirm.`                | No terminal to ask: add `-y` to repair without a question       |
 | `Flag '-y' requires '--fix'.`                       | `-y` only skips the question of `--fix`: add `--fix`            |
+| `needs a terminal: <action> ...`                    | A repair that asks first: run `jccs doctor --fix` in a terminal |
+| `repair failed: run <command> ...: exited with 1`   | The installer failed: read its output above, fix, run it again  |
 | `Invalid value 'nope' for <group> of '--only': ...` | Use `install`, `shell`, `project`, `global` or `integrations`   |
 | `'/home/user/project/nowhere' is not a directory.`  | Give `-r` an existing folder                                    |
 | `could not check for updates: ...`                  | No network or a slow server: retry later, or add `--offline`    |

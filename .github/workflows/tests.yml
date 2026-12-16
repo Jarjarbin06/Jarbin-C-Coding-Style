@@ -1,4 +1,5 @@
-# Full test gate of every pull request to main: the JCCS suite and the suite of every official addon.
+# Full test gate of every pull request to main: the JCCS suite, the suite of every official addon, and the install
+# matrix of `jccs doctor` (checkout, pipx, uv tool, pip venv, pip --user, installed offline from the uv cache).
 # Runs again on each push to the pull request; one failing or erroring test fails the job.
 name: Tests
 
@@ -42,3 +43,13 @@ jobs:
 
       - name: Run the tests
         run: make tests tests-addons
+
+      # The pipx case of the doctor install matrix needs a pipx with `--backend uv`; the job name stays the same so
+      # that the required check of `main` keeps its name.
+      - name: Install pipx
+        run: |
+          uv tool install pipx
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+
+      - name: Run the doctor install matrix
+        run: make tests-doctor-install

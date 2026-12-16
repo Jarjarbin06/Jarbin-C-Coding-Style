@@ -4,7 +4,7 @@ Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGE
          VERSION, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-13
+Checked: 2026-12-16
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -24,8 +24,9 @@ integration definitions and version records.
 | `addons/`                | Official addons, each its own distribution (§10)      | `make tests-addons`, JCCS tests (fixtures)     |
 
 `.github/workflows/codeql.yml` (CodeQL analysis of this repository) is not part of JCCS and is not documented here.
-`.github/workflows/tests.yml` runs `make tests tests-addons` (Python 3.12 through `uv`, zsh and fish installed for
-the completion tests) on every pull request to `main` and on each push to it; one failing or erroring test fails the
+`.github/workflows/tests.yml` runs `make tests tests-addons`, then installs pipx (`uv tool install pipx`) and runs
+`make tests-doctor-install` (Python 3.12 through `uv`, zsh and fish installed for the completion tests) on every pull
+request to `main` and on each push to it; one failing or erroring test fails the
 job, and a new push cancels the previous run.
 
 ## 2. pyproject.toml
@@ -72,19 +73,20 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 
 `SHELL` is `/bin/bash`; the default goal is `install`.
 
-| Target           | Runs                                                                                                                          |
-|------------------|-------------------------------------------------------------------------------------------------------------------------------|
-| `install`        | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, `install-addons`, then `install-bin`                      |
-| `update`         | `uv sync`, then `install-addons` (dependencies only; not `jccs update`)                                                       |
-| `install-addons` | `uv pip install --no-deps --editable` of every `INSTALL_ADDON_DIRS` folder into `.venv` (after `uv sync`, which removes them) |
-| `uninstall`      | `uninstall-bin`, then removes `.venv/`                                                                                        |
-| `reinstall`      | `uninstall`, then `install`                                                                                                   |
-| `install-bin`    | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                                              |
-| `uninstall-bin`  | Removes the launcher from `PREFIX`                                                                                            |
-| `tests`          | `uv run python -m tests` (`devs/docs/tests.md`), then `tests-addons`                                                          |
-| `tests-addons`   | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                    |
-| `docs`           | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                          |
-| `clean`          | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                               |
+| Target                 | Runs                                                                                                                          |
+|------------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| `install`              | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, `install-addons`, then `install-bin`                      |
+| `update`               | `uv sync`, then `install-addons` (dependencies only; not `jccs update`)                                                       |
+| `install-addons`       | `uv pip install --no-deps --editable` of every `INSTALL_ADDON_DIRS` folder into `.venv` (after `uv sync`, which removes them) |
+| `uninstall`            | `uninstall-bin`, then removes `.venv/`                                                                                        |
+| `reinstall`            | `uninstall`, then `install`                                                                                                   |
+| `install-bin`          | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                                              |
+| `uninstall-bin`        | Removes the launcher from `PREFIX`                                                                                            |
+| `tests`                | `uv run python -m tests` (`devs/docs/tests.md`), then `tests-addons`                                                          |
+| `tests-addons`         | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                    |
+| `tests-doctor-install` | `jccs doctor` on each install method, offline (`devs/docs/tests.md` §5.12); not run by `tests`, run by the Tests workflow     |
+| `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                          |
+| `clean`                | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                               |
 
 | Variable             | Default                                              | Use                                  |
 |----------------------|------------------------------------------------------|--------------------------------------|

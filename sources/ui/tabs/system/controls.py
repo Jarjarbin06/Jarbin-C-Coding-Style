@@ -12,6 +12,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("doctor", "json", "system.doctor.export", "Export JSON (X), Copy as JSON"),
     Control("doctor", "fix", "system.doctor.repair", "Repair (f) after a confirmation"),
     Control("doctor", "yes", "system.doctor.repair", "Passed after the Repair confirmation"),
+    Control("doctor", "no_install", "system.doctor.repair", "Always passed by Repair; the detail names a repair that asks first"),
     Control("update", None, "system.update", "Update sub-tab"),
     Control("update", "check", "system.update.check", "Check (c)"),
     Control("update", "channel", "system.update.channel", "Channel (C) used by check, notes, update and pin"),

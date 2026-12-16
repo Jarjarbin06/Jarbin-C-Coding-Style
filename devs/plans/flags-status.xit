@@ -183,8 +183,9 @@ jccs doctor
 [x] --only <install|shell|project|global|integrations|addons> - Run only this group of checks, repeatable (2.2.0; addons 3.0.0)
 [x] --offline - Skip the update check, the only check that uses the network (2.2.0)
 [x] --json - Emit the checks as JSON (2.2.0)
-[x] --fix - Apply the safe local repairs after a confirmation, then check again (2.2.0)
-[x] -y, --yes - Skip the confirmation of --fix (2.2.0)
+[x] --fix - Apply the safe local repairs after a confirmation, ask about each repair that runs an installer, then check again (2.2.0; asks first 3.6.0)
+[x] -y, --yes - Skip the confirmation of --fix; never answers a repair that asks first (2.2.0; 3.6.0)
+[x] --no-install - With --fix, offer no repair that runs an installer or edits a committed file (3.6.0)
 
 jccs init
 [x] -r, --root <path> - Directory to initialise (2.2.0)

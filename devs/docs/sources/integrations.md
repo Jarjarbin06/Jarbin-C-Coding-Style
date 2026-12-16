@@ -4,7 +4,7 @@ Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-16
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
@@ -156,6 +156,9 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 | `pypi`           | `_install_pypi`: `pipx install --force`, `uv tool install --force` or the venv's `pip`                 | reinstall the previous version |
 | `github-release` | `_install_release`: download `asset_name`, check its `.sha256`, keep the old binary, `_replace_binary` | write the kept binary back     |
 
+- `detect_install` knows pipx and uv by the file each writes in the environment it creates (`PIPX_METADATA_FILE`,
+  `UV_TOOL_RECEIPT_FILE`), then by the default folder names (`pipx/venvs`, `uv/tools`): a moved `PIPX_HOME` or
+  `UV_TOOL_DIR` was read as `pip` before 3.6.0 (found by the install matrix of plan 29).
 - `detect_install` sets `InstallTarget.problem` for installations JCCS refuses to modify (system Python, a non-binary
   release, unknown origin); `install` and `restore` then raise with `manual_command` as hint.
 - The optional `[ui]` extra (`UI_EXTRA`, Textual) is kept by an update (plan 12 §3.4): `ui_extra_installed` tells

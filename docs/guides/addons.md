@@ -54,8 +54,9 @@ version and README:
 
 ## Install an addon
 
-**JCCS** never installs an addon. Install it in the same **Python** environment as `jccs`, with the command of your
-install method:
+**JCCS** never installs an addon on its own. Install it in the same **Python** environment as `jccs`, with the command
+of your install method, or let [`jccs doctor --fix`](doctor.md#repairs-after-a-question) run it after a question
+(since 3.6.0):
 
 | Install method of **JCCS** | Command                                                                     |
 |----------------------------|-----------------------------------------------------------------------------|

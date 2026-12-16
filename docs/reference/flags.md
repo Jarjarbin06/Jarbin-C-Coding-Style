@@ -279,11 +279,12 @@ doctor`](cli/doctor.md).
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`-r`, `--root`](cli/doctor.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
-| [`--only`](cli/doctor.md#--only) | `<install\|shell\|project\|global\|integrations\|addons>` | none | Run only this group of checks (repeatable) |
+| [`--only`](cli/doctor.md#--only) | `<install\|environment\|shell\|project\|global\|integrations\|addons>` | none | Run only this group of checks (repeatable) |
 | [`--offline`](cli/doctor.md#--offline) | - | off | Skip the update check, the only check that uses the network |
 | [`--json`](cli/doctor.md#--json) | - | off | Print the results as JSON |
-| [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), then check again |
-| [`-y`, `--yes`](cli/doctor.md#--yes) | - | off | Do not ask for confirmation before --fix |
+| [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), ask about each repair that runs an installer, then check again |
+| [`-y`, `--yes`](cli/doctor.md#--yes) | - | off | Do not ask for confirmation before --fix (the repairs that run an installer or edit a committed file still ask) |
+| [`--no-install`](cli/doctor.md#--no-install) | - | off | With --fix, offer no repair that runs an installer or edits a committed file (CI, scripts) |
 
 ## `jccs init`
 

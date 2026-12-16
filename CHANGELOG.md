@@ -3,6 +3,59 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [Unreleased]
+
+### Changed
+
+- `jccs doctor --json` is at schema `3`: each check has a `level` (`auto`, `confirm`, `hint`, or `null` for `ok` and
+  `skipped`), `summary` has `confirm`, and the new group `environment` and the new checks below appear. `addons.path`
+  becomes `environment.addons`; the JSON keeps a copy under the old ID, with `"deprecated": "environment.addons"`,
+  until 3.7.0. `doctor --only addons` no longer gives it: use `--only environment`.
+
+### Added
+
+- `jccs doctor` checks more of the installation and its settings (plan 29):
+  - `environment` group: `HOME`, `JCCS_GLOBAL_DIR`, a non-UTF-8 output or locale, the addon development variables,
+    `TERM` for `jccs ui`;
+  - `install.interpreters` (a `jccs` whose Python is gone), `install.checkout` (a `make install-bin` launcher whose
+    checkout or `.venv` is gone), `install.pipx_path`, and `install.ui` warns about another **Textual** version;
+  - `project.writable`, `project.schema` (an older or newer `jccs.ini`), `project.hook_languages`, and
+    `project.hooks` warns about an old pre-commit `rev:` or a pre-commit hook that is not installed;
+  - `global.history_old`, `global.backups`, `integrations.notify`, `integrations.pre_commit`,
+    `integrations.action`, `addons.<name>.requires` and `addons.<name>.copies`;
+  - `shell.prompt` warns when the start-up file loads `jccs prompt` but `jccs` is not on `PATH`.
+
+- `jccs doctor --fix` repairs four more problems: it moves aside a fix journal whose manifest is unreadable, rewrites a
+  **JCCS** git hook that differs from the one `jccs init` writes now (the old hook kept as `pre-commit.bak-<time>`),
+  makes a read-only history store of yours writable again (`chmod u+w`), and compacts a result cache over 512 MiB
+  (old entries pruned, free space returned). A git hook **JCCS** did not write is reported and never touched.
+
+- `jccs doctor --fix` repairs, after a question of its own for each, the problems that need an installer or an edit
+  of a file you commit: it reinstalls **JCCS** with its own installer (missing dependencies, broken built-in rules,
+  a `jccs` whose Python is gone, a missing pipx link), installs **Textual** at its pin, moves aside the launchers of
+  another or a removed checkout, installs a missing addon or one whose manifest or API fails, sets the `rev:` of the
+  `jccs-check` pre-commit entry, and upgrades an older `.JCCS/jccs.ini` schema (with a `.bak-<time>` copy). `-y`
+  never answers these questions; without a terminal they are listed as `needs a terminal`. An installer runs at most
+  5 minutes. The text output marks them `(jccs doctor --fix, asks first)`, and `jccs ui` names them in the detail of
+  System > Doctor (its Repair never runs them).
+- `jccs doctor --fix --no-install` offers none of these repairs, for CI and scripts.
+- `make tests-doctor-install` (developers): a test that installs the checkout by each install method (checkout, pipx,
+  uv tool, pip in a virtual environment, pip `--user`), offline, and checks what `jccs doctor` says about each. It is
+  not part of `make tests`; the Tests workflow of pull requests runs it.
+
+### Fixed
+
+- A missing module of a dependency of **JCCS** (a package removed from its environment) stopped every command with an
+  internal error, `jccs doctor` included. It is now `jccs: error: the Python module '<name>' is missing: this
+  installation of JCCS is incomplete.`, exit code `4`, with a hint to reinstall.
+- **JCCS** installed with **pipx** or `uv tool` in a moved folder (`PIPX_HOME`, `UV_TOOL_DIR`) was taken for a **pip**
+  install: `jccs update`, `jccs addons` and `jccs doctor` gave **pip** commands. The metadata file of **pipx** and the
+  receipt of **uv** are now read.
+- `jccs doctor` said the history store was healthy while every run printed `history not recorded`: the `-wal` and
+  `-shm` files next to it were read-only. It now reports them, and `--fix` makes them writable too.
+- `jccs doctor` wrote `-wal` and `-shm` files next to the history store although it promises to write nothing without
+  `--fix`: it now opens the SQLite files immutable.
+
 ## [3.5.1] - 2026-12-16
 
 Addon API: 1.2

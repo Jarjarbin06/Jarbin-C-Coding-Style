@@ -229,6 +229,13 @@ Contributions go through your own fork and a pull request; nobody pushes to this
    bin/jccs test --filter "selftest"
    ```
 
+   When you change `jccs doctor`, an install method or a launcher, also run the install matrix of `jccs doctor`
+   (offline, from the uv cache; the pull request runs it too):
+
+   ```bash
+   make tests-doctor-install
+   ```
+
 6. Push the branch to your fork (`git push -u origin <branch>`), then open a pull request from `<you>:<branch>` to
    `Jarjarbin06/Jarbin-C-Coding-Style:develop` (never to `main`: `main` only receives releases). Describe what changes
    for users and how you tested it.

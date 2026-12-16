@@ -835,7 +835,8 @@ New group `addons` (`DoctorGroup.ADDONS`, SETUP-41), run after `project`, for ev
   keeps its 2.2.0 shape otherwise.
 - `addons.project` is `skipped` outside a project, like the `project.*` checks; `--no-addons` marks the whole group
   `skipped`.
-- `doctor --fix` never installs, updates or removes an addon (SETUP-17); `--only addons` selects the group.
+- `doctor --fix` never installs, updates or removes an addon (SETUP-17; since plan 29 M4 it installs one after its
+  own question, DOCTOR-03); `--only addons` selects the group.
 - `shell.completion.*` also report a completion script as stale when the installed addons differ from the list in
   its header (plan 18 §11.9).
 
@@ -935,7 +936,7 @@ backups and `--list-presets`; I11 and I16 have no assertion of their own. `JT_co
 | `SETUP-14` | Doctor statuses        | `ok`, `warning`, `error`, `skipped`; only `error` gives exit 4                                                                                                                              | implemented              |
 | `SETUP-15` | Doctor network         | Only `install.update`, one request, 3 s, warning on failure, none with `--offline`                                                                                                          | implemented              |
 | `SETUP-16` | Stale completion       | Byte comparison with `generate_completion`; zsh `emulate -L zsh` script is an error                                                                                                         | implemented              |
-| `SETUP-17` | Doctor repairs         | Local, reversible, confirmed; no packages, no rc files, no hooks, no deletion                                                                                                               | implemented              |
+| `SETUP-17` | Doctor repairs         | Local, reversible, confirmed; no packages, no rc files, no hooks, no deletion                                                                                                               | superseded (plan 29)     |
 | `SETUP-18` | Doctor writes          | Nothing without `--fix`; with `--fix`, a log in the global `logs/` directory                                                                                                                | implemented              |
 | `SETUP-19` | `info --check-env`     | Unchanged; doctor shares its check functions                                                                                                                                                | implemented              |
 | `SETUP-20` | Hook cache             | Hooks keep `--ci` and add `--cache .JCCS/cache` (git hook and pre-commit `args`)                                                                                                            | implemented              |
@@ -943,10 +944,10 @@ backups and `--list-presets`; I11 and I16 have no assertion of their own. `JT_co
 | `SETUP-22` | Ignored local state    | `.JCCS/status` ignored by `PROJECT_GITIGNORE`, its upgrade, and the root lines of `init`                                                                                                    | implemented              |
 | `SETUP-23` | Doctor ignore repair   | Missing `PROJECT_GITIGNORE` lines go to `.JCCS/.gitignore`, never the root `.gitignore`                                                                                                     | implemented              |
 | `SETUP-24` | Doctor tests           | `JT_APPLICATION_JCCS_Doctor` through the command line; no `SETUP` group for doctor                                                                                                          | implemented              |
-| `SETUP-25` | `project.hooks`        | Detection only, always `ok`; the hook version warnings wait for `init --hooks`                                                                                                              | partial                  |
+| `SETUP-25` | `project.hooks`        | Detection only, always `ok`; the hook version warnings wait for `init --hooks`                                                                                                              | implemented (plan 29)    |
 | `SETUP-26` | Shared environment     | `sources/setup/environment.py`, used by `info --check-env` and three `install.*` checks                                                                                                     | implemented              |
-| `SETUP-27` | `install.ui`           | `ok` with or without `textual`; the version check waits for the pin of plan 17                                                                                                              | partial                  |
-| `SETUP-28` | `integrations.notify`  | Not built yet; `watch --notify` exists since 2.2.0 (plan 14), the doctor check stays deferred                                                                                               | deferred                 |
+| `SETUP-27` | `install.ui`           | `ok` with or without `textual`; the version check waits for the pin of plan 17                                                                                                              | implemented (plan 29 M3) |
+| `SETUP-28` | `integrations.notify`  | Not built yet; `watch --notify` exists since 2.2.0 (plan 14), the doctor check stays deferred                                                                                               | implemented (plan 29 M3) |
 | `SETUP-29` | Untouched config       | A `.jccs.ini` equal to the built-in rendering of the running version is replaced without `--force` and without backup (open question 1)                                                     | implemented              |
 | `SETUP-30` | Edited config          | Kept without `--preset`, while hooks, completion and `.gitignore` still run; `--preset` without `--force` is exit 2; `--force` alone resets it after a backup (open question 2; changes I1) | implemented              |
 | `SETUP-31` | Preset format 1        | `[preset]` metadata plus any `.jccs.ini` section and key, validated by the `.jccs.ini` loader and `build_plan`; supersedes the allowed keys of SETUP-01                                     | implemented              |
@@ -991,8 +992,8 @@ LIMIT:     `shell.prompt`, the rc part of `shell.completion.*` and the rc readin
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
 LIMIT:     `doctor` prints no line for an applied repair; the second run and the log under `<global dir>/logs/` show it.
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test of `doctor --json` (section 4.5).
-TODO:      the `integrations.notify` check of `doctor`; `watch --notify` exists (SETUP-28, plan 14).
-TODO:      a fake fetcher test of `install.update`, and a test of the `project.gitignore` repair (section 7).
+TODO:      a fake fetcher test of `install.update` (the `integrations.notify` check and the `project.gitignore` repair
+           test came with plan 29).
 TODO:      addon presets in `init` and the doctor group `addons` (SETUP-40, SETUP-41, 3.0.0).
 
 ## 10. Open questions

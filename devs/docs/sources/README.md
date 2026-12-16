@@ -5,7 +5,7 @@ Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sourc
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-16
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -40,11 +40,12 @@ in a package with its own page (section 7). `jccs_api/`, next to it, is the publ
 
 ### 2.2 Error mapping
 
-| Raised                     | Output on stderr                                     | Exit code                    |
-|----------------------------|------------------------------------------------------|------------------------------|
-| `JccsError` and subclasses | `report_error`: message, then one `hint:` per line   | `error.exit_code`            |
-| `KeyboardInterrupt`        | `jccs: interrupted`                                  | `ExitCode.INTERRUPTED` (130) |
-| any other `Exception`      | `jccs: internal error: <type>: <message>` and a hint | `ExitCode.INTERNAL` (1)      |
+| Raised                                                   | Output on stderr                                                                           | Exit code                    |
+|----------------------------------------------------------|--------------------------------------------------------------------------------------------|------------------------------|
+| `JccsError` and subclasses                               | `report_error`: message, then one `hint:` per line                                         | `error.exit_code`            |
+| `KeyboardInterrupt`                                      | `jccs: interrupted`                                                                        | `ExitCode.INTERRUPTED` (130) |
+| `ModuleNotFoundError` of a module outside `OWN_PACKAGES` | `the Python module '<name>' is missing` and `MISSING_MODULE_HINT`, written without `Style` | `ExitCode.ENVIRONMENT` (4)   |
+| any other `Exception`                                    | `jccs: internal error: <type>: <message>` and a hint                                       | `ExitCode.INTERNAL` (1)      |
 
 With `JCCS_DEBUG` set (`sources/application.py:DEBUG_VARIABLE`), an internal error also prints its Python traceback.
 Standard streams are flushed in a `finally` block; flush errors are ignored.

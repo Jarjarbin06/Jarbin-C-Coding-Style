@@ -8,6 +8,7 @@
 #   make install-bin / uninstall-bin     (launcher only)
 #   make tests                           (JCCS suite, then every official addon suite)
 #   make tests-addons                    (official addon suites only)
+#   make tests-doctor-install            (opt-in: jccs doctor on each install method, offline)
 # ============================================================
 
 # ------------------------------------------------------------
@@ -116,6 +117,14 @@ tests-addons:
 	done; \
 	exit $$status
 
+# Install-method matrix of `jccs doctor` (plan 29, section 6.3), out of `tests`, run by the Tests workflow: checkout,
+# pipx, uv tool, pip venv, pip --user, all offline; needs uv, a pipx with `--backend uv`, git, and the dependencies of
+# JCCS in a writable uv cache.
+tests-doctor-install:
+	@echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running the doctor install matrix$(NC)"
+	@$(UV) run python -m tests.JT.DOCTOR.JT_DOCTOR_JCCS_Install
+	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Doctor install matrix passed$(NC)"
+
 # ------------------------------------------------------------
 # DOCUMENTATION
 # ------------------------------------------------------------
@@ -147,5 +156,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall install-addons install-bin uninstall-bin \
-	tests tests-addons docs \
+	tests tests-addons tests-doctor-install docs \
 	clean

@@ -13,6 +13,10 @@ produced by `jccs` itself; paths in them are examples.
 - [JCCS was not found](#jccs-was-not-found)
 - [The virtual environment is missing](#the-virtual-environment-is-missing)
 - [Environment check reports broken](#environment-check-reports-broken)
+- [A Python module is missing](#a-python-module-is-missing)
+- [Bad interpreter](#bad-interpreter)
+- [pipx cannot reinstall JCCS](#pipx-cannot-reinstall-jccs)
+- [Locale is not UTF-8](#locale-is-not-utf-8)
 - [Flag is not available yet](#flag-is-not-available-yet)
 - [Unknown flag or command](#unknown-flag-or-command)
 - [Flags cannot be used together](#flags-cannot-be-used-together)
@@ -52,6 +56,7 @@ produced by `jccs` itself; paths in them are examples.
 - [Preset from JCCS 2.x](#preset-from-jccs-2x)
 - [Hook not written by jccs](#hook-not-written-by-jccs)
 - [Cannot edit the pre-commit file](#cannot-edit-the-pre-commit-file)
+- [The git hook blocks every commit](#the-git-hook-blocks-every-commit)
 - [Format not available with watch](#format-not-available-with-watch)
 - [Notify-on needs notify](#notify-on-needs-notify)
 - [Watch notifications are disabled](#watch-notifications-are-disabled)
@@ -65,6 +70,7 @@ produced by `jccs` itself; paths in them are examples.
 - [UI checks run on one core](#ui-checks-run-on-one-core)
 - [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
 - [Global configuration ignored](#global-configuration-ignored)
+- [History not recorded](#history-not-recorded)
 - [Addon is not installed](#addon-is-not-installed)
 - [Addon version out of range](#addon-version-out-of-range)
 - [Addon requirement refused](#addon-requirement-refused)
@@ -85,7 +91,8 @@ produced by `jccs` itself; paths in them are examples.
 ## Start with jccs doctor
 
 Since 2.2.0, `jccs doctor` checks the installation, the completion scripts, the project, the global folder and git in
-one run. Each problem comes with a `fix:` line, and `jccs doctor --fix` repairs the safe cases after a confirmation:
+one run. Each problem comes with a `fix:` line, and `jccs doctor --fix` repairs the safe cases after a confirmation,
+then asks about each repair that runs an installer or edits a file you commit (since 3.6.0):
 
 ```bash
 jccs doctor
@@ -100,7 +107,7 @@ means and what `--fix` repairs.
 |----------:|-------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 |       `2` | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme)                                                     |
 |       `3` | Invalid configuration                     | [Error in jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused), [Addon setting refused](#addon-setting-refused), [Unreadable project file](#unreadable-project-file)  |
-|       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, [A Python module is missing](#a-python-module-is-missing), rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 |       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file), [A worker process crashed](#a-worker-process-crashed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 |      `84` | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 |     `127` | The shell found no `jccs` command         | [Command not found](#command-not-found)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -172,6 +179,92 @@ missing, invalid project configuration) does not change the exit code.
 ```bash
 make update
 jccs info --check-env
+```
+
+## A Python module is missing
+
+```text
+jccs: error: the Python module 'jarbin_toolkit_time' is missing: this installation of JCCS is incomplete.
+hint: Reinstall JCCS with its installer (pipx reinstall jarbin-c-coding-style, or uv sync in a checkout), then run jccs doctor.
+```
+
+**Cause:** a package **JCCS** depends on was removed from its environment, for example by a `pip uninstall` or a
+`uv pip` command run in the wrong environment. Every command stops with exit code `4`, `jccs doctor` included, since
+3.6.0 (before, the message was an internal error).
+
+**Fix:** reinstall **JCCS** with the installer you used, then check the installation:
+
+```bash
+pipx reinstall jarbin-c-coding-style
+```
+
+```bash
+jccs doctor --offline
+```
+
+From a checkout, run `uv sync` in it, then `make install-addons` to install the official addons again.
+
+## Bad interpreter
+
+```text
+bash: /home/user/.local/bin/jccs: /home/user/.local/share/pipx/venvs/jarbin-c-coding-style/bin/python: bad interpreter: No such file or directory
+```
+
+**Cause:** the first line of the `jccs` command names a **Python** that no longer exists, usually after a **Python**
+upgrade removed the one **pipx** used. `jccs doctor` reports it as an `error` on `install.interpreters` when another
+`jccs` can still run.
+
+**Fix:** reinstall **JCCS** so that its environment uses an existing **Python**:
+
+```bash
+pipx reinstall jarbin-c-coding-style
+```
+
+When a working `jccs` is left, `jccs doctor --fix` runs this command after a question of its own (since 3.6.0). See
+[Repairs after a question](guides/doctor.md#repairs-after-a-question).
+
+## pipx cannot reinstall JCCS
+
+`pipx install --force jarbin-c-coding-style` stops with an error that ends with
+`this record has no preinstall history`.
+
+**Cause:** the environment of **JCCS** was created by an older **pipx**, and the newer one cannot replace it in place.
+`pipx install --force` also drops the addons you injected: `jccs check` then says
+[Addon is not installed](#addon-is-not-installed).
+
+**Fix:** remove the environment, install **JCCS** again, then inject the addons again:
+
+```bash
+pipx uninstall jarbin-c-coding-style
+```
+
+```bash
+pipx install "jarbin-c-coding-style[ui]"
+```
+
+```bash
+pipx inject --force jarbin-c-coding-style jccs-python
+```
+
+`jccs doctor --fix` offers the `pipx inject` of an enabled addon that is missing, after a question (since 3.6.0).
+
+## Locale is not UTF-8
+
+```text
+environment
+  warning  encoding              the locale fr_FR.ISO-8859-1 is not UTF-8
+           fix: export LANG=C.UTF-8 (or another UTF-8 locale)
+```
+
+**Cause:** the output or the locale is not **UTF-8**. **JCCS** writes **UTF-8** symbols and the text of your files:
+with another encoding they can show wrong, and some views draw ASCII instead. `jccs doctor` reports it on
+`environment.encoding` (since 3.6.0). A source file that is not **UTF-8** is another matter: since 3.5.1, its bytes
+show as `\xNN` in the findings.
+
+**Fix:** use a **UTF-8** locale, in your shell start-up file to keep it:
+
+```bash
+export LANG=C.UTF-8
 ```
 
 ## Flag is not available yet
@@ -873,6 +966,34 @@ documents. `--force` does not change this.
 pre-commit install
 ```
 
+## The git hook blocks every commit
+
+Every `git commit` stops with the findings of `jccs check`, also on files that you did not mean
+**JCCS** to check.
+
+**Cause:** the git hook of `jccs init` runs `jccs check` on the staged files of every language that the configuration
+checks. When the configuration does not fit the code of the repository, every commit fails. `jccs doctor` names the
+languages the hook checks, with their file counts, on `project.hook_languages`:
+
+```text
+  ok       hook_languages        the hook checks c (40 files), python (512 files)
+```
+
+It warns only when a checked language has no tracked file, or tracked files of an installed language are not
+checked; it cannot tell that the rules of a language do not fit your code.
+
+**Fix:** set the languages the hook checks in `.JCCS/jccs.ini`, then check again; skip the hook once with
+`git commit --no-verify`:
+
+```ini
+[jccs]
+languages = c
+```
+
+```bash
+jccs doctor --offline --only project
+```
+
 ## Format not available with watch
 
 ```text
@@ -1093,6 +1214,29 @@ at start and uses the defaults for every section; `jccs check` prints `jccs: war
 
 **Fix:** correct the value, for example `bell = true`, then press <kbd>Ctrl</kbd>+<kbd>R</kbd> in the UI. The keys are
 in [Configuration file](reference/configuration-file.md#ui).
+
+## History not recorded
+
+```text
+jccs: warning: history not recorded: Cannot write the history store '/home/user/.JCCS-global/history-3.sqlite': attempt to write a readonly database.
+```
+
+**Cause:** the history store, or one of the `-wal` and `-shm` files SQLite keeps next to it, is read-only. SQLite
+creates those two files with the mode of the store, so a store that was read-only once can keep read-only ones after
+it is writable again. The check result does not change; the run is not recorded.
+
+**Fix:** let `jccs doctor --fix` make the three files writable, when they are yours:
+
+```text
+  warning  history               ~/.JCCS-global/history-3.sqlite (history-3.sqlite-wal, history-3.sqlite-shm): read-only, runs are not recorded
+           fix: made writable by jccs doctor --fix (chmod u+w)
+```
+
+```bash
+jccs doctor --fix --only global
+```
+
+Before 3.6.0, `--fix` made only the store writable. See [History](guides/history.md).
 
 ## Addon is not installed
 

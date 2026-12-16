@@ -269,8 +269,36 @@ NO_SNAPSHOT_HINT: str = "Run 'jccs check' on the whole project first (runs with 
 # Seconds before the update check of `jccs doctor` gives up (plan 16, section 4.6).
 DOCTOR_HTTP_TIMEOUT: float = 3.0
 
-# Version of the JSON printed by `jccs doctor --json` (plan 16, section 4.5).
-DOCTOR_SCHEMA_VERSION: int = 2
+# Version of the JSON printed by `jccs doctor --json` (plan 16, section 4.5; 3: `level`, `summary.confirm`, the
+# `environment` group and the new checks of plan 29).
+DOCTOR_SCHEMA_VERSION: int = 3
+
+# Repair levels of the results of `jccs doctor` (plan 29, section 2): repaired by `--fix`, repaired by `--fix` after its
+# own question (an installer), or the user acts from the hint.
+DOCTOR_LEVEL_AUTO: str = "auto"
+DOCTOR_LEVEL_CONFIRM: str = "confirm"
+DOCTOR_LEVEL_HINT: str = "hint"
+
+# Seconds an installer run by `jccs doctor --fix` (plan 29, level `confirm`) may take before it is stopped.
+DOCTOR_INSTALL_TIMEOUT: float = 300.0
+
+# Old check IDs of `jccs doctor` kept in its JSON output for one minor version (plan 29, DOCTOR-07): old ID -> new ID.
+DOCTOR_ID_ALIASES: dict[str, str] = {"addons.path": "environment.addons"}
+
+# Every check ID `jccs doctor` can give, in run order; `<name>` stands for an addon name (plan 29, section 6.1). The
+# doctor fault catalogue (`tests/JT/DOCTOR/`) checks this list against the code and holds a fault for each entry.
+DOCTOR_CHECK_IDS: tuple[str, ...] = (
+    "install.python", "install.dependencies", "install.rules", "install.method", "install.path", "install.launchers",
+    "install.interpreters", "install.checkout", "install.pipx", "install.pipx_path", "install.update", "install.ui",
+    "environment.home", "environment.global_dir", "environment.encoding", "environment.addons", "environment.terminal",
+    "shell.completion.bash", "shell.completion.zsh", "shell.completion.fish", "shell.prompt",
+    "project.directory", "project.writable", "project.config", "project.schema", "project.rules", "project.cache",
+    "project.journal", "project.hooks", "project.hook_languages", "project.gitignore",
+    "global.directory", "global.config", "global.history", "global.history_old", "global.projects", "global.backups",
+    "integrations.git", "integrations.notify", "integrations.pre_commit", "integrations.action",
+    "addons.<name>.manifest", "addons.<name>.api", "addons.<name>.startup", "addons.<name>.requires",
+    "addons.<name>.copies", "addons.project",
+)
 
 # Size above which `jccs doctor` warns about the result cache, in bytes (plan 16, section 4.3).
 CACHE_WARNING_SIZE: int = 512 * 1024 * 1024
@@ -1136,6 +1164,10 @@ GLOBAL_CONFIG_FILE_NAME: str = "config.ini"
 # SET-12).
 HISTORY_FILE_NAME: str = "history-3.sqlite"
 
+# Files SQLite keeps next to a database in WAL mode; it creates them with the mode of the database, so a store that was
+# read-only once keeps read-only ones (`jccs doctor` `global.history`, found by the incident replays of plan 29).
+SQLITE_SIDECAR_SUFFIXES: tuple[str, ...] = ("-wal", "-shm")
+
 # History database of JCCS 2.x, kept on disk and never read (plan 22, SET-12).
 LEGACY_HISTORY_FILE_NAME: str = "history.sqlite"
 
@@ -1240,6 +1272,11 @@ ADDONS_HEADER: str = "# Addons: "
 INSTALLER_PIP: str = "pip"
 INSTALLER_PIPX: str = "pipx"
 INSTALLER_UV: str = "uv"
+
+# Files pipx and uv write at the root of the environment they create: they name the installer whatever `PIPX_HOME`
+# or `UV_TOOL_DIR` moved it to (`detect_install`, found by the install matrix of plan 29).
+PIPX_METADATA_FILE: str = "pipx_metadata.json"
+UV_TOOL_RECEIPT_FILE: str = "uv-receipt.toml"
 
 # Where pipx keeps its virtual environments and its command links, and the variables that move them
 # (`jccs doctor` check `install.pipx`, IDEAS 8.3).
@@ -3046,7 +3083,7 @@ DOCTOR_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="fix",
         long="--fix",
-        description="Apply the safe local repairs (after a confirmation), then check again.",
+        description="Apply the safe local repairs (after a confirmation), ask about each repair that runs an installer, then check again.",
         since="2.2.0",
     ),
     # No confirmation.
@@ -3054,9 +3091,17 @@ DOCTOR_FLAGS: tuple[FlagSpec, ...] = (
         name="yes",
         short="-y",
         long="--yes",
-        description="Do not ask for confirmation before --fix.",
+        description="Do not ask for confirmation before --fix (the repairs that run an installer or edit a committed file still ask).",
         requires=("fix",),
         since="2.2.0",
+    ),
+    # No installer repair.
+    FlagSpec(
+        name="no_install",
+        long="--no-install",
+        description="With --fix, offer no repair that runs an installer or edits a committed file (CI, scripts).",
+        requires=("fix",),
+        since="3.6.0",
     ),
 )
 

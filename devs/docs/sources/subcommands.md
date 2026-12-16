@@ -742,12 +742,17 @@ context, runs them, applies `--fix` and renders the results. Without `--fix` it 
 4. Output: `render_json` with `--json`, else `render_text` with a `Style` from `Services.color_enabled`.
 5. Exit `4` (`ExitCode.ENVIRONMENT`) when a result is `DoctorStatus.ERROR`, else `0`.
 
-`_repair` takes the `fixable` results. None: `Nothing to repair.` on stderr. Otherwise it writes
-`repair: <action>` per result on stderr; without `-y`, a stdin that is not a terminal raises `UsageError`
-(`--fix needs a terminal to confirm.`, hint `Add -y to repair without a question.`, exit `2`), else it asks
-`Apply N repairs? [y/N]` on stderr and an answer outside `CONFIRMATIONS` prints `Nothing repaired.` and keeps the
-first results. `apply_repairs(todo, services)` runs each `Repair.apply` in order; an `OSError` or `JccsError` is
-recorded as `failed`, printed as `repair failed: <action>: <reason>`, and the next repair runs.
+`_repair` takes the `fixable` results (level `auto`) and the results of level `confirm` (plan 29 §5, DOCTOR-04).
+With `--no-install`, each `confirm` one is written `not offered (--no-install): <action>` and dropped. None left:
+`Nothing to repair.` on stderr. Otherwise it writes `repair: <action>` per `auto` result on stderr; without `-y`, a
+stdin that is not a terminal raises `UsageError` (`--fix needs a terminal to confirm.`, hint
+`Add -y to repair without a question.`, exit `2`), else it asks `Apply N repairs? [y/N]` on stderr and an answer
+outside `CONFIRMATIONS` prints `Nothing repaired.`. Then each `confirm` result: without a terminal, `needs a terminal:
+<action> (run jccs doctor --fix in a terminal to be asked)`; on a terminal, the question `<Action>? [y/N]` (never
+answered by `-y`), applied on a `y`, else `skipped: <action>`. It returns None (first results kept) only when the
+first question was declined and nothing ran. `apply_repairs(todo, services)` runs each `Repair.apply` in order; an
+`OSError` or `JccsError` is recorded as `failed`, printed as `repair failed: <action>: <reason>`, and the next
+repair runs.
 `write_repair_log(context, repairs)` then writes
 `<global directory>/logs/doctor-<UTC UTC_STAMP_FORMAT>.log` under `private_creation`, one line
 `<result>  <id>  <action>  <message>` per repair and returns its path; an `OSError`, no global directory or no repair
@@ -764,11 +769,12 @@ Spec: `sources/constants.py:DOCTOR_FLAGS`, `DOCTOR_COMMAND` (no operands); regis
 | `--only <group>` | `DoctorGroup` value, `RepeatPolicy.ACCUMULATE`: the groups add up (`addons` since 3.0.0) |
 | `--offline`      | `DoctorContext.offline`: `install.update` is `skipped`                                   |
 | `--json`         | JSON output (`render_json`)                                                              |
-| `--fix`          | Apply the repairs of the fixable results, then check again                               |
-| `-y`, `--yes`    | No confirmation; `requires=("fix",)`                                                     |
+| `--fix`          | Apply the `auto` repairs, ask about each `confirm` one, then check again                 |
+| `-y`, `--yes`    | No confirmation of the `auto` repairs; `requires=("fix",)`                               |
+| `--no-install`   | Offer no `confirm` repair (3.6.0); `requires=("fix",)`                                   |
 
-Relations checked by the parser (exit `2`): `-y` requires `--fix`; an unknown `--only` value is refused by the
-`DoctorGroup` converter.
+Relations checked by the parser (exit `2`): `-y` and `--no-install` require `--fix`; an unknown `--only` value is
+refused by the `DoctorGroup` converter.
 
 ### 14.2 Outputs
 
@@ -776,13 +782,15 @@ Relations checked by the parser (exit `2`): `-y` requires `--fix`; an unknown `-
   bold group name before the first result of each group, and one row per result: `TEXT_INDENT`, the status word
   padded to `DOCTOR_STATUS_WIDTH` and styled by `STATUS_STYLES`, the check name without its group padded to
   `NAME_WIDTH`, the message. A `warning` or `error` with a hint adds a dim `fix: <hint>` row at `HINT_INDENT`, ending
-  with `   (jccs doctor --fix)` when the result is fixable. Last, a blank line and
-  `Summary: N ok, N warning, N error, N skipped.`, followed by `N problem(s) can be repaired with jccs doctor --fix.`
-  when some are.
-- `render_json`: `schema_version` (`DOCTOR_SCHEMA_VERSION`, `2`), `jccs_version`, `root` (or `null`), `offline`,
-  `groups`, `checks` (`id`, `group`, `status`, `message`, `hint` or `null`, `fixable`, `details`), `summary`
-  (`ok`, `warning`, `error`, `skipped`, `fixable`), `repairs` (`id`, `action`, `result` `done` or `failed`,
-  `message`). With `--fix`, `checks` and `summary` are those of the second run.
+  with `   (jccs doctor --fix)` when the result is fixable, `   (jccs doctor --fix, asks first)` when its level is
+  `confirm`. Last, a blank line and `Summary: N ok, N warning, N error, N skipped.`, followed by
+  `N problem(s) can be repaired with jccs doctor --fix.` when some are, and
+  `N more after a question each (jccs doctor --fix, in a terminal).` when some are `confirm`.
+- `render_json`: `schema_version` (`DOCTOR_SCHEMA_VERSION`, `3`), `jccs_version`, `root` (or `null`), `offline`,
+  `groups`, `checks` (`id`, `group`, `status`, `message`, `hint` or `null`, `fixable`, `level`, `details`; the
+  copies of `DOCTOR_ID_ALIASES` add `deprecated`), `summary` (`ok`, `warning`, `error`, `skipped`, `fixable`,
+  `confirm`), `repairs` (`id`, `action`, `result` `done` or `failed`, `message`). With `--fix`, `checks` and
+  `summary` are those of the second run.
 
 Exit codes: `0`, `4` when a result is an `error` (after the repairs with `--fix`), `2` for usage errors, `1` for an
 internal error, `130` when interrupted. Never `3`: an invalid configuration is the `project.config` or
@@ -1044,7 +1052,8 @@ INVARIANT: the text of `stats` leaves out only rows without failing findings, an
 (`JT_APPLICATION_JCCS_Stats:JT_stats_wording`); `--json` keeps every row.
 INVARIANT: `doctor` without `--fix` writes nothing, inside or outside the project, and never creates the global
 directory (`JT_APPLICATION_JCCS_Doctor:JT_doctor_report`); with `--fix` it repairs only after a confirmation or `-y`
-(`JT_doctor_fix`).
+(`JT_doctor_fix`), and a `confirm` repair only after its own `y` on a terminal
+(`JT_DOCTOR_JCCS_Contract:JT_contract_confirm_needs_an_answer`).
 INVARIANT: `score` never analyses and writes only the `--badge` file; without `--strict` it prints the score the
 check recorded (`JT_APPLICATION_JCCS_Score:JT_score_text`, `JT_score_outputs`).
 INVARIANT: only a recorded `full` run of `check` writes the snapshot; `history --forget` removes it
