@@ -4,7 +4,7 @@ Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
          devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
          devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -150,7 +150,7 @@ covers (empty without a view). The rules of `rule_suppressibility` and the direc
 `doc` is `repository_link(TROUBLESHOOTING_PAGE)`.
 
 `INTERNAL_CODES` has one entry per `jccs/` code: `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`,
-`jccs/fix-rejected`, `jccs/internal-error` (a check crashed), `jccs/analysis-error` (a frontend raised on a file,
+`jccs/timeout` (a file the `--timeout` budget left), `jccs/fix-rejected`, `jccs/internal-error` (a check crashed), `jccs/analysis-error` (a frontend raised on a file,
 plan 20 §6.3; these two name the addon to report to), and the directive codes of plan 25 §9:
 `jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression`. The advice of each directive
 code holds a valid directive and the `[suppressions]` key that applies (`policy`, `unused`, `native`).

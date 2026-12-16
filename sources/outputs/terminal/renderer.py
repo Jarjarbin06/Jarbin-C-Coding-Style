@@ -481,6 +481,8 @@ def render_text(view: ReportView, options: TextOptions) -> str:
         verdict: str = style.success("PASSED")
     elif exit_code is ExitCode.FINDINGS:
         verdict = style.failure("FAILED")
+    elif exit_code is ExitCode.TIMEOUT:
+        verdict = style.error("TIMEOUT")
     else:
         verdict = style.error("ERROR")
     lines.append(f"Result: {verdict} ({report.outcome.reason})")

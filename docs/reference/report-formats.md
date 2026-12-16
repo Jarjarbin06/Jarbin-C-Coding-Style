@@ -358,23 +358,23 @@ A shortened sample, for a project with one directive that suppresses two diagnos
 
 ### `run`
 
-| Field          | Type           | Content                                                                           |
-|----------------|----------------|-----------------------------------------------------------------------------------|
-| `root`         | string         | Absolute path of the project root                                                 |
-| `config`       | string or null | Configuration file used; `null` when none was read                                |
-| `status`       | string         | `ok`, `findings` or `error`; the schema also allows `timeout`, `interrupted`      |
-| `exit_code`    | integer        | Exit code of the analysis: `0`, `84`, or `1` when a check crashed                 |
-| `exit_reason`  | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0`  |
-| `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                          |
-| `max_errors`   | integer        | Tolerated counted findings in effect                                              |
-| `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                   |
-| `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits      |
-| `rulesets`     | object         | Qualified ruleset of each checked language, `{"c": "jccs:linux"}`; since 3.0.0    |
-| `addons`       | string         | `disabled` when the project enables addons and the run disables them; since 3.0.0 |
-| `languages`    | object         | `checked`, `skipped` and `reason`, only with addons; since 3.0.0                  |
-| `suppressions` | object         | Inline suppression settings: `policy`, `native`, `honoured`; since 3.5.0          |
-| `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0          |
-| `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                       |
+| Field          | Type           | Content                                                                                                            |
+|----------------|----------------|--------------------------------------------------------------------------------------------------------------------|
+| `root`         | string         | Absolute path of the project root                                                                                  |
+| `config`       | string or null | Configuration file used; `null` when none was read                                                                 |
+| `status`       | string         | `ok`, `findings`, `error`, or `timeout` when `--timeout` cut the run (3.6.0); the schema also allows `interrupted` |
+| `exit_code`    | integer        | Exit code of the analysis: `0`, `84`, or `1` when a check crashed                                                  |
+| `exit_reason`  | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0`                                   |
+| `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                                                           |
+| `max_errors`   | integer        | Tolerated counted findings in effect                                                                               |
+| `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                                                    |
+| `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits                                       |
+| `rulesets`     | object         | Qualified ruleset of each checked language, `{"c": "jccs:linux"}`; since 3.0.0                                     |
+| `addons`       | string         | `disabled` when the project enables addons and the run disables them; since 3.0.0                                  |
+| `languages`    | object         | `checked`, `skipped` and `reason`, only with addons; since 3.0.0                                                   |
+| `suppressions` | object         | Inline suppression settings: `policy`, `native`, `honoured`; since 3.5.0                                           |
+| `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0                                           |
+| `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                                                        |
 
 `run.exit_code` ignores [`--exit-zero`](cli/check.md#--exit-zero): with that flag, the process exits `0` while the
 report still says `84`.
@@ -652,22 +652,22 @@ A shortened sample:
 SARIF 2.1.0, one run, for code-scanning tools. The output has no timestamp: two runs on the same input give the same
 file.
 
-| Element                         | Content                                                                                   |
-|---------------------------------|-------------------------------------------------------------------------------------------|
-| `tool.driver`                   | `name`, `version`, `informationUri`, and `rules` sorted by rule ID                        |
-| `tool.driver.rules[]`           | `id` (qualified rule ID), `name` (code), descriptions, `help`, `helpUri`, `properties`    |
-| `tool.extensions[]`             | One per enabled addon: `name`, `version`, `informationUri`, `rules`; since 3.0.0          |
-| `results[].ruleId`, `ruleIndex` | Rule of the result                                                                        |
-| `results[].rule`                | Addon rule, instead of `ruleIndex`: `id`, `index`, `toolComponent.index`; since 3.0.0     |
-| `results[].kind`                | `fail` for a finding, `review` for a review item                                          |
-| `results[].level`               | `note` (`info`), `warning` (`minor`), `error` (`major`, `fatal`); `none` for review items |
-| `results[].locations`           | Path relative to `%SRCROOT%`, start and end line and column                               |
-| `results[].partialFingerprints` | `jccs/v1`: the fingerprint of the JSON report                                             |
-| `results[].suppressions`        | Directive that suppresses the result, or `[]`; on every result since 3.5.0                |
-| `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                        |
-| `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                      |
-| `invocations[]`                 | `executionSuccessful` (`false` when a check crashed), `exitCode`, `exitCodeDescription`   |
-| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits`, `rulesets`              |
+| Element                         | Content                                                                                                            |
+|---------------------------------|--------------------------------------------------------------------------------------------------------------------|
+| `tool.driver`                   | `name`, `version`, `informationUri`, and `rules` sorted by rule ID                                                 |
+| `tool.driver.rules[]`           | `id` (qualified rule ID), `name` (code), descriptions, `help`, `helpUri`, `properties`                             |
+| `tool.extensions[]`             | One per enabled addon: `name`, `version`, `informationUri`, `rules`; since 3.0.0                                   |
+| `results[].ruleId`, `ruleIndex` | Rule of the result                                                                                                 |
+| `results[].rule`                | Addon rule, instead of `ruleIndex`: `id`, `index`, `toolComponent.index`; since 3.0.0                              |
+| `results[].kind`                | `fail` for a finding, `review` for a review item                                                                   |
+| `results[].level`               | `note` (`info`), `warning` (`minor`), `error` (`major`, `fatal`); `none` for review items                          |
+| `results[].locations`           | Path relative to `%SRCROOT%`, start and end line and column                                                        |
+| `results[].partialFingerprints` | `jccs/v1`: the fingerprint of the JSON report                                                                      |
+| `results[].suppressions`        | Directive that suppresses the result, or `[]`; on every result since 3.5.0                                         |
+| `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                                                 |
+| `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                                               |
+| `invocations[]`                 | `executionSuccessful` (`false` when a check crashed or `--timeout` cut the run), `exitCode`, `exitCodeDescription` |
+| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits`, `rulesets`                                       |
 
 `properties.limits` (since 2.2.0) is the same object as [`run.limits`](#run) of the JSON report, or `null`.
 `properties.rulesets` (since 3.0.0) is the same object as `run.rulesets`, for example

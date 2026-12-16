@@ -4,7 +4,7 @@ Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -281,7 +281,9 @@ total is not `0`. Under `summary_only`, suppressed diagnostics are dropped befor
 ### 6.4 SARIF
 
 `render_sarif`: one run, `tool.driver.rules` sorted by rule ID (active rules plus rules with results; internal
-`jccs/*` codes from `INTERNAL_RULES`), one result per diagnostic with `partialFingerprints["jccs/v1"]`. Review items
+`jccs/*` codes from `INTERNAL_RULES`, `jccs/timeout` included), one result per diagnostic with
+`partialFingerprints["jccs/v1"]`. `invocations[].executionSuccessful` is false for exit `1` and for exit `5` (a run
+the `--timeout` budget cut). Review items
 are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic. The run
 `properties` hold `findings`, `review`, `counted`, `fixed`, `severities`, `limits` (`limits_payload`, the object of
 `run.limits`) and `rulesets` (`ReportView.rulesets`). A rule descriptor's `id` is the qualified rule ID, and its

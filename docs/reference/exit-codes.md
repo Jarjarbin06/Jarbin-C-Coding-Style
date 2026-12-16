@@ -24,7 +24,7 @@ write scripts and CI jobs that react to the result of a run.
 | `2`       | Bad command line                              |
 | `3`       | Invalid configuration                         |
 | `4`       | Environment problem (git, network, files)     |
-| `5`       | Time budget exceeded; never returned today    |
+| `5`       | Time budget of `--timeout` exceeded           |
 | `10`      | `jccs update --check`: an update is available |
 | `130`     | Interrupted (<kbd>Ctrl</kbd>+<kbd>C</kbd>)    |
 
@@ -36,31 +36,29 @@ write scripts and CI jobs that react to the result of a run.
 - `4` is also returned, since 3.6.0, by any command when a **Python** module of a dependency is missing: the
   installation is incomplete. See [A Python module is missing](../troubleshooting.md#a-python-module-is-missing).
 - `3` covers both the configuration file and rule files.
-
-> [!WARNING]
-> Exit code `5` is reserved for `--timeout`, which is not available yet: `jccs check --timeout <seconds>` stops with
-> exit code `2`. Use the timeout of your CI system or the `timeout` command instead.
+- `5` is returned since 3.6.0 by `jccs check --timeout` when the run reaches its time budget: see
+  [When `jccs check` fails](#when-jccs-check-fails).
 
 ## Codes by command
 
-| Command                                | `0` | `84` | `1` | `2` | `3` | `4` | `10` | `130` |
-|----------------------------------------|-----|------|-----|-----|-----|-----|------|-------|
-| [`jccs check`](cli/check.md)           | ✓   | ✓    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
-| [`jccs watch`](cli/watch.md)           | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✗     |
-| [`jccs rule`](cli/rule.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
-| [`jccs info`](cli/info.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
-| [`jccs update`](cli/update.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✓    | ✓     |
-| [`jccs test`](cli/test.md)             | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
-| [`jccs history`](cli/history.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
-| [`jccs prompt`](cli/prompt.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
-| [`jccs explain`](cli/explain.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
-| [`jccs stats`](cli/stats.md)           | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
-| [`jccs score`](cli/score.md)           | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
-| [`jccs doctor`](cli/doctor.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
-| [`jccs init`](cli/init.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
-| [`jccs ui`](cli/ui.md)                 | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✗     |
-| [`jccs addons`](cli/addons.md)         | ✓   | ✗    | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
-| [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
+| Command                                | `0` | `84` | `1` | `2` | `3` | `4` | `5` | `10` | `130` |
+|----------------------------------------|-----|------|-----|-----|-----|-----|-----|------|-------|
+| [`jccs check`](cli/check.md)           | ✓   | ✓    | ✓   | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
+| [`jccs watch`](cli/watch.md)           | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗   | ✗    | ✗     |
+| [`jccs rule`](cli/rule.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs info`](cli/info.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs update`](cli/update.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗   | ✓    | ✓     |
+| [`jccs test`](cli/test.md)             | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs history`](cli/history.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs prompt`](cli/prompt.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗   | ✗    | ✓     |
+| [`jccs explain`](cli/explain.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗   | ✗    | ✓     |
+| [`jccs stats`](cli/stats.md)           | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs score`](cli/score.md)           | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs doctor`](cli/doctor.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs init`](cli/init.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs ui`](cli/ui.md)                 | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗   | ✗    | ✗     |
+| [`jccs addons`](cli/addons.md)         | ✓   | ✗    | ✓   | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
+| [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a
   failing check.
@@ -116,16 +114,24 @@ write scripts and CI jobs that react to the result of a run.
 
 `jccs check` counts the findings that reach the threshold, then compares the count with the tolerance:
 
-| Diagnostic                                  | Counts toward failure                                              |
-|---------------------------------------------|--------------------------------------------------------------------|
-| Finding with severity at or above `fail_on` | Yes                                                                |
-| Finding below `fail_on`                     | No                                                                 |
-| Heuristic review item                       | Only with `--strict` or `strict_heuristics`, at or above `fail_on` |
-| Manual review item                          | No                                                                 |
-| `jccs/file-skipped`, `jccs/fix-rejected`    | No                                                                 |
+| Diagnostic                                               | Counts toward failure                                              |
+|----------------------------------------------------------|--------------------------------------------------------------------|
+| Finding with severity at or above `fail_on`              | Yes                                                                |
+| Finding below `fail_on`                                  | No                                                                 |
+| Heuristic review item                                    | Only with `--strict` or `strict_heuristics`, at or above `fail_on` |
+| Manual review item                                       | No                                                                 |
+| `jccs/file-skipped`, `jccs/fix-rejected`, `jccs/timeout` | No                                                                 |
 
 The run returns `84` when the count is greater than `max_errors`, else `0`. A crash of one check returns `1`, whatever
 the count; the other checks still run and the report is written. Severities rank `info`, `minor`, `major`, `fatal`.
+
+Since 3.6.0, a run that reaches the time budget of [`--timeout`](cli/check.md#--timeout) returns `5`, whatever the
+count, unless a check crashed (`1`). The files it did not check get one `jccs/timeout` line each, the findings of the
+files it checked are kept, and the result line names the budget:
+
+```text
+Result: TIMEOUT (time budget of 30 s exceeded: 2 file(s) not analysed; 0 finding(s) >= minor in the files analysed)
+```
 
 Since 2.2.0, a project with a [`[limits]`](configuration-file.md#limits) section is also compared with them: the
 findings of every severity are counted with the rules above, whatever `fail_on`, and one severity over its limit
@@ -151,7 +157,8 @@ Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exc
 | [`--fail-on <level>`](cli/check.md#--fail-on)   | Replaces `fail_on`: lowest severity that counts; the limits still count every severity       |
 | [`--strict`](cli/check.md#--strict)             | Threshold `info`, heuristic review items count; refused with another `--fail-on` (exit `2`)  |
 | [`--max-errors <n>`](cli/check.md#--max-errors) | Replaces `max_errors`: `84` only when more than `<n>` findings count                         |
-| [`--exit-zero`](cli/check.md#--exit-zero)       | Turns `84` into `0`, from findings or limits; `1`, `2`, `3` and `4` are kept                 |
+| [`--exit-zero`](cli/check.md#--exit-zero)       | Turns `84` into `0`, from findings or limits; `1`, `2`, `3`, `4` and `5` are kept            |
+| [`--timeout <seconds>`](cli/check.md#--timeout) | `5` when the run reaches the budget before it checked every file; refused with `--fix`       |
 | [`--fix`](cli/check.md#--fix)                   | The code reflects the findings left after the fix; a file that cannot be rewritten gives `4` |
 | [`--diff`](cli/check.md#--diff)                 | With `--fix`: the code of the analysis before the fix                                        |
 | [`--rollback`](cli/check.md#--rollback)         | `0` when every file is restored, `4` when a file edited since the fix is kept                |
@@ -176,6 +183,7 @@ say `84`. See [Report formats](report-formats.md#run).
 |       `2` | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--timeout`), unknown `--report` extension, 2.x rule ID or unknown ruleset in a flag                                                                                                                                                                                                                                                                                                                                        |
 |       `3` | Invalid `jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`, schema `1` or `2` of **JCCS** 2.x, 2.x rule ID, unknown ruleset), invalid rule file, custom rule code without the `custom_prefix`, unknown selector, no active rule, invalid or 2.x preset, invalid `[addons]` or `[addon:<name>]`, unknown language, addon that does not load (manifest, API version, conflict between addons), addon setting or project file the addon refuses, unreadable project file of an addon language |
 |       `4` | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error`, enabled addon not installed or out of range, no language left to check, a missing module of a dependency (broken installation)                                                                                                                                                                                                              |
+|       `5` | `jccs check --timeout` reached its time budget before it checked every file, or before the checks that span the file set                                                                                                                                                                                                                                                                                                                                                                                                                     |
 |     `130` | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command, except `jccs watch` (`0`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Every error writes `jccs: error: <message>` on standard error, often followed by a `hint:` line.

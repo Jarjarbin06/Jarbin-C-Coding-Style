@@ -39,6 +39,10 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   5 minutes. The text output marks them `(jccs doctor --fix, asks first)`, and `jccs ui` names them in the detail of
   System > Doctor (its Repair never runs them).
 - `jccs doctor --fix --no-install` offers none of these repairs, for CI and scripts.
+- `jccs check --timeout <seconds>`: a time budget for CI runs. Once the run has taken that long, it checks no more
+  files: each file left gets one `jccs/timeout` line, the findings of the files checked are kept, the run exits `5`
+  (`TIMEOUT` in the result line, `"status": "timeout"` in JSON) whatever its findings, and it is not recorded in the
+  history. A file in progress is never interrupted. `--timeout` cannot be combined with `--fix`.
 - `make tests-doctor-install` (developers): a test that installs the checkout by each install method (checkout, pipx,
   uv tool, pip in a virtual environment, pip `--user`), offline, and checks what `jccs doctor` says about each. It is
   not part of `make tests`; the Tests workflow of pull requests runs it.

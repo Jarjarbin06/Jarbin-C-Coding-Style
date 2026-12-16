@@ -9,6 +9,7 @@ from sources.constants import (
     INTERNAL_ERROR_CODE,
     INVALID_SUPPRESSION_CODE,
     SYNTAX_ERROR_CODE,
+    TIMEOUT_CODE,
     UNUSED_SUPPRESSION_CODE,
 )
 from sources.explain.model import InternalCode
@@ -33,6 +34,13 @@ INTERNAL_CODES: MappingProxyType[str, InternalCode] = MappingProxyType({
         "The file was listed but not loaded: it is larger than max_file_size, or it cannot be read. No rule checked "
         "it, and it never counts toward failure.",
         "Raise max_file_size in .JCCS/jccs.ini, fix the permissions, or exclude the file.",
+    ),
+    TIMEOUT_CODE: InternalCode(
+        "Time budget reached",
+        "The run reached the time budget of --timeout before it checked this file, so no rule checked it. The files "
+        "checked before keep their findings, the run exits 5, and the run is not recorded in the history.",
+        "Raise --timeout, check fewer files at once (paths, --changed-only), or exclude the generated files that are "
+        "slow to analyse.",
     ),
     FIX_REJECTED_CODE: InternalCode(
         "Fix rejected",

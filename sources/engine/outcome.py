@@ -191,10 +191,12 @@ def describe_outcome(
         max_errors: int,
         strict_heuristics: bool,
         limits: SeverityLimits | None = None,
+        timeout: str | None = None,
 ) -> Outcome:
     """
         Exit code of a run with its explanation (same logic as evaluate_outcome), plus the `[limits]` verdict: a
-        severity over its limit makes the run fail (FINDINGS) whatever `fail_on` and `max_errors`.
+        severity over its limit makes the run fail (FINDINGS) whatever `fail_on` and `max_errors`. A run that its
+        `--timeout` budget cut exits TIMEOUT whatever its findings; a crash still wins (INTERNAL).
 
         Parameters
         ----------
@@ -208,6 +210,8 @@ def describe_outcome(
             Whether heuristic findings count.
         limits : SeverityLimits | None
             `[limits]` of the project, or None.
+        timeout : str | None
+            Why the time budget cut the run (`RunBudget.reason`), or None when it did not.
 
         Returns
         ----------
@@ -221,7 +225,9 @@ def describe_outcome(
     verdict: LimitsVerdict | None = judge_limits(items, limits, strict_heuristics) if limits is not None else None
     if crashes or failures:
         reasons: list[str] = ([f"{crashes} check(s) crashed"] if crashes else []) + ([f"{failures} file(s) could not be analysed"] if failures else [])
-        return Outcome(ExitCode.INTERNAL, counted, "; ".join(reasons), verdict)
+        return Outcome(ExitCode.INTERNAL, counted, "; ".join(reasons + ([timeout] if timeout else [])), verdict)
+    if timeout is not None:
+        return Outcome(ExitCode.TIMEOUT, counted, f"{timeout}; {counted} finding(s) >= {fail_on.value} in the files analysed", verdict)
     comparison: str = "exceeded" if counted > max_errors else "within"
     reviewed: int = sum(1 for diagnostic in items if diagnostic.review and counts_toward_failure(diagnostic, fail_on, strict_heuristics))
     included: str = f" (including {reviewed} heuristic review item(s))" if reviewed else ""

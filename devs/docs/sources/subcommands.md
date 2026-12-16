@@ -116,7 +116,7 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 `check/handler.py:run_check`:
 
 1. `read_settings`: console level, verbosity, output format and destination, `--report` targets, CI mode, fixing
-   flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`: `--baseline`, `--timeout`;
+   flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`: `--baseline`;
    `FeatureUnavailableError`) and invalid combinations
    (K3: `--extreme-silent` with a machine format on stdout; K8: `--strict` with another `--fail-on`; K9: two writers
    on one destination; `--diff` with a non-text format; K20: `check_text_layout`, `--group-by` or `--top` without a
@@ -130,7 +130,8 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    `use_cache = True` and `cache_directory` (relative to the current directory); otherwise `--ci` sets
    `use_cache = False`, and without any of them the config decides (`use_cache = None`). `--parallel` sets
    `CheckOptions.parallel` (None for `auto` and without the flag, else N >= 1); with `--stdin` it is always `1`
-   (plan 26 §5.1; the engine enforces it too). `--cache` and `--no-cache`
+   (plan 26 §5.1; the engine enforces it too). `--timeout` sets `CheckOptions.timeout` (seconds, engine.md §3.5.2);
+   its `FlagSpec` conflicts with `--fix` and `--rollback`. `--cache` and `--no-cache`
    conflict in their `FlagSpec` (`sources/constants.py:CHECK_FLAGS`), so the parser refuses both together (exit `2`).
    K19: with `--interactive`, stdin and stdout MUST both be terminals (`Services.is_tty`), else `UsageError`
    `--interactive needs a terminal.` (exit `2`). With `--since-last`, `read_reference` reads the reference snapshot now,
@@ -1099,5 +1100,4 @@ LIMIT:     the handlers of `check`, `info`, `rule`, `test`, `explain`, `stats`, 
 `Services.color_enabled` separately; there is no shared colour policy object.
 LIMIT:     `stats` shows the project as of its last full `check`; edits since then are not counted, and a project
 checked only with paths, `--only`, `--include`, `--ci` or `--no-history` has no statistics.
-TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--timeout`) are refused until plans 06 and 09 are
-implemented.
+TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`) is refused until plan 06 is implemented.

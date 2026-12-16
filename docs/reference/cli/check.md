@@ -487,12 +487,10 @@ jccs check --parallel 4
 
 | Syntax                | Default | Since |
 |-----------------------|---------|-------|
-| `--timeout <seconds>` | -       | 2.0.0 |
+| `--timeout <seconds>` | -       | 3.6.0 |
 
-> [!WARNING]
-> Not available yet: `jccs check` refuses this flag with exit code `2`.
-
-Abort the scan if it exceeds this time budget (CI pipeline safety).
+Stop checking files once the run has taken this many seconds: the files left are reported as not analysed and the run
+exits 5 (CI pipeline safety). Cannot be combined with [`--fix`](#--fix), [`--rollback`](#--rollback).
 
 Example:
 
@@ -747,7 +745,7 @@ jccs check --exit-zero
 | `--fix` | off     | 2.0.0 |
 
 Apply the safe fixes (whitespace and layout only) and rewrite the files. Cannot be combined with
-[`--rollback`](#--rollback).
+[`--timeout`](#--timeout), [`--rollback`](#--rollback).
 
 Example:
 
@@ -808,7 +806,8 @@ jccs check --fix --unsafe-fixes
 | `--rollback <id>` | -       | 2.0.0 |
 
 Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept. Cannot be combined with
-[`--fix`](#--fix), [`--diff`](#--diff), [`--since-last`](#--since-last), [`--interactive`](#--interactive).
+[`--fix`](#--fix), [`--diff`](#--diff), [`--timeout`](#--timeout), [`--since-last`](#--since-last),
+[`--interactive`](#--interactive).
 
 Example:
 

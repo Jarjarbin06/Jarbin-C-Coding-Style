@@ -850,6 +850,7 @@ def build_project_context(
         project_files: Mapping[str, str] | None = None,
         progress: Callable[[str, int, int], None] | None = None,
         known_files: Mapping[str, SourceFile] | None = None,
+        stop: Callable[[], bool] | None = None,
 ) -> ProjectContext:
     """
         Load a whole project: decode every file, collect the typedef names of the whole project (lexing only),
@@ -889,6 +890,9 @@ def build_project_context(
             Files already loaded by path, used as they are instead of being decoded and detected again; they must come
             from the same content, `[files]` entries, languages and checked languages (the fix verification replaces
             one file of a project, `sources/fixers/scope.py`).
+        stop : Callable[[], bool] | None
+            Asked before each C/H file to lex or parse (`RunBudget.expired` of `check --timeout`): once it answers True,
+            the files left are neither lexed nor parsed, and have no facts; the run then checks none of them.
 
         Returns
         ----------
@@ -920,6 +924,8 @@ def build_project_context(
     for path, source in c_files.items():
         names: frozenset[str] | None = known_names.get(path)
         if names is None:
+            if stop is not None and stop():
+                break
             tokens[path] = lex_unit(source)
             names = lexical_typedef_names(source, tokens[path])
             if progress is not None:
@@ -933,6 +939,8 @@ def build_project_context(
     for path, source in c_files.items():
         given: FileFacts | None = known_facts.get(path)
         if given is None:
+            if stop is not None and stop():
+                break
             unit: CUnit = build_unit(source, frozen_names, tokens.get(path))
             units.store(unit)
             given = extract_facts(unit)

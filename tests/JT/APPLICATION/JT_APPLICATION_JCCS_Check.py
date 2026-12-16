@@ -282,9 +282,48 @@ def JT_check_min_severity() -> None:
         Assertion.eq(run_main(["check", "--no-log", "--min-severity", "high"], root)[0], 2, "invalid level accepted")
 
 
+def JT_check_timeout() -> None:
+    """
+        `--timeout`: a budget spent at once leaves every file with a `jccs/timeout` line, says `TIMEOUT` with the
+        reason and exits 5, which `--exit-zero` keeps; the JSON status is `timeout`; the run is not recorded in the
+        history; a budget not spent changes nothing; a value <= 0, `--fix` and `--rollback` are refused (exit 2).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE, "src/util.c": CLEAN_SOURCE})
+        global_directory: Path = Path(directory) / "global"
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(global_directory)}
+
+        def run(argv: list[str]) -> tuple[int, str, str]:
+            out: io.StringIO = io.StringIO()
+            err: io.StringIO = io.StringIO()
+            code: int = main(argv, Services(io.StringIO(), out, err, env, root, addon_candidates=()))
+            return code, out.getvalue(), err.getvalue()
+
+        code, out, err = run(["check", "--no-color", "--no-log", "--timeout", "0.000001"])
+        lines: list[str] = [line for line in out.splitlines() if "[jccs/timeout]" in line]
+        Assertion.eq((code, len(lines)), (5, 2), f"cut run: {out}")
+        Assertion("Result: TIMEOUT (time budget of 1e-06 s exceeded: 2 file(s) not analysed;" in out and "no file to analyse" not in err, f"result line: {out} {err}")
+        Assertion.eq(run(["check", "--no-log", "--timeout", "0.000001", "--exit-zero"])[0], 5, "--exit-zero keeps 5")
+        code, out, _ = run(["check", "--no-log", "--timeout", "0.000001", "-f", "json"])
+        document: dict[str, Any] = json.loads(out)
+        Assertion.eq((document["run"]["status"], document["run"]["exit_code"]), ("timeout", 5), "json status")
+        Assertion.eq(sorted(item["path"] for item in document["diagnostics"] if item["rule"] == "jccs/timeout"), ["src/main.c", "src/util.c"], "json files")
+        Assertion(not any(global_directory.glob("history*.sqlite")), "a cut run was recorded")
+        code, out, _ = run(["check", "--no-color", "--no-log", "--timeout", "600"])
+        Assertion.eq((code, "jccs/timeout" in out), (84, False), "a budget not spent")
+        for argv in (["check", "--timeout", "0"], ["check", "--timeout", "soon"], ["check", "--timeout", "5", "--fix"], ["check", "--timeout", "5", "--rollback"]):
+            Assertion.eq(run(argv)[0], 2, f"{argv} accepted")
+
+
 def JT_check_usage_errors() -> None:
     """
-        Unavailable flags, invalid combinations and missing paths are refused with the right exit codes.
+        The unavailable flag (`--baseline`), invalid combinations and missing paths are refused with the right exit
+        codes.
 
         Returns
         ----------
@@ -293,9 +332,8 @@ def JT_check_usage_errors() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE})
-        for argv in (["check", "--baseline", "b.json"], ["check", "--timeout", "5"]):
-            code, _, err = run_main(argv, root)
-            Assertion(code == 2 and "not available yet" in err, f"{argv} not refused")
+        code, _, err = run_main(["check", "--baseline", "b.json"], root)
+        Assertion(code == 2 and "not available yet" in err, f"--baseline not refused: {err}")
         Assertion.eq(run_main(["check", "--strict", "--fail-on", "major"], root)[0], 2, "--strict conflict accepted")
         Assertion.eq(run_main(["check", "--strict", "--fail-on", "info", "--no-log"], root)[0], 0, "--strict with --fail-on info refused")
         Assertion.eq(run_main(["check", "--extreme-silent", "-f", "json"], root)[0], 2, "K3 not enforced")

@@ -224,16 +224,16 @@ when a flag has no row here (UIC-05).
 
 ## 6. Decisions
 
-| ID       | Topic             | Decision                                                                                                   | Status   |
-|----------|-------------------|------------------------------------------------------------------------------------------------------------|----------|
-| `UIC-01` | Parity            | Every command of `jccs`, `test` included, is usable from `jccs ui`                                         | accepted |
-| `UIC-02` | Console           | A command console runs any `jccs` command line in process; new flags work there before a control exists    | accepted |
-| `UIC-03` | Audit             | Plan 17 covers the foundation and seven screens; this folder covers the rest                               | accepted |
-| `UIC-04` | Tabs              | Nine tabs `0` to `8`: Projects, Overview, Findings, Rules, Insights, Fixes, Live, Project, System; supersedes the tab list of plan 17 section 4 | accepted |
-| `UIC-05` | Coverage gate     | A JarTest walks `ROOT_COMMAND` and fails on a flag missing from the matrix                                 | accepted |
-| `UIC-06` | Same code paths   | A UI action calls the backend function of its command; `test` and `update` run the same entry point in a child interpreter (UIJ-02); never a shell | accepted |
-| `UIC-08` | Recording           | UI runs are not recorded in the history unless the Run panel `Record in history` is checked or the Insights action `Record a full check` runs (plans 04, 07); refines plan 17 UI-06 | accepted |
-| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear`, `--unsafe-fixes` are console only | accepted |
+| ID       | Topic              | Decision                                                                                                                                                                            | Status   |
+|----------|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
+| `UIC-01` | Parity             | Every command of `jccs`, `test` included, is usable from `jccs ui`                                                                                                                  | accepted |
+| `UIC-02` | Console            | A command console runs any `jccs` command line in process; new flags work there before a control exists                                                                             | accepted |
+| `UIC-03` | Audit              | Plan 17 covers the foundation and seven screens; this folder covers the rest                                                                                                        | accepted |
+| `UIC-04` | Tabs               | Nine tabs `0` to `8`: Projects, Overview, Findings, Rules, Insights, Fixes, Live, Project, System; supersedes the tab list of plan 17 section 4                                     | accepted |
+| `UIC-05` | Coverage gate      | A JarTest walks `ROOT_COMMAND` and fails on a flag missing from the matrix                                                                                                          | accepted |
+| `UIC-06` | Same code paths    | A UI action calls the backend function of its command; `test` and `update` run the same entry point in a child interpreter (UIJ-02); never a shell                                  | accepted |
+| `UIC-08` | Recording          | UI runs are not recorded in the history unless the Run panel `Record in history` is checked or the Insights action `Record a full check` runs (plans 04, 07); refines plan 17 UI-06 | accepted |
+| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear`, `--unsafe-fixes`, `--timeout` (3.6.0) are console only             | accepted |
 
 ## 7. Invariants and limits
 

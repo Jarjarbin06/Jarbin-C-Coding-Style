@@ -152,8 +152,8 @@ A rule of a ruleset that the project does not select is explained too. A 2.x rul
 `functions/number_of_lines` is refused with exit code `2` and the qualified ID to use.
 
 The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected`,
-`jccs/internal-error` and `jccs/analysis-error`, and since 3.5.0 the three codes of the inline directives:
-`jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression` (see
+`jccs/internal-error`, `jccs/analysis-error`, since 3.6.0 `jccs/timeout`, and since 3.5.0 the three codes of the
+inline directives: `jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression` (see
 [Read the directive diagnostics](suppressing-findings.md#read-the-directive-diagnostics)). Their explanation gives
 the reason and the fix:
 

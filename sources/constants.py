@@ -180,8 +180,12 @@ IGNORED_SUPPRESSION_CODE: str = "jccs/ignored-suppression"
 # Codes of the hygiene diagnostics of suppression directives; never suppressible themselves.
 SUPPRESSION_HYGIENE_CODES: frozenset[str] = frozenset({INVALID_SUPPRESSION_CODE, UNUSED_SUPPRESSION_CODE, IGNORED_SUPPRESSION_CODE})
 
+# Code of the diagnostic emitted once per file a run did not check because it reached its `--timeout` budget (IDEAS
+# 1.2): the run exits TIMEOUT whatever the findings.
+TIMEOUT_CODE: str = "jccs/timeout"
+
 # Internal codes that never count toward failure, whatever the threshold (plan 06, section 4; plan 25, section 9.1).
-NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE, IGNORED_SUPPRESSION_CODE})
+NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE, IGNORED_SUPPRESSION_CODE, TIMEOUT_CODE})
 
 
 # ============================================================
@@ -1302,7 +1306,7 @@ PIN_LATEST: str = "latest"
 
 # `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
 UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "baseline", "timeout",
+    "baseline",
 )
 
 # Value of `--output` / `--report` meaning standard output.
@@ -2037,12 +2041,14 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         values=(ValueSpec("n", positive_int_or_auto),),
         since="3.3.0",
     ),
-    # Whole-run time budget.
+    # Whole-run time budget (IDEAS 1.2).
     FlagSpec(
         name="timeout",
         long="--timeout",
-        description="Abort the scan if it exceeds this time budget (CI pipeline safety).",
-        values=(ValueSpec("seconds", positive_float, requirement="seconds > 0 (not available yet: the flag is deferred)"),),
+        description="Stop checking files once the run has taken this many seconds: the files left are reported as not analysed and the run exits 5 (CI pipeline safety).",
+        values=(VALUE_SECONDS,),
+        conflicts=("fix", "rollback"),
+        since="3.6.0",
     ),
     # Result cache directory (plan 09, section 6).
     FlagSpec(

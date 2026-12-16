@@ -574,7 +574,8 @@ Every key is in [Configuration file](../reference/configuration-file.md#ui). The
   [Copy does not reach the clipboard](../troubleshooting.md#copy-does-not-reach-the-clipboard)). Large rule payloads
   (over 64 KiB) are saved to a file instead.
 - **tmux:** inside **tmux**, the mouse needs `set -g mouse on` in your `~/.tmux.conf`. The keys work without it.
-- **Run panel:** the Baseline and Timeout fields are shown but disabled, as the flags are not available yet.
+- **Run panel:** the Baseline field is shown but disabled, as the flag is not available yet. The panel has no
+  Timeout field: `--timeout` is a time budget for CI runs, and a run of the UI can be cancelled.
 - **One project at a time:** opening another project closes the current one.
 - **Crash:** the UI restores the terminal, prints `jccs: internal error: the traceback is in <file>`, and exits with
   exit code `1`. The file is `~/.JCCS-global/logs/ui-<time>.log`; **System** > **Logs** lists it.

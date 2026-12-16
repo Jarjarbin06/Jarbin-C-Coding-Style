@@ -22,7 +22,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("check", "changed_only", "run_panel.scope", "Scope: Changed since <ref>, ref picker with :staged"),
     Control("check", "baseline", "run_panel.advanced.disabled", "Advanced: Baseline, shown disabled (not available yet)"),
     Control("check", "parallel", "run_panel.advanced.parallel", "Advanced: Parallel workers, auto or a number >= 1 (-p, --parallel)"),
-    Control("check", "timeout", "run_panel.advanced.disabled", "Advanced: Timeout, shown disabled (not available yet)"),
+    Control("check", "timeout", CONSOLE_ONLY, "Time budget of a CI run (exit 5): in the UI, cancel a long run instead"),
     Control("check", "cache", "run_panel.advanced.cache", "Advanced: Cache Directory"),
     Control("check", "no_cache", "run_panel.advanced.cache", "Advanced: Cache Off"),
     Control("check", "no_history", "run_panel.advanced.history", "Advanced: Record in history (off gives --no-history)"),
