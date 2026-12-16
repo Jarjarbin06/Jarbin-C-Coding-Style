@@ -217,7 +217,8 @@ def JT_directive_block_continuation_lines() -> None:
 
 def JT_directive_pre_scan() -> None:
     """
-        The pre-scan finds `jccs` without regard to case and the literal markers of native forms.
+        The pre-scan finds a directive start (`jccs:`, or `jccs <verb>[`) without regard to case and the literal
+        markers of native forms; a file that only names `jccs` elsewhere is skipped.
 
         Returns
         ----------
@@ -227,6 +228,8 @@ def JT_directive_pre_scan() -> None:
     Assertion(has_candidate("x; // JCCS: ignore[C-F4]"), "an upper-case directive was missed")
     Assertion(not has_candidate("int main(void);"), "a file without directive was flagged")
     Assertion(has_candidate("x = 1  # noqa: E501", ("noqa",)), "a native marker was missed")
+    Assertion(has_candidate("x; // jccs ignore[C-F4]"), "a directive without its colon was missed")
+    Assertion(not has_candidate("import jccs_api\npath = '.JCCS/jccs.ini'  # JCCS reads it\n"), "a file that only names jccs was flagged")
 
 
 def JT_directive_text_fallback() -> None:

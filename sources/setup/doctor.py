@@ -21,11 +21,16 @@ from sources.constants import (
     COMPLETION_LOADER,
     CONFIG_FILE_NAME,
     DIRECTORY_PRIVATE_MODE,
+    DISTRIBUTION_NAME,
     DOCTOR_HTTP_TIMEOUT,
     GLOBAL_CONFIG_FILE_NAME,
     HISTORY_FILE_NAME,
     HOOK_MARKER,
     INSTALL_ROOT,
+    PIPX_BIN_DIR_VARIABLE,
+    PIPX_DEFAULT_BIN_DIR,
+    PIPX_DEFAULT_HOME,
+    PIPX_HOME_VARIABLE,
     PROGRAM_NAME,
     PRE_COMMIT_ENTRY,
     PRE_COMMIT_FILE,
@@ -240,6 +245,10 @@ def _install_checks(context: DoctorContext) -> list[CheckResult]:
         "reinstall with pipx or from a git checkout" if target.method == "unknown" else "", method=target.method,
     ))
     results.append(_path_check(context))
+    results.append(_launchers_check(context))
+    pipx: CheckResult | None = _pipx_check(context)
+    if pipx is not None:
+        results.append(pipx)
     results.append(_update_check(context, target))
     try:
         textual: str = metadata.version("textual")
@@ -272,6 +281,134 @@ def _path_check(context: DoctorContext) -> CheckResult:
     return _result(
         "install.path", DoctorStatus.WARNING, f"another {PROGRAM_NAME} is first on PATH: {found}",
         f"put {running.parent} before {Path(found).parent} in PATH", path=found, running=str(running),
+    )
+
+
+def _launchers(context: DoctorContext) -> list[Path]:
+    """
+        Every `jccs` command on PATH, in PATH order, each file once (a directory listed twice, or two links to the
+        same file, count once).
+
+        Parameters
+        ----------
+        context : DoctorContext
+            Context (PATH).
+
+        Returns
+        ----------
+        list[Path]
+            The commands, as found on PATH (not resolved).
+    """
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for entry in context.services.env.get("PATH", "").split(os.pathsep):
+        candidate: Path = Path(entry or ".") / PROGRAM_NAME
+        if not candidate.is_file() or not os.access(candidate, os.X_OK):
+            continue
+        resolved: Path = candidate.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            found.append(candidate)
+    return found
+
+
+def _interpreter(command: Path) -> str | None:
+    """
+        Python interpreter a command script names on its `#!` line (`/usr/bin/python3`, `env python3`).
+
+        Parameters
+        ----------
+        command : Path
+            The script.
+
+        Returns
+        ----------
+        str | None
+            The interpreter as written, or None for a shell launcher, a binary or an unreadable file.
+    """
+    try:
+        with command.open("rb") as stream:
+            first: bytes = stream.readline(512)
+    except OSError:
+        return None
+    if not first.startswith(b"#!"):
+        return None
+    words: list[str] = first[2:].decode("utf-8", "replace").split()
+    if not words:
+        return None
+    if Path(words[0]).name == "env" and len(words) > 1:
+        return " ".join(words[:2]) if "python" in words[1] else None
+    return words[0] if "python" in Path(words[0]).name else None
+
+
+def _launchers_check(context: DoctorContext) -> CheckResult:
+    """
+        `install.launchers` (IDEAS 8.3): only one `jccs` on PATH, and the first one runs the Python of this JCCS. A
+        second copy (`pip install --user`, `make install-bin`) shadows the other or is shadowed by it, and each one
+        has its own packages: `jccs ui` then finds no textual although it was installed for the other.
+
+        Parameters
+        ----------
+        context : DoctorContext
+            Context (PATH).
+
+        Returns
+        ----------
+        CheckResult
+            The result.
+    """
+    commands: list[Path] = _launchers(context)
+    if not commands:
+        return _result("install.launchers", DoctorStatus.SKIPPED, f"no {PROGRAM_NAME} on PATH")
+    described: list[str] = [f"{_home_text(command, context)} ({_interpreter(command) or 'launcher'})" for command in commands]
+    if len(commands) > 1:
+        return _result(
+            "install.launchers", DoctorStatus.WARNING, f"{len(commands)} {PROGRAM_NAME} on PATH: " + ", ".join(described),
+            f"keep one: the first shadows the others. Remove the extra copy (pip uninstall --user {DISTRIBUTION_NAME}, or make uninstall-bin "
+            f"in a checkout), then reinstall the one you keep (pipx reinstall {DISTRIBUTION_NAME})",
+            commands=[str(command) for command in commands],
+        )
+    interpreter: str | None = _interpreter(commands[0])
+    if interpreter is not None and not interpreter.startswith("env ") and os.path.normpath(interpreter) != os.path.normpath(sys.executable):
+        return _result(
+            "install.launchers", DoctorStatus.WARNING, f"{_home_text(commands[0], context)} runs {_home_text(Path(interpreter), context)}, not the Python of this JCCS "
+            f"({_home_text(Path(sys.executable), context)})",
+            f"packages installed for one are missing in the other: run {_home_text(commands[0], context)} doctor, or reinstall JCCS with one installer",
+            commands=[str(commands[0])], interpreter=interpreter,
+        )
+    return _result("install.launchers", DoctorStatus.OK, described[0], commands=[str(commands[0])])
+
+
+def _pipx_check(context: DoctorContext) -> CheckResult | None:
+    """
+        `install.pipx` (IDEAS 8.3): when JCCS has a pipx environment, its `jccs` link is in the pipx command
+        directory. `pipx list` shows "symlink missing" when another file took its place.
+
+        Parameters
+        ----------
+        context : DoctorContext
+            Context (HOME, PIPX_HOME, PIPX_BIN_DIR).
+
+        Returns
+        ----------
+        CheckResult | None
+            The result, or None without a pipx environment of JCCS.
+    """
+    home: str = context.services.env.get("HOME", "")
+    pipx_home: str = context.services.env.get(PIPX_HOME_VARIABLE, "") or (str(Path(home) / PIPX_DEFAULT_HOME) if home else "")
+    bin_dir: str = context.services.env.get(PIPX_BIN_DIR_VARIABLE, "") or (str(Path(home) / PIPX_DEFAULT_BIN_DIR) if home else "")
+    if not pipx_home or not bin_dir:
+        return None
+    target: Path = Path(pipx_home) / "venvs" / DISTRIBUTION_NAME / "bin" / PROGRAM_NAME
+    if not target.is_file():
+        return None
+    link: Path = Path(bin_dir) / PROGRAM_NAME
+    if link.is_file() and link.resolve() == target.resolve():
+        return _result("install.pipx", DoctorStatus.OK, f"{_home_text(link, context)} -> pipx environment", link=str(link))
+    taken: str = f"{_home_text(link, context)} is another file" if link.exists() else f"{_home_text(link, context)} is missing"
+    return _result(
+        "install.pipx", DoctorStatus.WARNING, f"the pipx environment of JCCS has no {PROGRAM_NAME} link: {taken} (pipx list: symlink missing)",
+        f"remove the other {PROGRAM_NAME} in {_home_text(Path(bin_dir), context)} if any, then run pipx reinstall {DISTRIBUTION_NAME}", link=str(link),
     )
 
 

@@ -5,11 +5,15 @@ from types import MappingProxyType
 
 from jarbin_toolkit_jartest import Assertion, JarTest
 
+from sources.cache.codec import decode_directives, encode_directives
 from sources.constants import CONFIG_FILE_NAME, IGNORED_SUPPRESSION_CODE, INVALID_SUPPRESSION_CODE, PROJECT_DIRECTORY_NAME, UNUSED_SUPPRESSION_CODE
+from sources.diagnostics import suppression
+from sources.diagnostics.directives import DirectiveFile
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
+from sources.errors.internal import CacheCodecError
 from sources.services import Services
 from tests.JT.helpers import suite_exit_code
 
@@ -84,6 +88,53 @@ def _main(body: str) -> dict[str, str]:
             The files.
     """
     return {"main.c": HEADER + "int main(void)\n{\n" + body + "    return 0;\n}\n"}
+
+
+def _cached_runs(files: dict[str, str], inis: list[str]) -> list[tuple[list[str], int]]:
+    """
+        Check one temporary project several times with the result cache, one run per configuration, counting the
+        files whose directives were read from their text in each run.
+
+        Parameters
+        ----------
+        files : dict[str, str]
+            Relative path -> content.
+        inis : list[str]
+            Content of `.JCCS/jccs.ini` of each run, in order.
+
+        Returns
+        ----------
+        list[tuple[list[str], int]]
+            For each run: `code@line` of every diagnostic with `suppressed` marked by `~`, and the files read.
+    """
+    original = suppression.read_directives
+    reads: list[str] = []
+
+    def counting(source: object, *arguments: object) -> DirectiveFile:
+        reads.append(getattr(source, "path", ""))
+        return original(source, *arguments)  # type: ignore[arg-type]
+
+    results: list[tuple[list[str], int]] = []
+    suppression.read_directives = counting  # type: ignore[assignment]
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            root: Path = Path(directory).resolve()
+            (root / ".git").mkdir()
+            for path, content in files.items():
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(content, encoding="utf-8")
+            for ini in inis:
+                (root / PROJECT_DIRECTORY_NAME).mkdir(exist_ok=True)
+                (root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME).write_text(ini, encoding="utf-8")
+                reads.clear()
+                services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), MappingProxyType({}), root, addon_candidates=())
+                report: CheckReport = check_project(root, CheckOptions(use_cache=True, services=services, parallel=1))
+                items: list[str] = [f"{'~' if item.suppressed is not None else ''}{item.code}@{item.location.line}"
+                                    for item in sorted((*report.result.diagnostics, *report.result.suppressed), key=Diagnostic.sort_key)]
+                results.append((items, len(reads)))
+    finally:
+        suppression.read_directives = original  # type: ignore[assignment]
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -189,6 +240,56 @@ def JT_suppression_policies() -> None:
     audit: CheckReport = _check(files, no_suppressions=True)
     Assertion.eq(_codes(audit, True), [], "--no-suppressions honoured a directive")
     Assertion(not any(item.rule_id.endswith("-suppression") for item in audit.result.diagnostics), "--no-suppressions emitted hygiene")
+
+
+def JT_suppression_directives_cached() -> None:
+    """
+        A warm run takes the directives of a file from the result cache (IDEAS 1.8): no file is read again for its
+        directives, and the run gives the same diagnostics as the cold one. The policy is not part of the cache key:
+        a run with `policy = forbid` after them reports the cached directives as not honoured. A file that only names
+        `jccs` outside a directive is never read.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = _main("    int value = 1+2; // jccs: ignore[C-L3] -- aligned\n")
+    files["other.c"] = HEADER + "/* Checked by jccs and its jccs_api. */\nint other(void);\n"
+    allow: str = "[jccs]\nversion = 4\n"
+    (cold, cold_reads), (warm, warm_reads), (forbid, forbid_reads) = _cached_runs(files, [allow, allow, allow + "\n[suppressions]\npolicy = forbid\n"])
+    Assertion.eq((cold_reads, warm_reads, forbid_reads), (1, 0, 0), "files read for their directives (cold, warm, forbid)")
+    Assertion("~C-L3@10" in cold and warm == cold, f"warm run differs: {warm} vs {cold}")
+    Assertion("C-L3@10" in forbid and f"{IGNORED_SUPPRESSION_CODE}@10" in forbid, f"forbid after cached runs: {forbid}")
+
+
+def JT_suppression_directives_codec() -> None:
+    """
+        The directives of a file go through the cache unchanged: blocks with their end, selectors, reasons, comment
+        places, problems and native forms never honoured; damaged data is refused.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.analysis.lexer import tokenize
+    from sources.analysis.source import build_source_file
+    from sources.analysis.tokens import TRIVIA_KINDS
+    from sources.diagnostics.directives import read_directives
+
+    text: str = ("int a; // jccs: ignore[C-L3, C-V1:snake_case] -- legacy\n/* jccs: ignore-begin[C-L3] */\nint b;\n/* jccs: ignore-end[C-L3] */\n"
+                 "// jccs: ignore[C-F9 -- broken\n")
+    source = build_source_file("a.c", text.encode(), language="c")
+    found: DirectiveFile = read_directives(source, tokenize(source.text), frozenset({"comment"}), frozenset(str(kind) for kind in TRIVIA_KINDS), ("//",))
+    Assertion(len(found.directives) == 2 and found.directives[1].end is not None and found.problems, f"sample directives: {found}")
+    Assertion.eq(decode_directives(encode_directives(found)), found, "directives changed through the cache")
+    for damaged in ({"directives": [[1]], "problems": [], "ignored": []}, {"directives": []}, {"directives": [], "problems": [[1]], "ignored": []}):
+        try:
+            decode_directives(damaged)
+        except CacheCodecError:
+            continue
+        Assertion(False, f"damaged directives accepted: {damaged}")
 
 
 def JT_suppression_rule_not_suppressible() -> None:

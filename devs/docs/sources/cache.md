@@ -2,7 +2,7 @@
 
 Code:    sources/cache/
 Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-16
 
 Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
 
@@ -61,7 +61,7 @@ File `<cache directory>/cache.sqlite` (`CACHE_FILE_NAME`), created by `CACHE_SCH
 | Table   | Columns                            | Key    | One row per                                                  |
 |---------|------------------------------------|--------|--------------------------------------------------------------|
 | `meta`  | `name`, `value`                    | `name` | `schema` (`CACHE_SCHEMA_VERSION`) and `engine` (fingerprint) |
-| `facts` | `key`, `data`, `last_used`         | `key`  | Lexical typedef names or facts of one content                |
+| `facts` | `key`, `data`, `last_used`         | `key`  | Lexical typedef names, facts or directives of one content    |
 | `files` | `path`, `key`, `data`, `last_used` | `path` | Encoded diagnostics of one file, newest state only           |
 
 - `data` is compact JSON text (`store.py:_dumps`, `allow_nan=False`); `last_used` is `time.time_ns()`.
@@ -78,6 +78,7 @@ Keys are built by `sources/engine/incremental.py`; the store treats them as opaq
 |---------|----------------------------------|---------------------------------------------|
 | `facts` | `lex:<content sha256>`           | `{"names": [...]}`: `lexical_typedef_names` |
 | `facts` | `facts:<content sha256>:<types>` | `FileFacts.to_dict()`                       |
+| `facts` | `directives:<sha256>`            | `encode_directives` of one file             |
 | `files` | path + file key                  | List of `encode_diagnostic` objects         |
 
 The file key recipe is in `devs/docs/sources/engine.md` §3.8.

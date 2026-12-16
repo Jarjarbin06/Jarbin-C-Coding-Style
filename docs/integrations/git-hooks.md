@@ -12,6 +12,7 @@ hook.
 - [Use pre-commit](#use-pre-commit)
 - [Use a plain git hook](#use-a-plain-git-hook)
 - [Select files in other ways](#select-files-in-other-ways)
+- [Skip or remove a hook](#skip-or-remove-a-hook)
 - [See also](#see-also)
 
 ## Before you start
@@ -56,7 +57,7 @@ The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-c
    ```yaml
    repos:
      - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-       rev: v3.5.0
+       rev: v3.5.1
        hooks:
          - id: jccs-check
          - id: jccs-fix
@@ -157,6 +158,33 @@ find src -name '*.c' | jccs check --stdin-filelist
 - **`--stdin-filelist`:** the paths read from standard input, one per line, or separated by NUL characters with
   `--null`. An empty list stops with exit code `2`, and a path that does not exist with exit code `4`:
   `--diff-filter=d` keeps deleted files out of the list.
+
+## Skip or remove a hook
+
+No `jccs` command removes a hook: it is a file of your repository, which you edit or delete yourself.
+
+- **Skip it once:** commit with `--no-verify`. Git runs no hook for that commit.
+
+  ```bash
+  git commit --no-verify
+  ```
+
+- **Plain git hook:** delete the file, or rename it to keep it aside (git runs only the exact name `pre-commit`).
+  `git rev-parse --git-path hooks/pre-commit` prints where it is, `.git/hooks/pre-commit` unless `core.hooksPath`
+  moves it:
+
+  ```bash
+  mv "$(git rev-parse --git-path hooks/pre-commit)" "$(git rev-parse --git-path hooks/pre-commit).disabled"
+  ```
+
+  When `jccs init --hooks git --force` replaced a hook of yours, your hook is in `pre-commit.bak` next to it: rename
+  it back to `pre-commit` to restore it.
+- **pre-commit:** delete the `jccs-check` entry (and `jccs-fix`) from `.pre-commit-config.yaml`, and commit the change
+  so that everyone stops running it. `pre-commit uninstall` removes the git hook of **pre-commit** itself, with every
+  other hook of the file.
+
+The hook lives in `.git/`, so deleting a plain git hook changes your clone only. `jccs doctor` then reports
+`ok hooks none (optional)`.
 
 ## See also
 

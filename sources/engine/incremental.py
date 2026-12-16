@@ -11,11 +11,13 @@ from sources.analysis.facts import FileFacts, lexical_typedef_names
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile, build_source_file, detect_file_kind
 from sources.analysis.unit import CUnit, lex_unit
-from sources.cache.codec import decode_diagnostic, encode_diagnostic
+from sources.cache.codec import decode_diagnostic, decode_directives, encode_diagnostic, encode_directives
 from sources.cache.fingerprint import run_fingerprint
 from sources.cache.store import CacheStore
 from sources.constants import C_LANGUAGE, CRASH_CODES, PROGRESS_READING, SUPPRESSION_HYGIENE_CODES
+from sources.diagnostics.directives import DirectiveFile
 from sources.diagnostics.model import Diagnostic
+from sources.diagnostics.suppression import directive_signature, file_directives, may_hold_directives
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.engine.progress import StepCallback
 from sources.engine.runner import RunResult, execute_plan, finish_diagnostics, spans_files
@@ -33,6 +35,10 @@ FILE_KEY_VERSION: int = 2
 # Prefix of the cache keys of the lexical typedef names of a C content ("lex:<language>:<frontend version>:<content>",
 # plan 20 section 7).
 LEXICAL_KEY_PREFIX: str = f"lex:c:{CFrontend.version}:"
+
+# Prefix of the cache keys of the directives of a file ("directives:<hash>", plan 25 section 7.7): the hash covers the
+# path, the language, its frontend version and hints hash, the content and `directive_signature`, never the plan.
+DIRECTIVES_KEY_PREFIX: str = "directives:"
 
 @dataclass(frozen=True, slots=True)
 class CacheStatistics:
@@ -807,8 +813,54 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
         spanning, _, _, spanning_crashes = execute_plan(plan, project, paths, include=signer.is_fresh, file_diagnostics=False,
                                                         selection=signer.selection, workers=workers, rebuild=rebuild)
         crashes += spanning_crashes
-    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning], plan, paths)
+    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning], plan, paths, directive_reader(store, loaded))
     return RunResult.split(diagnostics, tuple(paths), len(used), crashes), len(paths) - len(misses)
+
+
+def directive_reader(store: CacheStore, loaded: CachedProject) -> Callable[[Any, str], DirectiveFile]:
+    """
+        Reader of the directives of the files of a cached run (plan 25, section 7.7, IDEAS 1.8): the directives of a
+        file whose text may hold one are kept in the cache under its content and the way its language reads them, so
+        that a warm run never analyses a file again only to read its comments. Any other file is read as without the
+        cache.
+
+        Parameters
+        ----------
+        store : CacheStore
+            The cache.
+        loaded : CachedProject
+            The project and its content hashes.
+
+        Returns
+        ----------
+        Callable[[Any, str], DirectiveFile]
+            `read(project, path)`, for `finish_diagnostics`.
+    """
+    languages: dict[str, tuple[str, str] | None] = {}
+
+    def read(project: Any, path: str) -> DirectiveFile:
+        content: str | None = loaded.hashes.get(path)
+        if content is None or project is not loaded.project or not may_hold_directives(project, path):
+            return file_directives(project, path)
+        language: str = project.files[path].language
+        if language not in languages:
+            hints: str | None = hints_hash(loaded, language)
+            languages[language] = (hints, directive_signature(project, language)) if hints is not None else None
+        signature: tuple[str, str] | None = languages[language]
+        if signature is None:
+            return file_directives(project, path)
+        key: str = DIRECTIVES_KEY_PREFIX + _sha256("jccs-directives", path, language, _frontend_version(project, language), content, *signature)
+        data: dict[str, Any] | None = store.get_facts(key)
+        if data is not None:
+            try:
+                return decode_directives(data)
+            except CacheCodecError:
+                pass
+        found: DirectiveFile = file_directives(project, path)
+        store.put_facts(key, encode_directives(found))
+        return found
+
+    return read
 
 
 def store_results(plan: ActivePlan, loaded: CachedProject, result: RunResult, store: CacheStore, settings: str) -> None:

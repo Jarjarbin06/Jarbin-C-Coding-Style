@@ -5,7 +5,7 @@ Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
 the domain side of `jccs doctor`; the planning and file operations of `jccs init`: steps, backups, atomic writes,
@@ -111,6 +111,8 @@ The IDs, groups and order follow plan 16 §4.3. `DOCTOR_HTTP_TIMEOUT`, `CACHE_WA
 | `install.rules`            | `error`: the built-in rulesets or rules fail to load    | -                                  |
 | `install.method`           | `warning`: `detect_install` method `unknown`            | -                                  |
 | `install.path`             | `warning`: no `jccs` on `PATH`, or another one first    | -                                  |
+| `install.launchers`        | `warning`: several `jccs`, or a foreign `#!` Python     | -                                  |
+| `install.pipx`             | `warning`: pipx venv of JCCS without its `jccs` link    | -                                  |
 | `install.update`           | `warning`: newer stable release, or check failed        | -                                  |
 | `install.ui`               | none: `ok` with or without `textual`                    | -                                  |
 | `shell.completion.<shell>` | `warning` stale, foreign or missing; zsh `error` (old)  | `regenerate <path>` (JCCS header)  |
@@ -140,6 +142,12 @@ Details of the checks:
   `offline`, it is `skipped`.
 - `install.path` compares `shutil.which("jccs", path=$PATH)` with the resolved `sys.argv[0]`; when the running entry
   is not named `jccs` (tests, `python -m sources`), the found path is `ok`.
+- `install.launchers` (3.5.1, IDEAS 8.3) lists every executable `jccs` of the `PATH` entries (`_launchers`, one per
+  resolved file) with the interpreter of its `#!` line (`_interpreter`: a path, or `env python3`; `None` for a shell
+  launcher or a binary). Several files are a `warning`; one whose interpreter path, normalised but never resolved
+  (a venv `python` resolves to the system one), differs from `sys.executable` is a `warning`; no `jccs` is `skipped`.
+- `install.pipx` exists only when `$PIPX_HOME/venvs/jarbin-c-coding-style/bin/jccs` is a file (`PIPX_DEFAULT_HOME`
+  under `HOME` without the variable); it is `ok` when `$PIPX_BIN_DIR/jccs` resolves to it.
 - `shell.completion.<shell>`: the first existing file of `shells.completion_candidates` is compared byte for byte
   with `generate_completion(ROOT_COMMAND, shell)`. A zsh file holding `OLD_ZSH_LINE` (`emulate -L zsh`) is an
   `error`; a file holding `COMPLETION_HEADER` is stale; any other file is foreign and gets no repair. A repair is

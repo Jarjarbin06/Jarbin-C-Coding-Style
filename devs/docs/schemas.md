@@ -8,7 +8,7 @@ Code:    sources/constants.py, sources/outputs/json/renderer.py, sources/outputs
          jccs_api/__init__.py
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/12-distribution-and-maintenance.md,
          devs/plans/13-insights.md, devs/plans/22-rulesets.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 Every versioned format of JCCS (JSON outputs, files it reads and writes, cache keys, the addon API), its constant, and
 its version in each published release.
@@ -235,6 +235,7 @@ per-file keys; `sources/analysis/project.py:DIGEST_VERSION`, the recipe of the d
 |---------|--------|-----------|--------|----------------------------------------------------------------------------------------------|
 | 2.1.0   | `1`    | `1`       | `1`    | First version                                                                                |
 | 3.0.0   | `2`    | `2`       | `1`    | Keys hold the language, the frontend version and the hints hash of the language (plan 20 §7) |
+| 3.5.1   | `2`    | `2`       | `1`    | `facts` also holds the directives of a file (`directives:<hash>`): no layout change, no bump |
 
 ### 4.5 History store and snapshots
 

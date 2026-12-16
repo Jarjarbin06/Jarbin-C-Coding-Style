@@ -3,7 +3,27 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
-## [Unreleased]
+## [3.5.1] - 2026-12-16
+
+Addon API: 1.2
+
+### Added
+
+- `jccs doctor` checks `install.launchers` (a second `jccs` on `PATH`, or one that runs another **Python** than
+  **JCCS**) and `install.pipx` (the `jccs` link of a **pipx** install taken by another file, "symlink missing").
+
+### Changed
+
+- `jccs ui` without **Textual** names the **Python** that looked for it. When the installer of **JCCS** is unknown
+  (a system **Python**, `pip install --user`), the hint says so, points to `jccs doctor`, and installs **Textual** for
+  that **Python**, instead of a `pipx inject` command that changed another environment.
+
+### Fixed
+
+- A warm `jccs check` analysed again every file whose text held `jccs` or a native marker (`noqa`, `NOLINT`), only to
+  read its suppression directives: the directives of a file are now kept in the result cache, and a file that names
+  `jccs` without a directive (`jccs_api`, `.JCCS`) is no longer read for them. A warm run of the JCCS repository
+  goes from 40 s to 12 s.
 
 ## [3.5.0] - 2026-12-15
 

@@ -2,7 +2,7 @@
 
 Code:    sources/diagnostics/
 Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 The diagnostic model shared by the engine, the fixers and every output format, the fingerprints that identify a
 finding across edits, and the inline suppression directives (plan 25).
@@ -99,7 +99,7 @@ built by hand (rule examples, `jccs test`) has none, so its runs honour no direc
 
 | Step                          | Where                                  | Does                                                                     |
 |-------------------------------|----------------------------------------|--------------------------------------------------------------------------|
-| Pre-scan                      | `directives.py:has_candidate`          | A file without `jccs` (any case) nor a native marker is skipped          |
+| Pre-scan                      | `directives.py:has_candidate`          | A file without a directive start (`DIRECTIVE_CANDIDATE`) nor a native marker is skipped |
 | Comments                      | `suppression.py:file_directives`       | Tokens of kind `comment` (`vocabulary.token_kinds_of`), else text lines with the markers of `LanguageRegistry.comment_markers` |
 | Parse                         | `directives.py:read_directives`        | Segments, grammar, selectors, scopes, block pairing, native forms        |
 | Resolve                       | `suppression.py:_resolve`, `_resolve_native` | Selectors to rule IDs of the file's language (`SuppressionContext.names`) |
@@ -163,8 +163,8 @@ LIMIT:     a path that is not UTF-8 keeps its surrogates: the process streams es
 (`services.py:Services.from_process`), the JSON and SQLite writers do not.
 LIMIT:     a name list wrapped over several line comments (`//` on each line) is read on its first line only: each line
 comment is its own comment.
-LIMIT:     the parsed directives are not stored in the result cache: a cached run reads them again from the files that
-hold the text `jccs` or a native marker.
+LIMIT:     without the cache, a file whose text may hold a directive is analysed twice: once by the checks, once for
+its comments (its unit is dropped after its file). A cached run reads them from the cache (`engine.md` §3.9).
 TODO:      plan 06 describes `fix` as a `Fix` object with edits; the model keeps applicability and `fix_kind`, and the
 fix engine builds edits on demand (`sources/fixers/engine.py:collect_fixes`).
 TODO:      baselines (plan 06 §6.5) are not implemented.

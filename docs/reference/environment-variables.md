@@ -130,7 +130,10 @@ Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the upda
 | `XDG_CONFIG_HOME` | Directory       | **fish** completion file and `fish/config.fish` under it             | `$HOME/.config`      |
 | `ZDOTDIR`         | Directory       | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it         | `$HOME`              |
 
-- `PATH` tells `install.path` which `jccs` comes first, and `integrations.git` where `git` is.
+- `PATH` tells `install.path` which `jccs` comes first, `install.launchers` every `jccs` on it, and `integrations.git`
+  where `git` is.
+- `PIPX_HOME` and `PIPX_BIN_DIR` (default `~/.local/share/pipx` and `~/.local/bin`) tell `install.pipx` where the
+  **pipx** environment of **JCCS** and its `jccs` link are.
 - `jccs doctor` only reads these files: it never edits a shell start-up file. See [Doctor](../guides/doctor.md).
 
 ## Init

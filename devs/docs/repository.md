@@ -33,7 +33,7 @@ job, and a new push cancels the previous run.
 | Key                                | Value                                                     | Kept in sync with                                        |
 |------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `3.5.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `3.5.1`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -125,7 +125,7 @@ without it, the API major follows the JCCS major and the revision is unknown. Wr
 
 ## 6. VERSION
 
-One line, the version as a tag name (`v3.5.0`). No code, script or test reads it; it records the current version for
+One line, the version as a tag name (`v3.5.1`). No code, script or test reads it; it records the current version for
 people and future release tooling.
 
 ## 7. .gitignore

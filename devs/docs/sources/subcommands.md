@@ -7,7 +7,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-15
+Checked: 2026-12-16
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -939,9 +939,11 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
 3. `--screen` other than `projects` without a root raises `UsageError` (`--screen <name> needs a project.`).
 4. `_check_terminal`: stdin and stdout must be TTYs (`services.is_tty`), and `TERM` not in `DUMB_TERMINALS` (`""`,
    `dumb`); else `UsageError` (exit `2`).
-5. `_check_textual`: `importlib.util.find_spec("textual")` is None raises `UiUnavailableError` (exit `4`) with the
-   hint `install_command()`, chosen from `sources/integrations/update/installers.py:detect_install` (`uv sync --extra
-   ui` for a git checkout, `uv tool install`, `pip install` or `pipx inject` otherwise). A version other than
+5. `_check_textual`: `importlib.util.find_spec("textual")` is None raises `UiUnavailableError` (exit `4`), whose
+   message names `sys.executable`, with the hint `install_hint()`: `install_command()`, chosen from
+   `sources/integrations/update/installers.py:detect_install` (`uv sync --extra ui` for a git checkout,
+   `uv tool install`, `pip install` or `pipx inject`); with no known installer (system Python, `pip install --user`),
+   the hint says so, points to `jccs doctor` and gives `<sys.executable> -m pip install textual==<pin>` (3.5.1). A version other than
    `UI_DEPENDENCIES["textual"]` prints a warning on stderr and is passed on as `UiOptions.pin_warning`.
 6. Import of `sources.ui.app` and `sources.ui.themes`; any exception becomes `UiUnavailableError`
    (`cannot load textual: ...`). An unknown `--theme` (not in `themes.theme_names()`) raises `UsageError`.
