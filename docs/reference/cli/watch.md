@@ -194,7 +194,7 @@ jccs watch --fail-on info
 
 | Syntax                                       | Default | Since |
 |----------------------------------------------|---------|-------|
-| `--min-severity <info\|minor\|major\|fatal>` | `minor` | 2.1.0 |
+| `--min-severity <info\|minor\|major\|fatal>` | `minor` | 2.2.0 |
 
 Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change).
 `<level>` is one of `info`, `minor`, `major`, `fatal`.
@@ -296,7 +296,7 @@ jccs watch -p 1
 
 | Syntax          | Default | Since |
 |-----------------|---------|-------|
-| `--cache <dir>` | -       | 2.1.0 |
+| `--cache <dir>` | -       | 2.2.0 |
 
 Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs]
 cache_dir key, .JCCS/cache; turns the cache on under --ci). Cannot be combined with [`--no-cache`](#--no-cache).
@@ -311,7 +311,7 @@ jccs watch --cache .JCCS/cache
 
 | Syntax       | Default | Since |
 |--------------|---------|-------|
-| `--no-cache` | off     | 2.1.0 |
+| `--no-cache` | off     | 2.2.0 |
 
 Analyse every file again, without reading or writing the result cache. Cannot be combined with [`--cache`](#--cache).
 

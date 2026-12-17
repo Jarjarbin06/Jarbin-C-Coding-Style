@@ -4,7 +4,7 @@ Code:    sources/integrations/, action.yml, .pre-commit-hooks.yaml, docs/integra
 Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
          09-performance.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
          14-watch-and-shell.md, 16-project-setup.md, 18-addon-system.md
-Checked: 2026-12-08
+Checked: 2026-12-17
 Status:  partial
 Version: 2.2.0
 Prefix:  INT-
@@ -44,9 +44,9 @@ The update mechanism (`sources/integrations/update/`) belongs to plan 12.
 | pre-commit hook definitions                  | positional `PATH ...`                      | 2.0.0          | implemented |
 | GitLab CI, Jenkins, others                   | JUnit, optional `gitlab` format            | 2.0.0 (docs)   | implemented |
 | Editors through output formats               | stable text line, `--stdin`                | 2.0.0 (docs)   | implemented |
-| Desktop notifications                        | `watch --notify`                           | 2.2.0          | accepted    |
-| Shell prompt segment                         | status file, `jccs prompt`                 | 2.2.0          | accepted    |
-| Hooks installed by `init`                    | `init --hooks git\|pre-commit`             | 2.2.0          | accepted    |
+| Desktop notifications                        | `watch --notify`                           | 2.2.0          | implemented |
+| Shell prompt segment                         | status file, `jccs prompt`                 | 2.2.0          | implemented |
+| Hooks installed by `init`                    | `init --hooks git\|pre-commit`             | 2.2.0          | implemented |
 | Docker image                                 | entrypoint `jccs`                          | -              | rejected    |
 | LSP server                                   | `--stdin`, JSON diagnostics                | later          | deferred    |
 | Epitech parity and compatible output         | parity tests, optional compat format       | after spike S4 | proposed    |
@@ -110,8 +110,8 @@ Steps:
 3. Annotations appear on the PR (`github` format, capped, plan 08).
 4. Under `--ci` with `GITHUB_ACTIONS=true`, `sources/integrations/ci/github.py:write_github_files` appends the markdown
    job summary to `$GITHUB_STEP_SUMMARY` and `findings`, `counted`, `exit_code`, `exit_reason`, `limits` to
-   `$GITHUB_OUTPUT`; the action exposes `findings`, `exit_code` and `limits`. With `[limits]` (plan 05 §4.6), the summary gets a
-   `**<name> limits: <status>**` line and `limits` is `accepted` or `rejected`, else `none` (INT-13).
+   `$GITHUB_OUTPUT`; the action exposes `findings`, `exit_code` and `limits`. With `[limits]` (plan 05 §4.6), the
+   summary gets a `**<name> limits: <status>**` line and `limits` is `accepted` or `rejected`, else `none` (INT-13).
 5. Upload `jccs.json` and `jccs.sarif` as artifacts; upload SARIF to code scanning except for fork pull requests.
 6. Exit with the exit code of step 2.
 
@@ -167,6 +167,8 @@ environment. `types_or: [c, header]` passes C files only; a project with an addo
   `exec jccs check --changed-only :staged --ci --cache .JCCS/cache` (the cache stays on under `--ci`).
 - An existing identical hook: nothing to do. A hook with the marker: replaced. Any other hook: exit 4 unless
   `--force`, which first copies it to `pre-commit.bak` next to it (plan 16 section 3.5).
+- Since 3.6.0, `jccs doctor --fix` rewrites a hook with the marker that differs from the one `init` writes now, and
+  keeps the old one as `pre-commit.bak-<time>`; a hook without the marker is reported, never touched (plan 29).
 
 `--hooks pre-commit`:
 
@@ -188,14 +190,16 @@ Safety rules for both:
 
 `jccs watch --notify` (plan 14) sends a desktop notification after a run. Backend code: `sources/integrations/notify/`.
 
-| Backend                                 | Command                                                                                                                                                                                                     |
-|-----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `notify-send` (libnotify), first choice | `notify-send --app-name=jccs --urgency=<normal\|critical> -- <title> <body>`                                                                                                                                |
-| `gdbus`, fallback                       | `gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify jccs 0 "" <title> <body> [] {"urgency": <byte N>} -1` |
-| None                                    | One warning on stderr at the first notification; `watch` continues without notifications                                                                                                                    |
+| Backend                                 | Command                                                                                                                                                                                                         |
+|-----------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `notify-send` (libnotify), first choice | `notify-send --app-name=jccs --urgency=<normal\|critical> --expire-time=5000 -- <title> <body>`                                                                                                                 |
+| `gdbus`, fallback                       | `gdbus call --session --dest=org.freedesktop.Notifications --object-path=/org/freedesktop/Notifications --method=org.freedesktop.Notifications.Notify 'jccs' 0 '' <title> <body> [] {'urgency': <byte N>} 5000` |
+| None                                    | One warning on stderr when `watch` starts; `watch` continues without notifications                                                                                                                              |
 
-- Backend detection: `shutil.which`, once per `watch` session. A backend that fails or times out is reported once on
-  stderr and the next backend is tried.
+- Backend detection: `shutil.which`, once per `watch` session (`integrations/notify/notifier.py:select_backend`);
+  without a D-Bus session bus (`DBUS_SESSION_BUS_ADDRESS` unset and no `$XDG_RUNTIME_DIR/bus`) there is no backend.
+- A notification that fails or times out prints one warning; after 3 consecutive failures notifications are turned
+  off for the session (`notifier.py:Notifier.send`, plan 14 §3.4).
 - Title: `JCCS: <project>` (project directory name). Body: `3 new, 1 fixed - 12 findings (FAILED)` or
   `Clean - PASSED`.
 - `--notify-on change` (default): notify when the counted set changes; `new`: only when new findings appear;
@@ -217,23 +221,24 @@ The prompt shows the last result of the project of the current directory without
 
 - `<root>/.JCCS/status`, one line, written atomically (temporary file, then rename) by every `check` of files on disk
   (any scope; not under `--ci`, `--stdin`, `--diff`, `--rollback`), every `watch` iteration and every `ui` run:
-  `<state> <counted> <review> <score> <epoch> <scope>`, `state` in `pass|fail|error`, `scope` in `full|partial`.
+  `<state> <counted> <review> <score> <epoch> <scope>`, `state` in `pass|fail|error`, `scope` in `full|partial`
+  (plan 14 §5.1). A project without a `.JCCS/` directory gets no status (`insights/recorder.py:write_status`).
 - The file is git-ignored: `init --gitignore` adds it (plan 16).
 - Content: counts, score and a timestamp only; never paths or source text.
 - A write failure is ignored with a verbose trace; it never changes the exit code.
 
 ### 9.2 Snippets
 
-`jccs prompt --shell <bash|zsh|fish|p10k>` prints the snippet; the user adds it to their configuration (starship is
-deferred).
+`jccs prompt --shell <bash|zsh|fish|p10k>` prints the snippet; the user adds it to their configuration. The starship
+row is not built: `--shell starship` is refused (WATCH-13, plan 14).
 
-| Shell      | Snippet (plan 14 §5.4 to §5.9)                                                                                  |
-|------------|-------------------------------------------------------------------------------------------------------------------|
+| Shell      | Snippet (plan 14 §5.4 to §5.9)                                                                                           |
+|------------|--------------------------------------------------------------------------------------------------------------------------|
 | `bash`     | Function `_jccs_prompt` prepended to `PROMPT_COMMAND`, exports `JCCS_PROMPT` and `JCCS_PROMPT_<STATE>`; adds it to `PS1` |
-| `zsh`      | Function `_jccs_prompt` prepended to `precmd_functions`, same variables; `PROMPT` reads `psvar[9]`               |
-| `fish`     | Function `_jccs_prompt` on the `fish_prompt` event, same variables, shown in `fish_right_prompt`                  |
-| `starship` | `[env_var.JCCS_PROMPT_PASS]`, `_FAIL`, `_ERROR` modules, fed by the shell hook, so starship runs no command       |
-| `p10k`     | Function `prompt_jccs` calling `p10k segment`, plus the line to add `jccs` to `POWERLEVEL9K_LEFT_PROMPT_ELEMENTS` |
+| `zsh`      | Function `_jccs_prompt` registered by `add-zsh-hook precmd`, same variables; `PROMPT` reads `psvar[9]`                   |
+| `fish`     | Function `_jccs_prompt` on the `fish_prompt` event, same variables, shown in `fish_right_prompt`                         |
+| `starship` | Not built (WATCH-13): `[env_var.JCCS_PROMPT_PASS]`, `_FAIL`, `_ERROR` modules, fed by the shell hook                     |
+| `p10k`     | Function `prompt_jccs` calling `p10k segment`, plus the line to add `jccs` to `POWERLEVEL9K_LEFT_PROMPT_ELEMENTS`        |
 
 Every snippet:
 
@@ -242,15 +247,15 @@ Every snippet:
 - Uses builtins only: no subprocess, no command substitution of an external program; target time under 1 ms.
 - Computes staleness with builtins: `EPOCHSECONDS` (bash 5, zsh `zsh/datetime`), `printf '%(%s)T' -1` (bash 4.2+),
   `path mtime --relative` (fish 3.6+).
-- Prints `JCCS(✔)` (pass), `JCCS(✘ <counted>)` (fail), `JCCS(!)` (error), with `~` after the mark when the status is
-  older than 1 hour;
-  nothing outside a project or when the file is unreadable or malformed.
-- Uses the symbols of `--symbols <ascii|unicode|nerd>` (default `unicode`; config `[prompt] symbols`); `ascii` gives
-  `JCCS(+)`, `JCCS(x <counted>)`, `JCCS(!)`.
+- Prints `JCCS(✔)` (pass), `JCCS(✘ <counted>)` (fail), `JCCS(!)` (error), with `~` before the closing parenthesis
+  when the status is older than 1 hour (`JCCS(✘ 3~)`); nothing outside a project or when the file is unreadable or
+  malformed.
+- Uses the symbols of `--symbols <ascii|unicode|nerd>` (default `unicode`; config `[prompt] symbols`, not built,
+  CFG-17); `ascii` gives `JCCS(+)`, `JCCS(x <counted>)`, `JCCS(!)`.
 - Never writes and never calls `jccs`.
 
 `jccs prompt --status` prints the segment computed in Python for the current directory (debug, scripts).
-`jccs init --prompt` prints the instructions; it never edits rc files.
+`jccs init --install-prompt` prints the instructions; it never edits rc files.
 
 ## 10. Editors (INT-04)
 
@@ -273,7 +278,7 @@ equivalence with the official grader.
 | Parity testing    | Nightly job runs the official checker and JCCS on one corpus and produces a parity report per rule (agree, false positive, false negative), tracked over time (plan 11)                                                         |
 | Compatible output | Optional `epitech`-style report (same line format and file name) so student CI templates could swap the checker; deferred (plan 08, OUT-06) until S4                                                                            |
 | Preset            | The `epitech` preset aims at parity; deviations documented rule by rule in the coverage matrix (plan 03)                                                                                                                        |
-| Grading context   | Inline suppression disabled in the `epitech` preset (plan 06); documentation says results are advisory                                                                                                                          |
+| Grading context   | Inline suppression disabled in the `epitech` preset (`[suppressions] policy = forbid`, plan 25, 3.5.0); documentation says results are advisory                                                                                 |
 | Licensing         | Check the licence of the official specification text before reproducing any wording; refer to rule codes only                                                                                                                   |
 | Coordination      | Consider contacting the Epitech pedagogical team about listing JCCS as a community tool; track specification updates (plan 12)                                                                                                  |
 
@@ -322,13 +327,13 @@ digest, SBOM and provenance (plan 12).
 | `INT-05` | Epitech               | Parity tests; compatible output after spike S4                                                                         | proposed    |
 | `INT-06` | CI trust model        | Explicit documented model (section 13, `docs/integrations/ci-trust.md`)                                                | implemented |
 | `INT-07` | Other CI systems      | Generic formats and docs; formats added on demand                                                                      | implemented |
-| `INT-08` | Desktop notifications | `notify-send`, `gdbus` fallback, 2 s rate limit, urgency from the result change                                        | accepted    |
-| `INT-09` | Shell prompt          | Status file `.JCCS/status` read by builtin-only snippets; no rc edits                                                  | accepted    |
-| `INT-10` | Hooks from init       | `init --hooks git\|pre-commit`, backup and `--force` for a different hook, text append for YAML                        | accepted    |
+| `INT-08` | Desktop notifications | `notify-send`, `gdbus` fallback, 2 s rate limit, urgency from the result change                                        | implemented |
+| `INT-09` | Shell prompt          | Status file `.JCCS/status` read by builtin-only snippets; no rc edits                                                  | implemented |
+| `INT-10` | Hooks from init       | `init --hooks git\|pre-commit`, backup and `--force` for a different hook, text append for YAML                        | implemented |
 | `INT-11` | Docker image          | No image                                                                                                               | rejected    |
 | `INT-12` | LSP server            | `jccs lsp` subcommand                                                                                                  | deferred    |
 | `INT-13` | Limits in CI          | `jccs: limits:` stderr line under `--ci`, job summary line, step output `limits`                                       | implemented |
-| `INT-14` | Addons in CI          | Installed by the job with the plan 18 install command; `--no-addons` for vanilla-only jobs; pre-commit hooks unchanged | accepted    |
+| `INT-14` | Addons in CI          | Installed by the job with the plan 18 install command; `--no-addons` for vanilla-only jobs; pre-commit hooks unchanged | partial     |
 | `INT-15` | Action input `addons` | Space-separated addon distributions injected after installing JCCS                                                     | proposed    |
 
 ## 16. Risks
@@ -358,12 +363,14 @@ LIMIT:     `--changed-only :staged` analyses the working-tree content of the sta
 LIMIT:     hooks run `jccs check --ci`, which turns the cache off unless `--cache` is given (plan 09, PERF-10);
            the hooks installed by `init` pass `--cache .JCCS/cache`.
 LIMIT:     the action installs from PyPI; it works only for published versions.
-LIMIT:     the action does not expose the `limits` step output; a workflow reads it from its own `jccs check --ci`
-           step.
 LIMIT:     the prompt marks a status older than 1 hour with `~`; it does not compare with source modification times.
 LIMIT:     notifications need a D-Bus session; over SSH without one, `watch` warns once and continues.
-TODO:      notification backends, prompt snippets, status file, `init --hooks` (INT-08 to INT-10, plans 14, 16).
+TODO:      notification title and body are passed without escaping `&`, `<`, `>` (section 8,
+           `integrations/notify/notifier.py:notification_command`).
+TODO:      no CI page shows a job that installs an addon; only `docs/guides/addons.md` says CI needs it (INT-14).
+TODO:      the starship snippet and the `[prompt] symbols` key (section 9.2, WATCH-13, CFG-17).
 TODO:      spike S4: official checker invocation, output and licence (INT-05).
+TODO:      the language server half of INT-04 waits for `jccs lsp`, deferred (INT-12).
 TODO:      git behaviours as test cases: shallow clone, renames, submodules, detached HEAD (plan 11).
 
 ## 18. Open questions

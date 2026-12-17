@@ -4,18 +4,14 @@
     comments once every whitespace character is removed.
 """
 import ast
-import re
 from typing import Any
 
 from jccs_api.frontend import Health, Verifier
+from jccs_python.constants import WHITESPACE_PATTERN
 from jccs_python.parsing import quiet_parse
 
 
 __all__ = ["PythonVerifier", "comment_texts", "program_dump"]
-
-
-# Any whitespace character, removed from comments before they are compared.
-WHITESPACE_PATTERN: re.Pattern[str] = re.compile(r"\s+")
 
 
 def program_dump(unit: Any) -> str:

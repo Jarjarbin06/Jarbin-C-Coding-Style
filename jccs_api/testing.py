@@ -1382,7 +1382,7 @@ def check_frontend(language: str | Language | LanguageFrontend | type, samples: 
 def addon_contract_suite(addon: Addon | None = None, samples: Mapping[str, Mapping[str, str | bytes]] | None = None) -> Any:
     """
         A JarTest group of every check of the kit, ready to be fetched by the addon's `tests/__main__.py` (plan 18,
-        section 12.2). It needs the `addon-dev` extra (`jarbin-toolkit-jartest`).
+        section 12.2). It needs `jarbin-toolkit-jartest` installed next to JCCS (JCCS has no `addon-dev` extra yet).
 
         Parameters
         ----------

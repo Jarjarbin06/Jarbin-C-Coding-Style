@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Any
 
-from sources.constants import BREADCRUMB_SEPARATOR, CATEGORY_PAGES, DOCS_LINE_WIDTH
+from sources.constants import BREADCRUMB_SEPARATOR, CATEGORY_PAGES, DOCS_LINE_WIDTH, FIRST_VERSION
 from sources.docs.markdown import Page, code, fenced, page, table, wrap
 from sources.enums import Detection, ExampleKind, FixApplicability, RuleStatus
 from sources.errors.internal import GenerationError
@@ -10,10 +10,6 @@ from sources.rules.arguments import ArgumentSpec
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import ExampleDefinition, ExampleFile, RuleDefinition
 from sources.rules.rulesets import Ruleset
-
-
-# Version written in the "Since" column of flags (no flag records the version that introduced it).
-FIRST_VERSION: str = "2.0.0"
 
 
 # What each detection level means for the reader.

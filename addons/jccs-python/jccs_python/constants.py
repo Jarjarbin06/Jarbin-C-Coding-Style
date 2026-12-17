@@ -4,6 +4,8 @@
 """
 import ast
 import re
+from collections.abc import Mapping
+from types import MappingProxyType
 
 
 # ---------------------------------------------------------------------------
@@ -203,6 +205,22 @@ DEFAULT_TARGET_VERSION: str = "auto"
 DEFAULT_TEST_FILES: tuple[str, ...] = ("test_*.py", "*_test.py", "tests/**")
 
 # ---------------------------------------------------------------------------
+# Project hints and symbol index
+# ---------------------------------------------------------------------------
+
+# Hint key: the target version of the parser, (3, N).
+TARGET_HINT: str = "target_version"
+
+# Hint key: top-level names of the first-party modules (module index and `known_first_party`).
+FIRST_PARTY_HINT: str = "first_party"
+
+# Hint key: top-level names forced into the third-party group (`known_third_party`).
+THIRD_PARTY_HINT: str = "third_party"
+
+# Key of the project symbol index in the `LanguageIndex` data of the language (`PythonFrontend.link`, plan 28 PY4).
+SYMBOL_INDEX_KEY: str = "symbols"
+
+# ---------------------------------------------------------------------------
 # Tokens
 # ---------------------------------------------------------------------------
 
@@ -211,6 +229,10 @@ FLAG_DOCSTRING: str = "docstring"
 
 # Token kinds that carry no meaning.
 TRIVIA_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "nl", "continuation"})
+
+# Token kinds of the trivia that does not end a logical line (whitespace, comments, line continuations): skipped to
+# find the next code token of a line, after a semicolon or after the colon of a definition header.
+INLINE_TRIVIA_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "continuation"})
 
 # Kinds of the tokens a node never starts or ends on, and that carry no meaning for the positions of the checks
 # (layout and markers).
@@ -221,6 +243,9 @@ LINE_BREAK_KINDS: frozenset[str] = frozenset({"newline", "nl"})
 
 # Token kinds of the literal parts of an f-string or a t-string: they own every character up to the next token.
 FSTRING_MIDDLE_KINDS: frozenset[str] = frozenset({"fstring_middle", "tstring_middle"})
+
+# Token kinds of a name (tokenize NAME).
+NAME_KINDS: frozenset[str] = frozenset({"keyword", "identifier"})
 
 # Every token kind the frontend produces.
 TOKEN_KINDS: frozenset[str] = frozenset({
@@ -253,3 +278,91 @@ ERROR_KIND: str = "error"
 
 # `ast` classes of function definitions.
 FUNCTION_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+# `ast` classes of the function and class definitions: named statements with decorators, whose body is a new scope.
+DEFINITION_CLASSES: tuple[type[ast.stmt], ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+# Top-level statements that run the program, as PYGOOGLE-M1 reads them (with an expression statement that is a call or
+# an `await`): a module holding one is a script (`fix_shebang` keeps its `#!` line, `wrap_main_guard` guards them).
+RUNNING_STATEMENTS: tuple[type[ast.stmt], ...] = (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)
+
+# ---------------------------------------------------------------------------
+# Code: names, imports and classes
+# ---------------------------------------------------------------------------
+
+# Module of the `__future__` imports: always the first group (Python requires them before any other statement).
+FUTURE_MODULE: str = "__future__"
+
+# Names a dunder assignment of PEP 8 Module Level Dunder Names may take.
+DUNDER_PATTERN: re.Pattern[str] = re.compile(r"__\w+__")
+
+# CapWords type variable names, optionally private, with the optional variance suffix of PEP 8.
+TYPE_VAR_PATTERN: re.Pattern[str] = re.compile(r"_?[A-Z][A-Za-z0-9]*(?:_co|_contra)?")
+
+# Ordering methods among the rich comparisons (PEP 8 Programming Recommendations); `add_total_ordering` needs exactly
+# one of them, with `__eq__`.
+ORDERING_METHODS: frozenset[str] = frozenset({"__lt__", "__le__", "__gt__", "__ge__"})
+
+# ---------------------------------------------------------------------------
+# Docstrings (plan 23, section 5.2)
+# ---------------------------------------------------------------------------
+
+# Categories of function definitions.
+FUNCTION_SCOPES: frozenset[str] = frozenset({"function", "nested_function", "method", "init", "magic"})
+
+# Categories of class definitions.
+CLASS_SCOPES: frozenset[str] = frozenset({"class", "nested_class"})
+
+# Categories of files.
+FILE_SCOPES: frozenset[str] = frozenset({"module", "package"})
+
+# Words describing a category in messages (`{category}`).
+CATEGORY_WORDS: Mapping[str, str] = MappingProxyType({
+    "module": "module", "package": "package", "class": "class", "nested_class": "nested class", "function": "function",
+    "nested_function": "nested function", "method": "method", "init": "__init__", "magic": "magic method",
+})
+
+# Decorators of an `@overload` signature (no body to document).
+OVERLOAD_DECORATORS: frozenset[str] = frozenset({"overload", "typing.overload", "typing_extensions.overload"})
+
+# Decorators of a property (documented like an attribute, Google 3.8.3; not in the imperative mood, pydocstyle D401).
+PROPERTY_DECORATORS: frozenset[str] = frozenset({"property", "functools.cached_property", "cached_property", "abc.abstractproperty"})
+
+# String prefix letters before the opening quotes of a docstring.
+PREFIX_PATTERN: re.Pattern[str] = re.compile(r"[rRuUbBfFtT]*")
+
+# An item of `Args:` or `Attributes:`: `name: text`, `*args: text`, `name (type): text`, `name:` alone.
+NAMED_ITEM_PATTERN: re.Pattern[str] = re.compile(r"(\*{0,2}[^\W\d]\w*)[ \t]*(\([^)]*\)(?:\))*)?[ \t]*:(?:[ \t]+\S.*)?")
+
+# Endings of a summary line: a Google summary ends with one, and a blank line is inserted only after a summary line
+# ending with one (a summary that ends elsewhere wraps).
+SUMMARY_ENDINGS: tuple[str, ...] = (".", "?", "!")
+
+# Mood of a summary in the imperative (`Return the path.`).
+MOOD_IMPERATIVE: str = "imperative"
+
+# Mood of a summary in the descriptive third person (`Returns the path.`).
+MOOD_DESCRIPTIVE: str = "descriptive"
+
+# ---------------------------------------------------------------------------
+# Fixers and proofs (plan 28)
+# ---------------------------------------------------------------------------
+
+# Any run of whitespace, removed from comments before they are compared (safe-fix verifier, `fix_comment`).
+WHITESPACE_PATTERN: re.Pattern[str] = re.compile(r"\s+")
+
+# Name of the proof of the fixers that change docstrings only (`Fixer.proofs`).
+CODE_DUMP_PROOF: str = "code_dump"
+
+# Name of the proof of the fixers that change comments only (`Fixer.proofs`).
+COMMENTS_ONLY_PROOF: str = "comments_only"
+
+# Name of the proof of the fixers that replace one node by an expected one (`Fixer.proofs`).
+EXPECTED_TREE_PROOF: str = "expected_tree"
+
+# Roles of the occurrences that bind a name (the others are uses, declarations and keyword arguments).
+BINDING_ROLES: frozenset[str] = frozenset({"store", "arg", "def", "except", "alias", "import", "match"})
+
+# Parameter key a fixer adds to the parameters of a `python:quotes` check when the project targets Python 3.12 or
+# later (plan 28, P-05): strings of the quote of an f-string may then be written inside its replacement fields.
+NESTED_QUOTES_KEY: str = "nested_quotes"

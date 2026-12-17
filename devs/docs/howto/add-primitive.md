@@ -2,7 +2,7 @@
 
 Code:    sources/rules/primitives/, sources/rules/primitives/registry.py, sources/rules/primitives/base.py
 Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md, devs/plans/21-extension-registries.md
-Checked: 2026-12-12
+Checked: 2026-12-17
 
 Recipe for a new check primitive: Python code that rules configure by data (`kind = <name>` in a `[check:*]`).
 Add one only when no existing primitive can express the check with parameters.
@@ -51,7 +51,7 @@ Add one only when no existing primitive can express the check with parameters.
    `dependency_digest(path, project)`, which `sources/engine/incremental.py:_addon_digest` adds to the file key:
    extend that digest with what the primitive reads.
 5. When the findings of the primitive for one file depend on which other files are analysed in the same run, add
-   its `(kind, target)` to `sources/engine/incremental.py:FILE_SET_CHECKS` so it is never cached.
+   its `(kind, target)` to `sources/engine/runner.py:FILE_SET_CHECKS` so it is never cached.
 6. When some parameter combinations are invalid, override `validate(self, parameters, check)` and raise
    `ValueError` with a message for the rule author; the loader turns it into a `RuleDefinitionError` with the line.
 7. Register an instance in `sources/rules/primitives/registry.py:PRIMITIVES` (import it at the top of the module).
@@ -73,7 +73,7 @@ one file stays in that file.
 | `sources/rules/sets/<set>/<category>/<name>.ini`           | A rule using it, with examples                                        |
 | `devs/plans/03-rule-system.md`                             | Catalogue row                                                         |
 | `sources/analysis/facts.py`, `sources/analysis/project.py` | New fact and digest entry, only for a cross-file read not covered yet |
-| `sources/engine/incremental.py`                            | `FILE_SET_CHECKS` entry, only for a check that spans files            |
+| `sources/engine/runner.py`                                 | `FILE_SET_CHECKS` entry, only for a check that spans files            |
 
 ## 3. Tests
 

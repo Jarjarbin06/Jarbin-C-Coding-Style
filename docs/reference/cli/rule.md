@@ -196,7 +196,7 @@ jccs rule --create build no_todo --language make
 |---------------------|---------|-------|
 | `--category <name>` | -       | 2.0.0 |
 
-Scope --list/--show to one category.
+Scope --list/--search to one category.
 
 Example:
 

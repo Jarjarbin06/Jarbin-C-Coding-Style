@@ -13,7 +13,7 @@ from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.primitives import ArgumentSpec
-from jccs_cpp.constants import LANGUAGES
+from jccs_cpp.constants import LANGUAGES, SAME_LITERAL_VALUES_PROOF
 from jccs_cpp.fixers.common import analysed, diagnostic_position, reanalysed, whitespace_edits
 from jccs_cpp.primitives.layout import (
     BlankLines, BracePlacement, DeclaratorLayout, DirectiveLayout, Indentation, Issue, Spacing, blank_line_issues,
@@ -23,7 +23,7 @@ from jccs_cpp.primitives.layout import (
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.unit import CppUnit
-from jccs_cpp.verifier import SAME_LITERAL_VALUES_PROOF, CppVerifier, same_code
+from jccs_cpp.verifier import CppVerifier, same_code
 
 
 __all__ = ["BlankLinesFixer", "FixSpacing", "PlaceBraces", "Reindent", "SplitStatements"]

@@ -4,8 +4,8 @@
     are not addon errors: a raise in a hook is `jccs/analysis-error`, printed with the `issues` URL of the manifest.
 
     `validate_settings` (the manifest settings validator) lives here too, and the internal exceptions of the parser
-    (`ParseFailure`, `TooDeep`): they carry no code and never leave the frontend (the parser turns the region into an
-    `error` node).
+    (`ParseFailure`, `TooDeep`) and of the JSONC reader (`JsoncFailure`): they carry no code and never leave the
+    frontend (the parser turns the region into an `error` node, `read_jsonc` into a `JsoncResult` with an error).
 """
 from collections.abc import Mapping
 from typing import Any
@@ -15,7 +15,7 @@ from jccs_typescript.constants import ENTRY_POINTS_KEY, TEST_FILES_KEY, TSCONFIG
 from jccs_typescript.settings import entry_points_of, glob_problem, test_files_of, tsconfig_of, tsconfig_problem
 
 
-__all__ = ["ParseFailure", "TooDeep", "TsconfigError", "TypeScriptArgumentError", "TypeScriptSettingsError", "validate_settings"]
+__all__ = ["JsoncFailure", "ParseFailure", "TooDeep", "TsconfigError", "TypeScriptArgumentError", "TypeScriptSettingsError", "validate_settings"]
 
 
 class TypeScriptSettingsError(ConfigError):
@@ -87,6 +87,41 @@ class TooDeep(ParseFailure):
         parse.
         (ParseFailure)
     """
+
+
+class JsoncFailure(Exception):
+    """
+        Internal: the JSONC reader (`jccs_typescript.jsonc`) stops at an offset with a message. Caught by `read_jsonc`,
+        which turns it into a `JsoncResult` with a `JsoncError`; never raised to callers.
+        (Exception)
+
+        Attributes
+        ----------
+        message : str
+            What is wrong.
+        offset : int
+            0-based offset.
+    """
+
+    def __init__(self, message: str, offset: int) -> None:
+        """
+            Build the failure.
+
+            Parameters
+            ----------
+            message : str
+                What is wrong.
+            offset : int
+                0-based offset.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__(message)
+        self.message: str = message
+        self.offset: int = offset
 
 
 def validate_settings(values: Mapping[str, Any]) -> None:

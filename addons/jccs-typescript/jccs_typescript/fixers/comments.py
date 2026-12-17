@@ -41,15 +41,18 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile, build_source_file
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES, PROOF_TREE
+from jccs_typescript.constants import (
+    AFTER_DECORATORS, BOX_CHARACTERS, BOX_MIN_LENGTH, CALL_COMMENT_PATTERN, CODE_SPAN_PATTERN, FREE_LAYOUT_TAGS, FUNCTION_LIKE_KINDS, FUNCTION_VALUE_KINDS,
+    IMPERATIVE_VERBS, INNER_TAG_PATTERN, KNOWN_BLOCK_TAGS, LANGUAGES, LAYOUT_KINDS, LICENSE_PATTERN, PARAMETER_TAG_NAMES, PRAGMA_PATTERN, PROOF_TREE,
+)
 from jccs_typescript.frontend import TypeScriptFrontend
-from jccs_typescript.jsdoc import AFTER_DECORATORS, JsdocBlock, JsdocLine, JsdocModel, jsdoc_model
+from jccs_typescript.jsdoc import JsdocBlock, JsdocLine, JsdocModel, jsdoc_model
 from jccs_typescript.lexer import TsToken
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS, TsNode
-from jccs_typescript.primitives.comments import (BOX_CHARACTERS, BOX_MIN_LENGTH, CALL_COMMENT_PATTERN, CODE_SPAN_PATTERN, FREE_LAYOUT_TAGS, IMPERATIVE_VERBS,
-                                                 INNER_TAG_PATTERN, KNOWN_BLOCK_TAGS, LAYOUT_KINDS, LICENSE_PATTERN, PARAMETER_TAG_NAMES, PRAGMA_PATTERN,
-                                                 _fenced_lines, _parameter_names, _third_person, comment_before, name_node, next_significant, own_line, previous_significant,
-                                                 top_level_declarations, trailing_block, wrap_issues)
+from jccs_typescript.nodes import TsNode
+from jccs_typescript.primitives.comments import (
+    _fenced_lines, _parameter_names, _third_person, comment_before, name_node, next_significant, own_line, previous_significant, top_level_declarations,
+    trailing_block, wrap_issues,
+)
 from jccs_typescript.primitives.layout import string_escape_issues
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 from jccs_typescript.verifier import TypeScriptVerifier, jsdoc_content
@@ -113,9 +116,6 @@ NO_VALUE_TYPES: frozenset[str] = frozenset({"void", "undefined", "never"})
 
 # Node kinds whose `return` statements belong to another function or class.
 OWN_SCOPE_KINDS: frozenset[str] = FUNCTION_LIKE_KINDS | {"class_declaration", "class_expression"}
-
-# Initializer kinds that make a `const x = ...` export function-like in a template.
-FUNCTION_INITIALIZER_KINDS: frozenset[str] = frozenset({"arrow_function", "function_expression"})
 
 # Tags whose text opens a license JSDoc as written.
 LICENSE_TAGS: tuple[str, ...] = ("@license", "@preserve")
@@ -710,7 +710,7 @@ def _function_of(node: TsNode) -> TsNode | None:
     if node.kind == "variable_statement":
         declarators: list[TsNode] = [child for child in node.children if child.kind == "variable_declarator"]
         initializer: Any = declarators[0].fields.get("initializer") if len(declarators) == 1 else None
-        if isinstance(initializer, TsNode) and initializer.kind in FUNCTION_INITIALIZER_KINDS:
+        if isinstance(initializer, TsNode) and initializer.kind in FUNCTION_VALUE_KINDS:
             return initializer
     return None
 

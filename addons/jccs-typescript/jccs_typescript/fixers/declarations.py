@@ -18,23 +18,22 @@ from typing import Any
 
 from jccs_api.analysis import build_source_file
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES, PROOF_TREE
+from jccs_typescript.constants import (
+    ALIASES, CLASS_KINDS, FUNCTION_LIKE_KINDS, LANGUAGES, NAMED_MEMBER_KINDS, OBJECT_MEMBER_KINDS, PLAIN_COMMENT_KINDS, PROOF_TREE, VALUE,
+)
 from jccs_typescript.fixers.proofs import fixed_unit, span_proven
 from jccs_typescript.lexer import TsToken
-from jccs_typescript.nodes import ALIASES, FUNCTION_LIKE_KINDS, TsNode
-from jccs_typescript.primitives.classes import CLASS_KINDS, class_members
-from jccs_typescript.primitives.declarations import NAMED_MEMBER_KINDS, OBJECT_MEMBER_KINDS, Declarations, key_node
+from jccs_typescript.nodes import TsNode
+from jccs_typescript.primitives.classes import class_members
+from jccs_typescript.primitives.declarations import Declarations, key_node
 from jccs_typescript.primitives.functions import dotted_name, unwrap
-from jccs_typescript.scopes import VALUE, Binding, Scope, ScopeModel, scopes
+from jccs_typescript.scopes import Binding, Scope, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 from jccs_typescript.verifier import TypeScriptVerifier, module_keyword
 
 
 __all__ = ["FIXERS", "AddReadonly", "ExportType", "LetToConst", "NamespaceKeyword", "NewParens", "PropertyKeys", "RemoveConstructor", "RemovePublic", "SplitDeclarations", "VarToLet"]
 
-
-# Token kinds that a fixer never moves (comments would be lost or misplaced).
-COMMENT_TOKEN_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
 
 # Loop statements: a `let` declared inside gets a new binding at each iteration.
 LOOP_KINDS: frozenset[str] = ALIASES["loop"]
@@ -594,7 +593,7 @@ class SplitDeclarations(Fixer):
         if outer.first is None or last is None or declarators[0].first is None:
             return ()
         tokens: Any = unit.tokens
-        if any(token.kind in COMMENT_TOKEN_KINDS for token in tokens[outer.first.index:declarators[0].first.index]):
+        if any(token.kind in PLAIN_COMMENT_KINDS for token in tokens[outer.first.index:declarators[0].first.index]):
             return ()
         prefix: str = text[start:declarators[0].start_offset]
         line_start: int = text.rfind("\n", 0, start) + 1
@@ -604,7 +603,7 @@ class SplitDeclarations(Fixer):
         for number, item in enumerate(declarators):
             following: Any = declarators[number + 1].first if number + 1 < len(declarators) else None
             stop: int = following.index if following is not None else last.index + 1
-            after: list[Any] = [token for token in tokens[item.last.index + 1:stop] if token.kind in COMMENT_TOKEN_KINDS] if item.last is not None else []
+            after: list[Any] = [token for token in tokens[item.last.index + 1:stop] if token.kind in PLAIN_COMMENT_KINDS] if item.last is not None else []
             if following is None and any(not token.block for token in after):
                 return ()
             parts.append(" ".join([prefix + text[item.start_offset:item.end_offset] + ";", *(token.text for token in after)]))
@@ -628,7 +627,7 @@ def _same_comments(before: TypeScriptUnit, after: TypeScriptUnit) -> bool:
         bool
             True when no comment was lost, added, changed or reordered.
     """
-    return [token.text for token in before.tokens if token.kind in COMMENT_TOKEN_KINDS] == [token.text for token in after.tokens if token.kind in COMMENT_TOKEN_KINDS]
+    return [token.text for token in before.tokens if token.kind in PLAIN_COMMENT_KINDS] == [token.text for token in after.tokens if token.kind in PLAIN_COMMENT_KINDS]
 
 
 class RemovePublic(Fixer):
@@ -976,7 +975,7 @@ def _member_removal(unit: TypeScriptUnit, text: str, member: TsNode) -> Edit | N
     """
     if member.first is None or member.last is None:
         return None
-    if any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[member.first.index:member.last.index + 1]):
+    if any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[member.first.index:member.last.index + 1]):
         return None
     first: TsToken = member.first
     index: int = first.index - 1
@@ -987,7 +986,7 @@ def _member_removal(unit: TypeScriptUnit, text: str, member: TsNode) -> Edit | N
         index -= 1
         while index >= 0 and unit.tokens[index].kind in ("whitespace", "newline"):
             index -= 1
-    if index >= 0 and unit.tokens[index].kind in COMMENT_TOKEN_KINDS and unit.tokens[index].end_line == first.line:
+    if index >= 0 and unit.tokens[index].kind in PLAIN_COMMENT_KINDS and unit.tokens[index].end_line == first.line:
         return None
     start: int = text.rfind("\n", 0, first.offset) + 1
     end: int = member.end_offset
@@ -1150,7 +1149,7 @@ def _unquote_edit(unit: TypeScriptUnit, key: TsNode, value: str, computed: bool)
         closing: TsToken | None = _significant_after(unit, key.last)
         if opening is None or closing is None or opening.text != "[" or closing.text != "]":
             return None
-        if any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[opening.index:closing.index + 1]):
+        if any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[opening.index:closing.index + 1]):
             return None
         start = opening.offset
         end = closing.offset + len(closing.text)
@@ -1370,7 +1369,7 @@ class PropertyKeys(Fixer):
         value: str | None = _string_value(key) if key.kind == "string" else (key.name if key.kind == "identifier" else None)
         if value is None or value != target.name or not _unquotable(value):
             return ()
-        if any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[key.first.index:target.first.index]):
+        if any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[key.first.index:target.first.index]):
             return ()
         return span_proven(context, unit, (Edit(key.start_offset, target.start_offset, ""),), element)
 

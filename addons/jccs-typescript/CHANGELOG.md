@@ -4,7 +4,14 @@ All notable changes to `jccs-typescript` are documented in this file. The format
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.1.1] - 2026-12-17
+
+### Changed
+
+- Internal: every constant that several modules of the addon use is defined once, in
+  `jccs_typescript/constants.py`, including the built-in global tables (`globals.py` keeps the lookups); the
+  constants that several modules defined with the same value are merged, and the internal error of the tsconfig
+  reader is `JsoncFailure` in `jccs_typescript/errors.py`. No change of behaviour, rules or settings.
 
 ## [1.1.0] - 2026-12-15
 

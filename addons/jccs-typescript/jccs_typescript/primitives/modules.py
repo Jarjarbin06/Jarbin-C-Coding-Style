@@ -9,9 +9,9 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, node_finding, project_view, token_finding
-from jccs_typescript.constants import LANGUAGE, LANGUAGES
+from jccs_typescript.constants import FUNCTION_LIKE_KINDS, GLOBAL_OBJECT_NAMES, LANGUAGE, LANGUAGES, MUTABLE_KEYWORDS, RELATIVE_PREFIXES
 from jccs_typescript.facts import glob_pattern
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS, TsNode
+from jccs_typescript.nodes import TsNode
 from jccs_typescript.primitives.declarations import is_ambient, name_node, statements_of, ts_units, unwrap
 from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, project_memo
@@ -32,23 +32,14 @@ GLOBAL_CHECKS: tuple[str, ...] = ("declare_global", "script_declarations", "glob
 # Default pattern of the module specifiers of Apps JSPB protos (`typescript:imports` jspb_named).
 DEFAULT_JSPB_PATTERN: str = r"(?:_pb|_jspb|_proto)(?:\.js)?$"
 
-# Names of the global object.
-GLOBAL_OBJECT_NAMES: frozenset[str] = frozenset({"window", "globalThis", "self", "global"})
-
 # Declaration kinds of the facts that are types only (re-exported with `export type`).
 TYPE_ONLY_KINDS: frozenset[str] = frozenset({"interface", "type"})
 
 # Binding kinds of the declarations whose names an exported API may show.
 API_TYPE_KINDS: frozenset[str] = frozenset({"interface", "type", "class", "enum"})
 
-# Keywords of mutable variable declarations.
-MUTABLE_KEYWORDS: frozenset[str] = frozenset({"let", "var"})
-
 # Project memo key of the (origin path, local name) pairs exported by an entry point.
 PUBLIC_KEY: str = "typescript:public_exports"
-
-# Prefixes of relative module specifiers.
-RELATIVE_PREFIXES: tuple[str, ...] = ("./", "../")
 
 
 def is_relative(specifier: str) -> bool:

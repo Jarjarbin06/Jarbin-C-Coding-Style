@@ -15,12 +15,15 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES, PROOF_TREE
+from jccs_typescript.constants import (
+    CALL_KINDS, COMMENT_KINDS, FUNCTION_LIKE_KINDS, LANGUAGES, OBJECT_TYPE_CHOICES, PLAIN_COMMENT_KINDS, PROOF_TREE, WRAPPER_PRIMITIVES,
+)
 from jccs_typescript.fixers.proofs import apply_edits, fixed_unit
 from jccs_typescript.lexer import TsToken
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS, TsNode
-from jccs_typescript.primitives.type_rules import (OBJECT_TYPE_CHOICES, WRAPPER_PRIMITIVES, _callback_arity, _differences, _has_rest, array_form, array_replacement,
-                                                   is_callback, literal_kind, node_text, overload_groups, type_parameter_uses, unwrap)
+from jccs_typescript.nodes import TsNode
+from jccs_typescript.primitives.type_rules import (
+    _callback_arity, _differences, _has_rest, array_form, array_replacement, is_callback, literal_kind, node_text, overload_groups, type_parameter_uses, unwrap,
+)
 from jccs_typescript.scopes import ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 from jccs_typescript.verifier import TypeScriptVerifier
@@ -42,9 +45,6 @@ LOOSE_FIELDS: Mapping[str, tuple[str, ...]] = MappingProxyType({
 # Parent kinds whose every expression child is in a list position (arguments, elements, template substitutions).
 LIST_PARENTS: frozenset[str] = frozenset({"array_literal", "template_literal", "comma"})
 
-# Parent kinds whose `arguments` field is a list position.
-CALL_KINDS: frozenset[str] = frozenset({"call", "new_expression"})
-
 # Declarations whose inferrable annotation `remove_annotation` removes (class fields: plan 28, T-83).
 ANNOTATED_KINDS: frozenset[str] = frozenset({"variable_declarator", "parameter", "property_declaration"})
 
@@ -53,9 +53,6 @@ LOOSE_TYPE_KINDS: frozenset[str] = frozenset({"function_type", "constructor_type
 
 # Literal kinds whose type TypeScript infers as the return type of a function that returns them (plan 28, T-58).
 INFERRED_RETURN_KINDS: frozenset[str] = frozenset({"string", "number", "boolean"})
-
-# Comment nodes of a block, skipped when its last statement is looked for.
-COMMENT_NODE_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
 
 # Declarations whose unused type parameter `inline_type_parameter` removes (plan 28, T-63); methods are left alone
 # (their calls go through objects the file cannot resolve).
@@ -633,7 +630,7 @@ def literal_return_type(unit: TypeScriptUnit, function: TsNode) -> str | None:
     if body.kind != "block":
         kinds: set[str] = {literal_kind(unwrap(body, "parenthesized"))}
     else:
-        statements: list[TsNode] = [child for child in body.children if child.kind not in COMMENT_NODE_KINDS]
+        statements: list[TsNode] = [child for child in body.children if child.kind not in COMMENT_KINDS]
         if not statements or statements[-1].kind != "return":
             return None
         returns: list[TsNode] = [node for node in unit.nodes("return") if node.nearest(*FUNCTION_LIKE_KINDS) is function]
@@ -1213,9 +1210,6 @@ class FunctionType(Fixer):
         return ()
 
 
-# Token kinds of comments: an overload group holding one is refused by `merge_overloads` (JSDoc per overload).
-COMMENT_TOKEN_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
-
 # Type kinds that a union member written next to others needs parentheses around (`(() => void) | string`).
 LOOSE_MEMBER_KINDS: frozenset[str] = frozenset({"function_type", "constructor_type", "conditional_type"})
 
@@ -1348,7 +1342,7 @@ class MergeOverloads(Fixer):
             return ()
         first: TsNode = _outer(group[0].node)
         last: TsNode = _outer(group[-1].node)
-        if first.first is None or last.first is None or any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[first.first.index:last.first.index]):
+        if first.first is None or last.first is None or any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[first.first.index:last.first.index]):
             return ()
         target: int = next(index for index, item in enumerate(group) if item.node.line == line and item.node.column == column)
         lines: list[tuple[int, int]] = [span for span in spans if span is not None]

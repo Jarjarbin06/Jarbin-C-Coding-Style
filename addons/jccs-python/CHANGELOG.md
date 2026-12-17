@@ -4,7 +4,13 @@ All notable changes to `jccs-python` are documented in this file. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.3.1] - 2026-12-17
+
+### Changed
+
+- Internal: every constant that several modules of the addon use is defined once, in `jccs_python/constants.py`
+  (proof names, hint keys, docstring scopes and patterns, layout kinds); six constants that two modules defined
+  with the same value are merged. No change of behaviour, rules or settings.
 
 ## [1.3.0] - 2026-12-15
 

@@ -5,7 +5,7 @@ Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-17
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
@@ -218,20 +218,20 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
 `sources/constants.py` (section PROJECT AND GLOBAL CONFIGURATION):
 
-| Section             | Keys                                                                                                                                                                                                     |
-|---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Section             | Keys                                                                                                                                                                                                                                 |
+|---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by`, `languages` (section 6.13) |
-| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                                |
-| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors), `custom_prefix` (schema 3, `DEFAULT_CUSTOM_PREFIX`, `PRJ-`)                                                                                               |
-| `[rulesets]`        | `RULESETS_KEYS`: one key per language of `VANILLA_LANGUAGES` (`c`, `make`), plus any addon language (section 6.13), the set name, bare or qualified (schema 3)                                          |
-| `[addons]`          | `ADDONS_KEYS`: `enable` (section 6.13)                                                                                                                                                                   |
-| `[addon:<name>]`    | Keys of the manifest `config` of the addon (section 6.13)                                                                                                                                                |
-| `[files]`           | `FILES_SECTION`: `<glob> = <language>`, `<language>:<kind>` or `FILES_NONE` (section 6.13)                                                                                                               |
-| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                                  |
-| `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                                         |
-| `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                            |
-| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                                   |
-| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                                  |
+| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                                                            |
+| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors), `custom_prefix` (schema 3, `DEFAULT_CUSTOM_PREFIX`, `PRJ-`)                                                                                                                           |
+| `[rulesets]`        | `RULESETS_KEYS`: one key per language of `VANILLA_LANGUAGES` (`c`, `make`), plus any addon language (section 6.13), the set name, bare or qualified (schema 3)                                                                       |
+| `[addons]`          | `ADDONS_KEYS`: `enable` (section 6.13)                                                                                                                                                                                               |
+| `[addon:<name>]`    | Keys of the manifest `config` of the addon (section 6.13)                                                                                                                                                                            |
+| `[files]`           | `FILES_SECTION`: `<glob> = <language>`, `<language>:<kind>` or `FILES_NONE` (section 6.13)                                                                                                                                           |
+| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                                                              |
+| `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                                                                     |
+| `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                                                        |
+| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                                                               |
+| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                                                              |
 
 - Unknown sections and keys raise `ProjectConfigError` with a suggestion (`_ConfigReader.check_keys`).
 - Typed keys are coerced by their `ArgumentSpec` (`_ConfigReader.typed`); an empty value means "not set".
@@ -551,7 +551,7 @@ the message lists it.
 | A rule settings edit     | A function of `sources/configs/rule_settings.py` taking an `IniEditor`, written through `editor.py:edit_config_file`              |
 | A custom rule action     | A function of `sources/configs/custom_rules.py`, called by `sources/subcommands/rule/handler.py:RuleActions` and the UI backend   |
 | A new schema version     | `PROJECT_CONFIG_VERSION` (the `version` bounds follow), `CONFIG_SECTION_SCHEMAS` for each section it adds                         |
-| A built-in preset        | `sources/configs/presets/<name>.ini` (schema 2, with `[rulesets]`); `JT_builtin_presets_load` loads it                            |
+| A built-in preset        | `sources/configs/presets/<name>.ini` (schema 3, with `[rulesets]` and `[suppressions]`); `JT_builtin_presets_load` loads it       |
 | A ruleset key            | Comes with a language: `RULESETS_KEYS` lists the languages with built-in rulesets (`devs/docs/howto/add-rule.md` §5)              |
 | An addon section key     | Declared by the addon manifest (`jccs_api.ConfigKey`); nothing to change in `configs`                                             |
 | A `[preset]` key         | `PRESET_KEYS` in `sources/constants.py`, read in `load_preset_file`; bump `PRESET_SCHEMA_VERSION` when older JCCS must refuse it  |

@@ -9,10 +9,10 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, node_finding, project_view, token_finding
-from jccs_typescript.constants import LANGUAGE, LANGUAGES
+from jccs_typescript.constants import CLASS_KINDS, COMMENT_KINDS, CONSTANT_KINDS, FUNCTION_LIKE_KINDS, LANGUAGE, LANGUAGES
 from jccs_typescript.globals import is_builtin
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS, TsNode
-from jccs_typescript.primitives.declarations import COMMENT_KINDS, key_node, name_node, statements_of, ts_units, unwrap
+from jccs_typescript.nodes import TsNode
+from jccs_typescript.primitives.declarations import key_node, name_node, statements_of, ts_units, unwrap
 from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, project_memo, unit_memo
 
@@ -31,16 +31,10 @@ CLASS_CHECKS: tuple[str, ...] = (
 # Checks of `typescript:classes` that read the module index (the others need the syntax tree only).
 PROJECT_CHECKS: frozenset[str] = frozenset({"static_dispatch", "bracket_visibility_bypass"})
 
-# Node kinds of classes.
-CLASS_KINDS: tuple[str, ...] = ("class_declaration", "class_expression")
-
 # Member kinds of a class body.
 MEMBER_KINDS: frozenset[str] = frozenset({
     "property_declaration", "method_declaration", "constructor", "accessor", "index_signature", "static_block",
 })
-
-# Literal kinds a field initialiser may hold without depending on the constructor.
-CONSTANT_KINDS: frozenset[str] = frozenset({"string", "number", "bigint", "boolean", "null", "regex"})
 
 # Calls that define properties with a descriptor: callee name -> position of the descriptor (-1: a map of descriptors).
 DEFINE_PROPERTY_CALLS: Mapping[str, int] = {"Object.defineProperty": 2, "Object.defineProperties": -1, "Reflect.defineProperty": 2}

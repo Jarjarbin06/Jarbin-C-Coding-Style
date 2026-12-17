@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
-from jccs_cpp.constants import FUNCTION_DECLARATION_KINDS, NOT_SYNTAX_KINDS
+from jccs_cpp.constants import BRACKET_PAIRS, FUNCTION_DECLARATION_KINDS, NOT_SYNTAX_KINDS, POINTER_OPERATORS
 from jccs_cpp.facts import scope_prefix
 from jccs_cpp.fixers.common import ProvenFixer, analysed, diagnostic_context, diagnostic_position, innermost, project_sources
 from jccs_cpp.lexer import CppToken
@@ -32,9 +32,6 @@ __all__ = [
 ]
 
 
-# Bracket pairs `closing` matches.
-BRACKETS: dict[str, str] = {"(": ")", "[": "]", "{": "}"}
-
 # Tokens of a function declarator after its parameter list that `declarator_end` steps over one by one.
 DECLARATOR_QUALIFIERS: frozenset[str] = frozenset({"const", "volatile", "&", "&&"})
 
@@ -43,9 +40,6 @@ DECLARATOR_FOLLOWERS: frozenset[str] = frozenset({";", "{", "=", "try"})
 
 # Virt-specifiers: contextual keywords, lexed as identifiers.
 VIRT_SPECIFIERS: frozenset[str] = frozenset({"override", "final"})
-
-# Pointer operators a split declaration attaches to the type (`int* p`).
-POINTER_OPERATORS: frozenset[str] = frozenset({"*", "&", "&&"})
 
 # Parent kinds of a declaration statement `cpp:split_declaration` may split (never a `for` or a condition).
 SPLIT_PARENTS: frozenset[str] = frozenset({"block", "file", "namespace_definition", "class_definition", "linkage_specification"})
@@ -118,7 +112,7 @@ def closing(unit: CppUnit, opening: CppToken) -> CppToken | None:
         CppToken | None
             The closing token, or None when unbalanced.
     """
-    wanted: str | None = BRACKETS.get(opening.value)
+    wanted: str | None = BRACKET_PAIRS.get(opening.value)
     if wanted is None:
         return None
     depth: int = 0
@@ -153,7 +147,7 @@ def _angle_end(unit: CppUnit, opening: CppToken) -> CppToken | None:
     depth: int = 0
     token: CppToken | None = opening
     while token is not None:
-        if token.value in BRACKETS:
+        if token.value in BRACKET_PAIRS:
             token = closing(unit, token)
             if token is None:
                 return None
@@ -306,7 +300,7 @@ def declarator_end(unit: CppUnit, function: CppNode) -> tuple[CppToken, CppToken
             current = token
             cursor: CppToken | None = following
             while cursor is not None and cursor.value not in DECLARATOR_FOLLOWERS and cursor.text not in VIRT_SPECIFIERS:
-                if cursor.value in BRACKETS:
+                if cursor.value in BRACKET_PAIRS:
                     cursor = closing(unit, cursor)
                 elif cursor.value == "<":
                     cursor = _angle_end(unit, cursor)

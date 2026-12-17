@@ -25,7 +25,7 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.fixers import Edit, FixContext
-from jccs_cpp.constants import LANGUAGES
+from jccs_cpp.constants import FUNCTION_DECLARATION_KINDS, LANGUAGES, SCOPE_TARGETS, STD_TEMPLATES, STD_TYPES
 from jccs_cpp.errors import CppSettingsError
 from jccs_cpp.facts import transitive_includes
 from jccs_cpp.fixers.common import (ProvenFixer, analysed, diagnostic_context, diagnostic_position, innermost, is_header, project_paths,
@@ -35,9 +35,8 @@ from jccs_cpp.naming import conforming_name
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.primitives.declarations import CppNaming, Entity, ScanContext, collect_entities
 from jccs_cpp.primitives.layout import declaration_start, line_start_offset
-from jccs_cpp.scopes import (SCOPE_TARGETS, Binding, binding_of, clashes, directive_name, directive_of, entity_at, identifiers, scope_names,
+from jccs_cpp.scopes import (Binding, binding_of, clashes, directive_name, directive_of, entity_at, identifiers, scope_names,
                              spelling_references)
-from jccs_cpp.std_names import STD_TEMPLATES, STD_TYPES
 from jccs_cpp.unit import CppUnit
 from jccs_cpp.verifier import renamed_only
 
@@ -58,9 +57,6 @@ TEMPLATED_ITEMS: frozenset[str] = frozenset({
     "function_definition", "function_declaration", "class_definition", "enum_definition", "alias_declaration", "concept_definition",
     "variable_declaration", "field_declaration",
 })
-
-# Function node kinds whose `override`, `final` and class bases decide whether a method may override a base.
-FUNCTION_KINDS: tuple[str, ...] = ("function_definition", "function_declaration")
 
 # Entity kinds whose calls may bind by overload resolution or argument-dependent lookup to another function.
 CALLABLE_TARGETS: frozenset[str] = frozenset({"function", "method"})
@@ -218,7 +214,7 @@ def _may_override(unit: CppUnit, name: str) -> bool:
         bool
             True when it may.
     """
-    for node in unit.nodes(*FUNCTION_KINDS):
+    for node in unit.nodes(*FUNCTION_DECLARATION_KINDS):
         if node.fields.get("name") != name:
             continue
         if node.fields.get("override") or node.fields.get("final"):

@@ -7,7 +7,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -32,51 +32,51 @@ streams and returns an `ExitCode`.
 
 ## 2. Files
 
-| File                   | Holds                                                                                                        |
-|------------------------|--------------------------------------------------------------------------------------------------------------|
-| `base.py`              | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                                 |
-| `registry.py`          | `COMMANDS` (name to `"module:Class"`), `load_command`                                                        |
-| `runner.py`            | `dispatch`, global actions                                                                                   |
-| `clean.py`             | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                     |
-| `check/command.py`     | `CheckCommand`                                                                                               |
-| `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording                           |
-| `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, `--unsafe-fixes`, journal, rewrite, post-fix report         |
-| `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                            |
-| `watch/command.py`     | `WatchCommand`                                                                                               |
-| `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler     |
-| `watch/handler.py`     | Shared with the UI: `load_watch_configs`, `merge_watch_settings`, `build_poller`, `git_state_files`          |
-| `rule/command.py`      | `RuleCommand`                                                                                                |
-| `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`, `_edit_config`                                                       |
-| `rule/render.py`       | Text views of rules; re-exports the JSON views of `sources/rules/payload.py`                                 |
-| `info/command.py`      | `InfoCommand`                                                                                                |
-| `info/handler.py`      | `run_info`, `render_human`, `_Painter`; re-exports `sources/setup/info.py` names                             |
-| `test/command.py`      | `TestCommand`                                                                                                |
-| `test/handler.py`      | `run_test`, `run_test_cases`, `TestOptions`, `test_options` (shared with `addons --test`)                    |
-| `test/runner.py`       | `TestCase`, JarTest adapter, selection, timeout, execution                                                   |
-| `test/render.py`       | Text, JSON, JUnit reports and `--list`                                                                       |
-| `update/command.py`    | `UpdateCommand`                                                                                              |
-| `update/handler.py`    | `run_update`, `UpdateContext`                                                                                |
-| `explain/command.py`   | `ExplainCommand`                                                                                             |
-| `explain/handler.py`   | `run_explain`, `_context` (project discovery, warnings), `_columns`                                          |
-| `stats/command.py`     | `StatsCommand`                                                                                               |
-| `stats/handler.py`     | `run_stats`                                                                                                  |
-| `stats/render.py`      | `render_stats` (text and `--graph`), `render_stats_json`                                                     |
-| `score/command.py`     | `ScoreCommand`                                                                                               |
-| `score/handler.py`     | `run_score`, `render_score`                                                                                  |
-| `history/command.py`   | `HistoryCommand`                                                                                             |
-| `history/handler.py`   | `run_history`, `render_runs`, `render_graph`, `render_projects`, `_forget`                                   |
-| `doctor/command.py`    | `DoctorCommand`                                                                                              |
-| `doctor/handler.py`    | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`                                 |
-| `doctor/handler.py`    | Shared with the UI: `doctor_context`, `apply_repairs`, `write_repair_log`                                    |
-| `init/command.py`      | `InitCommand`                                                                                                |
-| `init/handler.py`      | `run_init`, `_choose` (wizard questions); planning in `sources/setup/project_init.py`                        |
-| `prompt/command.py`    | `PromptCommand`                                                                                              |
-| `prompt/handler.py`    | `run_prompt`                                                                                                 |
-| `ui/command.py`        | `UiCommand`                                                                                                  |
+| File                   | Holds                                                                                                               |
+|------------------------|---------------------------------------------------------------------------------------------------------------------|
+| `base.py`              | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                                        |
+| `registry.py`          | `COMMANDS` (name to `"module:Class"`), `load_command`                                                               |
+| `runner.py`            | `dispatch`, global actions                                                                                          |
+| `clean.py`             | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                            |
+| `check/command.py`     | `CheckCommand`                                                                                                      |
+| `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording                                  |
+| `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, `--unsafe-fixes`, journal, rewrite, post-fix report                |
+| `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                                   |
+| `watch/command.py`     | `WatchCommand`                                                                                                      |
+| `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler            |
+| `watch/handler.py`     | Shared with the UI: `load_watch_configs`, `merge_watch_settings`, `build_poller`, `git_state_files`                 |
+| `rule/command.py`      | `RuleCommand`                                                                                                       |
+| `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`, `_edit_config`                                                              |
+| `rule/render.py`       | Text views of rules; re-exports the JSON views of `sources/rules/payload.py`                                        |
+| `info/command.py`      | `InfoCommand`                                                                                                       |
+| `info/handler.py`      | `run_info`, `render_human`, `_Painter`; re-exports `sources/setup/info.py` names                                    |
+| `test/command.py`      | `TestCommand`                                                                                                       |
+| `test/handler.py`      | `run_test`, `run_test_cases`, `TestOptions`, `test_options` (shared with `addons --test`)                           |
+| `test/runner.py`       | `TestCase`, JarTest adapter, selection, timeout, execution                                                          |
+| `test/render.py`       | Text, JSON, JUnit reports and `--list`                                                                              |
+| `update/command.py`    | `UpdateCommand`                                                                                                     |
+| `update/handler.py`    | `run_update`, `UpdateContext`                                                                                       |
+| `explain/command.py`   | `ExplainCommand`                                                                                                    |
+| `explain/handler.py`   | `run_explain`, `_context` (project discovery, warnings), `_columns`                                                 |
+| `stats/command.py`     | `StatsCommand`                                                                                                      |
+| `stats/handler.py`     | `run_stats`                                                                                                         |
+| `stats/render.py`      | `render_stats` (text and `--graph`), `render_stats_json`                                                            |
+| `score/command.py`     | `ScoreCommand`                                                                                                      |
+| `score/handler.py`     | `run_score`, `render_score`                                                                                         |
+| `history/command.py`   | `HistoryCommand`                                                                                                    |
+| `history/handler.py`   | `run_history`, `render_runs`, `render_graph`, `render_projects`, `_forget`                                          |
+| `doctor/command.py`    | `DoctorCommand`                                                                                                     |
+| `doctor/handler.py`    | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`                                        |
+| `doctor/handler.py`    | Shared with the UI: `doctor_context`, `apply_repairs`, `write_repair_log`                                           |
+| `init/command.py`      | `InitCommand`                                                                                                       |
+| `init/handler.py`      | `run_init`, `_choose` (wizard questions); planning in `sources/setup/project_init.py`                               |
+| `prompt/command.py`    | `PromptCommand`                                                                                                     |
+| `prompt/handler.py`    | `run_prompt`                                                                                                        |
+| `ui/command.py`        | `UiCommand`                                                                                                         |
 | `ui/handler.py`        | `run_ui`, start-up checks, `start_check_workers`, `install_command`, `has_project`, `UiUnavailableError`, crash log |
-| `addons/command.py`    | `AddonsCommand`                                                                                              |
-| `addons/handler.py`    | `run_addons`, `AddonsContext`, `_action`, `_installed`, `_refuse_disabled`, `_check_rows`, `_run_tests`      |
-| `addons/render.py`     | `render_list_text`, `render_list_json`, `render_show_text`, `render_show_json`, `render_check_*`, `CheckRow` |
+| `addons/command.py`    | `AddonsCommand`                                                                                                     |
+| `addons/handler.py`    | `run_addons`, `AddonsContext`, `_action`, `_installed`, `_refuse_disabled`, `_check_rows`, `_run_tests`             |
+| `addons/render.py`     | `render_list_text`, `render_list_json`, `render_show_text`, `render_show_json`, `render_check_*`, `CheckRow`        |
 
 Every `<name>/command.py` has the same shape: a `Command` subclass whose `spec` is the matching
 `sources/constants.py` command and whose `run` imports `<name>/handler.py` and calls `run_<name>`.
@@ -286,9 +286,9 @@ Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help
 ```
 
 A multi-file fix (plan 28, C6) is passed its other files (`ask(fix, source, others)`); `fix_hunk` then shows one hunk
-per file, the file of the diagnostic first. `y`, `n`, `a`, `A` and `q` (`ANSWERS`) are returned; `?` prints `HELP` and asks again; any other line asks again; end
-of input returns `q`. Ctrl-C raises `KeyboardInterrupt` inside the session. The journal and the report hold only the
-accepted fixes.
+per file, the file of the diagnostic first. `y`, `n`, `a`, `A` and `q` (`ANSWERS`) are returned; `?` prints `HELP` and
+asks again; any other line asks again; end of input returns `q`. Ctrl-C raises `KeyboardInterrupt` inside the session.
+The journal and the report hold only the accepted fixes.
 
 ## 5. rule
 
@@ -627,8 +627,8 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
   (the four severities in their colours), `failing` (`ProjectStats.counted`, `at or above <fail_on>: these make jccs
   check fail`), `to review` (`heuristic or manual checks: never fail, read them by hand`) and `score`
   (`<score>/100 (<grade>)` from `ProjectStats.run`, only when the run holds both), and `suppressed` when the run holds
-  suppressed findings (the rule table then gains a `suppressed` column; `stats --json` always carries both). Then the `Density` line
-  (`failing findings per 1000 lines of code (lower is better)`) and the `Fixable` line
+  suppressed findings (the rule table then gains a `suppressed` column; `stats --json` always carries both). Then the
+  `Density` line (`failing findings per 1000 lines of code (lower is better)`) and the `Fixable` line
   (`<n> of <diagnostics> diagnostics have a safe fix`, with `; jccs check --fix applies them` when `n > 0`).
 - Then one block per section titled by `STATS_SECTION_TITLES` (`Rulesets` for `RULESET`, between `Categories` and
   `Directories`). A section without rows prints `none`. `_left_out` ends a
@@ -932,7 +932,8 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
 | `4`  | Textual missing or not importable, `-c` path without a file                                               |
 
 - Spec: `sources/constants.py:WATCH_FLAGS` (the `CHECK_FLAGS` named by `WATCH_SHARED_FLAGS`, copied with
-  `dataclasses.replace` to drop conflicts with flags watch does not have, plus its own flags), `WATCH_COMMAND`;
+  `dataclasses.replace` to drop conflicts with flags watch does not have and to set `since` to the later of the
+  flag's release and `WATCH_FIRST_VERSION` (2.2.0, the release of `watch`), plus its own flags), `WATCH_COMMAND`;
   registry entry `"watch"` in `registry.py:COMMANDS`.
 - Converters: `sources/cli/converters.py:watch_interval` (0.1 to 10) and `watch_debounce` (0 to 5).
 
@@ -952,8 +953,9 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
    message names `sys.executable`, with the hint `install_hint()`: `install_command()`, chosen from
    `sources/integrations/update/installers.py:detect_install` (`uv sync --extra ui` for a git checkout,
    `uv tool install`, `pip install` or `pipx inject`); with no known installer (system Python, `pip install --user`),
-   the hint says so, points to `jccs doctor` and gives `<sys.executable> -m pip install textual==<pin>` (3.5.1). A version other than
-   `UI_DEPENDENCIES["textual"]` prints a warning on stderr and is passed on as `UiOptions.pin_warning`.
+   the hint says so, points to `jccs doctor` and gives `<sys.executable> -m pip install textual==<pin>` (3.5.1). A
+   version other than `UI_DEPENDENCIES["textual"]` prints a warning on stderr and is passed on as
+   `UiOptions.pin_warning`.
 6. Import of `sources.ui.app` and `sources.ui.themes`; any exception becomes `UiUnavailableError`
    (`cannot load textual: ...`). An unknown `--theme` (not in `themes.theme_names()`) raises `UsageError`.
    Each `--ruleset` value is checked with `sources/rules/rulesets.py:parse_ruleset_values` against
@@ -995,11 +997,11 @@ default; `ADDONS_EXCLUSIVE_GROUPS` makes `--list`, `--show`, `--check` exclusive
   the first phase (`_project_requirements`), `run_disabled` and `machine_disabled`;
 - `run_reason` (`--no-addons` or `JCCS_DISABLE_ADDONS`) and `machine` (global `[addons] disable`).
 
-| Action  | Does                                                                                                     | Exit                         |
-|---------|----------------------------------------------------------------------------------------------------------|------------------------------|
-| `list`  | One row per status: name, version, source, API, state, summary or problem; the vanilla languages; a hint | `0`                          |
-| `show`  | Manifest fields, languages, kinds, `project_files`, config keys, `validate_settings`, rulesets, rules    | `3` for an `invalid` addon   |
-| `check` | `sources/addons/inspection.py:check_candidate` per addon (or the one operand); `disabled` rows skipped   | `3` when one row is an error |
+| Action  | Does                                                                                                         | Exit                         |
+|---------|--------------------------------------------------------------------------------------------------------------|------------------------------|
+| `list`  | One row per status: name, version, source, API, state, summary or problem; the vanilla languages; a hint     | `0`                          |
+| `show`  | Manifest fields, languages, kinds, `project_files`, config keys, `validate_settings`, rulesets, rules        | `3` for an `invalid` addon   |
+| `check` | `sources/addons/inspection.py:check_candidate` per addon (or the one operand); `disabled` rows skipped       | `3` when one row is an error |
 | `test`  | `_run_tests`: `sources/addons/selftest.py:addon_test_cases` per addon, then `test/handler.py:run_test_cases` | `84` when one test fails     |
 
 - `--show`, `--check` and `--test` import addon code: with the run disabled, `_refuse_disabled` raises `UsageError`

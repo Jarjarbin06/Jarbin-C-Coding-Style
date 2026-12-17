@@ -10,13 +10,12 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_cpp.constants import LANGUAGES
+from jccs_cpp.constants import COMMENT_TARGETS, LANGUAGES, TARGET_LABELS
 from jccs_cpp.fixers.common import analysed, diagnostic_position, proven
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.primitives.layout import (
-    COMMENT_TARGETS, TARGET_LABELS, comment_anchor, comment_candidates, comment_style_of, declaration_start, has_preceding_comment,
-    line_start_offset,
+    comment_anchor, comment_candidates, comment_style_of, declaration_start, has_preceding_comment, line_start_offset,
 )
 from jccs_cpp.unit import CppUnit
 

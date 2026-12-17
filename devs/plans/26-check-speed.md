@@ -1,13 +1,13 @@
 # 26: Check speed
 
 Code:    sources/engine/runner.py, sources/engine/api.py, sources/engine/incremental.py, sources/engine/plan.py,
-         sources/engine/pool.py (new), sources/analysis/project.py, sources/rules/primitives/,
+         sources/engine/pool.py, sources/analysis/project.py, sources/rules/primitives/,
          sources/subcommands/check/, sources/ui/backend/check.py, sources/constants.py,
          addons/jccs-python/jccs_python/primitives/, addons/jccs-python/jccs_python/frontend.py,
          addons/jccs-python/jccs_python/tree.py, addons/jccs-cpp/jccs_cpp/primitives/
 Plans:   02-cli-specification.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md,
          20-language-frontends.md, 23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md
-Checked: 2026-12-12
+Checked: 2026-12-17
 Status:  implemented
 Version: 3.3.0
 Prefix:  SPEED-
@@ -253,7 +253,8 @@ LIMIT:     a project-wide index of an addon (the C++ class index) is linked once
 LIMIT:     the `hints` pre-pass of a language (lexing every C++ file) runs serial in the parent before the pool.
 LIMIT:     the profile shares (section 2) come from one Python project; a C project spends a larger share in the
            analysis phase (plan 09 §2).
-TODO:      the benchmark harness of PERF-01 is still missing; step 1 of section 10 builds it.
+TODO:      `scripts/bench_check.py` (step 1 of section 10) runs by hand on local corpora (`.bench/`): no CI job runs it
+           and no committed baseline or tolerance compares its timings (PERF-01, IDEAS 8.1).
 
 ## 13. Documentation to update
 

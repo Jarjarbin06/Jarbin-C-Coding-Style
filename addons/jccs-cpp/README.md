@@ -526,7 +526,7 @@ review item whose check has a fix is fixed like a finding.
 |--------------------------|--------------------------------------------------------------------------------|
 | `pyproject.toml`         | Distribution `jccs-cpp`, entry point `cpp = "jccs_cpp.addon:ADDON"`            |
 | `jccs_cpp/addon.py`      | The manifest: language, kinds, `NOLINT` forms, rulesets, `[addon:cpp]` keys    |
-| `jccs_cpp/constants.py`  | Shared constants: standards, token and node kinds, contexts, `NOLINT` checks   |
+| `jccs_cpp/constants.py`  | Shared constants: standards, kinds, contexts, `NOLINT` checks, std names       |
 | `jccs_cpp/lexer.py`      | Lossless tokenizer, keyword tables per standard                                |
 | `jccs_cpp/parser.py`     | Error-tolerant recursive-descent parser                                        |
 | `jccs_cpp/nodes.py`      | Node class and its container kinds                                             |
@@ -537,7 +537,6 @@ review item whose check has a fix is fixed like a finding.
 | `jccs_cpp/scopes.py`     | Scope resolver: the tokens a rename edits                                      |
 | `jccs_cpp/naming.py`     | Naming adapter: the new name of a rename, in the style of its check            |
 | `jccs_cpp/frontend.py`   | `CppFrontend`: the hooks JCCS calls                                            |
-| `jccs_cpp/std_names.py`  | Standard library names treated as types or templates                           |
 | `jccs_cpp/settings.py`   | Readers of the `[addon:cpp]` keys                                              |
 | `jccs_cpp/errors.py`     | `CppSettingsError`, `CppArgumentError` (`cpp:E0001`, `E0002`), `ParseFailure`  |
 | `jccs_cpp/selftest.py`   | Self-test cases run by `jccs addons --test cpp`                                |
@@ -637,8 +636,8 @@ PYTHONPATH=. uv run --project ../.. python scripts/generate_docs.py
   deeper than 48 levels becomes one `error` node; `else if` chains and prefix operators are read in loops.
 - Ambiguities: a statement is a declaration when it can be one (a known type, two adjacent names, `T* p =`); `<` opens
   template arguments after a known template or when a balanced `<...>` is followed by `(`, `::`, `{`, a name, `>`;
-  `(T)x` is a cast when `T` is a type keyword or a known type. Known types are the project hints, the names of
-  `std_names.py` and the template parameters in scope.
+  `(T)x` is a cast when `T` is a type keyword or a known type. Known types are the project hints, the standard
+  library names of `constants.py` and the template parameters in scope.
 - Unknown all-caps macros at namespace or class scope are `macro_invocation` nodes (`TEST(a, b) { ... }` keeps its
   body); before a declaration they are `macro_specifier` nodes.
 

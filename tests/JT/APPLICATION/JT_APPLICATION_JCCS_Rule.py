@@ -194,6 +194,29 @@ def JT_rule_list_rulesets() -> None:
         Assertion(_rows(out, "jccs:")["jccs:gnu"].endswith("selected") and _rows(out, "jccs:")["jccs:epitech"].endswith("-, default") and _rows(out, "jccs:")["jccs:make"].endswith("-, default"), "[rulesets] ignored by --list-rulesets")
 
 
+def JT_rule_option_scope() -> None:
+    """
+        `--category` scopes `--list` and `--search` only, and `--json` applies to `--list`, `--show`, `--search`,
+        `--validate` and `--list-rulesets`: a refusal names every action that accepts the option (exit 2), and the
+        help of `--category` names the same actions.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory)
+        Assertion.eq(run_main(["rule", "--search", "brace", "--category", "control_structures"], root)[0], 0, "--category with --search refused")
+        code, _, err = run_main(["rule", "--show", "C-F4", "--category", "control_structures"], root)
+        Assertion(code == 2 and "--category only applies to --list and --search." in err, f"--category with --show: {code} {err}")
+        code, _, err = run_main(["rule", "--enable", "C-F4", "--json"], root)
+        Assertion(code == 2 and "--json only applies to --list, --show, --search, --validate and --list-rulesets." in err,
+                  f"--json with --enable: {code} {err}")
+        _, out, _ = run_main(["rule", "--help"], root)
+        Assertion("Scope --list/--search to one category." in out, f"--category help: {out}")
+
+
 def JT_rule_settings() -> None:
     """
         --set, --enable and --disable take a qualified ID or a code, write [rule:<qualified id>] keys, keep comments,

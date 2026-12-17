@@ -4,10 +4,10 @@ Code:    addons/jccs-cpp/
 Plans:   04-c-source-analysis.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          25-inline-suppression.md, 28-fix-coverage.md
-Checked: 2026-12-15
-Status:  partial (left: real-world corpus and scripts/corpus.py, CPP-23, its test skipped;
-         [files] of presets not rendered by jccs init, section 17)
-Version: jccs-cpp 1.0.0 (first release after JCCS 3.0.0)
+Checked: 2026-12-17
+Status:  partial (left: the real-world corpus gate CPP-23: `scripts/corpus.py` is not written and
+         `JT_real_world_corpus` is skipped)
+Version: jccs-cpp 1.2.0 (M1 to M6 in 1.0.0 after JCCS 3.0.0; M7, the `NOLINT` forms, in 1.2.0 with JCCS 3.5.0)
 Prefix:  CPP-
 
 How the official addon `jccs-cpp` checks C++ sources: a hand-written error-tolerant frontend behind the frontend
@@ -123,6 +123,7 @@ addons/jccs-cpp/
   jccs_cpp/
     __init__.py
     addon.py                   manifest (ADDON); imports only jccs_api (ADD-07: cheap)
+    constants.py               shared constants: standards, kinds, contexts, standard library type and template names
     frontend.py                CppFrontend: hooks of plan 20 §4.1
     lexer.py                   lossless tokenizer, token kinds, keyword tables
     parser.py                  error-tolerant recursive-descent parser
@@ -130,7 +131,6 @@ addons/jccs-cpp/
     hints.py                   lexical pre-pass: type and template names of the project
     facts.py                   per-file facts (JSON) and CppIndex (link)
     verifier.py                CppVerifier
-    std_names.py               names of the standard library treated as types or templates
     primitives/                one module per family (naming, layout, classes, includes, ...); PRIMITIVES
     fixers/                    safe and unsafe fixers; FIXERS
     errors.py                  addon errors (section 12.1)
@@ -955,41 +955,41 @@ Each milestone leaves the addon suite and `make tests` green.
 
 ## 16. Decisions
 
-| ID       | Topic                  | Decision                                                                                                                                                                                                     | Status   |
-|----------|------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| `CPP-01` | Identity               | Distribution `jccs-cpp`, entry point and addon `cpp`, package `jccs_cpp`, language `cpp`, in `addons/jccs-cpp/`                                                                                              | implemented |
-| `CPP-02` | Frontend technology    | Hand-written lossless lexer and error-tolerant recursive-descent parser in pure Python; no tree-sitter, no libclang                                                                                          | implemented |
-| `CPP-03` | Code reuse             | Imports `jccs_api` only; reuses the design of the C frontend, not its code                                                                                                                                   | implemented |
-| `CPP-04` | `*.h`                  | Claimed by `cpp:header`; vanilla C wins; the presets set `languages = cpp` and `[files] *.h = cpp:header`; no `init` prompt, no content sniffing                                                             | implemented |
-| `CPP-05` | Standards              | The frontend reads `[addon:cpp] standard` and lexes C++11 to C++23 accordingly; primitives also gate rules on it                                                                                             | implemented |
-| `CPP-06` | Preprocessor           | No expansion; directives first-class; unknown macros become opaque nodes; only project files are read                                                                                                        | implemented |
-| `CPP-07` | Verifier               | Equal non-whitespace token stream, line-ending comments and directives kept, no new error node                                                                                                               | implemented |
-| `CPP-08` | Rulesets of 1.0.0      | `core` (Core Guidelines, default, `CPPCORE-`) and `google` (Google C++ Style Guide, `CPPGOOGLE-`), each with its own folders                                                                                          | implemented |
-| `CPP-09` | Codes and aliases      | `core`: `CPPCORE-` + guideline ID (`B` suffix for a second rule of one guideline); `google`: chapter letter + number; a guideline ID or a tool code is an alias only when the rule checks exactly the same thing | implemented |
-| `CPP-10` | No mixed conventions   | A ruleset holds only rules stated by its official guide, each citing the exact section in `[standard] ref`; users combine sets with `[rules] enable`; an Epitech set would be a third set                    | implemented |
-| `CPP-11` | Primitives             | Vanilla generic primitives wherever they fit; `cpp:` primitives only for C++ concerns, parameterised and shared by both sets                                                                                 | implemented |
-| `CPP-12` | Severities             | `major` defects and build hazards, `minor` decidable rules, `info` heuristics, recommendations and review items                                                                                              | implemented |
-| `CPP-13` | Presets                | `cpp:core` and `cpp:google`, C++-only projects                                                                                                                                                               | implemented |
-| `CPP-14` | Addon keys             | `[addon:cpp]` holds `standard` and `project_name` only; the rest are rule arguments                                                                                                                          | implemented |
-| `CPP-15` | Epitech                | No `epitech` ruleset until an official source exists; it would be a third, separate ruleset                                                                                                                  | implemented |
-| `CPP-16` | Modules                | Module declarations are opaque nodes; `*.cppm`, `*.ixx`, `*.mpp` not claimed                                                                                                                                 | implemented |
-| `CPP-17` | Fixers                 | Safe fixers change whitespace only and are verified; token-changing fixers are `unsafe`                                                                                                                      | implemented |
-| `CPP-18` | JCCS prerequisites     | `manual_review`, the generic primitives and frontend settings work for every language in JCCS 3.0.0, before the addons                                                                                       | implemented |
-| `CPP-19` | Default standard       | C++20 (`standard = 20`)                                                                                                                                                                                      | implemented |
-| `CPP-20` | `core` naming defaults | Types, concepts and type template parameters `upper_camel` (NL.17); every other name `snake_case` (NL.10); rule parameters change them                                                                       | implemented |
-| `CPP-21` | Versions               | `jccs-cpp` 1.0.0, `api=1`, `jarbin-c-coding-style>=3.0,<4`; frontend `version` bumped on every analysis change                                                                                               | implemented |
-| `CPP-22` | Guide snapshots        | `[standard] version` is the date the guide was read; both guides re-read before each minor release                                                                                                           | implemented |
-| `CPP-23` | Robustness gate        | Real-world corpus: no analysis error, lossless, at most 1 % of significant tokens in error nodes                                                                                                             | accepted |
-| `CPP-24` | Scope of 1.0.0         | Every rule of both rulesets ships in 1.0.0: automatic, heuristic (review items) and manual                                                                                                                   | implemented |
-| `CPP-25` | Inline suppression     | Designed by plan 25 (JCCS 3.5.0); 1.0.0 (`>=3.0,<4`) declares `comment_syntax` only; 1.2.0 (`>=3.5,<4`) declares the `NOLINT` forms, enabled per project                                                     | accepted |
-| `CPP-26` | `CPPGOOGLE-H5` includes      | Project includes are checked with the `quoted_project` form the guide states (deviation reported in phase 2)                                                                             | implemented |
-| `CPP-27` | `CPPGOOGLE-X7` checks       | The rule is split into checks of the statements of its guide section (deviation reported in phase 2)                                                                                     | implemented |
-| `CPP-28` | `CPPGOOGLE-X13`             | No Elvis operator (`?:` GNU extension) check: the guide does not state it                                                                                                                | implemented |
-| `CPP-29` | `core` type style      | Type names default to `capitalized` (user decision, 2026-12-11), not `upper_camel`: NL.17 allows both; the naming rules take the style as an argument                                    | implemented |
-| `CPP-30` | Rule parameters        | Primitives gained parameters during phase 2 instead of new primitives (CPP-11); every parameter has a default equal to its guide and is documented in the rule pages                     | implemented |
-| `CPP-31` | Settings validation    | `validate_settings` of the manifest refuses an unknown `standard` and an empty `project_name` identifier with `cpp:E0001` and the key, so JCCS reports the key line (exit code 3)         | implemented |
-| `CPP-32` | Presets                | Presets set only their ruleset, `languages = cpp`, `[files] *.h = cpp:header`, `standard = 20` and `fail_on`; never a rule argument, so conventions are not mixed                         | implemented |
-| `CPP-33` | Rule code prefixes     | Codes are `<LANGUAGE><RULESET>-`: `CPPCORE-` (was `CPP-`) and `CPPGOOGLE-` (was `GOOG-`), so codes never clash across languages and sets; guideline-ID aliases (`ES.47`) unchanged; plan decision IDs keep `CPP-NN`; manifest `docs_url` links `docs/rules/{set}/README.md` | implemented |
+| ID       | Topic                   | Decision                                                                                                                                                                                                                                                                    | Status      |
+|----------|-------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `CPP-01` | Identity                | Distribution `jccs-cpp`, entry point and addon `cpp`, package `jccs_cpp`, language `cpp`, in `addons/jccs-cpp/`                                                                                                                                                             | implemented |
+| `CPP-02` | Frontend technology     | Hand-written lossless lexer and error-tolerant recursive-descent parser in pure Python; no tree-sitter, no libclang                                                                                                                                                         | implemented |
+| `CPP-03` | Code reuse              | Imports `jccs_api` only; reuses the design of the C frontend, not its code                                                                                                                                                                                                  | implemented |
+| `CPP-04` | `*.h`                   | Claimed by `cpp:header`; vanilla C wins; the presets set `languages = cpp` and `[files] *.h = cpp:header`; no `init` prompt, no content sniffing                                                                                                                            | implemented |
+| `CPP-05` | Standards               | The frontend reads `[addon:cpp] standard` and lexes C++11 to C++23 accordingly; primitives also gate rules on it                                                                                                                                                            | implemented |
+| `CPP-06` | Preprocessor            | No expansion; directives first-class; unknown macros become opaque nodes; only project files are read                                                                                                                                                                       | implemented |
+| `CPP-07` | Verifier                | Equal non-whitespace token stream, line-ending comments and directives kept, no new error node                                                                                                                                                                              | implemented |
+| `CPP-08` | Rulesets of 1.0.0       | `core` (Core Guidelines, default, `CPPCORE-`) and `google` (Google C++ Style Guide, `CPPGOOGLE-`), each with its own folders                                                                                                                                                | implemented |
+| `CPP-09` | Codes and aliases       | `core`: `CPPCORE-` + guideline ID (`B` suffix for a second rule of one guideline); `google`: chapter letter + number; a guideline ID or a tool code is an alias only when the rule checks exactly the same thing                                                            | implemented |
+| `CPP-10` | No mixed conventions    | A ruleset holds only rules stated by its official guide, each citing the exact section in `[standard] ref`; users combine sets with `[rules] enable`; an Epitech set would be a third set                                                                                   | implemented |
+| `CPP-11` | Primitives              | Vanilla generic primitives wherever they fit; `cpp:` primitives only for C++ concerns, parameterised and shared by both sets                                                                                                                                                | implemented |
+| `CPP-12` | Severities              | `major` defects and build hazards, `minor` decidable rules, `info` heuristics, recommendations and review items                                                                                                                                                             | implemented |
+| `CPP-13` | Presets                 | `cpp:core` and `cpp:google`, C++-only projects                                                                                                                                                                                                                              | implemented |
+| `CPP-14` | Addon keys              | `[addon:cpp]` holds `standard` and `project_name` only; the rest are rule arguments                                                                                                                                                                                         | implemented |
+| `CPP-15` | Epitech                 | No `epitech` ruleset until an official source exists; it would be a third, separate ruleset                                                                                                                                                                                 | implemented |
+| `CPP-16` | Modules                 | Module declarations are opaque nodes; `*.cppm`, `*.ixx`, `*.mpp` not claimed                                                                                                                                                                                                | implemented |
+| `CPP-17` | Fixers                  | Safe fixers change whitespace only and are verified; token-changing fixers are `unsafe`                                                                                                                                                                                     | implemented |
+| `CPP-18` | JCCS prerequisites      | `manual_review`, the generic primitives and frontend settings work for every language in JCCS 3.0.0, before the addons                                                                                                                                                      | implemented |
+| `CPP-19` | Default standard        | C++20 (`standard = 20`)                                                                                                                                                                                                                                                     | implemented |
+| `CPP-20` | `core` naming defaults  | Types, concepts and type template parameters `upper_camel` (NL.17); every other name `snake_case` (NL.10); rule parameters change them                                                                                                                                      | implemented |
+| `CPP-21` | Versions                | `jccs-cpp` 1.0.0, `api=1`, `jarbin-c-coding-style>=3.0,<4`; frontend `version` bumped on every analysis change                                                                                                                                                              | implemented |
+| `CPP-22` | Guide snapshots         | `[standard] version` is the date the guide was read; both guides re-read before each minor release                                                                                                                                                                          | implemented |
+| `CPP-23` | Robustness gate         | Real-world corpus: no analysis error, lossless, at most 1 % of significant tokens in error nodes                                                                                                                                                                            | accepted    |
+| `CPP-24` | Scope of 1.0.0          | Every rule of both rulesets ships in 1.0.0: automatic, heuristic (review items) and manual                                                                                                                                                                                  | implemented |
+| `CPP-25` | Inline suppression      | Designed by plan 25 (JCCS 3.5.0); 1.0.0 (`>=3.0,<4`) declares `comment_syntax` only; 1.2.0 (`>=3.5,<4`) declares the `NOLINT` forms, enabled per project                                                                                                                    | implemented |
+| `CPP-26` | `CPPGOOGLE-H5` includes | Project includes are checked with the `quoted_project` form the guide states (deviation reported in phase 2)                                                                                                                                                                | implemented |
+| `CPP-27` | `CPPGOOGLE-X7` checks   | The rule is split into checks of the statements of its guide section (deviation reported in phase 2)                                                                                                                                                                        | implemented |
+| `CPP-28` | `CPPGOOGLE-X13`         | No Elvis operator (`?:` GNU extension) check: the guide does not state it                                                                                                                                                                                                   | implemented |
+| `CPP-29` | `core` type style       | Type names default to `capitalized` (user decision, 2026-12-11), not `upper_camel`: NL.17 allows both; the naming rules take the style as an argument                                                                                                                       | implemented |
+| `CPP-30` | Rule parameters         | Primitives gained parameters during phase 2 instead of new primitives (CPP-11); every parameter has a default equal to its guide and is documented in the rule pages                                                                                                        | implemented |
+| `CPP-31` | Settings validation     | `validate_settings` of the manifest refuses an unknown `standard` and an empty `project_name` identifier with `cpp:E0001` and the key, so JCCS reports the key line (exit code 3)                                                                                           | implemented |
+| `CPP-32` | Presets                 | Presets set only their ruleset, `languages = cpp`, `[files] *.h = cpp:header`, `standard = 20` and `fail_on`; never a rule argument, so conventions are not mixed                                                                                                           | implemented |
+| `CPP-33` | Rule code prefixes      | Codes are `<LANGUAGE><RULESET>-`: `CPPCORE-` (was `CPP-`) and `CPPGOOGLE-` (was `GOOG-`), so codes never clash across languages and sets; guideline-ID aliases (`ES.47`) unchanged; plan decision IDs keep `CPP-NN`; manifest `docs_url` links `docs/rules/{set}/README.md` | implemented |
 
 Decision IDs (`CPP-01`) keep the plan prefix; rule codes are `CPPCORE-` (`CPPCORE-ES47`) and `CPPGOOGLE-` (CPP-33).
 
@@ -1002,7 +1002,7 @@ INVARIANT: the frontend never raises on bad input; unparseable regions are `erro
 INVARIANT: the frontend output depends only on the files, the project hints and `[addon:cpp] standard` (CPP-05).
 INVARIANT: a safe fix never changes a non-whitespace token, a raw string included (`JT_UNITS_CPP_Verifier`).
 INVARIANT: a ruleset holds only rules stated by its official guide, and every rule cites the exact section of that
-           guide in `[standard] ref` (`JT_RUNS_CPP_Core`, `JT_RUNS_CPP_Google`: every rule has a non-empty `ref`).
+           guide in `[standard] ref` (every rule file of both sets has a `ref` on 2026-12-17; no test checks it yet).
 INVARIANT: every rule code of `core` starts with `CPPCORE-` and every rule code of `google` with `CPPGOOGLE-` (SET-07).
 LIMIT:     names from headers outside the project are unknown: declarations and casts that depend on them are
            decided by the heuristics of section 5.4.
@@ -1010,9 +1010,9 @@ LIMIT:     one `standard` applies to the whole project; files written for anothe
 LIMIT:     text rules (`CPPGOOGLE-L3`, `CPPGOOGLE-L13`) see lines inside raw strings; their safe fixes there are refused.
 LIMIT:     overrides of base classes outside the project are not checked (`CPPCORE-C128`, `CPPGOOGLE-C4`).
 LIMIT:     `*.h` files stay C unless the project maps them to C++ (`[files]` or `languages = cpp`).
-LIMIT:     `jccs init` of JCCS 3.0.0 does not write the `[files]` section of a preset (`render_config_template`); the
-           presets still give `*.h` to C++ through `languages = cpp` (gap reported to JCCS, README warning).
-TODO:      `scripts/corpus.py`, the real-world corpus gate (CPP-23), and `JT_RUNS_CPP_Core` / `JT_RUNS_CPP_Google`.
+TODO:      `scripts/corpus.py` and the real-world corpus gate (CPP-23); `JT_real_world_corpus` is skipped until then.
+TODO:      a JarTest that every rule of `core` and `google` has a non-empty `[standard] ref`: `JT_RUNS_CPP_Core` and
+           `JT_RUNS_CPP_Google` do not check it (`jccs-typescript` does, plan 27).
 
 ## 18. Open questions
 

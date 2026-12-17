@@ -1,17 +1,18 @@
 # 09: Performance
 
 Code:    sources/cache/, sources/engine/incremental.py, sources/engine/api.py, sources/engine/scanner.py,
-         sources/analysis/facts.py, sources/analysis/lexer.py
+         sources/engine/pool.py, sources/engine/budget.py, sources/analysis/facts.py, sources/analysis/lexer.py,
+         scripts/bench_check.py
 Plans:   01-core-architecture.md, 04-c-source-analysis.md, 05-configuration-system.md, 06-diagnostic-system.md,
          10-integrations.md, 11-testing-and-quality-assurance.md, 14-watch-and-shell.md, 18-addon-system.md,
-         20-language-frontends.md
-Checked: 2026-12-12
+         20-language-frontends.md, 26-check-speed.md
+Checked: 2026-12-17
 Status:  partial
 Version: 2.1.0
 Prefix:  PERF-
 
 Decides how JCCS stays fast: measurement, file selection, scheduling inside a file, the result cache (shipped in
-2.1.0), incremental analysis, memory and startup; parallelism and the run timeout are deferred.
+2.1.0), incremental analysis, memory and startup; parallelism (3.3.0, plan 26) and the run timeout (3.6.0).
 
 ## 1. Purpose and scope
 
@@ -25,11 +26,12 @@ incremental runs, and process-level parallelism when measurements justify it.
 Principle: correctness and determinism come before speed. Any doubt about cache validity is a cache miss; a cached
 run MUST give the same diagnostics as an uncached run.
 
-The parser is hand-written (plan 04); tree-sitter does not apply to any part of this plan. Analysis is single-process.
+The parser is hand-written (plan 04); tree-sitter does not apply to any part of this plan. Analysis runs in one
+process or, since 3.3.0, in a pool of worker processes (`--parallel`, section 7).
 
 ## 2. Targets and measurements
 
-Targets are provisional until the benchmark harness (section 3) exists.
+Targets are provisional until the benchmark corpora and the CI job (section 3) exist.
 
 | Scenario                               | Corpus                | Target                    |
 |----------------------------------------|-----------------------|---------------------------|
@@ -54,7 +56,9 @@ Measurements taken so far, single process, from the `run.timing.phases_ms` of th
 
 The `analyze` phase (load, lex, parse, project context) costs more than the `rules` phase. A pool that runs only the
 rules in parallel gains at most part of 1.3 s on 837 files, and pays process start and data transfer; the cache removes
-both phases for unchanged files. This finding is the reason parallelism is deferred (section 7).
+both phases for unchanged files. This finding deferred parallelism on 2026-12-04. Plan 26 measured addon projects
+(1642 files: 129 s cold in 3.2.0) and built a pool over files that runs analysis and rules in the workers: 23 s in one
+process, 7 s with `--parallel auto` on 12 CPUs in 3.3.0 (section 7).
 
 ## 3. Measuring first (PERF-01)
 
@@ -66,13 +70,17 @@ both phases for unchanged files. This finding is the reason parallelism is defer
 - CI runs the harness on a fixed runner class and records trends; warn-only at 15 percent first, gate later
   (plan 11).
 
+Built so far: `scripts/bench_check.py` (plan 26, step 1) times `check_project` on a project phase by phase, with
+`--repeat` and `--parallel`, and prints a digest of the diagnostics so an optimisation proves the report is unchanged.
+There is no `benchmarks/` directory, no corpus definition and no CI job.
+
 ## 4. File selection
 
 | Topic                                | Design                                                                                                                                                                                                                               |
 |--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Discovery                            | Inside a git work tree with `use_gitignore = true`: `git ls-files -z --cached --others --exclude-standard` (`engine/scanner.py:_git_files`); else a sorted directory walk that prunes ignored directories (`scanner.py:_walk_files`) |
 | Include and exclude                  | Globs from config and flags, compiled once                                                                                                                                                                                           |
-| Languages                            | `.c`, `.h` and the other kinds of `sources/analysis/source.py:detect_file_kind`; 3.0.0: the languages of `[jccs] languages`, assigned by `sources/languages/assign.py:assign_language` (plan 20 §3.3)                                |
+| Languages                            | `.c`, `.h` and the other kinds of `sources/analysis/source.py:detect_file_kind`; 3.0.0: the languages of `[jccs] languages`, assigned by `sources/languages/kinds.py:assign_kind` (plan 20 §3.3)                                     |
 | Size                                 | Files over `max_file_size` are listed without content (`scanner.py:load_files`)                                                                                                                                                      |
 | `--changed-only`                     | File list from git (plan 10); the whole project stays loaded, findings are reported for changed files                                                                                                                                |
 | `--stdin-filelist`, positional paths | Used verbatim, then filtered by include and exclude                                                                                                                                                                                  |
@@ -162,39 +170,39 @@ Plan 20 §7 and plan 18 §10.4 change the keys (ADD-11, LANG-08):
 | File results       | path, content, type hash, plan, dependency digest      | + language, frontend version; the hints hash replaces the type hash                                           |
 | Plan signature     | checks, arguments, severities, overrides, custom rules | + `[addon:<name>]` values, `[files]`, checked languages (CFG-24)                                              |
 
-- `FILE_KEY_VERSION` and `CACHE_SCHEMA_VERSION` become `2`: the first 3.0.0 run rebuilds the cache once.
+- `FILE_KEY_VERSION` and `CACHE_SCHEMA_VERSION` are `2` since 3.0.0: the first 3.0.0 run rebuilt the cache once.
 - Enabling, disabling or updating an addon changes the fingerprint and wipes the cache; with only C and Make, keys
   differ from 2.2.0 by their version only and the diagnostics are identical (ADD-13).
-- `FILE_SET_CHECKS` is replaced by `Primitive.spans_files` (plan 21 §4.1); the C-O4 check keeps its behaviour.
-- Frontends are pure and deterministic (plan 20 §4.2), so units of every language are cacheable and, once PERF-02
-  resumes, parallelisable per language.
+- Plan 21 §4.1 replaces `FILE_SET_CHECKS` by `Primitive.spans_files`; not built: `engine/runner.py:spans_files`
+  still reads `FILE_SET_CHECKS`. The C-O4 check keeps its behaviour.
+- Frontends are pure and deterministic (plan 20 §4.2), so units of every language are cacheable and are checked in
+  the worker processes of the pool (section 7).
 
-## 7. Parallelism and run timeout (PERF-02: implemented by SPEED-03, PERF-09: deferred)
+## 7. Parallelism and run timeout (PERF-02: implemented by SPEED-03, PERF-09: implemented)
 
-Update of 2026-12-12: PERF-02 is implemented in 3.3.0 by plan 26 (`26-check-speed.md` §5, SPEED-03): a process pool
-over files, `--parallel auto` by default, `-p 1` in one process; that plan is the reference for the design.
-`--timeout` (PERF-09) stays deferred. The text below is the history of the decision.
+PERF-02 is implemented in 3.3.0 by plan 26 (`26-check-speed.md` §5, SPEED-03): a process pool over files
+(`sources/engine/pool.py:run_pool`), `--parallel auto` by default, `-p 1` in one process; that plan is the reference
+for the design. PERF-09 is implemented in 3.6.0: `check --timeout <seconds>` (`sources/engine/budget.py:RunBudget`).
 
-Decision of 2026-12-04: `--parallel` (`-p`) and `check --timeout` are not built for now. Both flags stay declared and
-are refused (`sources/constants.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
-unused. Reason: on 837 files the rules phase is ~1.3 s against ~2.0 s for analysis (section 2), a rules-only pool gains
-little, and the warm cache already brings repeated runs under the targets.
+Decision of 2026-12-04, now history: `--parallel` (`-p`) and `check --timeout` were not built and were refused, and
+exit code 5 (`TIMEOUT`) stayed unused, because on 837 files the rules phase is ~1.3 s against ~2.0 s for analysis
+(section 2) and the warm cache already brought repeated runs under the targets.
 
-The deferred design, kept for when measurements on large corpora justify it:
+The design kept on 2026-12-04, and what shipped:
 
-| Topic        | Design                                                                                                                                       |
-|--------------|----------------------------------------------------------------------------------------------------------------------------------------------|
-| Mechanism    | `concurrent.futures.ProcessPoolExecutor` (threads gain nothing for CPU-bound lexing and rules); `spawn`-safe code                            |
-| Scope        | Lexing, parsing and facts in workers, not only rules; a rules-only pool is rejected by the measurements                                      |
-| Worker count | `--parallel auto` = `min(cpu_count, 8)` honouring affinity and cgroup CPU quotas; `--parallel 1` runs in-process                             |
-| Small runs   | Serial below a file-count or size threshold, where pool start-up costs more than it saves                                                    |
-| Worker init  | The initializer loads the rule catalog and compiled matchers once per worker                                                                 |
-| Work unit    | Batches of files by count and size, largest files first to limit stragglers                                                                  |
-| Payloads     | Paths and plan signature in; diagnostics and facts out as cache-codec dicts (`sources/cache/codec.py`)                                       |
-| Cache        | Written by the main process only, after collecting results                                                                                   |
-| Determinism  | Results collected, then sorted (plan 06); completion order never leaks into output                                                           |
-| Failures     | A worker crash (`BrokenProcessPool`) marks the in-flight files `jccs/internal-error`, exit 1                                                 |
-| Timeout      | `--timeout` sets a deadline: stop submitting, cancel pending work, stop the pool, write a partial report with `run.status` `timeout`, exit 5 |
+| Topic        | Design of 2026-12-04                                                                                                                         | Shipped                                                                                                                                                                |
+|--------------|----------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Mechanism    | `concurrent.futures.ProcessPoolExecutor` (threads gain nothing for CPU-bound lexing and rules); `spawn`-safe code                            | `ProcessPoolExecutor`; workers start by `fork` for the CLI and by `forkserver` for `jccs ui` (`engine/pool.py:pool_start`, SPEED-03)                                   |
+| Scope        | Lexing, parsing and facts in workers, not only rules; a rules-only pool is rejected by the measurements                                      | As designed: the workers run the per-file loop of analysis and checks (`engine/pool.py:run_pool`)                                                                      |
+| Worker count | `--parallel auto` = `min(cpu_count, 8)` honouring affinity and cgroup CPU quotas; `--parallel 1` runs in-process                             | `auto` = the usable CPUs of the affinity mask, no cap of 8, no cgroup quota (`engine/pool.py:usable_cpus`); `-p 1` runs in-process; serial off Linux                   |
+| Small runs   | Serial below a file-count or size threshold, where pool start-up costs more than it saves                                                    | Serial below `PARALLEL_MIN_FILES` files or a forecast under `PARALLEL_MIN_SECONDS` (`engine/pool.py:resolve_workers`)                                                  |
+| Worker init  | The initializer loads the rule catalog and compiled matchers once per worker                                                                 | Forked workers inherit the run state; `forkserver` workers rebuild it once (`engine/pool.py:rebuild_loop`)                                                             |
+| Work unit    | Batches of files by count and size, largest files first to limit stragglers                                                                  | As designed (`engine/pool.py:make_batches`)                                                                                                                            |
+| Payloads     | Paths and plan signature in; diagnostics and facts out as cache-codec dicts (`sources/cache/codec.py`)                                       | Paths in; diagnostics out as cache-codec dicts, or detached diagnostics when the codec refuses their data (`engine/pool.py:_pack`)                                     |
+| Cache        | Written by the main process only, after collecting results                                                                                   | As designed                                                                                                                                                            |
+| Determinism  | Results collected, then sorted (plan 06); completion order never leaks into output                                                           | As designed (`engine/pool.py:_merge`)                                                                                                                                  |
+| Failures     | A worker crash (`BrokenProcessPool`) marks the in-flight files `jccs/internal-error`, exit 1                                                 | As designed: one `jccs/internal-error` on the first unfinished file, naming the others (`engine/pool.py:_pool_error`)                                                  |
+| Timeout      | `--timeout` sets a deadline: stop submitting, cancel pending work, stop the pool, write a partial report with `run.status` `timeout`, exit 5 | Checked before each file; batches not started are cancelled, running ones finish; each file left gets `jccs/timeout`; `run.status` `timeout`, exit 5; not with `--fix` |
 
 ## 8. Incremental analysis
 
@@ -219,7 +227,7 @@ only.
   diagnostics exist (plan 04).
 - Slotted frozen dataclasses for tokens, diagnostics and locations; generators over lists where order allows.
 - Oversize files are listed, not read in full.
-- Diagnostics are capped per file and in total (plan 06) while true counts are kept.
+- Diagnostics are capped per file and in total (plan 06, DIAG-06, not built) while true counts are kept.
 - Decoded text is not retained beyond rule execution, except what fixers need in a fixing run.
 - A memory regression check (peak RSS on the medium corpus) belongs to the benchmark job.
 
@@ -236,29 +244,29 @@ only.
 
 | ID        | Topic                 | Decision                                                                                                                | Status      |
 |-----------|-----------------------|-------------------------------------------------------------------------------------------------------------------------|-------------|
-| `PERF-01` | Approach              | Measure first; targets provisional until the harness exists                                                             | accepted    |
+| `PERF-01` | Approach              | Measure first; targets provisional until the harness exists                                                             | partial     |
 | `PERF-02` | Parallelism           | Process pool over files, in-process at `--parallel 1`; implemented by SPEED-03 (plan 26 §5)                             | implemented |
 | `PERF-03` | Cache backend         | SQLite (stdlib), per project `.JCCS/cache/`, main-process writer, file-granular with dependency digests                 | implemented |
 | `PERF-04` | Rule scheduling       | Single dispatch pass with triggers and prefilters                                                                       | proposed    |
 | `PERF-05` | Lexer implementation  | Master regex with named groups; compile only if budgets are missed                                                      | implemented |
 | `PERF-06` | `.gitignore` handling | Respect it through `git ls-files` when `use_gitignore = true`                                                           | implemented |
 | `PERF-07` | Startup               | Lazy imports with a CI budget test                                                                                      | partial     |
-| `PERF-08` | CI cache trust        | Restore only from protected branches; document the risk                                                                 | accepted    |
-| `PERF-09` | Run timeout           | `check --timeout` deadline with partial report and exit 5; not built now                                                | deferred    |
+| `PERF-08` | CI cache trust        | Restore only from protected branches; document the risk                                                                 | implemented |
+| `PERF-09` | Run timeout           | `check --timeout` deadline with partial report and exit 5 (3.6.0, `engine/budget.py:RunBudget`)                         | implemented |
 | `PERF-10` | Cache under `--ci`    | Off unless `--cache` is given                                                                                           | implemented |
-| `PERF-11` | Cache for `watch`     | Every `watch` iteration uses the project cache; no separate in-memory cache                                             | accepted    |
-| `PERF-12` | Cache keys in 3.0.0   | Fingerprint with `jccs_api` and enabled addons; language and frontend version in keys; cache schema 2 (ADD-11, LANG-08) | accepted    |
+| `PERF-11` | Cache for `watch`     | Every `watch` iteration uses the project cache; no separate in-memory cache                                             | implemented |
+| `PERF-12` | Cache keys in 3.0.0   | Fingerprint with `jccs_api` and enabled addons; language and frontend version in keys; cache schema 2 (ADD-11, LANG-08) | implemented |
 
 ## 12. Risks
 
 | Risk                                           | Impact             | Mitigation                                                                           |
 |------------------------------------------------|--------------------|--------------------------------------------------------------------------------------|
-| Python too slow for large repositories         | Poor CI times      | Cache, `--changed-only`; parallelism when measured useful; compile hot paths last    |
-| Process pool overhead dominates small projects | Slower than serial | Serial below a threshold (deferred design)                                           |
+| Python too slow for large repositories         | Poor CI times      | Cache, `--changed-only`, `--parallel` (3.3.0); compile hot paths last                |
+| Process pool overhead dominates small projects | Slower than serial | Serial below a threshold (`engine/pool.py:resolve_workers`)                          |
 | Cache invalidation bugs                        | Wrong results      | Key includes every input; doubt is a miss; differential test cached against uncached |
 | SQLite locking in a shared cache               | Failures           | Single writer at close; busy timeout; read-only open; corruption fallback            |
 | Cache growth                                   | Disk use           | LRU pruning by entries and bytes, incremental vacuum                                 |
-| Memory growth with many workers                | OOM in containers  | Cap workers by memory estimate; batch sizing (deferred design)                       |
+| Memory growth with many workers                | OOM in containers  | Batch sizing (`engine/pool.py:make_batches`); no cap by memory estimate (question 1) |
 
 ## 13. Invariants and limits
 
@@ -270,17 +278,21 @@ INVARIANT: only the main process writes the cache, once per run, in one transact
 INVARIANT: discovery output is sorted, whatever the enumeration order (`engine/scanner.py:discover_files`).
 LIMIT:     every discovered file is read and hashed at each run; there is no `(mtime, size)` pre-check.
 LIMIT:     the whole project stays loaded with `--changed-only` and positional paths; only reporting is narrowed.
-LIMIT:     `--parallel` and `--timeout` are refused (exit 2); exit code 5 is reserved and unused.
+INVARIANT: the report does not depend on the number of workers (`engine/pool.py:_merge`; tests `JT_pool_same_report_c`,
+           `JT_pool_same_report_python`, `JT_pool_same_report_cpp`).
+LIMIT:     `--timeout` never interrupts work in progress: the budget is checked before each file in one process and
+           before each batch with the pool (`engine/pool.py:run_pool`), so a run can exceed it by that time.
+LIMIT:     `--parallel auto` takes every usable CPU, with no cap by memory (open question 1).
 LIMIT:     the C-O4 path component check is never cached (`engine/incremental.py:FILE_SET_CHECKS`).
 LIMIT:     the cache is coarse with addons: any change of an enabled addon wipes every entry (18-addon-system.md §16).
-TODO:      benchmark harness, corpora and CI trend job (PERF-01, plan 11).
+TODO:      benchmark corpora and CI trend job; only `scripts/bench_check.py` exists (PERF-01, plan 11).
 TODO:      single-pass dispatch and prefilters (PERF-04).
 TODO:      import-time budget test (PERF-07).
-TODO:      per-rule time under `--super-verbose`.
-TODO:      cache schema 2 and the 3.0.0 keys (PERF-12, 20-language-frontends.md §7).
+TODO:      per-rule time under `--super-verbose` (section 5).
+TODO:      `Primitive.spans_files` in place of `FILE_SET_CHECKS` (section 6.6, 21-extension-registries.md §4.1).
 
 ## 14. Open questions
 
-1. What worker memory ceiling should `--parallel auto` assume in constrained CI containers, if PERF-02 is resumed?
+1. What worker memory ceiling should `--parallel auto` assume in constrained CI containers, now that it takes every
+   usable CPU?
 2. Should an `(mtime, size)` pre-check skip hashing unchanged files, now that `watch` re-runs often?
-3. Which corpus size makes the deferred pool worth building (measure on a 10k-file corpus)?

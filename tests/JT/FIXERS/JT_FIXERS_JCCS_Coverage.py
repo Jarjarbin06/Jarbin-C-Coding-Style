@@ -4,7 +4,8 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 
 from jccs_api.testing import run_fix
 
-from sources.fixers.verify import SPLICE_PROOF, stream_proof
+from sources.constants import SPLICE_PROOF
+from sources.fixers.verify import stream_proof
 from tests.JT.helpers import suite_exit_code
 
 

@@ -1,9 +1,9 @@
 # 04: C source analysis
 
-Code:    sources/analysis/, sources/engine/scanner.py
+Code:    sources/analysis/, sources/engine/scanner.py, sources/languages/c/frontend.py
 Plans:   01-core-architecture.md, 03-rule-system.md, 06-diagnostic-system.md, 07-automatic-fixing.md, 09-performance.md,
          11-testing-and-quality-assurance.md, 20-language-frontends.md
-Checked: 2026-12-08
+Checked: 2026-12-17
 Status:  implemented
 Version: 2.0.0
 Prefix:  SRC-
@@ -26,15 +26,16 @@ includes).
 The code is described in `devs/docs/sources/analysis.md`; this plan keeps the requirements, the options and the
 decisions.
 
-3.0.0 (20-language-frontends.md, LANG-10): this analysis becomes the C frontend,
+Since 3.0.0 (20-language-frontends.md, LANG-10), this analysis is the C frontend,
 `sources/languages/c/frontend.py:CFrontend`, behind `LanguageFrontend`, with byte-identical results. Its hooks wrap
 the existing functions (`hints`: `lexical_typedef_names`; `analyse`: `build_unit`; `facts`: `extract_facts`; `link`:
 the indexes of `ProjectContext`; `dependency_digest`; `verifier`: `whitespace_only`, `syntax_health`).
-`sources/analysis/` keeps the lexer, parser, directives, unit and facts as the internals of the C frontend; the
-generic types (`SourceFile`, `Line`, `Token`, `Node`, the `Unit` and `Facts` protocols) move to
-`sources/languages/model.py` (plan 20 §5.1, §9.1); token and node kinds become strings, the C enums `TokenKind` and
-`NodeKind` stay as `StrEnum`s with the same values (API-05). Makefiles get `MakeFrontend` with the `TEXT` layer only
-(SRC-09 unchanged). Nothing in sections 2 to 12 changes in substance (SRC-10).
+`sources/analysis/` keeps the lexer, parser, directives, unit and facts as the internals of the C frontend. The
+generic model is `sources/languages/model.py` (`Position` and the `Token`, `Node`, `Facts` protocols) and
+`sources/languages/frontend.py:Unit` (plan 20 §5.1, §9.1); the concrete `SourceFile` and `Line` stay in
+`sources/analysis/source.py`, which every frontend imports. Token and node kinds are strings, the C enums `TokenKind`
+and `NodeKind` stay as `StrEnum`s with the same values (API-05). Makefiles get `MakeFrontend` with the `TEXT` layer
+only (SRC-09 unchanged). Nothing in sections 2 to 12 changes in substance (SRC-10).
 
 ## 2. Requirements
 
@@ -54,27 +55,27 @@ generic types (`SourceFile`, `Line`, `Token`, `Node`, the `Unit` and `Facts` pro
 Layers are computed lazily, only up to the layer needed by the selected rules (`sources/enums.py:Layer`,
 `sources/engine/plan.py:ActivePlan`).
 
-| Layer        | Content                                                                                                        | Code                                             | Typical rules                                  |
-|--------------|----------------------------------------------------------------------------------------------------------------|--------------------------------------------------|------------------------------------------------|
-| `REPOSITORY` | Path, size, file kind, raw bytes, binary flag                                                                  | `sources/engine/scanner.py`, `sources/analysis/source.py` | file naming, forbidden files          |
-| `TEXT`       | Decoded text, BOM, physical lines with their end of line, visual columns                                       | `sources/analysis/source.py:SourceFile`          | line length, trailing spaces, final newline    |
-| `TOKENS`     | Lossless token stream, directives, macros, includes                                                            | `sources/analysis/lexer.py`, `directives.py`     | spacing, keywords, directives, include guards  |
-| `SYNTAX`     | Syntax tree with `ERROR` nodes, contexts, per-file facts (functions, prototypes, variables, typedefs, calls)    | `sources/analysis/parser.py`, `unit.py:CUnit`    | function length, nesting, braces, declarations |
-| `PROJECT`    | Cross-file indexes built from `FileFacts`: definitions, prototypes, calls, references, typedefs, macros, includes | `sources/analysis/project.py:ProjectContext`  | linkage, const-correctness, typedef resolution |
+| Layer        | Content                                                                                                           | Code                                                      | Typical rules                                  |
+|--------------|-------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|------------------------------------------------|
+| `REPOSITORY` | Path, size, file kind, raw bytes, binary flag                                                                     | `sources/engine/scanner.py`, `sources/analysis/source.py` | file naming, forbidden files                   |
+| `TEXT`       | Decoded text, BOM, physical lines with their end of line, visual columns                                          | `sources/analysis/source.py:SourceFile`                   | line length, trailing spaces, final newline    |
+| `TOKENS`     | Lossless token stream, directives, macros, includes                                                               | `sources/analysis/lexer.py`, `directives.py`              | spacing, keywords, directives, include guards  |
+| `SYNTAX`     | Syntax tree with `ERROR` nodes, contexts, per-file facts (functions, prototypes, variables, typedefs, calls)      | `sources/analysis/parser.py`, `unit.py:CUnit`             | function length, nesting, braces, declarations |
+| `PROJECT`    | Cross-file indexes built from `FileFacts`: definitions, prototypes, calls, references, typedefs, macros, includes | `sources/analysis/project.py:ProjectContext`              | linkage, const-correctness, typedef resolution |
 
 The model layer of the first draft (symbol facts) is part of `SYNTAX`: `sources/analysis/unit.py:build_unit` extracts
 the facts during the same walk that indexes the tree.
 
 ## 4. Options considered
 
-| Option                                                 | Layout fidelity      | Comments | Tolerates macros and errors | Needs headers or flags   | Install friction                    | Semantic power | Verdict                                                                                                 |
-|--------------------------------------------------------|----------------------|----------|-----------------------------|--------------------------|-------------------------------------|----------------|---------------------------------------------------------------------------------------------------------|
-| A. Regex or line-based only                            | poor structure       | partial  | yes                         | no                       | none                                | none           | Too fragile beyond line rules                                                                           |
-| B. Custom lossless lexer and hand-written parser       | excellent            | yes      | yes (error regions)         | no                       | none                                | medium         | Chosen (`SRC-01`)                                                                                       |
-| C. tree-sitter-c (Python bindings)                     | good (needs mapping) | yes      | yes (error nodes)           | no                       | native wheels per platform          | medium         | Rejected (`SRC-02`): native dependency, byte offsets, grammar drift                                     |
-| D. `pycparser`                                         | loses layout         | dropped  | rejects non-standard code   | needs preprocessed input | pure Python                         | medium         | Unsuitable (`R1`, `R2`, `R3`)                                                                           |
-| E. libclang or clang frontend                          | loses layout         | partial  | needs flags                 | yes                      | heavy native dependency             | high           | Unsuitable (`R3`, `R6`)                                                                                 |
-| F. External token-based tool (Vera++ style)            | good                 | yes      | yes                         | no                       | external binary                     | low            | Reference point only; the official Epitech checker is understood to be token-based (verify before citing) |
+| Option                                           | Layout fidelity      | Comments | Tolerates macros and errors | Needs headers or flags   | Install friction           | Semantic power | Verdict                                                                                                   |
+|--------------------------------------------------|----------------------|----------|-----------------------------|--------------------------|----------------------------|----------------|-----------------------------------------------------------------------------------------------------------|
+| A. Regex or line-based only                      | poor structure       | partial  | yes                         | no                       | none                       | none           | Too fragile beyond line rules                                                                             |
+| B. Custom lossless lexer and hand-written parser | excellent            | yes      | yes (error regions)         | no                       | none                       | medium         | Chosen (`SRC-01`)                                                                                         |
+| C. tree-sitter-c (Python bindings)               | good (needs mapping) | yes      | yes (error nodes)           | no                       | native wheels per platform | medium         | Rejected (`SRC-02`): native dependency, byte offsets, grammar drift                                       |
+| D. `pycparser`                                   | loses layout         | dropped  | rejects non-standard code   | needs preprocessed input | pure Python                | medium         | Unsuitable (`R1`, `R2`, `R3`)                                                                             |
+| E. libclang or clang frontend                    | loses layout         | partial  | needs flags                 | yes                      | heavy native dependency    | high           | Unsuitable (`R3`, `R6`)                                                                                   |
+| F. External token-based tool (Vera++ style)      | good                 | yes      | yes                         | no                       | external binary            | low            | Reference point only; the official Epitech checker is understood to be token-based (verify before citing) |
 
 The first draft recommended a hybrid (custom lexer plus tree-sitter-c behind a `SyntaxProvider` interface) behind a
 go/no-go spike S1 (wheels on every target, 200k LOC/min, local error nodes, macros, byte-to-code-point mapping,
@@ -100,17 +101,17 @@ every machine.
 
 ## 6. Reading sources
 
-| Concern         | Decision                                                                                                                                         | State                                     |
-|-----------------|--------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------|
-| Read mode       | Read bytes (`sources/engine/scanner.py:load_files`), remove a UTF-8 BOM (`has_bom` set), decode UTF-8                                           | implemented                               |
-| Invalid UTF-8   | Decode with `surrogateescape`; emit a `jccs/encoding` diagnostic; never crash (`SRC-05`)                                                         | implemented, severity fixed at `minor`    |
-| End of line     | Detect `\n`, `\r\n`, `\r` per line; line splitting uses them, never `str.splitlines` (which also splits on form feed)                            | implemented (`source.py:split_lines`)     |
-| Tabs            | Tabs are kept in tokens; the visual column is computed with a `tab_width` argument of the rule                                                   | implemented (`source.py:visual_width`)    |
-| Size            | Files above `max_file_size` (default 1 MiB, `[jccs]` config key) are listed but not loaded; `jccs/file-skipped` (`info`) (`SRC-07`)             | implemented                               |
-| Binary          | Files with a NUL byte get `binary` set and empty text                                                                                            | implemented, no diagnostic                |
-| Generated files | Skip files whose first lines match configurable "generated / do not edit" markers                                                                | not built                                 |
-| Symlinks        | Not followed; links are not files of the project (`SRC-08`)                                                                                      | implemented (`scanner.py`)                |
-| File kinds      | `.c`, `.h`, `.mk` by extension, `Makefile`, `makefile`, `GNUmakefile` by name, `other` for the rest (`source.py:detect_file_kind`); only `c` and `h` are lexed and parsed | implemented; no extra extensions by config |
+| Concern         | Decision                                                                                                                                                                  | State                                                                     |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
+| Read mode       | Read bytes (`sources/engine/scanner.py:load_files`), remove a UTF-8 BOM (`has_bom` set), decode UTF-8                                                                     | implemented                                                               |
+| Invalid UTF-8   | Decode with `surrogateescape`; emit a `jccs/encoding` diagnostic; never crash (`SRC-05`)                                                                                  | implemented, severity fixed at `minor`                                    |
+| End of line     | Detect `\n`, `\r\n`, `\r` per line; line splitting uses them, never `str.splitlines` (which also splits on form feed)                                                     | implemented (`source.py:split_lines`)                                     |
+| Tabs            | Tabs are kept in tokens; the visual column is computed with a `tab_width` argument of the rule                                                                            | implemented (`source.py:visual_width`)                                    |
+| Size            | Files above `max_file_size` (default 1 MiB, `[jccs]` config key) are listed but not loaded; `jccs/file-skipped` (`info`) (`SRC-07`)                                       | implemented                                                               |
+| Binary          | Files with a NUL byte get `binary` set and empty text                                                                                                                     | implemented, no diagnostic                                                |
+| Generated files | Skip files whose first lines match configurable "generated / do not edit" markers                                                                                         | not built                                                                 |
+| Symlinks        | Not followed; links are not files of the project (`SRC-08`)                                                                                                               | implemented (`scanner.py`)                                                |
+| File kinds      | `.c`, `.h`, `.mk` by extension, `Makefile`, `makefile`, `GNUmakefile` by name, `other` for the rest (`source.py:detect_file_kind`); only `c` and `h` are lexed and parsed | implemented; since 3.0.0 `[files]` maps other globs to a C kind (LANG-04) |
 
 ## 7. Positions
 
@@ -162,55 +163,55 @@ lines or nodes, so the result cache stores them (09-performance.md).
 
 ## 11. Interfaces
 
-| Symbol                                              | Role                                                                     |
-|-----------------------------------------------------|--------------------------------------------------------------------------|
-| `sources/analysis/source.py:build_source_file`      | Bytes to `SourceFile` (decoded text, lines, kind, flags); never fails    |
-| `sources/analysis/lexer.py:tokenize`                | Text to the lossless token stream                                        |
-| `sources/analysis/parser.py:parse_tokens`           | Tokens to the `TRANSLATION_UNIT` node and the `ERROR` nodes              |
-| `sources/analysis/unit.py:build_unit`               | One `CUnit`: tree, indexes, facts, contexts                              |
-| `sources/analysis/facts.py:extract_facts`           | `CUnit` to `FileFacts`                                                   |
-| `sources/analysis/project.py:build_project_context` | Contents (and cached facts) to `ProjectContext`                          |
-| `sources/analysis/project.py:ProjectContext.dependency_digest` | Hash of the cross-file facts a check on one file may read     |
+| Symbol                                                         | Role                                                                  |
+|----------------------------------------------------------------|-----------------------------------------------------------------------|
+| `sources/analysis/source.py:build_source_file`                 | Bytes to `SourceFile` (decoded text, lines, kind, flags); never fails |
+| `sources/analysis/lexer.py:tokenize`                           | Text to the lossless token stream                                     |
+| `sources/analysis/parser.py:parse_tokens`                      | Tokens to the `TRANSLATION_UNIT` node and the `ERROR` nodes           |
+| `sources/analysis/unit.py:build_unit`                          | One `CUnit`: tree, indexes, facts, contexts                           |
+| `sources/analysis/facts.py:extract_facts`                      | `CUnit` to `FileFacts`                                                |
+| `sources/analysis/project.py:build_project_context`            | Contents (and cached facts) to `ProjectContext`                       |
+| `sources/analysis/project.py:ProjectContext.dependency_digest` | Hash of the cross-file facts a check on one file may read             |
 
 Units are not cached or pickled; the cache keeps `FileFacts` and lexical typedef names, and a unit is built on first
 access (`sources/analysis/project.py:LazyUnits`).
 
 ## 12. Test corpus
 
-| Corpus        | Content                                                                                                                                                                                                                  | Purpose                                                  |
-|---------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------|
-| Clean         | Style-compliant projects                                                                                                                                                                                                 | No false positives                                       |
-| Violations    | One violation per rule, annotated                                                                                                                                                                                        | True positives (rule examples, 03-rule-system.md §6.5)   |
-| Hostile       | K&R definitions, GNU extensions, statement-like macros, `#include` inside functions, unterminated comments and strings, huge lines, deeply nested blocks, CRLF/CR/mixed end of line, BOM, UTF-8 identifiers, form feeds, empty files | Robustness                          |
-| Real-world    | Pinned open-source C projects (downloaded by script, not committed)                                                                                                                                                      | Regression and performance                               |
-| Student-style | Typical Epitech-style projects (`my_*` functions, `libmy`, Makefiles)                                                                                                                                                    | Target audience                                          |
+| Corpus        | Content                                                                                                                                                                                                                              | Purpose                                                |
+|---------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
+| Clean         | Style-compliant projects                                                                                                                                                                                                             | No false positives                                     |
+| Violations    | One violation per rule, annotated                                                                                                                                                                                                    | True positives (rule examples, 03-rule-system.md §6.5) |
+| Hostile       | K&R definitions, GNU extensions, statement-like macros, `#include` inside functions, unterminated comments and strings, huge lines, deeply nested blocks, CRLF/CR/mixed end of line, BOM, UTF-8 identifiers, form feeds, empty files | Robustness                                             |
+| Real-world    | Pinned open-source C projects (downloaded by script, not committed)                                                                                                                                                                  | Regression and performance                             |
+| Student-style | Typical Epitech-style projects (`my_*` functions, `libmy`, Makefiles)                                                                                                                                                                | Target audience                                        |
 
 Differential testing against the official Epitech checker is described in 10-integrations.md and
 11-testing-and-quality-assurance.md.
 
 ## 13. Risks
 
-| Risk                                                     | Impact                       | Mitigation                                                                   |
-|----------------------------------------------------------|------------------------------|------------------------------------------------------------------------------|
-| Hand-written parser misreads unusual but valid C         | False positives              | Error recovery per region; hostile corpus; prefer dropping a check to guessing |
-| Unknown typedefs from unseen headers                     | Declarations parsed as expressions | Project-wide typedef names, standard names, `_t` suffix                 |
-| Column mapping bugs on multibyte text                    | Wrong locations, wrong fixes | Offsets in code points; tests with multibyte input                           |
-| Pure-Python lexer and parser too slow                    | Misses 09-performance.md budgets | Master-regex lexer; result cache since 2.1.0; measure before optimising  |
+| Risk                                             | Impact                             | Mitigation                                                                     |
+|--------------------------------------------------|------------------------------------|--------------------------------------------------------------------------------|
+| Hand-written parser misreads unusual but valid C | False positives                    | Error recovery per region; hostile corpus; prefer dropping a check to guessing |
+| Unknown typedefs from unseen headers             | Declarations parsed as expressions | Project-wide typedef names, standard names, `_t` suffix                        |
+| Column mapping bugs on multibyte text            | Wrong locations, wrong fixes       | Offsets in code points; tests with multibyte input                             |
+| Pure-Python lexer and parser too slow            | Misses 09-performance.md budgets   | Master-regex lexer; result cache since 2.1.0; measure before optimising        |
 
 ## 14. Decisions
 
-| ID       | Topic              | Decision                                                                                                                                     | Status      |
-|----------|--------------------|----------------------------------------------------------------------------------------------------------------------------------------------|-------------|
-| `SRC-01` | Parsing strategy   | Hand-written lossless lexer and hand-written error-tolerant recursive-descent parser                                                         | implemented |
-| `SRC-02` | tree-sitter        | Not used and not a dependency; the hybrid design and spike S1 are dropped                                                                    | rejected    |
-| `SRC-03` | Preprocessor       | Analyse as written; no expansion, every conditional branch parsed                                                                            | implemented |
-| `SRC-04` | Column semantics   | Code points publicly; visual column as a separate metric with `tab_width`                                                                    | implemented |
-| `SRC-05` | Encoding policy    | Tolerant decoding with `surrogateescape` and a `jccs/encoding` diagnostic                                                                    | implemented |
-| `SRC-06` | Layer computation  | Lazy, up to the highest layer of the selected rules; units built on first access                                                             | implemented |
-| `SRC-07` | File size cap      | 1 MiB default, `max_file_size` config key; skipped files reported as `jccs/file-skipped`                                                     | implemented |
-| `SRC-08` | Symlinks           | Not followed                                                                                                                                 | implemented |
-| `SRC-09` | Makefiles          | Text only: Makefiles are never lexed or parsed; rules C-G1 and C-F3 read their text                                                          | implemented |
-| `SRC-10` | C frontend (3.0.0) | This analysis is the C frontend behind `LanguageFrontend`; generic types move to `sources/languages/model.py`; behaviour unchanged (LANG-10) | accepted    |
+| ID       | Topic              | Decision                                                                                                                                                | Status      |
+|----------|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `SRC-01` | Parsing strategy   | Hand-written lossless lexer and hand-written error-tolerant recursive-descent parser                                                                    | implemented |
+| `SRC-02` | tree-sitter        | Not used and not a dependency; the hybrid design and spike S1 are dropped                                                                               | rejected    |
+| `SRC-03` | Preprocessor       | Analyse as written; no expansion, every conditional branch parsed                                                                                       | implemented |
+| `SRC-04` | Column semantics   | Code points publicly; visual column as a separate metric with `tab_width`                                                                               | implemented |
+| `SRC-05` | Encoding policy    | Tolerant decoding with `surrogateescape` and a `jccs/encoding` diagnostic                                                                               | implemented |
+| `SRC-06` | Layer computation  | Lazy, up to the highest layer of the selected rules; units built on first access                                                                        | implemented |
+| `SRC-07` | File size cap      | 1 MiB default, `max_file_size` config key; skipped files reported as `jccs/file-skipped`                                                                | implemented |
+| `SRC-08` | Symlinks           | Not followed                                                                                                                                            | implemented |
+| `SRC-09` | Makefiles          | Text only: Makefiles are never lexed or parsed; rules C-G1, C-F3 and (3.4.0) C-G6 read their text                                                       | implemented |
+| `SRC-10` | C frontend (3.0.0) | This analysis is the C frontend behind `LanguageFrontend`; the generic model (protocols) is `sources/languages/model.py`; behaviour unchanged (LANG-10) | implemented |
 
 ## 15. Invariants and limits
 
@@ -219,8 +220,9 @@ INVARIANT: tokenising is lossless; token texts rebuild the decoded text (`JT_ANA
 INVARIANT: no function of `sources/analysis/` raises on file content; bad input becomes flags, tokens or `ERROR`
 nodes (`devs/docs/sources/analysis.md`).
 INVARIANT: offsets and columns count code points of the decoded text, not bytes.
-INVARIANT: `sources/analysis/` imports only `sources/enums.py` and the standard library, and never reads the disk.
-           3.0.0: it MAY also import the leaf module `sources/languages/model.py` (SRC-10).
+LIMIT:     `sources/analysis/` reads no file, but imports more than `sources/enums.py` and the standard library:
+           `sources/constants.py`, `sources/errors/config.py`, `sources/errors/control.py`,
+           `sources/languages/kinds.py`, and `sources/languages/registry.py` inside `build_project_context`.
 INVARIANT: a context built from cached facts gives the same diagnostics as one built by parsing every file
 (`JT_facts_only_context_diagnostics`).
 LIMIT:     no preprocessing: macros are not expanded, conditionals are not evaluated, includes are not read.
@@ -228,8 +230,8 @@ LIMIT:     a typedef from an unseen header is unknown unless it ends in `_t` or 
 using it MAY parse as expressions.
 LIMIT:     `jccs/encoding` has the fixed severity `minor`; it is not configurable (`sources/engine/runner.py`).
 LIMIT:     a binary file (NUL byte) gets empty text and no diagnostic of its own.
-LIMIT:     only `.c` and `.h` files get a `CUnit`; other C extensions cannot be added by config. 3.0.0: `[files]`
-           maps other globs to a C kind (`*.inl = c:header`, LANG-04).
+LIMIT:     only files of the C kinds `c` and `h` get a `CUnit`; another extension becomes a C file only through
+           `[files]` (`*.inl = c:header`, since 3.0.0, LANG-04).
 TODO:      skip generated files by configurable markers (05-configuration-system.md).
 TODO:      assemble the hostile, clean, real-world and student-style corpora (11-testing-and-quality-assurance.md).
 TODO:      property tests of column mapping on random Unicode input (11-testing-and-quality-assurance.md).

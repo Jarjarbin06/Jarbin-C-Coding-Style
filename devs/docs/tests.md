@@ -1,11 +1,11 @@
 # tests
 
 Code:    tests/, sources/subcommands/test/, sources/addons/testing.py, addons/jccs-sample/tests/, Makefile
-Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md, devs/plans/08-output-and-reporting.md,
-         devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md, devs/plans/19-public-api.md,
-         devs/plans/21-extension-registries.md, devs/plans/18-addon-system.md
-Checked: 2026-12-16
+Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and-shell.md,
+         devs/plans/15-explanations.md, devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md,
+         devs/plans/08-output-and-reporting.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
+         devs/plans/19-public-api.md, devs/plans/21-extension-registries.md, devs/plans/18-addon-system.md
+Checked: 2026-12-17
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -27,16 +27,16 @@ is not part of `tests/`.
 
 ## 2. Running
 
-| Command                                                   | Runs                                                                             |
-|-----------------------------------------------------------|----------------------------------------------------------------------------------|
-| `make tests`                                              | `uv run python -m tests`: every group, JarTest display                           |
-| `make tests-addons`                                       | The suite of every official addon (§11), each in its own process                 |
-| `uv run python -m tests.JT.ADDONS.JT_ADDONS_JCCS_Install` | Opt-in: the sample wheel built with `uv` and installed next to JCCS (§5.11)      |
-| `make tests-doctor-install`                               | Opt-in: `jccs doctor` on each install method, offline (§5.12)                    |
-| `uv run python -m tests.JT.JT_ENGINE`                     | One area and its groups                                                          |
-| `uv run python -m tests.JT.ENGINE.JT_ENGINE_JCCS_Runner`  | One group                                                                        |
-| `bin/jccs test --filter jartest/ENGINE`                   | Same tests through the JCCS runner (filter, seed, ...)                           |
-| `bin/jccs test --list --filter jartest`                   | IDs of every JarTest test, without running them                                  |
+| Command                                                   | Runs                                                                        |
+|-----------------------------------------------------------|-----------------------------------------------------------------------------|
+| `make tests`                                              | `uv run python -m tests`: every JCCS group, JarTest display; no addon suite |
+| `make tests-addons`                                       | The suite of every official addon (§11), each in its own process            |
+| `uv run python -m tests.JT.ADDONS.JT_ADDONS_JCCS_Install` | Opt-in: the sample wheel built with `uv` and installed next to JCCS (§5.11) |
+| `make tests-doctor-install`                               | Opt-in: `jccs doctor` on each install method, offline (§5.12)               |
+| `uv run python -m tests.JT.JT_ENGINE`                     | One area and its groups                                                     |
+| `uv run python -m tests.JT.ENGINE.JT_ENGINE_JCCS_Runner`  | One group                                                                   |
+| `bin/jccs test --filter jartest/ENGINE`                   | Same tests through the JCCS runner (filter, seed, ...)                      |
+| `bin/jccs test --list --filter jartest`                   | IDs of every JarTest test, without running them                             |
 
 Every module of `tests/` is runnable on its own: run from the repository root, with `-m`.
 
@@ -138,13 +138,13 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.2 JT_ANALYSIS
 
-| Group        | Tests                                                                                                                                                                                                                                                                                                  |
-|--------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Source`     | File kinds, line splitting and ends of line (fast path equal to the general one), decoding, visual columns                                                                                                                                                                                             |
-| `Lexer`      | Lossless tokenisation, positions, directives, comments, strings, splices                                                                                                                                                                                                                               |
-| `Parser`     | Syntax tree: functions, declarations, statements, records, error recovery                                                                                                                                                                                                                              |
-| `Project`    | `build_project_context`: files, cross-file typedef names, indexes; `release` of a C or language unit (built again, failure kept)                                                                                                                                                                       |
-| `Facts`      | `FileFacts` JSON round trip, lexical names, lazy units, dependency digest, facts-only context gives the same diagnostics                                                                                                                                                                               |
+| Group        | Tests                                                                                                                                                                                                                                                                                                                                                                                                                          |
+|--------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Source`     | File kinds, line splitting and ends of line (fast path equal to the general one), decoding, visual columns                                                                                                                                                                                                                                                                                                                     |
+| `Lexer`      | Lossless tokenisation, positions, directives, comments, strings, splices                                                                                                                                                                                                                                                                                                                                                       |
+| `Parser`     | Syntax tree: functions, declarations, statements, records, error recovery                                                                                                                                                                                                                                                                                                                                                      |
+| `Project`    | `build_project_context`: files, cross-file typedef names, indexes; `release` of a C or language unit (built again, failure kept)                                                                                                                                                                                                                                                                                               |
+| `Facts`      | `FileFacts` JSON round trip, lexical names, lazy units, dependency digest, facts-only context gives the same diagnostics                                                                                                                                                                                                                                                                                                       |
 | `Directives` | `jccs:` directive grammar, case and spacing, reasons, malformed and prose comments, strings never read, line comment segments, block continuation lines, pre-scan, Make text fallback, scopes (next line skips blank and comment lines, multi-line tokens, blocks pair and nest, ignore-file position), native separator as a regex, native name list wrapped over a block comment, pre-scan skips files that only name `jccs` |
 
 ### 5.3 JT_RULES
@@ -314,9 +314,9 @@ test fixer that renames a name in every file (`RenameEverywhere`) bound to a cus
 (`Edit.path`, `split_edits`, `Fix.paths`), `JT_multi_file_accepted` (both files, one diff, idempotence, a safe-only
 run), `JT_multi_file_rejected_by_one_file` (a parse error, a new finding, a failing proof or an edit out of reach in
 one file rejects the whole fix), `JT_multi_file_project_scope` (rules of project scope counted with every file
-replaced), `JT_multi_file_conflicts`, `JT_multi_file_journal_and_rollback`, `JT_multi_file_atomic_rollback` (fix groups of the
-manifest restored whole or kept whole, a failed write, a version 1 manifest) and `JT_multi_file_interactive` (`check
--i` and the fix session of `jccs ui`).
+replaced), `JT_multi_file_conflicts`, `JT_multi_file_journal_and_rollback`, `JT_multi_file_atomic_rollback` (fix groups
+of the manifest restored whole or kept whole, a failed write, a version 1 manifest) and `JT_multi_file_interactive`
+(`check -i` and the fix session of `jccs ui`).
 
 `tests/JT/FIXERS/JT_FIXERS_JCCS_Case.py` (`JTT_JCCS_FIXERS_Case`): `JT_case_split_words`, `JT_case_convert_styles`,
 `JT_case_affixes`, `JT_case_refusals`, `JT_case_round_trips` (every lossless style to every other and back) and
@@ -365,7 +365,7 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 | Group                 | Tests                                                                                                                                                                                                                                                                                          |
 |-----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `Entry`               | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                                                                                                                        |
-| `Check`               | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, limits outputs, logs, result cache (keys, flags, directory, `--paths`, runs, after `--fix`), long-run warning, progress line, a non-UTF-8 file (JSON, cache, text)                                                                    |
+| `Check`               | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, limits outputs, logs, result cache (keys, flags, directory, `--paths`, runs, after `--fix`), long-run warning, progress line, a non-UTF-8 file (JSON, cache, text)                              |
 | `Rule`                | `jccs rule`: INI editor, skeleton, every action                                                                                                                                                                                                                                                |
 | `Completion`          | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; preset names; `explain` codes; `--on-change` command names; addon names, rules, categories and rulesets; zsh also inside compinit (`zsh/zpty`)                                   |
 | `Formats`             | Report formats, `--report`, fingerprints (single pass against a direct computation), GitHub selection under `--ci`                                                                                                                                                                             |
@@ -379,10 +379,10 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 | `Explain`             | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, SARIF, html, config key, refusal                                                                                                                     |
 | `Stats`               | `jccs stats`: density, wording, Next block, check snapshot (kept, forgotten), no analysis, `--by`, `--top`, `--all-rows`, `--json`, `--graph`, `--fail-on`, `--min-severity`, `-r`, refusals                                                                                                   |
 | `Score`               | `jccs score`: badge (deterministic SVG, grade colour, text widths), shields object, text equals the recorded score, trend, no analysis, `--json`, `--badge`, `--strict`, `--fail-under`, refusals                                                                                              |
-| `Doctor`              | `jccs doctor`: read-only report, completion decision table, `--fix` (terminal, `-y`, repairs, log), project checks, refusals, launchers on a fake `PATH`, pipx link                                                                                                                                                                 |
+| `Doctor`              | `jccs doctor`: read-only report, completion decision table, `--fix` (terminal, `-y`, repairs, log), project checks, refusals, launchers on a fake `PATH`, pipx link                                                                                                                            |
 | `Init`                | `jccs init`: creation and idempotence, dry run, presets and existing configuration, git hook, pre-commit entry, completion and prompt, wizard                                                                                                                                                  |
 | `Watch`               | `jccs watch`: first run and quit, refusals and start errors, `[watch]` precedence, session runs (new/fixed, error run, reports, hook), poller and loop with fakes, notifications                                                                                                               |
-| `Ui`                  | `jccs ui` start-up: no TTY, `TERM=dumb`, bad PATH, `--screen` without project, unknown flag and theme, Textual missing (exit `4` and hint, the interpreter named, unknown installer), lazy import, `install_command`                                                                                                                     |
+| `Ui`                  | `jccs ui` start-up: no TTY, `TERM=dumb`, bad PATH, `--screen` without project, unknown flag and theme, Textual missing (exit `4` and hint, the interpreter named, unknown installer), lazy import, `install_command`                                                                           |
 | `Display`             | `check --group-by` layouts and `[jccs] group_by`, `--top` and its refusals (K20, K21, K30), `--since-last` (text, JSON, K22), `--fix --interactive` with a fake terminal (answers, journal, K16, K17, K19)                                                                                     |
 | `Clean`               | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals, alone only), `--restore` (by name, by key, ambiguous), backup retention                                                                                                |
 | `Docs`                | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                                                                                                                               |
@@ -491,13 +491,14 @@ findings and `New: N  Fixed: M`, JSON `summary.since_last`, exit code unchanged,
 (`?`, `n`, `a`, `q` and end of input through a `TerminalStream` whose `isatty` is true, accepted fixes journaled;
 K16, K17, K19).
 `JT_completion_commands` (`JT_APPLICATION_JCCS_Completion.py`) checks that `watch --on-change` completes command
-names in bash (`compgen -c`), zsh (`_cmdstring`) and fish (`__fish_complete_command`). `JT_completion_watch_groups` checks that zsh offers
-the flags `watch` shares with `check` in their own `check options` group, after the flags of `watch`, the global flags
-last in the `global` group, and that `check` has only its own and the global groups. `JT_completion_zsh_compsys` checks
-the `-- options --` and `-- global options --` headers of `jccs init --` in a real zsh. `JT_completion_every_flag`
-checks, in the three shells, that every command offers all its flags and only them, and every fixed choice.
-`JT_completion_custom_rules` checks that the custom rules of the project are offered live (`project:`, a custom code
-prefix, `[paths] rules_dir`, from a sub-folder) and never for an empty word, a built-in prefix or outside a project.
+names in bash (`compgen -c`), zsh (`_cmdstring`) and fish (`__fish_complete_command`). `JT_completion_watch_groups`
+checks that zsh offers the flags `watch` shares with `check` in their own `check options` group, after the flags of
+`watch`, the global flags last in the `global` group, and that `check` has only its own and the global groups.
+`JT_completion_zsh_compsys` checks the `-- options --` and `-- global options --` headers of `jccs init --` in a real
+zsh. `JT_completion_every_flag` checks, in the three shells, that every command offers all its flags and only them, and
+every fixed choice. `JT_completion_custom_rules` checks that the custom rules of the project are offered live
+(`project:`, a custom code prefix, `[paths] rules_dir`, from a sub-folder) and never for an empty word, a built-in
+prefix or outside a project.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Init.py` (`JTT_JCCS_APPLICATION_Init`) has `JT_init_creates_and_is_idempotent`
 (steps, next steps, a second run keeps everything, `--dry-run` writes nothing), `JT_init_presets_and_existing_config`
@@ -527,27 +528,31 @@ object, so a new group needs no aggregator change. Without Textual (`TEXTUAL_PRE
 `TEXTUAL_FREE_GROUPS` run (`Keymap`, `JobsModel`, `ConsoleRunner`, `Coverage`) and `JT_ui_group_skipped` says so.
 Textual is in the `dev` dependency group, so `make tests` runs every group.
 
-| Group           | Tests                                                                                                     |
-|-----------------|-----------------------------------------------------------------------------------------------------------|
-| `Keymap`        | `sources/ui/keymap.py`: no conflict, overrides, a digit per tab, key display, `[ui] keys` parsing         |
-| `JobsModel`     | `sources/ui/jobs.py`: states of exit codes, lock groups, free limit, cancel rules, keys, output, input, check progress |
-| `ConsoleRunner` | `sources/ui/console/runner.py`: `ui` refused, leading `jccs`, groups, child commands, completion, history |
-| `Coverage`      | `sources/ui/controls.py`: every flag of every command has a control or is console-only (ui/00 gate)       |
+| Group           | Tests                                                                                                                                                                                                                                 |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Keymap`        | `sources/ui/keymap.py`: no conflict, overrides, a digit per tab, key display, `[ui] keys` parsing                                                                                                                                     |
+| `JobsModel`     | `sources/ui/jobs.py`: states of exit codes, lock groups, free limit, cancel rules, keys, output, input, check progress                                                                                                                |
+| `ConsoleRunner` | `sources/ui/console/runner.py`: `ui` refused, leading `jccs`, groups, child commands, completion, history                                                                                                                             |
+| `Coverage`      | `sources/ui/controls.py`: every flag of every command has a control or is console-only (ui/00 gate)                                                                                                                                   |
 | `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console (a line right after a command ended), state file, invalid config, size, check workers (forkserver start, serial fallback toast, no `os.fork` from a job thread) |
-| `Check`         | Run settings and their argv, Run panel, presets, persistence, Overview tiles and banners, long-run toast  |
-| `Findings`      | Filters, sort, groups, marks, summary, File screen, export dialog and parity with `--report`              |
-| `Fixes`         | Fix session decisions, apply, journals, rollback, diff views, Fix all                                     |
-| `Writes`        | Write invariants of plan 17 §9: journal, confirmation, hash guard, lock groups, reported results          |
-| `Live`          | Live stepper, back-off, notifications, hook, exports, session fields, parity with `jccs watch`            |
-| `Rules`         | Change set, validation equal to `rule --set`, save parity and conflicts, custom rules, JSON copies        |
-| `Explain`       | Explain viewer and browser equal to `jccs explain`, example modes, disable through the diff               |
-| `Insights`      | History, stats and score payloads equal to the commands, store states, forget, record a full check        |
-| `Project`       | Projects tab, init wizard equal to `jccs init`, configuration drafts and saves, maintenance, paths        |
-| `System`        | Doctor, update (fake network, child install, restart), self-test, info, shell, logs                       |
-| `Parity`        | Same files and outputs as the command line for check, fix all, rule toggle, init, export, forget, console |
-| `Addons`        | Project > Addons (list, check, test, export, enable, disable, settings, machine disable), `addons off`, addon rules, Language Select, E135 to E140, presets |
-| `Suppressed`    | Plan 25 in the UI: `ReportModel.suppressed`, since-last `suppressed` and banner, Findings toggle `u` and `suppressed <n>` tile, `directive:` detail line, no mark on a suppressed row, `jccs ui --no-suppressions` |
-| `Visual`        | Text snapshots of every tab, overlay and modal at 80x24 and 160x50 in `tests/JT/UI/snapshots/`            |
+| `Check`         | Run settings and their argv, Run panel, presets, persistence, Overview tiles and banners, long-run toast                                                                                                                              |
+| `Findings`      | Filters, sort, groups, marks, summary, File screen, export dialog and parity with `--report`                                                                                                                                          |
+| `Fixes`         | Fix session decisions, apply, journals, rollback, diff views, Fix all                                                                                                                                                                 |
+| `Writes`        | Write invariants of plan 17 §9: journal, confirmation, hash guard, lock groups, reported results                                                                                                                                      |
+| `Live`          | Live stepper, back-off, notifications, hook, exports, session fields, parity with `jccs watch`                                                                                                                                        |
+| `Rules`         | Change set, validation equal to `rule --set`, save parity and conflicts, custom rules, JSON copies                                                                                                                                    |
+| `Explain`       | Explain viewer and browser equal to `jccs explain`, example modes, disable through the diff                                                                                                                                           |
+| `Insights`      | History, stats and score payloads equal to the commands, store states, forget, record a full check                                                                                                                                    |
+| `Project`       | Projects tab, init wizard equal to `jccs init`, configuration drafts and saves, maintenance, paths                                                                                                                                    |
+| `System`        | Doctor, update (fake network, child install, restart), self-test, info, shell, logs                                                                                                                                                   |
+| `Parity`        | Same files and outputs as the command line for check, fix all, rule toggle, init, export, forget, console                                                                                                                             |
+| `Addons`        | Project > Addons (list, check, test, export, enable, disable, settings, machine disable), `addons off`, addon rules, Language Select, E135 to E140, presets                                                                           |
+| `Suppressed`    | Plan 25 in the UI: `ReportModel.suppressed`, since-last `suppressed` and banner, Findings toggle `u` and `suppressed <n>` tile, `directive:` detail line, no mark on a suppressed row, `jccs ui --no-suppressions`                    |
+| `Accessibility` | Monochrome states as text, visible focus on every tab, a key for every mouse action, keyboard-only tour, ASCII symbol set (ui/11 §7.4)                                                                                                |
+| `Cases`         | Common cases of `devs/plans/ui/10-common-cases.md` (UIQ-10): start-up variants, concurrent checks and cancels, Ctrl+C, resize with a modal, crash log, JCCS 2 configuration, addon crash banner; every case ID covered                |
+| `Clipboard`     | `sources/ui/clipboard.py`: native tools by session, `native_copy` fallbacks; `JccsApp.copy_to_clipboard` (native, then OSC 52)                                                                                                        |
+| `EndToEnd`      | Real engine (UIQ-12): verdict equal to `jccs check`, fix journal and `check --rollback`, live run after a change, `:test --list` child                                                                                                |
+| `Visual`        | Text snapshots of every tab, overlay and modal at 80x24 and 160x50 in `tests/JT/UI/snapshots/`                                                                                                                                        |
 
 Helpers (no tests), in `tests/JT/UI/`:
 
@@ -641,14 +646,14 @@ Aggregator `tests/JT/JT_API.py` (`JTT_JCCS_API`), registered in `tests/__main__.
 
 Aggregator `tests/JT/JT_ADDONS.py` (`JTT_JCCS_ADDONS`), registered in `tests/__main__.py` after `JT_API` (plan 18).
 
-| Group                | Tests                                                                                                                                                                                                                                                                                                 |
-|----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Versions`           | `version_parse`, `version_refusals`, `version_order`, `specifier_contains`, `requirement_parse`, `requirement_accepts`, `requirement_refusals`                                                                                                                                                        |
-| `Discovery`          | `discovery_constants`, `discovery_entry_points`, `discovery_distribution_names`, `discovery_disable_variable`, `discovery_path_addon`, `discovery_path_refusals`, `discovery_path_shadows_installed`                                                                                                  |
-| `Loader`             | `loader_parse_requirements`, `loader_enable`, `loader_version_mismatch`, `loader_requires`, `loader_requires_refusals`, `loader_api_mismatch`, `loader_invalid_manifests`, `loader_disabled`, `loader_statuses`                                                                                       |
-| `AddonSet`           | `set_empty`, `set_fake_addon`, `set_qualified_registries`, `set_kind_conflicts`, `set_broken_references`, `set_resolve_reference`                                                                                                                                                                     |
-| `Config`             | `config_defaults`, `config_languages`, `config_addons_enable`, `config_addon_section`, `config_rulesets`, `config_files`, `config_global_disable`, `config_addon_validation`                                                                                                                          |
-| `Fixtures`           | `official_addons`, `fixture_addons`, `fixture_addon_set`, `manifest_candidate`, `sample_examples` (every sample example, and a broken copy)                                                                                                                                                           |
+| Group                | Tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+|----------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Versions`           | `version_parse`, `version_refusals`, `version_order`, `specifier_contains`, `requirement_parse`, `requirement_accepts`, `requirement_refusals`                                                                                                                                                                                                                                                                                                                              |
+| `Discovery`          | `discovery_constants`, `discovery_entry_points`, `discovery_distribution_names`, `discovery_disable_variable`, `discovery_path_addon`, `discovery_path_refusals`, `discovery_path_shadows_installed`                                                                                                                                                                                                                                                                        |
+| `Loader`             | `loader_parse_requirements`, `loader_enable`, `loader_version_mismatch`, `loader_requires`, `loader_requires_refusals`, `loader_api_mismatch`, `loader_invalid_manifests`, `loader_disabled`, `loader_statuses`                                                                                                                                                                                                                                                             |
+| `AddonSet`           | `set_empty`, `set_fake_addon`, `set_qualified_registries`, `set_kind_conflicts`, `set_broken_references`, `set_resolve_reference`                                                                                                                                                                                                                                                                                                                                           |
+| `Config`             | `config_defaults`, `config_languages`, `config_addons_enable`, `config_addon_section`, `config_rulesets`, `config_files`, `config_global_disable`, `config_addon_validation`                                                                                                                                                                                                                                                                                                |
+| `Fixtures`           | `official_addons`, `fixture_addons`, `fixture_addon_set`, `manifest_candidate`, `sample_examples` (every sample example, and a broken copy)                                                                                                                                                                                                                                                                                                                                 |
 | `NativeSuppressions` | Native forms of a test tool on the demo addon: line and next-line forms through the `names` table, the JCCS form in an addon language, foreign names silent, bare forms ignored, `native = none`, unknown tool (exit 3), `require-reason`; declaration refusals of `NativeSuppression` (separator that matches nothing or does not compile, examples) and `Language`; header forms; the `jccs addons --test` cases of `NativeExample` (pass, other codes, shadowed, unread) |
 
 `tests/JT/ADDONS/sandbox.py` holds no test. `addon_sandbox()` is a context manager that yields an `AddonSandbox`, a
@@ -988,13 +993,13 @@ folder:
 PYTHONPATH=<repo>/addons/jccs-<name> JCCS_ADDON_PATH=<repo>/addons/jccs-<name> uv run --project <repo> python -m tests
 ```
 
-Every suite runs even when one fails; the target fails when any suite fails (ADD-21). `make tests` runs it after the
-JCCS suite.
+Every suite runs even when one fails; the target fails when any suite fails (ADD-21). `make tests` does not run it:
+the addon suites run with `make tests-addons` only.
 
-| Suite of `jccs-sample` | Groups                                                                                                 |
-|------------------------|--------------------------------------------------------------------------------------------------------|
-| `JTT_SAMPLE_CONTRACT`  | `jccs_api.testing.addon_contract_suite(ADDON, SAMPLES)`: manifest, rules, primitives, fixers, frontend |
-| `JTT_SAMPLE_UNITS`     | `Frontend` (tokenizer, statements, frontend, verifier), `Parts` (manifest, primitives, error, cases)   |
+| Suite of `jccs-sample` | Groups                                                                                                          |
+|------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `JTT_SAMPLE_CONTRACT`  | `jccs_api.testing.addon_contract_suite(ADDON, SAMPLES)`: manifest, rules, primitives, fixers, frontend          |
+| `JTT_SAMPLE_UNITS`     | `Frontend` (tokenizer, statements, frontend, verifier), `Parts` (manifest, primitives, error, cases)            |
 | `JTT_SAMPLE_RUNS`      | `Check`: `run_check` (default set, `languages`, vanilla primitives, strict set and `max_statements`), `run_fix` |
 
 INVARIANT: an addon suite never imports `sources` (it is the suite an external addon would have).

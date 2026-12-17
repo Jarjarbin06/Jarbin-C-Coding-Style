@@ -11,6 +11,7 @@ from collections import Counter
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
+from jccs_cpp.constants import FUNCTION_DECLARATION_KINDS
 from jccs_cpp.fixers.common import ProvenFixer, analysed, diagnostic_position, innermost, is_header, token_delta
 from jccs_cpp.fixers.declarations import clean_range
 from jccs_cpp.fixers.renames import named_elsewhere
@@ -44,9 +45,6 @@ PUBLIC_LABEL: str = "public:"
 
 # Fields of a member function that make its class polymorphic.
 VIRTUAL_FIELDS: tuple[str, ...] = ("virtual", "override", "final", "pure")
-
-# Function node kinds of class members.
-FUNCTION_KINDS: tuple[str, ...] = ("function_definition", "function_declaration")
 
 # Expression node kinds the right side of an assignment `cpp:member_initializer_list` moves may hold.
 MOVABLE_EXPRESSION_KINDS: frozenset[str] = frozenset({"identifier", "number", "string", "char", "binary", "unary", "conditional"})
@@ -637,14 +635,14 @@ class VirtualDestructor(ProvenFixer):
         """
         unit: CppUnit = analysed(context)
         line, column = diagnostic_position(context)
-        node: CppNode | None = innermost(unit, FUNCTION_KINDS, line, column)
+        node: CppNode | None = innermost(unit, FUNCTION_DECLARATION_KINDS, line, column)
         owner: CppNode | None = class_of(node) if node is not None else None
         if node is None or owner is None or node.first is None or node.last is None or node.fields.get("role") != "destructor":
             return ()
         if any(node.fields.get(item) for item in ("virtual", "override", "final", "delete")):
             return ()
         access: str = str(node.fields.get("access") or ("private" if owner.fields.get("key") == "class" else "public"))
-        members: list[CppNode] = [member for member in member_nodes(owner) if member.kind in FUNCTION_KINDS]
+        members: list[CppNode] = [member for member in member_nodes(owner) if member.kind in FUNCTION_DECLARATION_KINDS]
         if access != "public" or not any(member.fields.get(item) for member in members for item in VIRTUAL_FIELDS):
             return ()
         if node.first.value == "[" or not clean_range(unit, node.first, node.last, comments=True):

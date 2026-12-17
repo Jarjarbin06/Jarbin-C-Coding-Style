@@ -11,15 +11,14 @@ from sources.analysis.source import Line, visual_width
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, FunctionInfo
-from sources.constants import CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS
+from sources.constants import COMMENT_DELIMITERS, CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS, DEFINED_PATTERN, MAKE_CONTINUATION
 from sources.diagnostics.model import Location
 from sources.enums import TokenKind
 from sources.fixers.base import Fixer, leading_whitespace, token_at
 from sources.fixers.conflicts import apply_edits
 from sources.fixers.model import Edit, FixContext
 from sources.fixers.statements import move_lines, removal_drop
-from sources.fixers.verify import MAKE_CONTINUATION, comments_only, make_comments_only, token_permutation
-from sources.rules.primitives.comments import COMMENT_DELIMITERS, DEFINED_PATTERN
+from sources.fixers.verify import comments_only, make_comments_only, token_permutation
 from sources.rules.primitives.layout import starts_line
 
 

@@ -2,7 +2,7 @@ from sources.analysis.source import Line
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
-from sources.constants import BLOCK_OWNERS, BREAK_KINDS, DECLARATION_KINDS, RECORD_KINDS
+from sources.constants import BLOCK_OWNERS, BREAK_KINDS, CONTROL_KINDS, DECLARATION_KINDS, RECORD_KINDS
 from sources.enums import NodeKind, TokenKind
 from sources.fixers.base import (
     Fixer,
@@ -27,9 +27,6 @@ SEPARATOR_CLASSES: frozenset[str] = frozenset({"separator", "tab_separator"})
 
 # Statements after which a second statement on the same line is not split (`case 1: a; break;`, `out: a; b;`).
 LABEL_KINDS: frozenset[NodeKind] = frozenset({NodeKind.CASE_STATEMENT, NodeKind.LABELED_STATEMENT})
-
-# Control statements whose body `split_statements` moves to its own line (`condition_and_statement`).
-HEADER_KINDS: frozenset[NodeKind] = frozenset({NodeKind.IF_STATEMENT, NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT, NodeKind.SWITCH_STATEMENT})
 
 # Node field of the checks whose statement is on the line of a control header (`pattern.fields`), and the check ID
 # used when the parameters do not tell (C-L1, CLINUX-L2).
@@ -697,7 +694,7 @@ class SplitStatements(Fixer):
         for node in unit.tree.walk():
             if node.line != location.line or node.column != location.column or node.first is None:
                 continue
-            if header and node.kind in HEADER_KINDS:
+            if header and node.kind in CONTROL_KINDS:
                 return self._header(unit, context, node)
             if not header and node.parent is not None and node.parent.kind is NodeKind.COMPOUND_STATEMENT:
                 return self._several(unit, context, node)

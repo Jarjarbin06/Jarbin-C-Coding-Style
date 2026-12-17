@@ -11,7 +11,7 @@ from sources.enums import AddonSource
 SOURCES_DIRECTORY: Path = Path(__file__).resolve().parent.parent
 
 # Directory names never hashed (byte-code caches change without any change of behaviour).
-IGNORED_DIRECTORIES: frozenset[str] = frozenset({"__pycache__"})
+CACHE_IGNORED_DIRECTORIES: frozenset[str] = frozenset({"__pycache__"})
 
 # File suffixes never hashed (byte code).
 IGNORED_SUFFIXES: tuple[str, ...] = (".pyc", ".pyo")
@@ -48,7 +48,7 @@ def _package_files(root: Path, *, skip_hidden: bool = False) -> list[Path]:
     names: list[str]
     filenames: list[str]
     for directory, names, filenames in os.walk(root):
-        names[:] = [name for name in names if name not in IGNORED_DIRECTORIES and not (skip_hidden and name.startswith("."))]
+        names[:] = [name for name in names if name not in CACHE_IGNORED_DIRECTORIES and not (skip_hidden and name.startswith("."))]
         for filename in filenames:
             if filename.endswith(IGNORED_SUFFIXES) or (skip_hidden and filename.startswith(".")):
                 continue

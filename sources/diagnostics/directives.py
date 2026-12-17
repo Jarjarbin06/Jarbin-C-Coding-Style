@@ -5,11 +5,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sources.analysis.source import SourceFile
+from sources.constants import JCCS_FORM
 from sources.enums import DirectiveVerb, NativeScope, NextLine, NativePosition, SuppressionScope
 
-
-# Form of the directives written with the JCCS grammar (the native forms of addons carry their tool name).
-JCCS_FORM: str = "jccs"
 
 # Start of a comment body that claims to be a JCCS directive (plan 25, section 4.4): `jccs` then `:`, or `jccs`, a
 # space and a word right before `[` (`jccs ignore[C-F4]`, the colon forgotten); a body that starts so and does not

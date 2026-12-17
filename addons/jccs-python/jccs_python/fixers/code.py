@@ -29,11 +29,11 @@ from typing import Any
 
 from jccs_api.analysis import build_source_file
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_python.constants import COMPOUND_KEYWORDS, LANGUAGE
+from jccs_python.constants import COMPOUND_KEYWORDS, EXPECTED_TREE_PROOF, LANGUAGE
 from jccs_python.fixers.layout import file_layout
 from jccs_python.fixers.imports import ImportBlock, ensure_import, group_classifier, import_block
 from jccs_python.fixers.project import fix_hints
-from jccs_python.fixers.proofs import EXPECTED_TREE_PROOF, expected_tree, parse, same_tree, transformed_tree
+from jccs_python.fixers.proofs import expected_tree, parse, same_tree, transformed_tree
 from jccs_python.parsing import quiet_parse
 from jccs_python.frontend import PythonFrontend
 from jccs_python.primitives.code import Constructs, _terminates, dotted, last_name

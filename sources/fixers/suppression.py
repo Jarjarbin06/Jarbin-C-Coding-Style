@@ -1,5 +1,5 @@
-from sources.diagnostics.suppression import UNUSED_SUPPRESSION_FIXER
-from sources.fixers.base import COMMENTS_ONLY_PROOF, Fixer
+from sources.constants import COMMENTS_ONLY_PROOF, UNUSED_SUPPRESSION_FIXER
+from sources.fixers.base import Fixer
 from sources.fixers.model import Edit, FixContext
 
 

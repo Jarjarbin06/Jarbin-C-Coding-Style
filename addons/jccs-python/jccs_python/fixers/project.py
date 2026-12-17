@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from jccs_api.fixers import FixContext
-from jccs_python.frontend import FIRST_PARTY_HINT, TARGET_HINT, THIRD_PARTY_HINT, PythonFrontend
+from jccs_python.constants import FIRST_PARTY_HINT, TARGET_HINT, THIRD_PARTY_HINT
+from jccs_python.frontend import PythonFrontend
 from jccs_python.settings import read_settings, running_version
 
 

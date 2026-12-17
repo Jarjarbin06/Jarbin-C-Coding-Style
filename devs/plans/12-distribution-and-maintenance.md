@@ -5,7 +5,7 @@ Code:    pyproject.toml, Makefile, bin/, scripts/write_build_info.py, sources/ut
 Plans:   01-core-architecture.md, 02-cli-specification.md, 03-rule-system.md, 05-configuration-system.md,
          08-output-and-reporting.md, 11-testing-and-quality-assurance.md, 13-insights.md, 16-project-setup.md,
          17-terminal-ui.md, 18-addon-system.md, 19-public-api.md
-Checked: 2026-12-10
+Checked: 2026-12-17
 Status:  partial
 Version: 2.2.0
 Prefix:  DIST-
@@ -68,12 +68,14 @@ build time (ARCH-01); the wheel ships `sources` as is (`pyproject.toml` `tool.ha
 
 The wheel holds the `sources` package with every file needed at run time:
 
-- built-in rule `.ini` files (`sources/rules/categories/`) and their fixtures, `sources/rules/data/verbs.txt`;
+- built-in rule `.ini` files (`sources/rules/sets/<ruleset>/<category>/`, 3.0.0) and their fixtures,
+  `sources/rules/data/verbs.txt`;
 - report schema `sources/outputs/json/report.schema.json`;
 - the shipped self-test `sources/selftest/`;
 - `sources/build_info.json` when `scripts/write_build_info.py` wrote it before the build;
-- 2.2.0: config presets `sources/configs/presets/epitech.ini`, `strict.ini` and `relaxed.ini` (plan 16), Textual
-  styles `sources/ui/*.tcss`, and the schema files of the new JSON outputs.
+- 2.2.0: config presets (plan 16; since 3.0.0 `sources/configs/presets/epitech.ini`, `linux.ini` and `gnu.ini`,
+  `strict` and `relaxed` removed), Textual styles `sources/ui/styles/*.tcss`, and the schema files of the new JSON
+  outputs (not written yet: plan 08, OUT-16).
 
 hatchling includes every file under `sources/` that git does not ignore; a data file needs no packaging change, but a
 JSON file MUST be force-included in `.gitignore` (`*.json` is ignored, devs/docs/repository.md §7).
@@ -108,18 +110,18 @@ ui = ["textual==<pinned version>"]
 
 - The pin is exact, like the runtime dependencies; Textual is also pinned in the `dev` dependency group so the UI
   tests run in development (plan 11 §10.8).
-- `jccs ui` without Textual exits 4 and prints the pipx command; `doctor` reports the extra as present or absent,
-  absent is never an error.
+- `jccs ui` without Textual exits 4 and prints the install command of the install method; `doctor` reports the
+  extra as present or absent, absent is never an error.
 - `info --check-env` checks the runtime pins only; a Textual version different from the pin is a `doctor` warning.
 - `jccs update` MUST keep the extra: when Textual is importable, the PyPI installer reinstalls
   `jarbin-c-coding-style[ui]==<version>` (a `pipx install --force` drops injected packages otherwise).
 
 ### 3.5 Public API and addon development (3.0.0)
 
-- `jccs_api` (plan 19) ships in the same wheel and sdist as `sources`: `tool.hatch.build.targets.wheel` gets
+- `jccs_api` (plan 19) ships in the same wheel and sdist as `sources`: `tool.hatch.build.targets.wheel` has
   `packages = ["sources", "jccs_api"]`; there is no separate `jccs-api` distribution (API-02, DIST-14). Addons depend
   on `jarbin-c-coding-style>=3.0,<4`.
-- `tool.uv.package` becomes `true` (API-08, DIST-15) so that an addon author can depend on a checkout with
+- `tool.uv.package` is `true` (API-08, DIST-15) so that an addon author can depend on a checkout with
   `uv add --editable ../Jarbin-C-Coding-Style`; `bin/jccs` keeps putting the repository root on `sys.path`.
 - Extra `[addon-dev]` (API-09, DIST-16) pulls `jarbin-toolkit-jartest` for the test kit `jccs_api.testing`:
 
@@ -129,7 +131,9 @@ addon-dev = ["jarbin-toolkit-jartest==<pinned version>"]
 ```
 
 - Addons are separate distributions `jccs-<name>` installed next to JCCS with the command of plan 18 §3.2
-  (`pipx inject`, `uv tool install --with`, the venv's `pip`); JCCS never installs them.
+  (`pipx inject`, `uv tool install --with`, the venv's `pip`). Since 3.6.0 `jccs doctor --fix` installs a missing
+  addon, or one whose manifest or API fails, after a question of its own (never with `--no-install`); `make install`
+  installs the official addons of a checkout in editable mode (since 3.4.0). No other command installs an addon.
 - `jccs update` keeps the installed addons (ADD-22): with pipx it lists the injected `jccs-*` distributions, installs
   the target with `pipx install --force` (keeping the `[ui]` extra), then injects them again; uv tool reinstalls with
   every `--with jccs-<name>`; pip and checkout installs leave them in the environment.
@@ -180,7 +184,7 @@ dist/
 | pipx     | `pipx install jarbin-c-coding-style`          | Recommended for CLI users (DIST-04): isolated, own updates                   |
 | pip      | `python -m pip install jarbin-c-coding-style` | Inside a virtual environment; system Python is not updated by `jccs update`  |
 | uv tool  | `uv tool install jarbin-c-coding-style`       | Also in uv-managed project environments                                      |
-| Checkout | `git clone ...`, then `make install`          | `uv venv`, `uv sync`, launcher in `~/.local/bin` (`bin/install-launcher.sh`) |
+| Checkout | `git clone ...`, then `make install`          | `uv venv`, `uv sync`, official addons (3.4.0), launcher in `~/.local/bin`    |
 
 A checkout is not an installed package up to 2.2.0 (`tool.uv.package = false`): `uv sync` installs the dependencies
 into `.venv/` and `bin/jccs` runs `sources.application:run` with `python -I`. In 3.0.0 `uv sync` also installs the
@@ -259,9 +263,10 @@ docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/jarjarbin06/jccs:2.2.
   write permission, checksum: 4.
 - `update` never touches the global directory (section 10); a schema migration it needs happens on the next run
   that opens the store.
-- Addons (3.0.0, DIST-17, plan 18 §11.8): `update` keeps the installed addons. pipx upgrades with `pipx upgrade`
-  (which keeps injected packages) instead of `pipx install --force`; uv tool reinstalls with one `--with jccs-<name>`
-  per installed addon; in a pip venv and a git checkout the addons stay in the environment. Before installing,
+- Addons (3.0.0, DIST-17, plan 18 §11.8): `update` keeps the installed addons. pipx installs the target with
+  `pipx install --force`, then injects each addon again (`pipx inject`, a failure is reported with the command to
+  run); uv tool reinstalls with one `--with jccs-<name>` per installed addon; in a pip venv and a git checkout the
+  addons stay in the environment (`sources/integrations/update/installers.py:reinject_command`). Before installing,
   `update` compares the target version with the `Requires-Dist` constraint of each installed addon on
   `jarbin-c-coding-style`, read from distribution metadata without importing addon code, and warns (or, without
   `--yes`, asks) when an addon would become `invalid`. A GitHub-release binary loads no pip addon.
@@ -279,7 +284,9 @@ Semantic Versioning (DIST-07): `MAJOR.MINOR.PATCH`.
 - Rule IDs are immutable after release (plan 03); rule behaviour changes are listed in `CHANGELOG.md`.
 - Report schemas carry their own `schema_version`; the history store has its own schema version (section 10.2).
 - Configuration changes come with migration notes when needed. New config keys of 2.2.0 are additive: a 2.1.0
-  `.jccs.ini` stays valid. 3.0.0 adds configuration schema 3 and rule schema 4; older files stay valid.
+  `.jccs.ini` stays valid. 3.0.0 moves to configuration schema 3 and refuses schema 1 and 2 files (exit 3, migration
+  guide); rule schema 4 loads older rule files unchanged. Rule schema 5 (3.4.0) and configuration schema 4 (3.5.0,
+  `[suppressions]`) read older files unchanged. Since 3.2.0 the project file is `.JCCS/jccs.ini`.
 - `jccs_api` has its own version: `API_VERSION` stays `1` for the whole 3.x series and `API_REVISION` grows with
   additions (ADD-08, plan 19 §7); `CHANGELOG.md` gets a `### API` subsection when it changes.
 - Deprecated behaviour is announced in one MINOR release and removed in the next MAJOR.
@@ -300,27 +307,30 @@ installs, updates and removals (DIST-10).
 - Read-only commands never create it (`explain`, `prompt --status`, `doctor` without `--fix`, `history` without a
   store).
 
-### 10.2 Schema migrations of history.sqlite
+### 10.2 Schema migrations of the history store
 
-- The schema version is `PRAGMA user_version`. The code knows the current version and the forward migrations from
-  each older version.
+- The store is `history-3.sqlite`, and the snapshots are in `projects-3/`, since 3.0.0 (rule IDs changed, plan 22
+  SET-12); the 2.x `history.sqlite` and `projects/` stay on disk and are never read.
+- The schema version is the `schema_version` row of the `meta` table (`sources/insights/store.py:HistoryStore`).
+  The code knows the current version (`SCHEMA_VERSION`, 4 since 3.5.0) and the forward migrations from each older
+  version (`MIGRATIONS`).
 - A store with an older version is migrated on open, in one transaction, after a copy to
-  `history.sqlite.bak-v<old>`. A failed migration leaves the store and its copy unchanged and warns.
+  `history-3.sqlite.bak-v<old>`. A failed migration leaves the store and its copy unchanged and warns.
 - A store with a newer version (written by a newer JCCS, then downgraded with `update --rollback` or `--pin`) is
   read-only for that version: no row is recorded, `check` warns and keeps its exit code, `doctor` reports it.
-- `projects/<id>.json` and `config.ini` carry their own `schema_version` key and follow the same rules.
+- `projects-3/<id>.json` carries its own `schema_version` key and follows the same rules; `config.ini` has none.
 
 ### 10.3 Update, uninstall, removal
 
-| Event                                | Effect on the global directory                                              |
-|--------------------------------------|-----------------------------------------------------------------------------|
-| `jccs update`, `--rollback`, `--pin` | None                                                                        |
-| `pipx uninstall`, `pip uninstall`    | None                                                                        |
-| `make uninstall` (checkout)          | None                                                                        |
-| `jccs history --forget`              | Removes the current project's rows and JSON file                            |
-| `jccs history --forget --all`        | Removes every project's rows and JSON files; keeps `config.ini` and `logs/` |
-| `jccs doctor --fix`                  | Moves a corrupt file to `<name>.corrupt-<timestamp>`                        |
-| User removes the directory           | Re-created on the next write                                                |
+| Event                                | Effect on the global directory                                                                 |
+|--------------------------------------|------------------------------------------------------------------------------------------------|
+| `jccs update`, `--rollback`, `--pin` | None                                                                                           |
+| `pipx uninstall`, `pip uninstall`    | None                                                                                           |
+| `make uninstall` (checkout)          | None                                                                                           |
+| `jccs history --forget`              | Removes the current project's rows and `projects-3/` file                                      |
+| `jccs history --forget --all`        | Removes every project's rows and `projects-3/` files; keeps `config.ini` and `logs/`           |
+| `jccs doctor --fix`                  | Moves a corrupt file to `<name>.corrupt-<timestamp>`; makes a read-only store writable (3.6.0) |
+| User removes the directory           | Re-created on the next write                                                                   |
 
 The directory is never deleted by JCCS: it holds user data that outlives one installation. The user guide documents
 `rm -r ~/.JCCS-global` for a full removal.
@@ -360,8 +370,8 @@ The maintainer's private checklist (`devs/RELEASING.md`, never committed) holds 
 | `check --group-by`, `--top`, `--interactive`, `--no-history`                 | 02, 07, 08 |
 | Global `config.ini` and the new config keys                                  | 05         |
 
-Not in 2.2.0: `check --parallel` and `--timeout` (deferred), `--baseline`, the container image, macOS and Windows
-binaries, configurable score weights.
+Not in 2.2.0: `check --parallel` (shipped in 3.3.0) and `--timeout` (shipped in 3.6.0), `--baseline`, the container
+image, macOS and Windows binaries, configurable score weights.
 
 ## 13. Supply chain and dependencies
 
@@ -384,15 +394,15 @@ binaries, configurable score weights.
 | `DIST-06` | Container image        | GHCR, non-root, version tags                                                          | proposed    |
 | `DIST-07` | Versioning             | Semantic Versioning, beta and rc pre-releases                                         | implemented |
 | `DIST-08` | Self-update            | `jccs update` per install method, channels, pin, rollback, notes                      | implemented |
-| `DIST-09` | UI dependency          | Optional extra `[ui]` with an exact Textual pin; kept by `jccs update`                | accepted    |
-| `DIST-10` | Global directory life  | Created on demand `0700`; forward migrations with backup; never deleted by JCCS       | accepted    |
-| `DIST-11` | Support entry point    | `jccs doctor --offline --json` in issue reports                                       | accepted    |
-| `DIST-12` | Presets                | Shipped in the wheel under `sources/configs/presets/`                                 | accepted    |
+| `DIST-09` | UI dependency          | Optional extra `[ui]` with an exact Textual pin; kept by `jccs update`                | implemented |
+| `DIST-10` | Global directory life  | Created on demand `0700`; forward migrations with backup; never deleted by JCCS       | partial     |
+| `DIST-11` | Support entry point    | `jccs doctor --offline --json` in issue reports                                       | partial     |
+| `DIST-12` | Presets                | Shipped in the wheel under `sources/configs/presets/`                                 | implemented |
 | `DIST-13` | Supported platforms    | Linux only (since 2.0.0)                                                              | implemented |
-| `DIST-14` | Public API package     | `jccs_api` in the same wheel and sdist (`packages = ["sources", "jccs_api"]`, API-02) | accepted    |
-| `DIST-15` | Checkout packaging     | `tool.uv.package = true` for editable installs by addon authors (API-08)              | accepted    |
+| `DIST-14` | Public API package     | `jccs_api` in the same wheel and sdist (`packages = ["sources", "jccs_api"]`, API-02) | implemented |
+| `DIST-15` | Checkout packaging     | `tool.uv.package = true` for editable installs by addon authors (API-08)              | implemented |
 | `DIST-16` | Addon development      | Extra `[addon-dev]` with the exact `jarbin-toolkit-jartest` pin (API-09)              | accepted    |
-| `DIST-17` | Update with addons     | Keep addons (pipx upgrade, uv `--with`); check addon constraints before updating      | accepted    |
+| `DIST-17` | Update with addons     | Keep addons (pipx re-inject, uv `--with`); check addon constraints before updating    | implemented |
 
 ## 15. Invariants and limits
 
@@ -400,14 +410,22 @@ INVARIANT: every channel ships the same tagged source; the version in `pyproject
 `VERSION` agree at each tag.
 INVARIANT: runtime dependencies are pinned exactly; `info --check-env` enforces the pins.
 INVARIANT: no install, update or uninstall path deletes `~/.JCCS-global/`.
-INVARIANT: presets, rule files and schemas are read from the installed package, never from the working directory.
+INVARIANT: built-in presets, rule files and schemas are read from the installed package, never from the working
+directory.
 LIMIT:     the update state (`$XDG_STATE_HOME/jccs/`) and the global directory (`~/.JCCS-global/`) are two per-user
 locations.
 LIMIT:     a store migrated by a newer version is not readable for writing by an older one after a downgrade.
+LIMIT:     the global `config.ini` has no schema version: a file with a key this version does not know is ignored as a
+whole, with a warning.
 LIMIT:     `pipx inject` of Textual is lost by a manual `pipx install --force` without the extra; injected addons too.
 LIMIT:     standalone binaries cannot load addons (no pip environment); `jccs addons` lists none there.
-TODO:      `twine check` and clean-venv install tests in the release steps (section 4.1).
-TODO:      standalone binary build pipeline (section 6).
+TODO:      copy of the store to `history-3.sqlite.bak-v<old>` before a migration; the migration runs in one
+transaction without a copy (section 10.2, DIST-10).
+TODO:      issue template asking for `jccs doctor --offline --json`, and the `GITHUB_TOKEN` line of doctor (section 11,
+DIST-11).
+TODO:      extra `[addon-dev]` with the JarTest pin; JarTest is in the `dev` group only (section 3.5, DIST-16).
+TODO:      `twine check` and clean-venv install tests in the release steps (section 4.1, DIST-03).
+TODO:      standalone binary build pipeline and its GitHub Releases assets (section 6, DIST-01, DIST-05).
 TODO:      container image (section 7).
 
 ## 16. Open questions
@@ -415,4 +433,4 @@ TODO:      container image (section 7).
 1. Should the update state move into `~/.JCCS-global/` in a later MAJOR, so there is one per-user location?
 2. Should `make install` gain an `install-ui` target, or document `uv sync --extra ui` only?
 3. Should a standalone binary bundle Textual, at the cost of size?
-4. How long are migration backups `history.sqlite.bak-v<N>` kept?
+4. How long are migration backups `history-3.sqlite.bak-v<N>` kept?

@@ -5,7 +5,7 @@ Plans:   01-core-architecture.md, 02-cli-specification.md, 04-c-source-analysis.
          06-diagnostic-system.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          15-explanations.md, 18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md,
          25-inline-suppression.md
-Checked: 2026-12-10
+Checked: 2026-12-17
 Status:  partial
 Version: 2.0.0
 Prefix:  RULE-
@@ -59,6 +59,7 @@ rendered (15-explanations.md).
 | v0.6    | Rule schema 3 (2.2.0)    | New `[rule] advice` key (manual fix advice); the loader reads schemas 2 and 3; every built-in rule is schema 3 with a rationale and an advice                                                           |
 | v0.7    | Rule schema 4 (3.0.0)    | `[rule] language`, `[rule] requires`, `[standard]`, qualified `kind` and `fix.kind`; rule origins; addon rules; the reserved `plugin` kind gives way to addons (section 6.7, plans 18 and 21)           |
 | v0.8    | Catalogue (3.0.0)        | 46 primitives: 24 new and new parameters of `spacing`, `brace_placement`, `indentation`, `node_forbid` for the complete `linux` and `gnu` sets (sections 7.3-7.5)                                       |
+| v0.9    | Rule schema 5 (3.4.0)    | `where.field.<name>` and `where.min_lines` need schema 5; the loader reads 2 to 5; `rule --create` and every built-in rule use schema 5 (section 6.8)                                                   |
 
 ## 3. Inputs
 
@@ -78,15 +79,18 @@ Rule texts are paraphrased in rule files and docs, never copied verbatim from th
 
 ### 4.1 Legend and totals
 
-The shipped rule files (`sources/rules/categories/<category>/<name>.ini`) are the source of truth; these tables are
-derived from them, and `docs/reference/rules/` is generated from them by `make docs`.
+The shipped rule files (`sources/rules/sets/epitech/<category>/<name>.ini`, and `sources/rules/sets/make/` for
+Makefiles) are the source of truth; these tables are derived from them, and `docs/reference/rules/` is generated from
+them by `make docs`.
 
 Legend. Sev: F fatal, Ma major, Mi minor, I info. Banana: support level stated by the document. Det: A automatic,
 H heuristic, M manual (one letter per check). Checks without a severity in brackets use the rule severity; heuristic
 and manual checks always report at `info` (`RULE-18`).
 
-Totals: 42 rule files (41 numbered rules and language extensions), 85 checks. Every numbered rule runs; manual
-parts produce review items. All 42 rules have `status = stable` and `[epitech] version = 8`.
+Totals: 42 rule files of the `epitech` set (41 numbered rules and language extensions), 84 checks. The Makefile
+checks of C-G1 and C-F3, and since 3.4.0 C-G6 `carriage_return`, are the 3 rules of the `make` set, listed here
+under their codes. Every numbered rule runs; manual parts produce review items. All 42 rules have `status = stable`
+and `[epitech] version = 8`.
 
 ### 4.2 files_organization
 
@@ -210,9 +214,9 @@ sets reuse these fix kinds and add `indent_with_tabs`, `close_token_gap` and `co
 | `C-A3` | `final_newline`                                                                                       | `ensure_final_newline`       | Line break (the file's dominant end of line) added at the end                                                                                                                                                       |
 | -      | `escape_e` (`language_extensions`)                                                                    | `replace_escape_e`           | `\e` written `\x1B`, or `\033` before a hex digit (proof `same_literal_values`)                                                                                                                                     |
 
-The loader MUST refuse a `fix.kind` that is not in this catalogue (`sources/constants.py:FIX_KINDS`). Rule
-examples that produce fixable findings are also fixed when the examples run: the fixes MUST reach a fixpoint without
-any rejected fix, and fixing the result again MUST change nothing.
+The loader MUST refuse a `fix.kind` that is not in the fixer registry (`sources/fixers/names.py:FIXER_NAME_REGISTRY`,
+REG-05). Rule examples that produce fixable findings are also fixed when the examples run: the fixes MUST reach a
+fixpoint without any rejected fix, and fixing the result again MUST change nothing.
 
 ## 5. Identity, taxonomy and severity
 
@@ -240,8 +244,10 @@ any rejected fix, and fixing the result again MUST change nothing.
 | `advanced`                       | `C-A`          | Const-correctness, typing, final newline, `static`             |
 | `extensions`                     | -              | Unnumbered Language extensions section                         |
 
-Custom rules MAY live in any of these categories, or in custom categories. They MUST NOT reuse a built-in rule name
-(`RULE-10`, `sources/rules/catalog.py:RuleCatalog`).
+Custom rules MAY live in any of these categories, or in custom categories. Since 3.0.0 a custom rule is
+`project:<category>/<name>` and MAY reuse the name of a built-in rule (SET-06, which supersedes `RULE-10`); it MUST NOT
+take the code or a selector of another rule of its language, except the code of the rule it duplicates, kept as an
+alias (SET-14, `sources/rules/catalog.py:RuleCatalog`).
 
 ### 5.3 Severity
 
@@ -298,9 +304,10 @@ Argument references: inside a `[check:*]` section, a value of the form `@name` r
 `jccs rule --create <category> <name>` writes a file with every field present
 (`sources/rules/template.py:RULE_SKELETON`); its values make a valid `preview` rule whose example check forbids
 `TODO`. An empty value means "not set" and the documented default applies. The skeleton is written at
-`sources/constants.py:RULE_SCHEMA_VERSION` (3). Schema 3 is schema 2 plus the `[rule] advice` key; the loader reads
-both (`SUPPORTED_RULE_SCHEMAS`) and refuses a key in a file whose schema is older than the key
-(`RULE_KEY_SCHEMAS`: `advice` needs 3). The schema:
+`sources/constants.py:RULE_SCHEMA_VERSION` (3 in 2.2.0, 4 in 3.0.0, 5 since 3.4.0). Schema 3 is schema 2 plus the
+`[rule] advice` key; the loader reads every schema of `SUPPORTED_RULE_SCHEMAS` (2 to 5) and refuses a key in a file
+whose schema is older than the key (`RULE_KEY_SCHEMAS`: `advice` needs 3; `WHERE_KEY_SCHEMAS` for the `where.*` keys
+of schema 5). The schema 3 skeleton (schemas 4 and 5 add the keys of sections 6.7 and 6.8):
 
 ```ini
 # JCCS rule definition (schema 3)
@@ -471,9 +478,9 @@ Rules:
 - `docs_url` SHOULD be an absolute `http` or `https` URL; the loader does not validate it today.
 - `advice` is one paragraph: the strict INI reader drops blank lines, so a value cannot hold a second paragraph
   (the reason `advice` is a key, 15-explanations.md EXP-16).
-- 2.2.0: every built-in rule MUST have a non-empty `rationale` and `advice` and be schema 3;
-  `tests/JT/RULES/JT_RULES_JCCS_Rationales.py` checks the 42 built-in rule files (authoring rules of
-  15-explanations.md §11). Custom rules MAY omit both.
+- Since 2.2.0, every built-in rule MUST have a non-empty `rationale` and `advice` and be at the current schema
+  (`RULE_SCHEMA_VERSION`); `tests/JT/RULES/JT_RULES_JCCS_Rationales.py` checks every built-in rule file (126 in
+  3.6.0; authoring rules of 15-explanations.md §11). Custom rules MAY omit both.
 
 Fallback when a key is missing:
 
@@ -496,14 +503,28 @@ Plan 21 §5.2 decides schema 4 (REG-09); this section lists what it changes in t
 
 - `applies_to` accepts the file kinds of the rule's language (plan 20 §3.1); its default is every kind of that
   language (`c, h` for C, as in 2.2.0).
-- `RULE_SCHEMA_VERSION` becomes `"4"`; the loader reads 2, 3 and 4; a schema 4 key in an older file is refused, as
-  today. Built-in rules move to schema 4 only when they change; `rule --create` writes schema 4.
+- `RULE_SCHEMA_VERSION` is `"4"` in 3.0.0 (`"5"` since 3.4.0, section 6.8); the loader reads 2, 3 and 4; a schema 4
+  key in an older file is refused. Every built-in rule and the skeleton of `rule --create` moved to schema 4 in 3.0.0.
 - Each rule has an origin (`builtin`, `addon:<name>`, `custom`) instead of the `builtin` flag (REG-07, RULE-25).
-- Rules belong to rulesets (plan 22): built-in files move from `sources/rules/categories/` to
-  `sources/rules/sets/<set>/`; the `id` key stays `<category>/<name>`, the qualified ID
+- Rules belong to rulesets (plan 22): built-in files live in `sources/rules/sets/<set>/` (moved from
+  `sources/rules/categories/` in 3.0.0); the `id` key stays `<category>/<name>`, the qualified ID
   `<package>:<set>/<category>/<name>` comes from the folder; custom rules are `project:<category>/<name>` and MAY
   restrict themselves with `rulesets =` (SET-06). Codes start with the set prefix (SET-07).
-- `FIX_KINDS` disappears: `fix.kind` is validated against the fixer registry (REG-05).
+- `FIX_KINDS` is removed: `fix.kind` is validated against the fixer registry (REG-05).
+
+### 6.8 Rule schema 5 (3.4.0)
+
+Schema 5 adds two `where.*` key families to `[check:*]` sections (`sources/constants.py:WHERE_KEY_SCHEMAS`), written
+for the rules of the TypeScript addon (27-typescript-addon.md) and open to every language (`RULE-27`):
+
+| Key                  | Meaning                                                                 |
+|----------------------|-------------------------------------------------------------------------|
+| `where.field.<name>` | List of values: the field `<name>` of the node, written as text, is one |
+| `where.min_lines`    | Positive integer: the node spans at least this number of lines          |
+
+- `manual_review`, `node_forbid` and `node_metric` (the counted nodes of a `count:<node>` measure) accept them.
+- A file older than schema 5 that uses them is refused (`The key 'where.min_lines' needs schema 5.`); files in
+  schemas 2 to 4 load unchanged. `rule --create` writes schema 5 and every built-in rule uses it.
 
 ## 7. Check primitives catalogue (RULE-02)
 
@@ -533,6 +554,8 @@ Plan 21 §5.2 decides schema 4 (REG-09); this section lists what it changes in t
 | `where.node`                          | Node kinds (`sources/enums.py:NodeKind` values, for example `if_statement`)                                                                                                                               |
 | `where.name`                          | Regular expression searched in the item name                                                                                                                                                              |
 | `where.storage`                       | `static`, `extern`, `none`, `not static`                                                                                                                                                                  |
+| `where.field.<name>` (schema 5)       | Values of a node field written as text; several keys MUST all match (section 6.8)                                                                                                                         |
+| `where.min_lines` (schema 5)          | Smallest number of lines the node spans (section 6.8)                                                                                                                                                     |
 
 A `where.*` key a primitive does not list is a load error. For `node_metric` with a `count:<node>` measure,
 `where.*` filters the counted nodes.
@@ -680,8 +703,9 @@ User regexes and templates are compiled at load and length-capped (`sources/rule
 
 ## 9. Worked rule files
 
-The shipped files under `sources/rules/categories/<category>/<name>.ini` are the reference examples (one per rule of
-section 4, each with good and bad examples run by the self-tests). Two of them show the hardest shapes.
+The shipped files under `sources/rules/sets/epitech/<category>/<name>.ini` are the reference examples (one per rule
+of section 4, each with good and bad examples run by the self-tests). Two of them show the hardest shapes, as first
+written in schema 2; the shipped files are at schema 5 and also set `rationale` and `advice`.
 
 ### 9.1 C-L1, several structural checks under one rule
 
@@ -883,26 +907,26 @@ code =
 
 Derived from the matrix. 04-c-source-analysis.md MUST provide each fact, or the listed rules cannot run.
 
-| Fact                                                                                                                                       | Layer      | Needed by                                      |
-|--------------------------------------------------------------------------------------------------------------------------------------------|------------|------------------------------------------------|
-| Repository file list (git-tracked and filesystem), file kind (`c`, `h`, `make`, other), content sniffing (ELF, Mach-O, PE, binary, C-like) | repository | C-O1, C-O2, C-O4                               |
-| Raw bytes (`\r`, final `\n`), physical lines with end-of-line info, visual columns with `tab_width`                                        | text       | C-G6, C-G7, C-G8, C-A3, C-F3                   |
-| Makefile minimal model: comment lines, header block                                                                                        | text       | C-G1, C-F3                                     |
-| Tokens with context flags (comment, string, preprocessor, macro body), lossless whitespace                                                 | tokens     | C-G10, C-C3, C-F8, C-L3, C-V3                  |
-| Directives: kind, operand, conditional nesting depth, continuation lines, macro name, parameters and body tokens                           | tokens     | C-G3, C-G5, C-H1, C-H2, C-H3                   |
-| Comments with containment (inside function body, block comment body lines)                                                                 | tokens, syntax | C-F8, C-L2, C-G2                           |
-| Function definitions: name, storage, parameters (count, variadic, declared types, pointer depth), body span, brace positions               | syntax     | C-O3, C-F2, C-F4, C-F5, C-F6, C-F7, C-L4, C-G2 |
-| Function declarators in prototypes and function-pointer declarations (empty versus `void` list)                                            | syntax     | C-F5, C-F6                                     |
-| Declarations: storage, qualifiers per declarator level (`const` on pointer versus pointee), declarator count, scope, position in block     | syntax     | C-G4, C-L5, C-V1, C-H1                         |
-| Statements with line spans and parent; `for` header parts                                                                                  | syntax     | C-L1, C-L2, C-L6                               |
-| Expressions: unary and binary operator classification, assignments, update expressions, conditional expressions, value-used flag           | syntax     | C-L1, C-L3, C-V3, C-C2, C-G9                   |
-| Control structure tree with `else if` chains                                                                                               | syntax     | C-C1, C-L4                                     |
-| Struct, union and enum definitions with fields and members; typedefs                                                                       | syntax     | C-V1, C-V2, C-L4, C-H1                         |
-| Identifier classes (variable, parameter, function, field, tag, typedef, macro, macro parameter, global constant, enum constant)            | syntax     | C-V1, C-F2                                     |
-| Project typedef map (name to resolved type) across headers                                                                                 | project    | C-F7, C-A2                                     |
-| Project symbol table: external definitions and cross-translation-unit references                                                           | project    | C-A4                                           |
-| Known prototypes, with parameter const-ness, for calls                                                                                     | project    | C-A1                                           |
-| Writes through pointers (`*p =`, `p[i] =`, `p->f =`, passing to non-const parameters)                                                      | syntax     | C-A1                                           |
+| Fact                                                                                                                                       | Layer          | Needed by                                      |
+|--------------------------------------------------------------------------------------------------------------------------------------------|----------------|------------------------------------------------|
+| Repository file list (git-tracked and filesystem), file kind (`c`, `h`, `make`, other), content sniffing (ELF, Mach-O, PE, binary, C-like) | repository     | C-O1, C-O2, C-O4                               |
+| Raw bytes (`\r`, final `\n`), physical lines with end-of-line info, visual columns with `tab_width`                                        | text           | C-G6, C-G7, C-G8, C-A3, C-F3                   |
+| Makefile minimal model: comment lines, header block                                                                                        | text           | C-G1, C-F3                                     |
+| Tokens with context flags (comment, string, preprocessor, macro body), lossless whitespace                                                 | tokens         | C-G10, C-C3, C-F8, C-L3, C-V3                  |
+| Directives: kind, operand, conditional nesting depth, continuation lines, macro name, parameters and body tokens                           | tokens         | C-G3, C-G5, C-H1, C-H2, C-H3                   |
+| Comments with containment (inside function body, block comment body lines)                                                                 | tokens, syntax | C-F8, C-L2, C-G2                               |
+| Function definitions: name, storage, parameters (count, variadic, declared types, pointer depth), body span, brace positions               | syntax         | C-O3, C-F2, C-F4, C-F5, C-F6, C-F7, C-L4, C-G2 |
+| Function declarators in prototypes and function-pointer declarations (empty versus `void` list)                                            | syntax         | C-F5, C-F6                                     |
+| Declarations: storage, qualifiers per declarator level (`const` on pointer versus pointee), declarator count, scope, position in block     | syntax         | C-G4, C-L5, C-V1, C-H1                         |
+| Statements with line spans and parent; `for` header parts                                                                                  | syntax         | C-L1, C-L2, C-L6                               |
+| Expressions: unary and binary operator classification, assignments, update expressions, conditional expressions, value-used flag           | syntax         | C-L1, C-L3, C-V3, C-C2, C-G9                   |
+| Control structure tree with `else if` chains                                                                                               | syntax         | C-C1, C-L4                                     |
+| Struct, union and enum definitions with fields and members; typedefs                                                                       | syntax         | C-V1, C-V2, C-L4, C-H1                         |
+| Identifier classes (variable, parameter, function, field, tag, typedef, macro, macro parameter, global constant, enum constant)            | syntax         | C-V1, C-F2                                     |
+| Project typedef map (name to resolved type) across headers                                                                                 | project        | C-F7, C-A2                                     |
+| Project symbol table: external definitions and cross-translation-unit references                                                           | project        | C-A4                                           |
+| Known prototypes, with parameter const-ness, for calls                                                                                     | project        | C-A1                                           |
+| Writes through pointers (`*p =`, `p[i] =`, `p->f =`, passing to non-const parameters)                                                      | syntax         | C-A1                                           |
 
 ## 11. Dependencies
 
@@ -925,13 +949,16 @@ Known overlaps in the Epitech set, kept as separate rules because the document r
 ## 12. Configuration of a rule
 
 Every rule accepts these universal keys in config (`[rule:<id>]`, 05-configuration-system.md,
-`sources/constants.py:RULE_SETTING_KEYS`): `enabled`, `severity`, `include`, `exclude`, `check.<check_id>.enabled`,
-`check.<check_id>.severity`, plus its declared arguments.
+`sources/constants.py:RULE_SETTING_KEYS`): `enabled`, `suppressible` (since 3.5.0; `false` only, it never makes a
+rule suppressible), `severity`, `include`, `exclude`, `check.<check_id>.enabled`, `check.<check_id>.severity`, plus
+its declared arguments.
 
 Where changes are written (`RULE-07`): rule definition files hold defaults and are never modified by `--set`,
-`--enable`, `--disable` or `--reset`. Those actions write to the project config `.JCCS/.jccs.ini` through
+`--enable`, `--disable` or `--reset`. Those actions write to the project config `.JCCS/jccs.ini` through
 `sources/configs/editor.py:IniEditor`. For a custom rule created by `--create`, the generated `.ini` is both
-definition and default, and `--reset` re-renders the template only with `--force`.
+definition and default: `--reset` re-renders it from the template and removes the rule's project settings
+(`sources/configs/custom_rules.py:reset_rule_file`); `jccs ui` shows both diffs and asks for confirmation first
+(`sources/ui/tabs/rules/actions.py:RulesActions.action_reset_rule`).
 
 ## 13. Exceptions, exemptions and selection
 
@@ -940,7 +967,7 @@ From coarse to fine:
 1. Per-rule and per-check `include` / `exclude` globs (config).
 2. Path-scoped overrides: `[override:<glob>]` (05-configuration-system.md).
 3. Allowlist arguments (`exempt_names`, `allowed_values`, ...).
-4. Inline suppression comments (25-inline-suppression.md, 3.1.0); impossible for `fatal` rules and for
+4. Inline suppression comments (25-inline-suppression.md, since 3.5.0); impossible for `fatal` rules and for
    `suppressible = false`.
 5. Baseline of known violations (06-diagnostic-system.md).
 6. Policy: the `epitech` preset forbids inline suppression (`[suppressions] policy = forbid`, plan 25 SUP-21) and
@@ -984,7 +1011,7 @@ Banana.
 | `1`  | C-F3: a tab counts as one character but several columns; how many?                                                                 | 4 (argument `tab_width`)                                                                         | decided     |
 | `2`  | C-G3: is the content of an include guard indented like any other conditional block?                                                | Yes, the text has no exception                                                                   | decided     |
 | `3`  | C-L2: indentation of `case` labels, and of continuation lines (the document shows two extra levels after an open call parenthesis) | `case` one level deeper than `switch`; continuations at least one extra level                    | provisional |
-| `4`  | Makefiles: besides C-G1 and C-F3, do C-G6, C-G7, C-G8, C-A3 apply to them?                                                         | None of them                                                                                     | decided     |
+| `4`  | Makefiles: besides C-G1 and C-F3, do C-G6, C-G7, C-G8, C-A3 apply to them?                                                         | C-G6 `carriage_return` only, since 3.4.0 (plan 28, C11)                                          | decided     |
 | `5`  | Language extensions: severity and exact list                                                                                       | `info`, the list of section 4.10                                                                 | provisional |
 | `6`  | C-H1: are `static` prototypes allowed in `.c` files? `const` definitions with initialisers in headers?                             | By the letter: no prototype in `.c` files; variable and constant declarations allowed in headers | decided     |
 | `7`  | C-L5: are declarations at the start of a nested block violations?                                                                  | Yes ("at the beginning of the function")                                                         | decided     |
@@ -995,83 +1022,83 @@ Banana.
 
 ## 16. Risks
 
-| Risk                                                                      | Mitigation                                                                                                                            |
-|---------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------|
-| Primitives become rule-specific (one primitive per rule)                  | Shared target, `where` and pattern model; review every new primitive against two or more rules; catalogue: 22 primitives for 42 rules |
-| Unary, binary and pointer-context classification wrong on unparsable code | Syntax-first; hostile corpus (04-c-source-analysis.md §12)                                                                            |
-| Heuristic checks annoy users (C-A1, C-A4, C-G9, word lists)               | `detection = heuristic` never fails by default; `--strict` opt-in                                                                     |
-| Divergence from Banana on fully checked rules                             | Differential test suite; known deviations documented per rule                                                                         |
-| Ambiguities in the official text (section 15)                             | Arguments with documented defaults instead of hard-coded guesses; confirm with Epitech's pedagogical team                             |
-| INI too weak for nested data                                              | Flat dotted keys (`case.typedef`, `pattern.ancestor`), `\|` code blocks; revisit only if a rule cannot be expressed                   |
-| User regexes cause denial of service                                      | Length cap today; time budget and validation (section 8.4)                                                                            |
-| Document version churn                                                    | `RULE-16` version pinning and per-version presets                                                                                     |
-| Explanations drift from the rules                                         | Rationale lives in the rule file next to the checks; a JarTest test requires it for built-in rules (section 6.6)                      |
+| Risk                                                                      | Mitigation                                                                                                                             |
+|---------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Primitives become rule-specific (one primitive per rule)                  | Shared target, `where` and pattern model; review every new primitive against two or more rules; catalogue: 46 primitives for 126 rules |
+| Unary, binary and pointer-context classification wrong on unparsable code | Syntax-first; hostile corpus (04-c-source-analysis.md §12)                                                                             |
+| Heuristic checks annoy users (C-A1, C-A4, C-G9, word lists)               | `detection = heuristic` never fails by default; `--strict` opt-in                                                                      |
+| Divergence from Banana on fully checked rules                             | Differential test suite; known deviations documented per rule                                                                          |
+| Ambiguities in the official text (section 15)                             | Arguments with documented defaults instead of hard-coded guesses; confirm with Epitech's pedagogical team                              |
+| INI too weak for nested data                                              | Flat dotted keys (`case.typedef`, `pattern.ancestor`), `\|` code blocks; revisit only if a rule cannot be expressed                    |
+| User regexes cause denial of service                                      | Length cap today; time budget and validation (section 8.4)                                                                             |
+| Document version churn                                                    | `RULE-16` version pinning and per-version presets                                                                                      |
+| Explanations drift from the rules                                         | Rationale lives in the rule file next to the checks; a JarTest test requires it for built-in rules (section 6.6)                       |
 
 ## 17. Decisions
 
-| ID        | Topic                            | Decision                                                                                                                                                                                                           | Status                |
-|-----------|----------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------|
-| `RULE-01` | Rule identity                    | `category/name` in snake_case, immutable; Epitech code as alias and display code                                                                                                                                   | implemented           |
-| `RULE-02` | Rule implementation              | Catalogue of data-driven primitives; `python` and `plugin` reserved and refused at load (2026-12-01)                                                                                                               | superseded by RULE-23 |
-| `RULE-03` | Scopes                           | Derived from the primitives used by the checks                                                                                                                                                                     | implemented           |
-| `RULE-04` | Purity                           | Checks are pure and deterministic                                                                                                                                                                                  | implemented           |
-| `RULE-05` | Rule dependencies                | Shared facts only; `requires_jccs`, `supersedes`, `conflicts_with` as metadata                                                                                                                                     | partial               |
-| `RULE-06` | Arguments                        | Typed schema with `template` and `word_set`; shared coercion                                                                                                                                                       | implemented           |
-| `RULE-07` | Where `--set` and others write   | Project config layer, never the rule definition                                                                                                                                                                    | implemented           |
-| `RULE-08` | Taxonomy                         | The 8 official sections, `extensions`, and a reserved `implicit` category                                                                                                                                          | implemented           |
-| `RULE-09` | Introducing new rules            | `preview` first; only stable rules are active by default                                                                                                                                                           | implemented           |
-| `RULE-10` | Name collisions                  | A custom rule MUST NOT reuse a built-in rule name                                                                                                                                                                  | implemented           |
-| `RULE-11` | Examples                         | Executable, per check, multi-file                                                                                                                                                                                  | implemented           |
-| `RULE-12` | Granularity                      | Several `[check:*]` per rule, each with its own ID, severity override and examples                                                                                                                                 | implemented           |
-| `RULE-13` | Non-decidable rules              | `detection` level; heuristic and manual checks produce review items that do not fail by default                                                                                                                    | implemented           |
-| `RULE-14` | Code inside INI                  | `\|` prefix and escapes inline, `fixture =` for byte-exact files                                                                                                                                                   | implemented           |
-| `RULE-15` | Linking checks to arguments      | `@argument` references, type-checked at load                                                                                                                                                                       | implemented           |
-| `RULE-16` | Coding-style versions            | `[epitech] version` per rule and one preset per document version                                                                                                                                                   | partial               |
-| `RULE-17` | Report granularity               | `report = each \| once_per_line \| once_per_node \| once_per_file`                                                                                                                                                 | implemented           |
-| `RULE-18` | Severity of non-decidable checks | Heuristic and manual checks report at `info`, whatever the rule severity (2026-12-01)                                                                                                                              | implemented           |
-| `RULE-19` | Reading of the document          | Letter of the v8 text: `for (;;)` reported by C-L3, `while (i--)` by C-L1, prototypes and macros in `.c` files by C-H1, declarations in nested blocks by C-L5, include-guard content indented by C-G3 (2026-12-01) | implemented           |
-| `RULE-20` | Explanation keys                 | `[rule] rationale` and `[rule] docs_url`, shown by SARIF and html; reused by `explain` and `check --explain` (section 6.6)                                                                                         | implemented           |
-| `RULE-21` | Rationale of built-in rules      | 2.2.0: every built-in rule MUST have a `rationale` (JarTest-checked); explanations fall back to `summary` otherwise                                                                                                | implemented           |
-| `RULE-22` | Rule schema 3                    | `[rule] advice` (manual fix advice) needs schema 3; the loader reads 2 and 3; the skeleton and built-in rules are schema 3                                                                                         | implemented           |
-| `RULE-23` | Rule implementation (3.0.0)      | Catalogue of data-driven primitives from vanilla and from enabled addons, under qualified names (REG-01); `python` stays reserved and refused; `plugin` is replaced by addons (ADD-01) and refused                 | partial               |
-| `RULE-24` | Rule schema 4                    | `language`, `requires`, `[standard]`, qualified `kind` and `fix.kind`; the loader reads 2, 3 and 4; `rule --create` writes 4 (REG-09)                                                                              | accepted              |
-| `RULE-25` | Rule origins                     | `origin` (`builtin`, `addon:<name>`, `custom`) replaces `builtin`; addon rules are immutable like built-in ones; RULE-10 covers addon names too (REG-07)                                                           | accepted              |
-| `RULE-26` | Trust model of code              | Code runs only from installed and project-enabled addons; repository content alone never brings code (ADD-04)                                                                                                      | accepted              |
+| ID        | Topic                            | Decision                                                                                                                                                                                                           | Status               |
+|-----------|----------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------|
+| `RULE-01` | Rule identity                    | `category/name` in snake_case, immutable; Epitech code as alias and display code                                                                                                                                   | implemented          |
+| `RULE-02` | Rule implementation              | Catalogue of data-driven primitives; `python` and `plugin` reserved and refused at load (2026-12-01)                                                                                                               | superseded (RULE-23) |
+| `RULE-03` | Scopes                           | Derived from the primitives used by the checks                                                                                                                                                                     | implemented          |
+| `RULE-04` | Purity                           | Checks are pure and deterministic                                                                                                                                                                                  | implemented          |
+| `RULE-05` | Rule dependencies                | Shared facts only; `requires_jccs`, `supersedes`, `conflicts_with` as metadata                                                                                                                                     | implemented          |
+| `RULE-06` | Arguments                        | Typed schema with `template` and `word_set`; shared coercion                                                                                                                                                       | implemented          |
+| `RULE-07` | Where `--set` and others write   | Project config layer, never the rule definition                                                                                                                                                                    | implemented          |
+| `RULE-08` | Taxonomy                         | The 8 official sections, `extensions`, and a reserved `implicit` category                                                                                                                                          | implemented          |
+| `RULE-09` | Introducing new rules            | `preview` first; only stable rules are active by default                                                                                                                                                           | implemented          |
+| `RULE-10` | Name collisions                  | A custom rule MUST NOT reuse a built-in rule name                                                                                                                                                                  | superseded (SET-06)  |
+| `RULE-11` | Examples                         | Executable, per check, multi-file                                                                                                                                                                                  | implemented          |
+| `RULE-12` | Granularity                      | Several `[check:*]` per rule, each with its own ID, severity override and examples                                                                                                                                 | implemented          |
+| `RULE-13` | Non-decidable rules              | `detection` level; heuristic and manual checks produce review items that do not fail by default                                                                                                                    | implemented          |
+| `RULE-14` | Code inside INI                  | `\|` prefix and escapes inline, `fixture =` for byte-exact files                                                                                                                                                   | implemented          |
+| `RULE-15` | Linking checks to arguments      | `@argument` references, type-checked at load                                                                                                                                                                       | implemented          |
+| `RULE-16` | Coding-style versions            | `[epitech] version` per rule and one preset per document version                                                                                                                                                   | partial              |
+| `RULE-17` | Report granularity               | `report = each \| once_per_line \| once_per_node \| once_per_file`                                                                                                                                                 | implemented          |
+| `RULE-18` | Severity of non-decidable checks | Heuristic and manual checks report at `info`, whatever the rule severity (2026-12-01)                                                                                                                              | implemented          |
+| `RULE-19` | Reading of the document          | Letter of the v8 text: `for (;;)` reported by C-L3, `while (i--)` by C-L1, prototypes and macros in `.c` files by C-H1, declarations in nested blocks by C-L5, include-guard content indented by C-G3 (2026-12-01) | implemented          |
+| `RULE-20` | Explanation keys                 | `[rule] rationale` and `[rule] docs_url`, shown by SARIF and html; reused by `explain` and `check --explain` (section 6.6)                                                                                         | implemented          |
+| `RULE-21` | Rationale of built-in rules      | 2.2.0: every built-in rule MUST have a `rationale` (JarTest-checked); explanations fall back to `summary` otherwise                                                                                                | implemented          |
+| `RULE-22` | Rule schema 3                    | `[rule] advice` (manual fix advice) needs schema 3; the loader reads 2 and 3; the skeleton and built-in rules are schema 3                                                                                         | implemented          |
+| `RULE-23` | Rule implementation (3.0.0)      | Catalogue of data-driven primitives from vanilla and from enabled addons, under qualified names (REG-01); `python` stays reserved and refused; `plugin` is replaced by addons (ADD-01) and refused                 | implemented          |
+| `RULE-24` | Rule schema 4                    | `language`, `requires`, `[standard]`, qualified `kind` and `fix.kind`; the loader reads 2, 3 and 4; `rule --create` wrote 4 until 3.4.0 (REG-09, RULE-27)                                                          | implemented          |
+| `RULE-25` | Rule origins                     | `origin` (`builtin`, `addon:<name>`, `custom`) replaces `builtin`; addon rules are immutable like built-in ones (REG-07)                                                                                           | implemented          |
+| `RULE-26` | Trust model of code              | Code runs only from installed and project-enabled addons; repository content alone never brings code (ADD-04)                                                                                                      | implemented          |
+| `RULE-27` | Rule schema 5 (3.4.0)            | `where.field.<name>` and `where.min_lines` need schema 5; the loader reads 2 to 5; `rule --create` and every built-in rule use schema 5 (section 6.8)                                                              | implemented          |
 
 ## 18. Invariants and limits
 
-INVARIANT: the loader refuses unknown sections and keys, a `fix.kind` outside `FIX_KINDS`, and the reserved kinds
-`python` and `plugin` (`sources/rules/loader.py`, `JT_RULES_JCCS_Loader`). 3.0.0: the fixer registry replaces
-`FIX_KINDS` (REG-05); `python` and `plugin` stay refused.
+INVARIANT: the loader refuses unknown sections and keys, a `fix.kind` the fixer registry does not hold (REG-05), and
+the reserved kinds `python` and `plugin` (`sources/rules/loader.py`, `JT_RULES_JCCS_Loader`).
 INVARIANT: a stable rule has at least one good and one bad example (`sources/rules/loader.py`).
 INVARIANT: every example of every built-in rule passes, and its fixes reach a fixpoint (`jccs test`,
 `sources/engine/examples.py:run_rule_examples`).
 INVARIANT: `suppressible` is false for every `fatal` rule (`sources/rules/loader.py`).
 INVARIANT: a manual check uses `kind = manual_review` (`sources/rules/loader.py`).
-INVARIANT: a custom rule never shadows a built-in rule or alias (`sources/rules/catalog.py:RuleCatalog`).
-LIMIT:     `supersedes` and `conflicts_with` are parsed and stored but not enforced by `sources/engine/plan.py`;
-only `requires_jccs` is.
-LIMIT:     inline suppression comments and baselines do not exist yet; `suppressible` has no effect until 3.1.0
-(25-inline-suppression.md; baselines: 06-diagnostic-system.md).
-LIMIT:     the `epitech` preset exists (plan 16, SETUP-38) but holds no suppression policy until 3.1.0 (plan 25,
-SUP-21); the per-version presets of `RULE-16` do not exist yet (16-project-setup.md).
-LIMIT:     checks declare no triggers; each check walks its own view (09-performance.md).
+INVARIANT: a custom rule never takes the code or a selector of another rule of its language, except the code of the
+rule it duplicates, kept as an alias (`sources/rules/catalog.py:RuleCatalog`).
+INVARIANT: an active rule disables the active rules it `supersedes`, and an active rule whose `conflicts_with` names
+another active rule stops the run with exit 3 (`sources/engine/plan.py:build_plan`, `JT_plan_relations`).
+LIMIT:     baselines do not exist (06-diagnostic-system.md); `suppressible` governs inline suppression only, since 3.5.0
+(25-inline-suppression.md).
+LIMIT:     checks declare no triggers; each check walks its own view of the file, over the node indexes memoised per
+unit (26-check-speed.md).
 LIMIT:     regexes are length-capped but have no time budget; `jccs/rule-timeout` does not exist.
 LIMIT:     there is no `skip_on_syntax_error` key; syntax checks skip `ERROR` regions because those nodes carry no
 structure.
 LIMIT:     no built-in rule sets `docs_url`; `explain` links the generated reference page instead (15-explanations.md
 §4.2).
-INVARIANT: every built-in rule is schema 3 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
+INVARIANT: every built-in rule is at the current schema (`RULE_SCHEMA_VERSION`, 5) and sets `rationale` and `advice`
+(`JT_RULES_JCCS_Rationales`).
 INVARIANT: a key newer than the schema of its file is refused (`sources/rules/loader.py`, `JT_loader_rule_schemas`).
 LIMIT:     `docs_url` is not validated as a URL (`sources/rules/loader.py`).
 LIMIT:     only `verbs.txt` is shipped under `sources/rules/data/`; there is no English dictionary.
-TODO:      enforce `supersedes` and `conflicts_with` in `sources/engine/plan.py:build_plan`.
+TODO:      per-version presets (`epitech-v<N>`); only the `epitech` preset exists (RULE-16, 16-project-setup.md).
 TODO:      a machine-readable rule schema used by `rule --validate`; today the loader constants and
 `docs/reference/rule-file-format.md` describe it.
 TODO:      per-primitive triggers and single-pass dispatch (09-performance.md).
 TODO:      regex time budget and `jccs/rule-timeout` (09-performance.md).
 TODO:      differential testing against Banana for the fully checked rules (11-testing-and-quality-assurance.md).
-TODO:      rule schema 4, qualified registries and rule origins (RULE-24, RULE-25, 21-extension-registries.md).
 
 ## 19. Open questions
 

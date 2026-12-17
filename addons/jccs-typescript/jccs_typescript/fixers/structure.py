@@ -8,25 +8,21 @@
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES
+from jccs_typescript.constants import FILEOVERVIEW_TAG, LANGUAGES, LICENSE_TAG, PLAIN_COMMENT_KINDS
 from jccs_typescript.fixers.proofs import fixed_unit, reorder_proof
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.primitives.layout import FILEOVERVIEW_TAG, LICENSE_TAG
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 
 
 __all__ = ["FIXERS", "MoveItems", "item_block", "move_edits"]
 
 
-# Node kinds of comments placed in the tree as top-level items.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
-
 # Rank of each section of TSGOOGLE-S1 (`typescript:file_structure`), in the order of the Google guide.
 SECTION_RANKS: dict[str, int] = {"license": 0, "fileoverview": 1, "imports": 2, "code": 3}
 
 # Declaration kinds TSCORE-T2 (`typescript:declaration_order`) moves above the code: they are erased at run time.
-TYPE_KINDS: frozenset[str] = frozenset({"interface_declaration", "type_alias"})
+TYPE_DECLARATION_KINDS: frozenset[str] = frozenset({"interface_declaration", "type_alias"})
 
 # Statement kinds that do not count as code for TSCORE-T2 (imports, re-exports, directives, empty statements).
 NEUTRAL_KINDS: frozenset[str] = frozenset({"import_declaration", "import_equals", "empty_statement", "triple_slash_directive", "directive"})
@@ -113,7 +109,7 @@ def _section(item: TsNode, index: int) -> str:
         str
             The section.
     """
-    if item.kind in COMMENT_KINDS:
+    if item.kind in PLAIN_COMMENT_KINDS:
         text: str = item.first.text if item.first is not None else ""
         if LICENSE_TAG.search(text) or (index == 0 and "copyright" in text.lower() and text.startswith("/*")):
             return "license"
@@ -153,10 +149,10 @@ def item_block(unit: TypeScriptUnit, items: list[TsNode], position: int) -> tupl
                 or text[trailing.end_offset:_next_line(text, trailing.end_offset)].strip() or "\n" in text[item.end_offset:trailing.start_offset]:
             return None
         end = _next_line(text, trailing.end_offset)
-    if item.kind in COMMENT_KINDS:
+    if item.kind in PLAIN_COMMENT_KINDS:
         return start, end
     index: int = position - 1
-    while index >= 0 and items[index].kind in COMMENT_KINDS and _section(items[index], index) == "":
+    while index >= 0 and items[index].kind in PLAIN_COMMENT_KINDS and _section(items[index], index) == "":
         comment: TsNode = items[index]
         comment_start: int = _line_start(text, comment.start_offset)
         if text[comment_start:comment.start_offset].strip() or text[comment.end_offset:start].strip() or _blank_before(text, start):
@@ -299,7 +295,7 @@ class MoveItems(Fixer):
         """
         item: TsNode = items[position]
         declaration: Any = item.fields.get("declaration") if item.kind == "export_declaration" else item
-        if isinstance(declaration, TsNode) and declaration.kind in TYPE_KINDS:
+        if isinstance(declaration, TsNode) and declaration.kind in TYPE_DECLARATION_KINDS:
             def later(index: int) -> bool:
                 """
                     Whether an item is code for TSCORE-T2.
@@ -316,7 +312,7 @@ class MoveItems(Fixer):
                 """
                 node: TsNode = items[index]
                 inner: Any = node.fields.get("declaration") if node.kind == "export_declaration" else node
-                if node.kind in COMMENT_KINDS or node.kind in NEUTRAL_KINDS or (isinstance(inner, TsNode) and inner.kind in TYPE_KINDS | {"enum_declaration"}):
+                if node.kind in PLAIN_COMMENT_KINDS or node.kind in NEUTRAL_KINDS or (isinstance(inner, TsNode) and inner.kind in TYPE_DECLARATION_KINDS | {"enum_declaration"}):
                     return False
                 if node.kind == "export_declaration" and inner is None:
                     return node.fields.get("form") in ("assignment", "default")
@@ -338,7 +334,7 @@ class MoveItems(Fixer):
                 """
                 node: TsNode = items[index]
                 inner: Any = node.fields.get("declaration") if node.kind == "export_declaration" else node
-                return isinstance(inner, TsNode) and inner.kind in TYPE_KINDS
+                return isinstance(inner, TsNode) and inner.kind in TYPE_DECLARATION_KINDS
         else:
             section: str = _section(item, position)
             if section not in ("license", "fileoverview", "imports"):

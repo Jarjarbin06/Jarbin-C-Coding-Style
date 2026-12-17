@@ -5,15 +5,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.constants import GIT_TIMEOUT, PROJECT_DIRECTORY_NAME
+from sources.constants import GIT_TIMEOUT, IGNORED_DIRECTORIES
 from sources.errors.config import ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.utils.git import git_run
 from sources.utils.globs import match_any_glob
 
-
-# Directories never scanned (version control and JCCS state).
-IGNORED_DIRECTORIES: frozenset[str] = frozenset({".git", PROJECT_DIRECTORY_NAME})
 
 # Largest project file a frontend may read (`Language.project_files`), in bytes: they are small text files.
 PROJECT_FILE_MAX_SIZE: int = 256 * 1024

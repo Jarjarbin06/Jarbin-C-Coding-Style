@@ -5,7 +5,7 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/
          devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md, devs/plans/21-extension-registries.md,
          devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md,
          devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-17
 
 Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
 run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
@@ -167,8 +167,8 @@ them through, so `kind = <addon>:<name>`, `fix.kind = <addon>:<fixer>`, an addon
 - a `target` the primitive does not accept on the language (`accepted_targets`), an unknown `where.*` key
   (`sources/constants.py:WHERE_KEYS`, where `field` stands for every `where.field.<name>`) or one the primitive does
   not accept (`where_keys`), a `where.field.<name>` whose name is not an identifier (`WHERE_FIELD_NAME_PATTERN`), a
-  `where.min_lines` that is not a positive integer, an unknown message placeholder (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and
-  the arguments);
+  `where.min_lines` that is not a positive integer, an unknown message placeholder
+  (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and the arguments);
 - on a language other than C, a node kind, token kind or context its frontend vocabulary does not know, in a target,
   `where.node`, `where.context`, `where.not_context` or a parameter of `vocabulary_parameters`, and for every language
   with tokens what `check_vocabulary` refuses (§5.4);
@@ -239,9 +239,9 @@ SPEED-05): `_ADDON_RULES` keeps its rule by path with the key (mtime_ns, size, i
 names and versions of the loaded addons); a file that fails is never kept. `jccs watch` and `jccs ui` load the catalog
 on every check: measured on `.bench/corpus-s1`, a warm one-file run went from about 120 ms (80 ms of configuration, 60
 ms of it for the 217 addon rule files) to about 40 ms. Custom rule files are read on every load: they may name word
-files or fixtures edited between two checks. When the set is disabled or has skipped addons, a custom rule refused only because it needs a
-missing language, file kind or qualified primitive or fixer (`_needs_missing_addon`) is left out and listed in
-`RuleCatalog.left_out` (its selectors are then ignored by `build_plan`); `check` warns
+files or fixtures edited between two checks. When the set is disabled or has skipped addons, a custom rule refused only
+because it needs a missing language, file kind or qualified primitive or fixer (`_needs_missing_addon`) is left out and
+listed in `RuleCatalog.left_out` (its selectors are then ignored by `build_plan`); `check` warns
 `custom rule <id> needs an addon that is not loaded; left out`. The constructor refuses:
 
 - a rule ID defined twice;

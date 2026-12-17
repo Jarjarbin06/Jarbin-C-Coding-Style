@@ -21,8 +21,11 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_typescript.constants import LANGUAGES, LAYOUT_KINDS, TEMPLATE_KINDS, TERMINATOR_ASI_BRACE, TERMINATOR_ASI_DO_WHILE, TERMINATOR_ASI_EOF, TERMINATOR_ASI_NEWLINE
-from jccs_typescript.lexer import ESCAPE_PATTERN, TsToken
+from jccs_typescript.constants import (
+    COMMENT_KINDS, COMMENT_TOKEN_KINDS, ESCAPE_PATTERN, FILEOVERVIEW_TAG, LANGUAGES, LAYOUT_KINDS, LICENSE_TAG, NOT_SYNTAX_KINDS, OTHER_WHITESPACE,
+    TEMPLATE_KINDS, TERMINATOR_ASI_BRACE, TERMINATOR_ASI_DO_WHILE, TERMINATOR_ASI_EOF, TERMINATOR_ASI_NEWLINE,
+)
+from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.unit import TypeScriptUnit, unit_memo
 
@@ -60,15 +63,6 @@ __all__ = [
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-
-# Trivia token kinds skipped when looking for the code token before or after another one.
-SKIPPED_KINDS: frozenset[str] = frozenset({"whitespace", "newline", "comment", "jsdoc", "directive", "hashbang"})
-
-# Comment token kinds.
-COMMENT_TOKEN_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive"})
-
-# Comment node kinds placed in the tree by the frontend.
-COMMENT_NODE_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
 
 # Terminators set by automatic semicolon insertion (plan 27, section 5.4).
 ASI_TERMINATORS: frozenset[str] = frozenset({TERMINATOR_ASI_NEWLINE, TERMINATOR_ASI_BRACE, TERMINATOR_ASI_EOF, TERMINATOR_ASI_DO_WHILE})
@@ -111,14 +105,8 @@ SECTION_LABELS: Mapping[str, str] = MappingProxyType({
     "license": "the license comment", "fileoverview": "the @fileoverview JSDoc", "imports": "an import", "code": "code",
 })
 
-# A license or copyright JSDoc tag.
-LICENSE_TAG: re.Pattern[str] = re.compile(r"@(?:license|preserve)\b")
-
 # The word copyright, which marks the first comment of a file as its license.
 COPYRIGHT_WORD: re.Pattern[str] = re.compile(r"\bcopyright\b", re.IGNORECASE)
-
-# The @fileoverview tag.
-FILEOVERVIEW_TAG: re.Pattern[str] = re.compile(r"@fileoverview\b")
 
 # Whitespace characters a source file may hold besides the space and the line terminators, with their names
 # (parameter `allowed_whitespace` of `typescript:characters`).
@@ -129,9 +117,6 @@ WHITESPACE_NAMES: Mapping[str, str] = MappingProxyType({
 
 # Choices of `allowed_whitespace`: the space, the named characters above, and every other Unicode space separator.
 WHITESPACE_CHOICES: tuple[str, ...] = ("space", *WHITESPACE_NAMES.values(), "unicode_space")
-
-# Whitespace characters other than the space and the line terminators (ECMAScript WhiteSpace and Unicode spaces).
-OTHER_WHITESPACE: re.Pattern[str] = re.compile("[\t\v\f\xa0﻿\x85  -   　]")
 
 # Choices of `check` of `typescript:characters`.
 CHARACTER_CHECKS: tuple[str, ...] = ("encoding", "whitespace")
@@ -520,7 +505,7 @@ def code_before(unit: TypeScriptUnit, token: TsToken) -> TsToken | None:
     tokens: tuple[TsToken, ...] = unit.tokens
     index: int = token.index - 1
     while index >= 0:
-        if tokens[index].kind not in SKIPPED_KINDS:
+        if tokens[index].kind not in NOT_SYNTAX_KINDS:
             return tokens[index]
         index -= 1
     return None
@@ -545,7 +530,7 @@ def code_after(unit: TypeScriptUnit, token: TsToken) -> TsToken | None:
     tokens: tuple[TsToken, ...] = unit.tokens
     index: int = token.index + 1
     while index < len(tokens):
-        if tokens[index].kind not in SKIPPED_KINDS:
+        if tokens[index].kind not in NOT_SYNTAX_KINDS:
             return tokens[index]
         index += 1
     return None
@@ -703,7 +688,7 @@ def _brackets(unit: TypeScriptUnit) -> tuple[dict[int, TsToken], dict[int, TsTok
         closers: dict[str, str] = {")": "(", "]": "[", "}": "{"}
         for token in unit.tokens:
             kind: str = token.kind
-            if kind in SKIPPED_KINDS:
+            if kind in NOT_SYNTAX_KINDS:
                 continue
             if stack:
                 enclosing[token.index] = stack[-1]
@@ -1494,7 +1479,7 @@ def _statement_items(node: TsNode) -> list[TsNode]:
         list[TsNode]
             The items.
     """
-    return [child for child in node.children if child.kind not in COMMENT_NODE_KINDS and child.kind != "error" and child.first is not None]
+    return [child for child in node.children if child.kind not in COMMENT_KINDS and child.kind != "error" and child.first is not None]
 
 
 def _indent_pairs(unit: TypeScriptUnit) -> list[tuple[TsNode, int, int]]:
@@ -1768,7 +1753,7 @@ def indentation_issues(unit: TypeScriptUnit, parameters: Mapping[str, Any]) -> l
         decorators: Any = item.fields.get("decorators") if item.fields else None
         if isinstance(decorators, tuple) and decorators and isinstance(decorators[-1], TsNode) and decorators[-1].last is not None:
             index: int = decorators[-1].last.index + 1
-            while index < len(tokens) and tokens[index].kind in SKIPPED_KINDS:
+            while index < len(tokens) and tokens[index].kind in NOT_SYNTAX_KINDS:
                 index += 1
             if index < len(tokens) and starts_line(unit, tokens[index]) and tokens[index].line not in lines:
                 lines.append(tokens[index].line)
@@ -2855,7 +2840,7 @@ def semicolon_issues(unit: TypeScriptUnit, parameters: Mapping[str, Any]) -> lis
             parent: TsNode | None = node.parent
             if parent is None or node.first is None or in_error(unit, node.first.offset):
                 continue
-            siblings: list[TsNode] = [child for child in parent.children if child.kind not in COMMENT_NODE_KINDS]
+            siblings: list[TsNode] = [child for child in parent.children if child.kind not in COMMENT_KINDS]
             position_index: int = next((index for index, child in enumerate(siblings) if child is node), -1)
             if position_index <= 0:
                 continue

@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_cpp.constants import ADDON_NAME, CV_QUALIFIERS, LANGUAGES
+from jccs_cpp.constants import ADDON_NAME, CV_QUALIFIERS, DEFAULT_CONSTINIT_MACROS, LANGUAGES, SCOPED_STATEMENTS
 from jccs_cpp.errors import CppArgumentError
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
@@ -148,14 +148,6 @@ USING_SCOPES: tuple[str, ...] = ("any", "global", "namespace", "nonlocal")
 
 # Scopes whose names `cpp:shadowing` compares with the local names of a function (ES.12 Enforcement bullets).
 SHADOWING_SCOPES: tuple[str, ...] = ("function", "class", "global")
-
-# Statements that open a scope of their own (their init-statement or declaration lives in it).
-SCOPED_STATEMENTS: frozenset[str] = frozenset({
-    "block", "for_statement", "range_for_statement", "if", "while_statement", "switch", "catch", "do_statement",
-})
-
-# Macros accepted in place of `constinit` on a `thread_local` variable (Google's own annotation).
-DEFAULT_CONSTINIT_MACROS: tuple[str, ...] = ("ABSL_CONST_INIT",)
 
 # Choices of the `void_parameter`, `empty_parens_declaration` and `thread_local_constinit` switches.
 FORBID_CHOICES: tuple[str, ...] = ("ignore", "forbid")

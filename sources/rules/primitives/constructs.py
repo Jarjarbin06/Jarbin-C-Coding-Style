@@ -5,7 +5,7 @@ from typing import Any
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, FunctionInfo
-from sources.constants import ASM_KEYWORDS, BEFORE_COMMENT, LINE_END, LINE_START
+from sources.constants import ASM_INSTRUCTION_END, ASM_KEYWORDS, BEFORE_COMMENT, LINE_END, LINE_START, SIMPLE_STATEMENT_KINDS
 from sources.enums import ArgumentType, Layer, NodeKind, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
@@ -24,12 +24,6 @@ GAP_SIDES: tuple[str, ...] = ("none", "any")
 
 # Aspects of `brace_usage`.
 BRACE_USAGE_ASPECTS: tuple[str, ...] = ("unnecessary", "all_arms", "loop_body")
-
-# Statements that count as one simple statement for `brace_usage`.
-SIMPLE_STATEMENT_KINDS: frozenset[NodeKind] = frozenset({
-    NodeKind.EXPRESSION_STATEMENT, NodeKind.RETURN_STATEMENT, NodeKind.BREAK_STATEMENT,
-    NodeKind.CONTINUE_STATEMENT, NodeKind.GOTO_STATEMENT,
-})
 
 # Loops whose body is checked by `brace_usage` (a do-while keeps its braces).
 BRACED_LOOP_KINDS: frozenset[NodeKind] = frozenset({NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT})
@@ -54,9 +48,6 @@ ASM_QUALIFIERS: frozenset[str] = frozenset({"volatile", "__volatile__", "__volat
 
 # Aspects of `asm_template`.
 ASM_ASPECTS: tuple[str, ...] = ("one_instruction_per_string", "size")
-
-# Separator that ends every instruction string of a template but the last one.
-ASM_INSTRUCTION_END: str = "\\n\\t"
 
 
 def _function_bodies(unit: CUnit) -> list[tuple[int, int]]:

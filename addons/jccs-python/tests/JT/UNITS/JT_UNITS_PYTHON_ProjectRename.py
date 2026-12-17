@@ -8,10 +8,11 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api.fixers import FixContext
 from jccs_api.testing import FixResult, run_fix
 from jccs_python.addon import ADDON
+from jccs_python.constants import SYMBOL_INDEX_KEY
 from jccs_python.fixers.layout import file_layout
 from jccs_python.fixers.rename import RenameSymbol
 from jccs_python.fixers.symbols import FileRename, project_alpha_proof
-from jccs_python.frontend import SYMBOL_INDEX_KEY, ImportFacts, PythonFrontend, SymbolIndex, import_facts
+from jccs_python.frontend import ImportFacts, PythonFrontend, SymbolIndex, import_facts
 
 from ..helpers import analyse, source, suite_exit_code
 from ..projects import SET_CONFIGS

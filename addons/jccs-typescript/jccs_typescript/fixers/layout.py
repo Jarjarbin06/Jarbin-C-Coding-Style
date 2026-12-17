@@ -12,15 +12,14 @@ from typing import Any
 from jccs_api.analysis import build_source_file
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.primitives import ArgumentSpec
-from jccs_typescript.constants import LANGUAGES, PROOF_TREE, PROOF_WHITESPACE, TEMPLATE_KINDS
+from jccs_typescript.constants import JSX_KINDS, LANGUAGES, OTHER_WHITESPACE, PLAIN_COMMENT_KINDS, PROOF_TREE, PROOF_WHITESPACE, TEMPLATE_KINDS
 from jccs_typescript.lexer import TsToken
-from jccs_typescript.nodes import JSX_KINDS
 from jccs_typescript.primitives.comments import TsCommentForm
 from jccs_typescript.primitives.layout import (
-    OTHER_WHITESPACE, ArrowParens, BlankLines, BracePlacement, Characters, Indentation, Issue, NumberLiterals, Quotes, Semicolons, Spacing,
-    StringEscapes, _character_name, _choices, _comment_lines, _tagged_tokens, arrow_paren_issues, blank_line_issues, brace_placement_issues,
-    code_after, comment_indent_edits, in_error, indentation_issues, issues_at, leading, line_firsts, line_start, merged, number_issues,
-    quote_issues, semicolon_issues, spacing_issues, string_escape_issues,
+    ArrowParens, BlankLines, BracePlacement, Characters, Indentation, Issue, NumberLiterals, Quotes, Semicolons, Spacing, StringEscapes, _character_name,
+    _choices, _comment_lines, _tagged_tokens, arrow_paren_issues, blank_line_issues, brace_placement_issues, code_after, comment_indent_edits, in_error,
+    indentation_issues, issues_at, leading, line_firsts, line_start, merged, number_issues, quote_issues, semicolon_issues, spacing_issues,
+    string_escape_issues,
 )
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 from jccs_typescript.verifier import TypeScriptVerifier
@@ -37,9 +36,6 @@ WHITESPACE: frozenset[str] = frozenset(" \t\r\n\f\v")
 
 # Spaces that replace a tab of the indentation (the Google guide indents by two spaces; plan 28, T-01).
 TAB_SPACES: str = "  "
-
-# Token kinds of comments, whose whitespace characters the unsafe fallback of `normalize_whitespace` replaces.
-COMMENT_TOKENS: frozenset[str] = frozenset({"comment", "jsdoc"})
 
 # Escape sequence of the whitespace characters that have a short one; the others are written `\\uXXXX`.
 SHORT_ESCAPES: dict[str, str] = {"\t": "\\t", "\v": "\\v", "\f": "\\f"}
@@ -523,7 +519,7 @@ class NormalizeWhitespace(Fixer):
             if token.kind == "whitespace":
                 indentation: bool = not OTHER_WHITESPACE.sub("", text[:match.start()]).strip(" ")
                 raw.append((offset, offset + 1, TAB_SPACES if char == "\t" and indentation else " "))
-            elif comments and token.kind in COMMENT_TOKENS:
+            elif comments and token.kind in PLAIN_COMMENT_KINDS:
                 raw.append((offset, offset + 1, " "))
             elif not comments and ((token.kind == "string" and not (token.data is not None and token.data.get("jsx")))
                                    or (token.kind in TEMPLATE_KINDS and token.index not in tagged)):

@@ -3,7 +3,7 @@
 Code:    sources/constants.py, sources/cli/, sources/subcommands/
 Plans:   01-core-architecture.md, 05-configuration-system.md, 08-output-and-reporting.md, 13-insights.md,
          18-addon-system.md, 21-extension-registries.md, flags.md
-Checked: 2026-12-10
+Checked: 2026-12-17
 Status:  partial
 Version: 2.0.0
 Prefix:  CLI-
@@ -27,8 +27,8 @@ Out of scope: what the commands compute. Each 2.2.0 command has its own plan for
 plan fixes only their command-line surface. Configuration files are plan 05, report formats plan 08.
 
 The flags of 2.0.0 and 2.1.0 are implemented as described here unless the row says otherwise. Sections 4.3, 4.5, 4.7 and
-9 to 19 describe 2.2.0; each row, rule and decision gives its own status. Section 24 describes 3.0.0 (plan 18) and is
-`accepted`, not built.
+9 to 19 describe 2.2.0, sections 4.8 and 4.9 the `check` flags of 3.0.0 to 3.6.0, and section 24 the 3.0.0 addon
+surface (plan 18); each row, rule and decision gives its own status.
 
 ## 2. Grammar and conventions
 
@@ -52,19 +52,21 @@ jccs [--clean] <command> ...
 
 ### 2.2 Value types
 
-| Type       | Converter                                       | Example                     |
-|------------|-------------------------------------------------|-----------------------------|
-| `path`     | `sources/cli/converters.py:non_empty_path`      | `src/main.c`, `-`           |
-| `dir`      | `non_empty_path`                                | `.JCCS/cache`               |
-| `glob`     | `non_empty_str`                                 | `src/**/*.c`                |
-| `int`      | `non_negative_int`, `positive_int`              | `0`, `10`                   |
-| `seconds`  | `positive_float`; `non_negative_float` (to add) | `0.5`, `0` (`--debounce`)   |
-| `enum`     | the enum of `sources/enums.py`                  | `minor`                     |
-| `ref`      | `non_empty_str`                                 | `origin/main`, `:staged`    |
-| `category` | `non_empty_str`                                 | `functions`                 |
-| `rule`     | `non_empty_str`, `*` for every rule             | `number_of_lines`           |
-| `code`     | `non_empty_str` (2.2.0)                         | `C-F4`, `jccs/syntax-error` |
-| `date`     | ISO date or duration (2.2.0)                    | `2026-11-01`, `7d`          |
+| Type       | Converter                                                                               | Example                                          |
+|------------|-----------------------------------------------------------------------------------------|--------------------------------------------------|
+| `path`     | `sources/cli/converters.py:non_empty_path`                                              | `src/main.c`, `-`                                |
+| `dir`      | `non_empty_path`                                                                        | `.JCCS/cache`                                    |
+| `glob`     | `non_empty_str`                                                                         | `src/**/*.c`                                     |
+| `int`      | `non_negative_int`, `positive_int`, `positive_int_or_auto` (`-p`)                       | `0`, `10`, `auto`                                |
+| `seconds`  | `positive_float`; `watch_interval` (0.1 to 10), `watch_debounce` (0 to 5)               | `0.5`, `0` (`--debounce`)                        |
+| `enum`     | the enum of `sources/enums.py`                                                          | `minor`                                          |
+| `ref`      | `non_empty_str`                                                                         | `origin/main`, `:staged`                         |
+| `category` | `non_empty_str` (`rule --create`, `--category`)                                         | `functions`                                      |
+| `rule`     | `non_empty_str`: qualified rule ID or code (3.0.0)                                      | `jccs:epitech/functions/number_of_lines`, `C-F4` |
+| `selector` | `non_empty_str`: qualified ID, group, code or code pattern, optional `:<check>` (3.0.0) | `jccs:epitech/functions/*`, `C-F*`               |
+| `ruleset`  | `non_empty_str`: `[language=]set` (3.0.0)                                               | `linux`, `c=linux`                               |
+| `code`     | `non_empty_str` (2.2.0)                                                                 | `C-F4`, `jccs/syntax-error`                      |
+| `date`     | ISO date or duration (2.2.0)                                                            | `2026-11-01`, `7d`                               |
 
 ### 2.3 Exit code by source of fault
 
@@ -80,10 +82,10 @@ Implemented: `NO_COLOR`, `JCCS_NO_COLOR`, `FORCE_COLOR`, `TERM=dumb` (colour), `
 `GITHUB_ACTIONS` and the GitHub job files (`--ci`), and the update seams `JCCS_GITHUB_API_URL`, `JCCS_PYPI_URL`,
 `JCCS_GITHUB_RAW_URL` (`docs/reference/environment-variables.md`).
 
-Accepted for 2.2.0: `JCCS_GLOBAL_DIR` (location of `~/.JCCS-global`, plan 13), and `JCCS_EXIT`, `JCCS_COUNTED`,
+Implemented in 2.2.0: `JCCS_GLOBAL_DIR` (location of `~/.JCCS-global`, plan 13), and `JCCS_EXIT`, `JCCS_COUNTED`,
 `JCCS_NEW`, `JCCS_FIXED` set for the `watch --on-change` command (section 10).
 
-Accepted for 3.0.0 (plan 18 §7.4): `JCCS_DISABLE_ADDONS=1` (same as `--no-addons` for every command) and
+Implemented in 3.0.0 (plan 18 §7.4): `JCCS_DISABLE_ADDONS=1` (same as `--no-addons` for every command) and
 `JCCS_ADDON_PATH` (`:`-separated source directories of addons in development). Neither maps to a flag of the CLI-09
 scheme: `--no-addons` is the only flag form, and `JCCS_ADDON_PATH` has none (CLI-35).
 
@@ -140,54 +142,54 @@ loaded as context.
 
 ### 4.2 Flags in 2.0.0 and 2.1.0
 
-| Flag(s)             | Value type                              | Default                                          | Config key (`[jccs]`) | Env (proposed)    | Repeatable | Status      | Notes                                                                                  |
-|---------------------|-----------------------------------------|--------------------------------------------------|-----------------------|-------------------|------------|-------------|----------------------------------------------------------------------------------------|
-| `-r`, `--root`      | dir                                     | `.`                                              | -                     | `JCCS_ROOT`       | no         | implemented | Must exist, else exit 4; the project root is discovered from it                        |
-| `-e`, `--exclude`   | path or glob, variadic                  | none                                             | `exclude`             | -                 | yes        | implemented | Removes files from the project entirely                                                |
-| `-R`, `--only`      | `<category> <rule>` pairs, variadic     | all enabled rules                                | -                     | -                 | yes        | implemented | `<rule>` = `*` selects the category; replaces the enabled set; unknown selector exit 3 |
-| `-S`, `--override`  | `<category> <rule> <arg> <value>`       | none                                             | -                     | -                 | yes        | implemented | Highest precedence; value coerced by the argument type                                 |
-| `-s`, `--silent`    | -                                       | off                                              | -                     | -                 | no         | implemented | Console level 1: rule summaries                                                        |
-| `--super-silent`    | -                                       | off                                              | -                     | -                 | no         | implemented | Console level 2: final result only                                                     |
-| `--extreme-silent`  | -                                       | off                                              | -                     | -                 | no         | implemented | Console level 3: nothing on the console                                                |
-| `-V`, `--verbose`   | -                                       | off                                              | -                     | -                 | no         | implemented | Debug trace on stderr                                                                  |
-| `--super-verbose`   | -                                       | off                                              | -                     | -                 | no         | implemented | Full trace with timings on stderr                                                      |
-| `-j`, `--json-log`  | -                                       | off                                              | -                     | `JCCS_JSON_LOG`   | no         | implemented | Log file in JSON instead of JAR-LOG                                                    |
-| `--no-log`          | -                                       | off                                              | -                     | `JCCS_NO_LOG`     | no         | implemented | No log file                                                                            |
-| `--show-log`        | -                                       | off                                              | -                     | -                 | no         | implemented | Prints the log at exit (stderr)                                                        |
-| `-c`, `--config`    | path (file or dir)                      | discovery                                        | -                     | `JCCS_CONFIG`     | no         | implemented | Replaces discovery; built-in defaults still apply underneath                           |
-| `-f`, `--format`    | enum `text\|json\|junit\|sarif\|github` | `text` (`github` under `--ci` in GitHub Actions) | -                     | `JCCS_FORMAT`     | no         | implemented | Format written to stdout or `--output`                                                 |
-| `-o`, `--output`    | path or `-`                             | stdout                                           | -                     | `JCCS_OUTPUT`     | no         | implemented | Atomic write; `-` = stdout                                                             |
-| `--report`          | `[FORMAT:]PATH`                         | none                                             | -                     | -                 | yes        | implemented | Extra artifact; without FORMAT the extension decides (`.txt .json .xml .sarif .html`)  |
-| `--no-color`        | -                                       | auto (TTY)                                       | -                     | `NO_COLOR`        | no         | implemented | Inherited global flag                                                                  |
-| `--ci`              | -                                       | off                                              | -                     | `JCCS_CI`         | no         | implemented | Bundle, section 4.6                                                                    |
-| `--fail-on`         | enum `info\|minor\|major\|fatal`        | `minor`                                          | `fail_on`             | `JCCS_FAIL_ON`    | no         | implemented | Lowest severity that counts toward failure                                             |
-| `--min-severity`    | enum `info\|minor\|major\|fatal`        | `minor`                                          | -                     | -                 | no         | implemented | 2.1.0; display filter after the outcome (CLI-15)                                       |
-| `--max-errors`      | int >= 0                                | `0`                                              | `max_errors`          | `JCCS_MAX_ERRORS` | no         | implemented | Fails only when counted findings exceed N                                              |
-| `--changed-only`    | ref or `:staged`                        | none                                             | -                     | -                 | no         | implemented | Reports on files changed since `<ref>`, or on the index                                |
-| `--baseline`        | path                                    | none                                             | -                     | `JCCS_BASELINE`   | no         | accepted    | Refused (exit 2) until baselines exist (plan 06); then missing or invalid file exit 3  |
-| `--summary-only`    | -                                       | off                                              | -                     | -                 | no         | implemented | Report content: totals only, every format (CLI-14)                                     |
-| `--strict`          | -                                       | off                                              | `strict_heuristics`   | `JCCS_STRICT`     | no         | implemented | `--fail-on info` plus heuristic review items counted (CLI-12)                          |
-| `--include`         | glob, variadic                          | config, then `**/*.c **/*.h`                     | `include`             | -                 | yes        | implemented | Only matching files are analysed; every file stays in the context                      |
-| `-p`, `--parallel`  | int >= 1 or `auto`                      | `auto`                                           | -                     | `JCCS_PARALLEL`   | no         | deferred    | Refused (exit 2); single process (plan 09)                                             |
-| `--timeout`         | seconds > 0                             | none                                             | -                     | `JCCS_TIMEOUT`    | no         | implemented | 3.6.0: whole-run budget, files left reported, exit 5                                   |
-| `--cache`           | dir                                     | `cache_dir` (`.JCCS/cache`)                      | `cache`, `cache_dir`  | `JCCS_CACHE`      | no         | implemented | 2.1.0; relative to the current directory; turns the cache on under `--ci`              |
-| `--no-cache`        | -                                       | off                                              | `cache = false`       | `JCCS_NO_CACHE`   | no         | implemented | 2.1.0; no cache read or write                                                          |
-| `--stdin-filelist`  | -                                       | off                                              | -                     | -                 | no         | implemented | Newline-separated paths on stdin; empty list exit 2                                    |
-| `--null`            | -                                       | off                                              | -                     | -                 | no         | implemented | With `--stdin-filelist`: NUL-separated paths                                           |
-| `--stdin`           | -                                       | off                                              | -                     | -                 | no         | implemented | Analyses one buffer read from stdin                                                    |
-| `--stdin-filename`  | path                                    | none                                             | -                     | -                 | no         | implemented | Name of the `--stdin` buffer (file kind, rules, reported path)                         |
-| `--max-annotations` | int >= 0                                | unlimited                                        | -                     | -                 | no         | implemented | `github` format only: at most N annotations, most severe first                         |
-| `--exit-zero`       | -                                       | off                                              | -                     | `JCCS_EXIT_ZERO`  | no         | implemented | Masks exit 84 only (CLI-11)                                                            |
-| `--fix`             | -                                       | off                                              | -                     | never             | no         | implemented | Applies the safe fixes (plan 07)                                                       |
-| `--diff`            | -                                       | off                                              | -                     | never             | no         | implemented | With `--fix`: unified diff on stdout, writes nothing                                   |
-| `--no-backup`       | -                                       | off                                              | -                     | never             | no         | implemented | With `--fix`: no fix journal                                                           |
-| `--rollback`        | `ID` or `latest`                        | none                                             | -                     | never             | no         | implemented | Restores a fix journal; files edited since are kept and the run exits 4                |
+| Flag(s)             | Value type                              | Default                                                    | Config key (`[jccs]`) | Env (proposed)    | Repeatable | Status      | Notes                                                                                                   |
+|---------------------|-----------------------------------------|------------------------------------------------------------|-----------------------|-------------------|------------|-------------|---------------------------------------------------------------------------------------------------------|
+| `-r`, `--root`      | dir                                     | `.`                                                        | -                     | `JCCS_ROOT`       | no         | implemented | Must exist, else exit 4; the project root is discovered from it                                         |
+| `-e`, `--exclude`   | path or glob, variadic                  | none                                                       | `exclude`             | -                 | yes        | implemented | Removes files from the project entirely                                                                 |
+| `-R`, `--only`      | selectors, variadic                     | all enabled rules                                          | -                     | -                 | yes        | implemented | Qualified IDs, groups, codes, code patterns (SET-04); replaces the enabled set; unknown selector exit 3 |
+| `-S`, `--override`  | `<rule> <arg> <value>`                  | none                                                       | -                     | -                 | yes        | implemented | Highest precedence; rule is a qualified ID or code; value coerced by the argument type                  |
+| `-s`, `--silent`    | -                                       | off                                                        | -                     | -                 | no         | implemented | Console level 1: rule summaries                                                                         |
+| `--super-silent`    | -                                       | off                                                        | -                     | -                 | no         | implemented | Console level 2: final result only                                                                      |
+| `--extreme-silent`  | -                                       | off                                                        | -                     | -                 | no         | implemented | Console level 3: nothing on the console                                                                 |
+| `-V`, `--verbose`   | -                                       | off                                                        | -                     | -                 | no         | implemented | Debug trace on stderr                                                                                   |
+| `--super-verbose`   | -                                       | off                                                        | -                     | -                 | no         | implemented | Full trace with timings on stderr                                                                       |
+| `-j`, `--json-log`  | -                                       | off                                                        | -                     | `JCCS_JSON_LOG`   | no         | implemented | Log file in JSON instead of JAR-LOG                                                                     |
+| `--no-log`          | -                                       | off                                                        | -                     | `JCCS_NO_LOG`     | no         | implemented | No log file                                                                                             |
+| `--show-log`        | -                                       | off                                                        | -                     | -                 | no         | implemented | Prints the log at exit (stderr)                                                                         |
+| `-c`, `--config`    | path (file or dir)                      | discovery                                                  | -                     | `JCCS_CONFIG`     | no         | implemented | Replaces discovery; built-in defaults still apply underneath                                            |
+| `-f`, `--format`    | enum `text\|json\|junit\|sarif\|github` | `text` (`github` under `--ci` in GitHub Actions)           | -                     | `JCCS_FORMAT`     | no         | implemented | Format written to stdout or `--output`                                                                  |
+| `-o`, `--output`    | path or `-`                             | stdout                                                     | -                     | `JCCS_OUTPUT`     | no         | implemented | Atomic write; `-` = stdout                                                                              |
+| `--report`          | `[FORMAT:]PATH`                         | none                                                       | -                     | -                 | yes        | implemented | Extra artifact; without FORMAT the extension decides (`.txt .json .xml .sarif .html`)                   |
+| `--no-color`        | -                                       | auto (TTY)                                                 | -                     | `NO_COLOR`        | no         | implemented | Inherited global flag                                                                                   |
+| `--ci`              | -                                       | off                                                        | -                     | `JCCS_CI`         | no         | implemented | Bundle, section 4.6                                                                                     |
+| `--fail-on`         | enum `info\|minor\|major\|fatal`        | `minor`                                                    | `fail_on`             | `JCCS_FAIL_ON`    | no         | implemented | Lowest severity that counts toward failure                                                              |
+| `--min-severity`    | enum `info\|minor\|major\|fatal`        | `minor`                                                    | -                     | -                 | no         | implemented | 2.1.0; display filter after the outcome (CLI-15)                                                        |
+| `--max-errors`      | int >= 0                                | `0`                                                        | `max_errors`          | `JCCS_MAX_ERRORS` | no         | implemented | Fails only when counted findings exceed N                                                               |
+| `--changed-only`    | ref or `:staged`                        | none                                                       | -                     | -                 | no         | implemented | Reports on files changed since `<ref>`, or on the index                                                 |
+| `--baseline`        | path                                    | none                                                       | -                     | `JCCS_BASELINE`   | no         | accepted    | Refused (exit 2) until baselines exist (plan 06); then missing or invalid file exit 3                   |
+| `--summary-only`    | -                                       | off                                                        | -                     | -                 | no         | implemented | Report content: totals only, every format (CLI-14)                                                      |
+| `--strict`          | -                                       | off                                                        | `strict_heuristics`   | `JCCS_STRICT`     | no         | implemented | `--fail-on info` plus heuristic review items counted (CLI-12)                                           |
+| `--include`         | glob, variadic                          | config, else every file of a checked language              | `include`             | -                 | yes        | implemented | Only matching files are analysed; every file stays in the context                                       |
+| `-p`, `--parallel`  | int >= 1 or `auto`                      | `auto` (one worker per usable CPU, serial for a small run) | -                     | `JCCS_PARALLEL`   | no         | implemented | 3.3.0: worker processes, `1` runs in one process (plan 26)                                              |
+| `--timeout`         | seconds > 0                             | none                                                       | -                     | `JCCS_TIMEOUT`    | no         | implemented | 3.6.0: whole-run budget, files left reported, exit 5; not with `--fix`, `--rollback` (K39)              |
+| `--cache`           | dir                                     | `cache_dir` (`.JCCS/cache`)                                | `cache`, `cache_dir`  | `JCCS_CACHE`      | no         | implemented | 2.1.0; relative to the current directory; turns the cache on under `--ci`                               |
+| `--no-cache`        | -                                       | off                                                        | `cache = false`       | `JCCS_NO_CACHE`   | no         | implemented | 2.1.0; no cache read or write                                                                           |
+| `--stdin-filelist`  | -                                       | off                                                        | -                     | -                 | no         | implemented | Newline-separated paths on stdin; empty list exit 2                                                     |
+| `--null`            | -                                       | off                                                        | -                     | -                 | no         | implemented | With `--stdin-filelist`: NUL-separated paths                                                            |
+| `--stdin`           | -                                       | off                                                        | -                     | -                 | no         | implemented | Analyses one buffer read from stdin                                                                     |
+| `--stdin-filename`  | path                                    | none                                                       | -                     | -                 | no         | implemented | Name of the `--stdin` buffer (file kind, rules, reported path)                                          |
+| `--max-annotations` | int >= 0                                | unlimited                                                  | -                     | -                 | no         | implemented | `github` format only: at most N annotations, most severe first                                          |
+| `--exit-zero`       | -                                       | off                                                        | -                     | `JCCS_EXIT_ZERO`  | no         | implemented | Masks exit 84 only (CLI-11)                                                                             |
+| `--fix`             | -                                       | off                                                        | -                     | never             | no         | implemented | Applies the safe fixes (plan 07)                                                                        |
+| `--diff`            | -                                       | off                                                        | -                     | never             | no         | implemented | With `--fix`: unified diff on stdout, writes nothing                                                    |
+| `--no-backup`       | -                                       | off                                                        | -                     | never             | no         | implemented | With `--fix`: no fix journal                                                                            |
+| `--rollback`        | `ID` or `latest`                        | none                                                       | -                     | never             | no         | implemented | Restores a fix journal; files edited since are kept and the run exits 4                                 |
 
 ### 4.3 Flags added in 2.2.0
 
 | Flag(s)               | Value type                  | Default | Config key (`[jccs]`)      | Repeatable | Status      | Notes                                                              |
 |-----------------------|-----------------------------|---------|----------------------------|------------|-------------|--------------------------------------------------------------------|
-| `--explain`           | -                           | off     | `explain` (bool)           | no         | partial     | Adds `why:` and `see:` lines under each shown diagnostic (plan 15) |
+| `--explain`           | -                           | off     | `explain` (bool)           | no         | implemented | Adds `why:` and `see:` lines under each shown diagnostic (plan 15) |
 | `--since-last`        | -                           | off     | -                          | no         | implemented | Shows only diagnostics new since the last full run (plan 13)       |
 | `--group-by`          | enum `file\|rule\|severity` | `file`  | `group_by`                 | no         | implemented | Text renderer layout (plan 08)                                     |
 | `--top`               | int >= 1                    | all     | -                          | no         | implemented | Keeps the N largest groups of `--group-by` (text renderer)         |
@@ -202,7 +204,7 @@ Semantics, normative for every plan:
   this matters" panel per diagnostic. junit and github ignore it silently. Built: every part, the project key
   `[jccs] explain` and K21 (plan 15, EXP-12).
 - `--since-last`: display filter that keeps the diagnostics whose fingerprint is not in the last `full` run of the
-  project (`~/.JCCS-global/projects/<id>.json`). The summary adds `New: N  Fixed: M`; fixed counts the fingerprints of
+  project (`~/.JCCS-global/projects-3/<id>.json`). The summary adds `New: N  Fixed: M`; fixed counts the fingerprints of
   the last run that no longer appear among the analysed files. JSON: `summary.since_last = {reference_run, new,
   fixed}`, `diagnostics` holds the new ones only, and the JSON totals count the shown diagnostics only. Without a
   previous full run, a notice goes to stderr (`no previous run: every finding is new`) and every diagnostic is new.
@@ -252,7 +254,7 @@ Semantics, normative for every plan:
 
 K11 was planned as exit 2; the code reports the selector through the config resolution (exit 3). This plan keeps
 exit 3 because the same selector syntax in `[rules]` is a config error. K31 to K38 record rules the code enforced
-without an ID; K16 to K30 are the 2.2.0 rules of section 4.5.
+without an ID; K16 to K30 are the 2.2.0 rules of section 4.5, K39 to K43 the 3.x rules of section 4.9.
 
 ### 4.5 Combination and conflict rules added in 2.2.0
 
@@ -313,23 +315,51 @@ outcome -> --min-severity -> --since-last -> --group-by -> --top -> --explain de
   threshold is lower. The number removed is shown (`Hidden: N`, JSON `summary.hidden`).
 - `--since-last`, `--group-by`, `--top` and `--explain` follow section 4.3.
 
+### 4.8 Flags added in 3.0.0 to 3.6.0
+
+`-p` (3.3.0) and `--timeout` (3.6.0) were declared in 2.0.0 and are rows of section 4.2.
+
+| Flag(s)             | Value type       | Default              | Config key           | Repeatable | Status      | Notes                                                                                   |
+|---------------------|------------------|----------------------|----------------------|------------|-------------|-----------------------------------------------------------------------------------------|
+| `--ruleset`         | `[language=]set` | the language default | `[rulesets]` section | yes        | implemented | 3.0.0: ruleset of a language for the run, wins over `[rulesets]` (plan 22, SET-13)      |
+| `--unsafe-fixes`    | -                | off                  | -                    | no         | implemented | 3.0.0: with `--fix`, also the fixes of checks with `fix = unsafe` (plan 07)             |
+| `--show-suppressed` | -                | off                  | -                    | no         | implemented | 3.5.0: also lists the suppressed findings with their reason; they never count (plan 25) |
+| `--no-suppressions` | -                | off                  | -                    | no         | implemented | 3.5.0: honours no inline directive; the run is not recorded (plan 25, section 19.3)     |
+
+### 4.9 Combination and conflict rules added in 3.0.0 to 3.6.0
+
+| ID  | Rule                                                     | Result                                        | Status      |
+|-----|----------------------------------------------------------|-----------------------------------------------|-------------|
+| K39 | `--timeout` with `--fix` or `--rollback`                 | exit 2                                        | implemented |
+| K40 | `--unsafe-fixes` without `--fix`                         | exit 2                                        | implemented |
+| K41 | `--show-suppressed` with `--no-suppressions`             | exit 2                                        | implemented |
+| K42 | `--ruleset` names an unknown language or set             | exit 2 with the sets of the language          | implemented |
+| K43 | `--only` or `--override` names a rule by its bare 2.x ID | exit 2 with the qualified suggestion (SET-04) | implemented |
+
+K39, K40 and K41 are enforced by the parser from the `FlagSpec` (`requires`, `conflicts`); K42 and K43 by
+`sources/engine/plan.py`.
+
 ## 5. Command rule
 
 Exactly one action per invocation (`RULE_EXCLUSIVE_GROUPS`, exit 2); with none, the action is `--list`.
 
-| Group     | Flags                                                                                                                                                                                                                                                                                                                                                                                       | Constraints                                                                                                     |
-|-----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
-| Actions   | `-l/--list`, `-c/--create <category> <name>`, `--show <category> <rule>`, `-s/--set <category> <rule> <arg> <value>`, `--enable <category> <rule>`, `--disable <category> <rule>`, `--delete <category> <rule>`, `--validate <path>`, `--reset <category> <rule>`, `--duplicate <category> <rule> <new-name>`, `--export <category> <rule> <path>`, `--import <path>`, `--search <keyword>` | Mutually exclusive, exit 2                                                                                      |
-| Modifiers | `--category <name>`, `--json`                                                                                                                                                                                                                                                                                                                                                               | `--category` with `--list`, `--search`; `--json` with `--list`, `--show`, `--search`, `--validate`; else exit 2 |
+| Group     | Flags                                                                                                                                                                                                                                                                                                       | Constraints                                                                                                                                                      |
+|-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Actions   | `-l/--list`, `-c/--create <category> <name>`, `--show <rule>`, `-s/--set <rule> <arg> <value>`, `--enable <rule>`, `--disable <rule>`, `--delete <rule>`, `--validate <path>`, `--reset <rule>`, `--duplicate <rule>`, `--export <rule> <path>`, `--import <path>`, `--search <keyword>`, `--list-rulesets` | Mutually exclusive, exit 2                                                                                                                                       |
+| Modifiers | `--category <name>`, `--json`, `--language <language>`, `--ruleset <[language=]set>`                                                                                                                                                                                                                        | `--category` with `--list`, `--search`; `--json` with `--list`, `--show`, `--search`, `--validate`, `--list-rulesets`; `--language` with `--create`; else exit 2 |
 
+- `<rule>` is a qualified rule ID or a code (`jccs:epitech/functions/number_of_lines`, `C-F4`); a bare 2.x ID exits 2
+  with the qualified suggestion (SET-04).
 - Mutating actions (`--create`, `--set`, `--enable`, `--disable`, `--delete`, `--reset`, `--duplicate`, `--import`)
   write to the project (`.JCCS/`).
-- Built-in rules are immutable: `--delete` or `--reset` on one exits 2 with the hint to use `--disable`; a custom rule
-  MUST NOT reuse a built-in name (exit 2).
+- Ruleset rules (built-in or addon) are immutable: `--delete` on one exits 2 with the hint to use `--disable`.
+  `--reset` on any rule removes its values from the project config and re-renders a custom rule file. Custom rules
+  live in the `project:` package (`--duplicate` gives `project:<category>/<name>` with a `PRJ-` code), so they never
+  clash with a ruleset rule.
 - `--create` refuses to overwrite an existing file (exit 4) and prints the created path on stdout.
 - `--validate`: exit 0 valid, 3 invalid (each problem as `file:line: message`).
 - An unknown rule exits 2 with suggestions (`UnknownRuleError`).
-- 3.0.0 (section 24.3): `--create <category> <name> --language <name>`; addon rules are immutable like built-in ones.
+- 3.0.0 (section 24.3): `--create <category> <name> --language <language>`, `--list-rulesets`, `--ruleset`.
 
 ## 6. Command info
 
@@ -345,7 +375,7 @@ Exactly one action per invocation (`RULE_EXCLUSIVE_GROUPS`, exit 2); with none, 
   `jccs --paths` and exits 3 on an invalid config.
 - `--check-env`: exit 0 healthy, 4 on a failing check (Python version, pinned dependency, built-in catalog); a missing
   git or an invalid project config only warns. `doctor` (section 15) is the human-facing superset; `--check-env` stays.
-- 3.0.0 (section 24.4): query flag `--addons` joins the exclusive group.
+- 3.0.0 (section 24.3): query flag `--addons` joins the exclusive group.
 
 ## 7. Command update
 
@@ -371,25 +401,27 @@ Exactly one action per invocation (`RULE_EXCLUSIVE_GROUPS`, exit 2); with none, 
 The 2.2.0 commands that analyse a project accept the same project selection flags as `check`, with the same types,
 defaults, config keys and rules (K5, K10, K11, K12, K15):
 
-| Flag              | Value                     | Used by                   |
-|-------------------|---------------------------|---------------------------|
-| `[PATH ...]`      | paths                     | `watch`                   |
-| `-r`, `--root`    | dir                       | `watch`, `stats`, `score` |
-| `-c`, `--config`  | path                      | `watch`                   |
-| `-e`, `--exclude` | path or glob, repeatable  | `watch`                   |
-| `--include`       | glob, repeatable          | `watch`                   |
-| `-R`, `--only`    | `<category> <rule>` pairs | `watch`                   |
-| `--cache`         | dir                       | `watch`                   |
-| `--no-cache`      | -                         | `watch`                   |
+| Flag               | Value                        | Used by                                  |
+|--------------------|------------------------------|------------------------------------------|
+| `[PATH ...]`       | paths                        | `watch`                                  |
+| `-r`, `--root`     | dir                          | `watch`, `stats`, `score`                |
+| `-c`, `--config`   | path                         | `watch`                                  |
+| `-e`, `--exclude`  | path or glob, repeatable     | `watch`                                  |
+| `--include`        | glob, repeatable             | `watch`                                  |
+| `-R`, `--only`     | selectors, repeatable        | `watch`                                  |
+| `--ruleset`        | `[language=]set`, repeatable | `watch`, `explain`, `ui`, `rule` (3.0.0) |
+| `-p`, `--parallel` | int >= 1 or `auto`           | `watch` (3.3.0)                          |
+| `--cache`          | dir                          | `watch`                                  |
+| `--no-cache`       | -                            | `watch`                                  |
 
-`explain` takes only `-r` and `-c` (to read the effective arguments), `stats`, `score`, `history`, `doctor` and
-`init` take only `-r`, `ui` takes `[PATH]` and `-c`. `stats` and `score` do not analyse: they read the last recorded
-full `check` (plan 13 INS-22, INS-24).
+`explain` takes only `-r`, `-c` and `--ruleset` (to read the effective arguments), `stats`, `score`, `history`,
+`doctor` and `init` take only `-r`, `ui` takes `[PATH]`, `-c`, `--ruleset` and `--no-suppressions`. `stats` and
+`score` do not analyse: they read the last recorded full `check` (plan 13 INS-22, INS-24).
 
 Every 2.2.0 command accepts `-h`, `--help` and the inherited `--no-color`, writes its payload on stdout and its
 messages on stderr, and carries `schema_version` in JSON. The conflict rules of each command use their own prefix:
 `W` (watch), `E` (explain), `ST` (stats), `SC` (score), `H` (history), `D` (doctor), `I` (init), `U` (ui), `P`
-(prompt).
+(prompt), and `A` (addons, section 24.2).
 
 ## 10. Command watch
 
@@ -413,10 +445,11 @@ jccs watch [FLAGS] [PATH ...]
 
 ### 10.2 Flags shared with check
 
-Same meaning, applied to every run: the project selection set (section 9), `--fail-on`, `--strict`,
-`--min-severity`, `--max-errors`, `--explain`, `-s`, `--summary-only`, `-f text|json`, `--report [FORMAT:]PATH`
-(every report format, rewritten after each run), `--changed-only <ref>`, `--group-by` and `--top`
-(`sources/constants.py:WATCH_SHARED_FLAGS`). `--group-by` and `--top` give every run the same layout (CLI-39).
+Same meaning, applied to every run: the project selection set (section 9, with `--ruleset` and `-p`), `--fail-on`,
+`--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`, `--summary-only`, `-f text|json`,
+`--report [FORMAT:]PATH` (every report format, rewritten after each run), `--changed-only <ref>`, `--group-by` and
+`--top`, `--show-suppressed` and `--no-suppressions` (`sources/constants.py:WATCH_SHARED_FLAGS`). `--group-by` and
+`--top` give every run the same layout (CLI-39). `-f` takes `text` or `json` only (`watch_format` converter).
 
 - `-f json` prints one compact JSON object per run, newline-delimited.
 - The screen shows a header `jccs watch  <root>  run #N  HH:MM:SS  <duration>`, the text report, then
@@ -427,29 +460,30 @@ Same meaning, applied to every run: the project selection set (section 9), `--fa
 
 ### 10.3 Rules
 
-| ID  | Rule                                                                                                                                                                              | Result                                      | Status      |
-|-----|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------|-------------|
-| W1  | `--interval` outside 0.1 to 10, or not a number                                                                                                                                   | exit 2                                      | implemented |
-| W2  | `--debounce` outside 0 to 5, or not a number                                                                                                                                      | exit 2                                      | implemented |
-| W3  | A refused flag: `--fix`, `--diff`, `--rollback`, `-i/--interactive`, `--stdin`, `--stdin-filelist`, `--ci`, `--exit-zero`, `-o/--output`, `--baseline`, `-f junit\|sarif\|github` | exit 2 (unknown flag, CLI-37)               | implemented |
-| W4  | `--notify-on` given while notifications are off (no `--notify`, `[watch] notify` false)                                                                                           | exit 2 ("--notify-on needs --notify")       | implemented |
-| W5  | `--on-change` with an empty command                                                                                                                                               | exit 2                                      | implemented |
-| W6  | `--group-by` or `--top` with `-f json` and no text `--report`                                                                                                                     | exit 2 (same as K20)                        | implemented |
-| W7  | `--group-by`, `--top` or `--explain` with `--summary-only`                                                                                                                        | exit 2 (K21)                                | implemented |
-| W8  | `--cache` with `--no-cache`                                                                                                                                                       | exit 2 (K5)                                 | implemented |
-| W9  | Two `--report` with the same path                                                                                                                                                 | exit 2 (K9)                                 | implemented |
-| W10 | `--top` < 1                                                                                                                                                                       | exit 2 (converter)                          | implemented |
-| W11 | `--changed-only` with positional PATHs                                                                                                                                            | allowed: intersection (K6)                  | implemented |
-| W12 | `--no-clear` with `-f json` or a non-TTY stdout                                                                                                                                   | allowed: redundant                          | implemented |
-| W13 | `--notify` with no backend or no session bus                                                                                                                                      | warning, watch continues                    | implemented |
-| W14 | Config or rule file invalid at start                                                                                                                                              | exit 3                                      | implemented |
-| W15 | Config or rule file invalid after start                                                                                                                                           | error run, watch keeps polling              | implemented |
-| W16 | Root missing or unreadable at start                                                                                                                                               | exit 4                                      | implemented |
-| W17 | Root missing or unreadable after start                                                                                                                                            | error run, watch keeps polling              | implemented |
-| W18 | `--strict` with a different `--fail-on`                                                                                                                                           | exit 2 (K8)                                 | implemented |
-| W19 | `--on-change` command fails                                                                                                                                                       | reported on stderr, watch continues         | implemented |
-| W20 | `--on-change` after a run that ended with exit 1 to 4                                                                                                                             | the command is not run                      | implemented |
-| W21 | `-f json` on a TTY                                                                                                                                                                | no clearing and no header (JSON lines only) | implemented |
+| ID  | Rule                                                                                                                                                                                                                                             | Result                                                    | Status      |
+|-----|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|-------------|
+| W1  | `--interval` outside 0.1 to 10, or not a number                                                                                                                                                                                                  | exit 2                                                    | implemented |
+| W2  | `--debounce` outside 0 to 5, or not a number                                                                                                                                                                                                     | exit 2                                                    | implemented |
+| W3  | A refused flag: `--fix`, `--diff`, `--rollback`, `--unsafe-fixes`, `-i/--interactive`, `--stdin`, `--stdin-filelist`, `--ci`, `--exit-zero`, `-o/--output`, `--baseline`, `--timeout`, `--no-history`, `--since-last`; `-f junit\|sarif\|github` | exit 2 (unknown flag, CLI-37; `-f` through its converter) | implemented |
+| W4  | `--notify-on` given while notifications are off (no `--notify`, `[watch] notify` false)                                                                                                                                                          | exit 2 ("--notify-on needs --notify")                     | implemented |
+| W5  | `--on-change` with an empty command                                                                                                                                                                                                              | exit 2                                                    | implemented |
+| W6  | `--group-by` or `--top` with `-f json` and no text `--report`                                                                                                                                                                                    | exit 2 (same as K20)                                      | implemented |
+| W7  | `--group-by`, `--top` or `--explain` with `--summary-only`                                                                                                                                                                                       | exit 2 (K21)                                              | implemented |
+| W8  | `--cache` with `--no-cache`                                                                                                                                                                                                                      | exit 2 (K5)                                               | implemented |
+| W9  | Two `--report` with the same path                                                                                                                                                                                                                | exit 2 (K9)                                               | implemented |
+| W10 | `--top` < 1                                                                                                                                                                                                                                      | exit 2 (converter)                                        | implemented |
+| W11 | `--changed-only` with positional PATHs                                                                                                                                                                                                           | allowed: intersection (K6)                                | implemented |
+| W12 | `--no-clear` with `-f json` or a non-TTY stdout                                                                                                                                                                                                  | allowed: redundant                                        | implemented |
+| W13 | `--notify` with no backend or no session bus                                                                                                                                                                                                     | warning, watch continues                                  | implemented |
+| W14 | Config or rule file invalid at start                                                                                                                                                                                                             | exit 3                                                    | implemented |
+| W15 | Config or rule file invalid after start                                                                                                                                                                                                          | error run, watch keeps polling                            | implemented |
+| W16 | Root missing or unreadable at start                                                                                                                                                                                                              | exit 4                                                    | implemented |
+| W17 | Root missing or unreadable after start                                                                                                                                                                                                           | error run, watch keeps polling                            | implemented |
+| W18 | `--strict` with a different `--fail-on`                                                                                                                                                                                                          | exit 2 (K8)                                               | implemented |
+| W19 | `--on-change` command fails                                                                                                                                                                                                                      | reported on stderr, watch continues                       | implemented |
+| W20 | `--on-change` after a run that ended with exit 1 to 4                                                                                                                                                                                            | the command is not run                                    | implemented |
+| W21 | `-f json` on a TTY                                                                                                                                                                                                                               | no clearing and no header (JSON lines only)               | implemented |
+| W22 | `--show-suppressed` with `--no-suppressions`                                                                                                                                                                                                     | exit 2 (K41)                                              | implemented |
 
 - `--on-change` runs after each run, the first one included, through `/bin/sh -c` with `JCCS_EXIT` (exit code the
   check would have), `JCCS_COUNTED`, `JCCS_NEW`, `JCCS_FIXED`; its output is captured, then written when it exits
@@ -472,18 +506,20 @@ jccs explain [FLAGS] <code>
 jccs explain --list [--json]
 ```
 
-`<code>`: one Epitech code (`C-F4`, case-insensitive), rule id (`functions/number_of_lines`), alias, check selector
-(`C-L3:binary_operator`), custom rule code or internal code (`jccs/syntax-error`). Built:
+`<code>`: one rule code (`C-F4`, case-insensitive), qualified rule ID (`jccs:epitech/functions/number_of_lines`),
+alias, check selector (`C-L3:binary_operator`), custom rule code or internal code (`jccs/syntax-error`); a bare 2.x
+rule ID exits 2 (E10). Built:
 `sources/constants.py:EXPLAIN_FLAGS`, `EXPLAIN_COMMAND`, `sources/subcommands/explain/`.
 
-| Flag             | Value | Default   | Repeatable | Config key |
-|------------------|-------|-----------|------------|------------|
-| `--json`         | -     | off       | no         | -          |
-| `--examples`     | -     | off       | no         | -          |
-| `--no-examples`  | -     | off       | no         | -          |
-| `--list`         | -     | off       | no         | -          |
-| `-c`, `--config` | path  | discovery | no         | -          |
-| `-r`, `--root`   | dir   | `.`       | no         | -          |
+| Flag             | Value            | Default              | Repeatable | Config key   |
+|------------------|------------------|----------------------|------------|--------------|
+| `--json`         | -                | off                  | no         | -            |
+| `--examples`     | -                | off                  | no         | -            |
+| `--no-examples`  | -                | off                  | no         | -            |
+| `--list`         | -                | off                  | no         | -            |
+| `-c`, `--config` | path             | discovery            | no         | -            |
+| `-r`, `--root`   | dir              | `.`                  | no         | -            |
+| `--ruleset`      | `[language=]set` | the language default | yes        | `[rulesets]` |
 
 - Default output: first bad and first good example; `--examples` shows them all; `--no-examples` none.
 - Inside a project, `Checks` shows the effective argument values of the project config; outside, the built-in values.
@@ -516,18 +552,18 @@ of the project.
 jccs stats [FLAGS]
 ```
 
-| Flag             | Value                                                      | Default       | Repeatable | Config key |
-|------------------|------------------------------------------------------------|---------------|------------|------------|
-| `-r`, `--root`   | dir                                                        | discovery     | no         | -          |
-| `--by`           | enum `rule\|file\|category\|directory\|severity\|language` | every section | yes        | -          |
-| `--top`          | int >= 1                                                   | `10`          | no         | -          |
-| `--all-rows`     | -                                                          | off           | no         | -          |
-| `--graph`        | -                                                          | off           | no         | -          |
-| `--json`         | -                                                          | off           | no         | -          |
-| `--fail-on`      | enum `info\|minor\|major\|fatal`                           | recorded run  | no         | -          |
-| `--min-severity` | enum `info\|minor\|major\|fatal`                           | `info`        | no         | -          |
+| Flag             | Value                                                               | Default       | Repeatable | Config key |
+|------------------|---------------------------------------------------------------------|---------------|------------|------------|
+| `-r`, `--root`   | dir                                                                 | discovery     | no         | -          |
+| `--by`           | enum `rule\|file\|category\|ruleset\|language\|directory\|severity` | every section | yes        | -          |
+| `--top`          | int >= 1                                                            | `10`          | no         | -          |
+| `--all-rows`     | -                                                                   | off           | no         | -          |
+| `--graph`        | -                                                                   | off           | no         | -          |
+| `--json`         | -                                                                   | off           | no         | -          |
+| `--fail-on`      | enum `info\|minor\|major\|fatal`                                    | recorded run  | no         | -          |
+| `--min-severity` | enum `info\|minor\|major\|fatal`                                    | `info`        | no         | -          |
 
-- `stats` never analyses (plan 13 INS-22): it reads the snapshot `~/.JCCS-global/projects/<id>.json` that every
+- `stats` never analyses (plan 13 INS-22): it reads the snapshot `~/.JCCS-global/projects-3/<id>.json` that every
   recorded full `check` writes (plan 13 §4.4), loads no configuration and writes nothing. Analysis belongs to
   `check`.
 - It takes no operand and none of the project selection set (section 9) except `-r`; `--last` does not exist, since
@@ -538,8 +574,8 @@ jccs stats [FLAGS]
 - The text leaves out the rows without failing findings of the rule, file, category and directory sections, with a
   line that counts them; `--all-rows` lists them. JSON always keeps every row (plan 13 §8.1, INS-23).
 - `--top` here limits the rows of each section; in `check` it limits groups (F14).
-- `--by language` (3.0.0, plan 13): findings per language of the recorded run; read from the snapshot, no addon
-  loaded.
+- `--by language` (3.0.0, plan 13) and `--by ruleset` (3.0.0, plan 22): findings per language and per ruleset of the
+  recorded run; read from the snapshot, no addon loaded.
 
 | ID   | Rule                                                                                      | Result                                                   | Status      |
 |------|-------------------------------------------------------------------------------------------|----------------------------------------------------------|-------------|
@@ -550,7 +586,7 @@ jccs stats [FLAGS]
 | ST5  | `--by` unknown value                                                                      | exit 2                                                   | implemented |
 | ST6  | `--by` repeated value                                                                     | allowed: kept once                                       | implemented |
 | ST7  | `--fail-on` other than the recorded `fail_on`                                             | allowed: counted recomputed (plan 13 §6.3)               | implemented |
-| ST8  | `--min-severity` above `--fail-on`                                                        | allowed: lowered to `fail_on` (`effective_min_severity`) | implemented |
+| ST8  | `--min-severity` above `--fail-on`                                                        | allowed: hides counted ones too; exit unchanged (3.3.0)  | implemented |
 | ST9  | Removed: `stats` has no cache flags (ST1)                                                 | -                                                        | superseded  |
 | ST10 | Removed: `stats` loads no configuration, so never exit 3                                  | -                                                        | superseded  |
 | ST11 | `--graph` with `--json`                                                                   | exit 2                                                   | implemented |
@@ -580,7 +616,7 @@ jccs score [FLAGS]
 | `--strict`     | -          | off       | no         | -          |
 
 - `score` never analyses (plan 13 INS-24, user decision 2026-12-08): like `stats`, it reads the snapshot
-  `~/.JCCS-global/projects/<id>.json` of the last recorded full `check`, loads no configuration and writes only the
+  `~/.JCCS-global/projects-3/<id>.json` of the last recorded full `check`, loads no configuration and writes only the
   `--badge` file. Without `--strict` it prints the score the check recorded.
 - It takes no operand and none of the project selection set (section 9) except `-r`; `--last` does not exist, since
   every `score` reads the last recorded check.
@@ -660,18 +696,21 @@ Plan 16. Checks the install, the shell integration, the project, the global dire
 jccs doctor [FLAGS]
 ```
 
-| Flag           | Value                                                | Default     | Repeatable | Config key |
-|----------------|------------------------------------------------------|-------------|------------|------------|
-| `-r`, `--root` | dir                                                  | discovery   | no         | -          |
-| `--only`       | enum `install\|shell\|project\|global\|integrations` | every group | yes        | -          |
-| `--offline`    | -                                                    | off         | no         | -          |
-| `--json`       | -                                                    | off         | no         | -          |
-| `--fix`        | -                                                    | off         | no         | -          |
-| `-y`, `--yes`  | -                                                    | off         | no         | -          |
+| Flag           | Value                                                                     | Default     | Repeatable | Config key |
+|----------------|---------------------------------------------------------------------------|-------------|------------|------------|
+| `-r`, `--root` | dir                                                                       | discovery   | no         | -          |
+| `--only`       | enum `install\|environment\|shell\|project\|global\|integrations\|addons` | every group | yes        | -          |
+| `--offline`    | -                                                                         | off         | no         | -          |
+| `--json`       | -                                                                         | off         | no         | -          |
+| `--fix`        | -                                                                         | off         | no         | -          |
+| `-y`, `--yes`  | -                                                                         | off         | no         | -          |
+| `--no-install` | -                                                                         | off         | no         | -          |
 
-- `--fix` applies the safe local repairs only (regenerate stale completion files of JCCS at their path, create
-  `.JCCS`, move corrupt stores aside, add the local state lines to `.JCCS/.gitignore`, set the global directory to
-  `0700`), re-runs the checks and exits on the result. It never installs a package and never edits a shell rc file.
+- `--fix` applies the safe local repairs after one confirmation (regenerate stale completion files of JCCS at their
+  path, create `.JCCS`, move corrupt stores aside, add the local state lines to `.JCCS/.gitignore`, set the global
+  directory to `0700`), re-runs the checks and exits on the result. It never edits a shell rc file.
+- 3.6.0 (plan 29): a repair that runs an installer or edits a committed file is asked on its own, even with `-y`;
+  without a terminal, or with `--no-install` (requires `--fix`), it is only listed.
 - `doctor --only` selects check groups; `check --only` selects rules (F15). `doctor --only` has no short form.
 - Spec: `sources/constants.py:DOCTOR_FLAGS`; handler: `sources/subcommands/doctor/handler.py:run_doctor` (2.2.0).
 
@@ -688,12 +727,13 @@ jccs doctor [FLAGS]
 | D9  | `--fix` with nothing to repair                  | no prompt, exit on the results                   | implemented |
 | D10 | Ctrl-C at the confirmation                      | exit 130, nothing repaired                       | implemented |
 | D11 | Without `--fix`                                 | read-only: writes nothing                        | implemented |
+| D12 | `--no-install` without `--fix`                  | exit 2                                           | implemented |
 
 Exit codes: 0 no error (warnings allowed), 1, 2, 4 at least one error, 130.
 
 ## 16. Command init
 
-Plan 16. Sets up a project: `.JCCS/` and `.JCCS/.jccs.ini` rendered from a preset, the root `.gitignore`, a git hook
+Plan 16. Sets up a project: `.JCCS/` and `.JCCS/jccs.ini` rendered from a preset, the root `.gitignore`, a git hook
 or a pre-commit entry, the completion script and the prompt instructions.
 
 ```text
@@ -723,8 +763,8 @@ jccs init [FLAGS]
 - With a TTY on stdin and stdout and without `-y`, a wizard asks what the flags left open: preset, hook, completion,
   prompt (plan 16 §3.2). Without a TTY and without `-y`, `init` behaves as `-y`.
 - `--gitignore` (default) adds `.JCCS/cache/`, `.JCCS/logs/` and `.JCCS/status` to the root `.gitignore`.
-- An untouched generated `.jccs.ini` is replaced without `--force` (SETUP-29). An edited one is kept without
-  `--preset` and refused with it; `--force` copies it to `.jccs.ini.bak` (then `.bak.1`...) and replaces it (SETUP-30).
+- An untouched generated `jccs.ini` is replaced without `--force` (SETUP-29). An edited one is kept without
+  `--preset` and refused with it; `--force` copies it to `jccs.ini.bak` (then `.bak.1`...) and replaces it (SETUP-30).
 - `--hooks git` writes the hook at `git rev-parse --git-path hooks/pre-commit`, running
   `jccs check --changed-only :staged --ci --cache <cache_dir>` (the cache stays on under `--ci`); `--hooks pre-commit`
   adds the jccs hook to `.pre-commit-config.yaml`.
@@ -736,7 +776,7 @@ jccs init [FLAGS]
 
 | ID  | Rule                                                     | Result                                                              | Status      |
 |-----|----------------------------------------------------------|---------------------------------------------------------------------|-------------|
-| I1  | edited `.JCCS/.jccs.ini`, `--preset`, no `--force`       | exit 2, checked before the wizard (SETUP-30)                        | implemented |
+| I1  | edited `.JCCS/jccs.ini`, `--preset`, no `--force`        | exit 2, checked before the wizard (SETUP-30)                        | implemented |
 | I2  | `--hooks git` outside a git work tree, or git missing    | exit 4                                                              | implemented |
 | I3  | `--hooks git`, foreign `pre-commit` hook, no `--force`   | exit 4, nothing written                                             | implemented |
 | I4  | `--gitignore` with `--no-gitignore`                      | exit 2                                                              | implemented |
@@ -768,37 +808,42 @@ Plan 17. Textual terminal application (optional extra `[ui]`), mouse and keyboar
 jccs ui [FLAGS] [PATH]
 ```
 
-| Flag             | Value                                               | Default                                     | Repeatable | Config key              |
-|------------------|-----------------------------------------------------|---------------------------------------------|------------|-------------------------|
-| `[PATH]`         | dir, at most one                                    | discovery                                   | -          | -                       |
-| `--screen`       | enum `projects\|overview\|findings\|rules\|history` | `overview` in a project, `projects` outside | no         | -                       |
-| `--watch`        | -                                                   | off                                         | no         | -                       |
-| `--theme`        | JCCS or Textual theme name                          | `jccs-dark`                                 | no         | `[ui] theme`            |
-| `--no-mouse`     | -                                                   | off                                         | no         | `[ui] mouse` (inverted) |
-| `-c`, `--config` | path                                                | discovery                                   | no         | -                       |
+| Flag                | Value                                                                                                                             | Default                                                             | Repeatable | Config key              |
+|---------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|------------|-------------------------|
+| `[PATH]`            | dir, at most one                                                                                                                  | discovery                                                           | -          | -                       |
+| `--screen`          | enum `projects\|overview\|findings\|rules\|insights\|history\|fixes\|live\|project\|system` (`history` is an alias of `insights`) | `overview` in a project; outside, the last project, else `projects` | no         | -                       |
+| `--watch`           | -                                                                                                                                 | off                                                                 | no         | -                       |
+| `--theme`           | JCCS or Textual theme name                                                                                                        | `jccs-dark`                                                         | no         | `[ui] theme`            |
+| `--no-mouse`        | -                                                                                                                                 | off                                                                 | no         | `[ui] mouse` (inverted) |
+| `-c`, `--config`    | path                                                                                                                              | discovery                                                           | no         | -                       |
+| `--ruleset`         | `[language=]set` (3.0.0)                                                                                                          | the language default                                                | yes        | `[rulesets]`            |
+| `--no-suppressions` | - (3.5.0)                                                                                                                         | off                                                                 | no         | -                       |
 
-| ID  | Rule                                            | Result                                             | Status   |
-|-----|-------------------------------------------------|----------------------------------------------------|----------|
-| U1  | stdin or stdout not a TTY                       | exit 2 ("jccs ui needs a terminal")                | accepted |
-| U2  | `--ci` or any other `check` flag                | exit 2 (unknown flag)                              | accepted |
-| U3  | `PATH` not an existing directory                | exit 2                                             | accepted |
-| U4  | no `PATH`, no project found, no `-c`            | Projects screen                                    | accepted |
-| U5  | `--screen projects` with a project              | Projects, with that project selected               | accepted |
-| U6  | `--screen` other than `projects` and no project | exit 2 ("--screen <name> needs a project")         | accepted |
-| U7  | `--watch` with no project                       | allowed: live mode starts when a project opens     | accepted |
-| U8  | `--theme` unknown                               | exit 2 with the list of themes                     | accepted |
-| U9  | `-c` without `PATH` and outside a project       | allowed: root is the current directory, as `check` | accepted |
-| U10 | `--no-mouse` with `[ui] mouse = true`           | flag wins                                          | accepted |
-| U11 | `--no-color` or `NO_COLOR`                      | monochrome, same layout                            | accepted |
-| U12 | configuration invalid at start                  | exit 3                                             | accepted |
-| U13 | configuration becomes invalid while running     | `ErrorModal`, last report kept, exit unchanged     | accepted |
-| U14 | Textual missing                                 | exit 4 with the install command                    | accepted |
-| U15 | Ctrl+C                                          | quit, exit 0                                       | accepted |
+| ID  | Rule                                                      | Result                                                                | Status              |
+|-----|-----------------------------------------------------------|-----------------------------------------------------------------------|---------------------|
+| U1  | stdin or stdout not a TTY, or `TERM` unset or `dumb`      | exit 2 ("jccs ui needs a terminal")                                   | implemented         |
+| U2  | `--ci` or any other `check` flag `ui` does not declare    | exit 2 (unknown flag)                                                 | implemented         |
+| U3  | `PATH` not an existing directory, or more than one `PATH` | exit 2                                                                | implemented         |
+| U4  | no `PATH`, no project found, no `-c`                      | the last opened project, else the Projects tab                        | implemented         |
+| U5  | `--screen projects` with a project                        | Projects, with that project selected                                  | implemented         |
+| U6  | `--screen` other than `projects` and no project           | exit 2 ("--screen <name> needs a project")                            | implemented         |
+| U7  | `--watch` with no project                                 | allowed: live mode starts when a project opens                        | implemented         |
+| U8  | `--theme` unknown                                         | exit 2 with the list of themes                                        | implemented         |
+| U9  | `-c` without `PATH` and outside a project                 | allowed: root is the current directory, as `check`                    | implemented         |
+| U10 | `--no-mouse` with `[ui] mouse = true`                     | flag wins                                                             | implemented         |
+| U11 | `--no-color` or `NO_COLOR`                                | monochrome, same layout                                               | implemented         |
+| U12 | configuration invalid at start                            | exit 3; replaced: the UI opens on Project > Configuration (ui/10 E19) | superseded (UIE-04) |
+| U13 | configuration becomes invalid while running               | `ErrorModal`, last report kept, exit unchanged                        | implemented         |
+| U14 | Textual missing or not importable                         | exit 4 with the install command                                       | implemented         |
+| U15 | Ctrl+C                                                    | quit, exit 0                                                          | implemented         |
+| U16 | `-c` names no existing file                               | exit 4                                                                | implemented         |
+| U17 | `--ruleset` names an unknown language or set              | exit 2 (K42)                                                          | implemented         |
 
 - `ui` writes only through the code paths of the CLI commands (rule operations, fix engine and journal, config
   writer).
+- `--no-suppressions` applies to every check of the session; its runs are not recorded (section 19.3).
 
-Exit codes: 0 quit (also Ctrl-C), 1, 2, 3, 4; never 84 or 130.
+Exit codes: 0 quit (also Ctrl-C), 1, 2, 4; never 3, 84 or 130.
 
 ## 18. Command prompt
 
@@ -815,17 +860,17 @@ jccs prompt --status [--symbols <ascii|unicode|nerd>]
 | `--status`  | -                                      | off       | no         | -                  |
 | `--symbols` | enum `ascii\|unicode\|nerd`            | `unicode` | no         | `[prompt] symbols` |
 
-| ID | Rule                                     | Result                                      | Status   |
-|----|------------------------------------------|---------------------------------------------|----------|
-| P1 | `--shell` with `--status`                | exit 2                                      | accepted |
-| P2 | Neither `--shell` nor `--status`         | exit 2 ("prompt needs --shell or --status") | accepted |
-| P3 | `--shell` unknown value                  | exit 2                                      | accepted |
-| P4 | `--symbols` unknown value                | exit 2                                      | accepted |
-| P5 | `--symbols` with `--status` or `--shell` | allowed                                     | accepted |
-| P6 | A positional argument                    | exit 2                                      | accepted |
-| P7 | Malformed status file with `--status`    | nothing printed, exit 0                     | accepted |
-| P8 | `--status` outside a project             | empty segment, exit 0                       | accepted |
-| P9 | Any invocation                           | read-only: never writes                     | accepted |
+| ID  | Rule                                     | Result                                      | Status      |
+|-----|------------------------------------------|---------------------------------------------|-------------|
+| P1  | `--shell` with `--status`                | exit 2                                      | implemented |
+| P2  | Neither `--shell` nor `--status`         | exit 2 ("prompt needs --shell or --status") | implemented |
+| P3  | `--shell` unknown value                  | exit 2                                      | implemented |
+| P4  | `--symbols` unknown value                | exit 2                                      | implemented |
+| P5  | `--symbols` with `--status` or `--shell` | allowed                                     | implemented |
+| P6  | A positional argument                    | exit 2                                      | implemented |
+| P7  | Malformed status file with `--status`    | nothing printed, exit 0                     | implemented |
+| P8  | `--status` outside a project             | empty segment, exit 0                       | implemented |
+| P9  | Any invocation                           | read-only: never writes                     | implemented |
 
 - Segment: `JCCS(✔)` (pass), `JCCS(✘ 12)` (fail, counted findings), `JCCS(!)` (error), with `~` after the mark when
   the status is older than 1 hour.
@@ -851,39 +896,41 @@ Exit codes: 0 printed, 1, 2, 130.
 ### 19.3 History recording
 
 A `jccs check` run that completes an analysis (exit 0 or 84, also under `--exit-zero`) records one row in
-`~/.JCCS-global/history.sqlite`, except when one of these holds:
+`~/.JCCS-global/history-3.sqlite`, except when one of these holds:
 
 - `--no-history`, or `history = false` in the project or global config;
-- `--ci`, `--stdin`, `--diff`, `--rollback`;
+- `--ci`, `--stdin`, `--diff`, `--rollback`, `--no-suppressions` (plan 25);
+- addons the project enables are skipped by `--no-addons` or `JCCS_DISABLE_ADDONS` (plan 18 §6.1, ADD-16);
 - the global store is unusable (warning on stderr, exit code unchanged);
 - there is no global directory (no `JCCS_GLOBAL_DIR`, no `HOME`): no row and no warning.
 
 `--extreme-silent` runs are recorded. A run is `full` when it has no PATH, no `--changed-only`, no `--stdin-filelist`,
-no `--only` and no `--include`; any other run is `partial`. Only `full` runs rewrite `projects/<id>.json`
+no `--only` and no `--include`; any other run is `partial`. Only `full` runs rewrite `projects-3/<id>.json`
 (plan 13 §4.4).
 `stats`, `score`, `--since-last`, `history` and the prompt read the last `full` run.
 `.JCCS/status` is independent of the history: every `check` of files on disk writes it, whatever its scope,
 `--no-history` included, except under `--ci`, `--stdin`, `--diff` and `--rollback`; every `watch` iteration and every
-`ui` run write it too (plans 13, 14, 17); `init` adds it to `.gitignore`. `watch` and `ui` never record, nor do
-`stats`, `score`, `explain`, `doctor`, `init` and `prompt`.
+`ui` run write it too (plans 13, 14, 17); `init` adds it to `.gitignore`. `watch` never records; `ui` runs its checks
+with `--no-history` unless the user asks to record (ui/00 UIC-08); `stats`, `score`, `explain`, `doctor`, `init` and
+`prompt` never record.
 
 ### 19.4 What each command reads and writes
 
-| Command            | `.JCCS/` config, rules              | `.JCCS/cache` | `.JCCS/status` | `.JCCS/fix-journal` | `~/.JCCS-global/` history, projects | `~/.JCCS-global/config.ini` |
-|--------------------|-------------------------------------|---------------|----------------|---------------------|-------------------------------------|-----------------------------|
-| `check`            | reads; creates `.JCCS` when absent  | reads, writes | writes         | writes with `--fix` | writes (section 19.3)               | reads                       |
-| `check --rollback` | reads                               | -             | -              | reads, removes      | -                                   | reads                       |
-| `watch`            | reads                               | reads, writes | writes         | -                   | -                                   | reads                       |
-| `explain`          | reads (`-c`, `-r`)                  | -             | -              | -                   | -                                   | -                           |
-| `stats`            | -                                   | -             | -              | -                   | reads the snapshot                  | -                           |
-| `score`            | -                                   | -             | -              | -                   | reads the snapshot and the trend    | -                           |
-| `history`          | -                                   | -             | -              | -                   | reads; `--forget` removes           | -                           |
-| `doctor`           | reads; `--fix` creates `.JCCS`      | reads         | -              | reads               | reads; `--fix` moves corrupt files  | reads                       |
-| `init`             | writes                              | -             | -              | -                   | -                                   | -                           |
-| `ui`               | reads, writes (rule, config writer) | reads, writes | writes         | writes, reads       | reads; never records                | reads                       |
-| `prompt`           | -                                   | -             | reads          | -                   | -                                   | reads                       |
-| `addons` (3.0.0)   | reads `[addons]`                    | -             | -              | -                   | -                                   | reads `[addons] disable`    |
-| `rule`             | reads, writes                       | -             | -              | -                   | -                                   | -                           |
+| Command            | `.JCCS/` config, rules              | `.JCCS/cache` | `.JCCS/status` | `.JCCS/fix-journal` | `~/.JCCS-global/` history, projects     | `~/.JCCS-global/config.ini` |
+|--------------------|-------------------------------------|---------------|----------------|---------------------|-----------------------------------------|-----------------------------|
+| `check`            | reads; creates `.JCCS` when absent  | reads, writes | writes         | writes with `--fix` | writes (section 19.3)                   | reads                       |
+| `check --rollback` | reads                               | -             | -              | reads, removes      | -                                       | reads                       |
+| `watch`            | reads                               | reads, writes | writes         | -                   | -                                       | reads                       |
+| `explain`          | reads (`-c`, `-r`)                  | -             | -              | -                   | -                                       | -                           |
+| `stats`            | -                                   | -             | -              | -                   | reads the snapshot                      | -                           |
+| `score`            | -                                   | -             | -              | -                   | reads the snapshot and the trend        | -                           |
+| `history`          | -                                   | -             | -              | -                   | reads; `--forget` removes               | -                           |
+| `doctor`           | reads; `--fix` creates `.JCCS`      | reads         | -              | reads               | reads; `--fix` moves corrupt files      | reads                       |
+| `init`             | writes                              | -             | -              | -                   | -                                       | -                           |
+| `ui`               | reads, writes (rule, config writer) | reads, writes | writes         | writes, reads       | reads; records only on request (UIC-08) | reads                       |
+| `prompt`           | -                                   | -             | reads          | -                   | -                                       | reads                       |
+| `addons` (3.0.0)   | reads `[addons]`                    | -             | -              | -                   | -                                       | reads `[addons] disable`    |
+| `rule`             | reads, writes                       | -             | -              | -                   | -                                       | -                           |
 
 - The project config wins over the global config; flags win over both. Keys that change the verdict (`fail_on`,
   `max_errors`, rules) are project-only (plan 05).
@@ -899,7 +946,7 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `info`    | none                                             |
 | `update`  | `-y`                                             |
 | `test`    | `-f -o`                                          |
-| `watch`   | `-r -c -e -R -s -f`                              |
+| `watch`   | `-r -c -e -R -s -f -p`                           |
 | `explain` | `-r -c`                                          |
 | `stats`   | `-r`                                             |
 | `score`   | `-r`                                             |
@@ -908,11 +955,11 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `init`    | `-r -y`                                          |
 | `ui`      | `-c`                                             |
 | `prompt`  | none                                             |
-| `addons`  | none                                             |
+| `addons`  | `-f -o` (with `--test`, as in `test`)            |
 
-No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `-R`, `-f`, `-y` keep the meaning of
-`check` and `update`, except `rule -c` (create) and `rule -s` (set), kept for compatibility (F2). `-i` exists in
-`check` only; `watch` refuses `--interactive`, so it gets no `-i`.
+No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `-R`, `-f`, `-o`, `-p`, `-y` keep the
+meaning of `check`, `test` and `update`, except `rule -c` (create) and `rule -s` (set), kept for compatibility (F2).
+`-i` exists in `check` only; `watch` refuses `--interactive`, so it gets no `-i`.
 
 ## 20. Exit codes
 
@@ -932,48 +979,49 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 
 ### 20.2 Codes by command
 
-| Command   | 0                   | 2                              | 3                      | 4                                            | 84                     | 130 on Ctrl-C |
-|-----------|---------------------|--------------------------------|------------------------|----------------------------------------------|------------------------|---------------|
-| `check`   | passed              | usage                          | config, rule, selector | root, git, write, rollback kept edited files | findings               | yes           |
-| `rule`    | done                | usage, unknown rule            | invalid rule file      | file exists, read or write error             | never                  | yes           |
-| `info`    | shown               | usage                          | `--config-path` config | `--check-env` failed                         | never                  | yes           |
-| `update`  | up to date, updated | usage, no TTY, unknown release | -                      | network, install method, permission          | never (10 available)   | yes           |
-| `test`    | passed              | usage, no match                | -                      | suite unavailable                            | failing test           | yes           |
-| `watch`   | stopped by user     | usage                          | config at start        | root or environment at start                 | never                  | no (0)        |
-| `explain` | shown               | usage, unknown code            | never (config warning) | -                                            | never                  | yes           |
-| `stats`   | shown               | usage                          | never                  | no recorded check, store, no global dir      | never                  | yes           |
-| `score`   | shown               | usage                          | never                  | no recorded check, snapshot, badge write     | `--fail-under` not met | yes           |
-| `history` | shown               | usage                          | -                      | store unreadable                             | never                  | yes           |
-| `doctor`  | no error            | usage                          | -                      | at least one error                           | never                  | yes           |
-| `init`    | set up              | usage, edited config, preset   | invalid preset         | not a git tree for hooks, write error        | never                  | yes           |
-| `ui`      | quit                | usage, no TTY                  | config at start        | Textual missing                              | never                  | no (0)        |
-| `prompt`  | printed             | usage                          | -                      | -                                            | never                  | yes           |
-| `addons`  | shown               | usage, unknown addon           | broken addon (`--check`) | -                                          | never                  | yes           |
+| Command   | 0                   | 2                                     | 3                                                | 4                                            | 84                      | 130 on Ctrl-C |
+|-----------|---------------------|---------------------------------------|--------------------------------------------------|----------------------------------------------|-------------------------|---------------|
+| `check`   | passed              | usage                                 | config, rule, selector                           | root, git, write, rollback kept edited files | findings                | yes           |
+| `rule`    | done                | usage, unknown rule                   | invalid rule file                                | file exists, read or write error             | never                   | yes           |
+| `info`    | shown               | usage                                 | `--config-path` config                           | `--check-env` failed                         | never                   | yes           |
+| `update`  | up to date, updated | usage, no TTY, unknown release        | -                                                | network, install method, permission          | never (10 available)    | yes           |
+| `test`    | passed              | usage, no match                       | -                                                | suite unavailable                            | failing test            | yes           |
+| `watch`   | stopped by user     | usage                                 | config at start                                  | root or environment at start                 | never                   | no (0)        |
+| `explain` | shown               | usage, unknown code                   | never (config warning)                           | -                                            | never                   | yes           |
+| `stats`   | shown               | usage                                 | never                                            | no recorded check, store, no global dir      | never                   | yes           |
+| `score`   | shown               | usage                                 | never                                            | no recorded check, snapshot, badge write     | `--fail-under` not met  | yes           |
+| `history` | shown               | usage                                 | -                                                | store unreadable                             | never                   | yes           |
+| `doctor`  | no error            | usage                                 | -                                                | at least one error                           | never                   | yes           |
+| `init`    | set up              | usage, edited config, preset          | invalid preset                                   | not a git tree for hooks, write error        | never                   | yes           |
+| `ui`      | quit                | usage, no TTY, `TERM` dumb            | never (U12 superseded)                           | Textual missing, `-c` file missing           | never                   | no (0)        |
+| `prompt`  | printed             | usage                                 | -                                                | -                                            | never                   | yes           |
+| `addons`  | shown               | usage, unknown addon, addons disabled | broken addon (`--check`), invalid project config | project config unreadable                    | failing test (`--test`) | yes           |
 
-Every command exits 1 on an internal error. In 3.0.0, every command that loads the addons of the project (plan 18
-§5.2) exits 4 when an enabled addon is missing or outside its version range (ADD-18) and 3 when it is invalid.
+Every command exits 1 on an internal error. `check` also exits 5 when its `--timeout` budget is reached (3.6.0). In
+3.0.0, every command that loads the addons of the project (plan 18 §5.2) exits 4 when an enabled addon is missing or
+outside its version range (ADD-18) and 3 when it is invalid.
 
 ## 21. Audit of the flag names
 
-| ID  | Finding                                                                            | Resolution                                                                                 | State    |
-|-----|------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|----------|
-| F1  | `-j` means `--json-log`, while `-j` conventionally means jobs (`make -j`)          | Kept: `-j` stays `--json-log`, `--parallel` uses `-p` (CLI-13 rejected)                    | resolved |
-| F2  | `-s` (silent or set) and `-c` (config or create) differ between `check` and `rule` | Kept for compatibility; 2.2.0 commands use `-c` for config only and no `-s` except `watch` | open     |
-| F3  | `-e` and `--only` are variadic and swallow following operands                      | Kept variadic; `--` ends them; CLI pairs `<category> <rule>` with `*`                      | resolved |
-| F4  | `--summary-only` overlaps the silent levels                                        | Silent levels drive the console, `--summary-only` the report content (CLI-14)              | resolved |
-| F5  | `--strict` said "treat warnings as errors" but no warning severity exists          | `--fail-on info` plus heuristic review items (CLI-12)                                      | resolved |
-| F6  | Three JSON notions: `--json-log`, `--format json`, `--json`                        | Documented: `-f` for `check` and `watch` reports, `--json` for every other command         | resolved |
-| F7  | `--report` was single-valued                                                       | Repeatable `[FORMAT:]PATH` (CLI-07)                                                        | resolved |
-| F8  | `--no-color` in global and `check`                                                 | One inherited global flag (CLI-02)                                                         | resolved |
-| F9  | `rule --category` scoped `--show`, which already names a category                  | `--category` applies to `--list` and `--search` only                                       | resolved |
-| F10 | `update --check` and `info --check-env` read like the `check` command              | Kept; `doctor` (2.2.0) is the human-facing environment check                               | resolved |
-| F11 | `--changed-only <ref>` could not express staged files                              | Special value `:staged`                                                                    | resolved |
-| F12 | `--version` in global and `info`                                                   | Kept; global prints name and author, `info --version` the bare version                     | resolved |
-| F13 | `init --completion` is a switch; global `--completion` takes a shell               | 3.0.0: renamed `init --install-completion` and `init --install-prompt`                     | resolved |
-| F14 | `--top` limits groups in `check`/`watch` and rows per section in `stats`           | Accepted: both limit what is listed; each help line names its unit                         | open     |
-| F15 | `--only` selects rules in `check` and check groups in `doctor`                     | Accepted; `doctor --only` has no short form so `-R` stays rule-only                        | open     |
-| F16 | `--strict` in `score` changes weights; in `check` it changes the threshold         | Accepted: both mean "count review items"; documented in `score --help`                     | open     |
-| F17 | `--fix` repairs sources in `check` and the environment in `doctor`                 | Accepted: `doctor --fix` never touches C sources                                           | open     |
+| ID  | Finding                                                                            | Resolution                                                                                                 | State    |
+|-----|------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|----------|
+| F1  | `-j` means `--json-log`, while `-j` conventionally means jobs (`make -j`)          | Kept: `-j` stays `--json-log`, `--parallel` uses `-p` (CLI-13 rejected)                                    | resolved |
+| F2  | `-s` (silent or set) and `-c` (config or create) differ between `check` and `rule` | Kept for compatibility; 2.2.0 commands use `-c` for config only and no `-s` except `watch`                 | resolved |
+| F3  | `-e` and `--only` are variadic and swallow following operands                      | Kept variadic; `--` ends them; each selector is one token (qualified ID, group, code, SET-04)              | resolved |
+| F4  | `--summary-only` overlaps the silent levels                                        | Silent levels drive the console, `--summary-only` the report content (CLI-14)                              | resolved |
+| F5  | `--strict` said "treat warnings as errors" but no warning severity exists          | `--fail-on info` plus heuristic review items (CLI-12)                                                      | resolved |
+| F6  | Three JSON notions: `--json-log`, `--format json`, `--json`                        | Documented: `-f` for `check`, `watch`, `test` and `addons --test` reports, `--json` for the other commands | resolved |
+| F7  | `--report` was single-valued                                                       | Repeatable `[FORMAT:]PATH` (CLI-07)                                                                        | resolved |
+| F8  | `--no-color` in global and `check`                                                 | One inherited global flag (CLI-02)                                                                         | resolved |
+| F9  | `rule --category` scoped `--show`, which already names a category                  | `--category` applies to `--list` and `--search` only                                                       | resolved |
+| F10 | `update --check` and `info --check-env` read like the `check` command              | Kept; `doctor` (2.2.0) is the human-facing environment check                                               | resolved |
+| F11 | `--changed-only <ref>` could not express staged files                              | Special value `:staged`                                                                                    | resolved |
+| F12 | `--version` in global and `info`                                                   | Kept; global prints name and author, `info --version` the bare version                                     | resolved |
+| F13 | `init --completion` is a switch; global `--completion` takes a shell               | 3.0.0: renamed `init --install-completion` and `init --install-prompt`                                     | resolved |
+| F14 | `--top` limits groups in `check`/`watch` and rows per section in `stats`           | Accepted: both limit what is listed; each help line names its unit                                         | resolved |
+| F15 | `--only` selects rules in `check` and check groups in `doctor`                     | Accepted; `doctor --only` has no short form so `-R` stays rule-only                                        | resolved |
+| F16 | `--strict` in `score` changes weights; in `check` it changes the threshold         | Accepted: both mean "count review items"; documented in `score --help`                                     | resolved |
+| F17 | `--fix` repairs sources in `check` and the environment in `doctor`                 | Accepted: `doctor --fix` never touches C sources                                                           | resolved |
 
 ## 22. Candidate additions
 
@@ -991,7 +1039,7 @@ Every command exits 1 on an internal error. In 3.0.0, every command that loads t
 | `--force`, `--dry-run`                   | `rule`  | overwrite on `--create`/`--import`, previews   | proposed                                                |
 | `--allow-plugins`                        | `check` | plugin rules (plan 03)                         | superseded by ADD-01 (`[addons] enable`, `--no-addons`) |
 | `--log-dir`, `--log-file`                | `check` | CI artifact collection (plan 08)               | proposed                                                |
-| `config` command (`show`, `validate`)    | -       | inspecting `.jccs.ini`; `init` covers creation | proposed                                                |
+| `config` command (`show`, `validate`)    | -       | inspecting `jccs.ini`; `init` covers creation  | proposed                                                |
 | `info --schema <name>`                   | `info`  | schemas of the 2.2.0 JSON outputs (plan 08)    | proposed                                                |
 
 ## 23. Help, usage and completion
@@ -1020,48 +1068,58 @@ Plan 18 decides the behaviour; this section fixes the command line.
 ### 24.2 Command addons
 
 ```text
-jccs addons [--list | --show <name> | --check [<name>] | --test [<name>]] [--json]
+jccs addons [--list | --show <name> | --check [<name>] | --test [<name>] [--list]] [--json]
+jccs addons --test [<name>] [--filter <pattern>] [-f <format>] [-o <path>] [--seed <n>] [--timeout <seconds>]
 ```
 
-| Flag      | Value      | Default         | Effect                                                                                                       |
-|-----------|------------|-----------------|--------------------------------------------------------------------------------------------------------------|
-| `--list`  | -          | action          | Every installed addon: name, version, source, API, state for this project                                    |
-| `--show`  | `<name>`   | -               | One addon: manifest, languages, file kinds, primitives, fixers, rules, presets, config keys, install command |
-| `--check` | `[<name>]` | every installed | Full load (references, rule files, presets, examples)                                                        |
-| `--test`  | `[<name>]` | every installed | Shipped checks: manifest, rule examples, `selftest` cases; takes `--filter`, `--seed`, `--timeout`, `-f`, `-o`, `--list` of `test` (ADD-21) |
-| `--json`  | -          | off             | JSON on stdout (`ADDONS_SCHEMA_VERSION = 1`)                                                                 |
+| Flag             | Value                    | Default         | Effect                                                                                                   |
+|------------------|--------------------------|-----------------|----------------------------------------------------------------------------------------------------------|
+| `--list`         | -                        | action          | Every installed addon: name, version, source, API, state for this project; with `--test`, the test cases |
+| `--show`         | `<name>`                 | -               | One addon: manifest, languages, config keys, rulesets, presets, rules count, install command             |
+| `--check`        | `[<name>]` (operand)     | every installed | Full load (references, rulesets, presets); exit 3 on a broken addon                                      |
+| `--test`         | `[<name>]` (operand)     | every installed | Shipped checks: manifest, rule examples, native suppression examples, `selftest` cases (ADD-21)          |
+| `--json`         | -                        | off             | JSON on stdout (`ADDONS_SCHEMA_VERSION = 1`); with `--test`, the JSON test report                        |
+| `--filter`       | `<pattern>`              | none            | With `--test`: test IDs matching a glob, or a group (`addons/sample/rules`)                              |
+| `-f`, `--format` | enum `text\|json\|junit` | `text`          | With `--test`: report format, as `jccs test`                                                             |
+| `-o`, `--output` | path                     | stdout          | With `--test`: report file                                                                               |
+| `--seed`         | int                      | none            | With `--test`: reproducible order                                                                        |
+| `--timeout`      | seconds > 0              | none            | With `--test`: per-test budget                                                                           |
 
-| ID  | Rule                                                    | Result                                                            | Status   |
-|-----|---------------------------------------------------------|-------------------------------------------------------------------|----------|
-| A1  | `--list`, `--show`, `--check`, `--test` together        | exit 2 (mutually exclusive)                                       | accepted |
-| A7  | `--test` with a failing case                            | exit 84 (like `jccs test`); every case still runs                 | accepted |
-| A2  | `--show` or `--check` with a name that is not installed | exit 2 with suggestions and the install command                   | accepted |
-| A3  | `--check` finds an invalid or broken addon              | exit 3; every addon is still checked                              | accepted |
-| A4  | `--no-addons` or `JCCS_DISABLE_ADDONS=1`                | listed with the state `disabled`; `--check` loads nothing, exit 0 | accepted |
-| A5  | No project (outside a project)                          | allowed: states `enabled` and `missing` are not shown             | accepted |
-| A6  | Invalid project config                                  | warning; states read without the project                          | accepted |
+| ID  | Rule                                                                                                                      | Result                                                                                             | Status      |
+|-----|---------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|-------------|
+| A1  | two of `--list`, `--show`, `--check`, or two of `--show`, `--check`, `--test`                                             | exit 2 (`ADDONS_EXCLUSIVE_GROUPS`); `--list` with `--test` lists the test cases                    | implemented |
+| A2  | `--show`, `--check` or `--test` with a name that is not installed                                                         | exit 2 with the installed addons and the install command                                           | implemented |
+| A3  | `--check` finds an invalid or broken addon, or `--show` names an invalid one                                              | exit 3; every addon is still checked                                                               | implemented |
+| A4  | `--no-addons` or `JCCS_DISABLE_ADDONS=1`                                                                                  | `--list` shows the state `disabled`; `--show`, `--check`, `--test` exit 2 (they import addon code) | implemented |
+| A5  | No project (outside a project)                                                                                            | allowed: states `enabled` and `missing` are not shown                                              | implemented |
+| A6  | Invalid project config                                                                                                    | exit 3; unreadable, exit 4                                                                         | implemented |
+| A7  | `--test` with a failing case                                                                                              | exit 84 (like `jccs test`); every case still runs                                                  | implemented |
+| A8  | an addon name without `--check` or `--test`, or more than one name                                                        | exit 2                                                                                             | implemented |
+| A9  | `--filter`, `-f`, `-o`, `--seed`, `--timeout` without `--test`; `--seed` or `--timeout` with `--list`; `-f` with `--json` | exit 2                                                                                             | implemented |
 
 - `--check` takes an optional value; since `FlagSpec` has no optional value (section 27), `--check` alone checks
-  every addon and the name is an operand: `jccs addons --check python` (the handler checks the count).
+  every addon and the name is an operand: `jccs addons --check python` (the handler checks the count). `--test` works
+  the same way.
 - Read-only: writes nothing, records nothing (except the report file of `--test -o`). Exit codes: 0 shown, 1, 2, 3,
-  130, and 84 for `--test` only; never 4.
+  4 (project config unreadable), 130, and 84 for `--test` only. Addons turned off on this machine (`[addons] disable`
+  of the global config) are skipped by `--test` with a notice.
 
 ### 24.3 Changes to existing commands
 
-| Command                | Flag or value                                   | Rule                                                                                                                                                        |
-|------------------------|-------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `rule`                 | `--language <name>`                             | Only with `--create` (else exit 2); a language no loaded package provides exits 2 with the install hint; writes a schema 4 rule with `language =` (plan 21) |
-| `rule`                 | `--delete`, `--reset`, `--set` on an addon rule | exit 2, like a built-in rule; hint `--duplicate`                                                                                                            |
-| `rule`                 | `--category`                                    | Accepts qualified categories (`python:naming`)                                                                                                              |
-| `info`                 | `--addons`                                      | Query flag, exclusive with the other query flags; one line per installed addon (`name version state api`); `--json` gains `addons`                          |
-| `stats`                | `--by language`                                 | New section value (section 12)                                                                                                                              |
-| `check`, `watch`, `ui` | selectors                                       | `-R/--only` and `-S` take qualified names (`jccs:epitech/functions/*`, `python:*`, `language:python`) or codes; bare 2.x IDs exit 2 with the qualified suggestion (SET-04) |
-| `check`, `watch`, `ui`, `rule`, `explain` | `--ruleset <[language=]set>` | Repeatable; selects the ruleset of a language for the run (plan 22, SET-13); unknown set exit 2 with the sets of the language |
-| `rule`                 | `--list-rulesets`                               | Query flag: every ruleset of every loaded language (package, language, title, prefix, default, selected)                                                    |
-| `stats`                | `--by ruleset`                                  | New section value                                                                                                                                           |
-| `test`                 | -                                               | Unchanged: vanilla self-test only; addons are tested with `jccs addons --test` (ADD-21)                                                                     |
-| `init`                 | `--preset <addon>:<name>`                       | Writes the preset and enables its addon (plan 16, REG-12)                                                                                                   |
-| `--paths`              | -                                               | Lists the location of each enabled addon                                                                                                                    |
+| Command                                   | Flag or value                | Rule                                                                                                                                                                            |
+|-------------------------------------------|------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `rule`                                    | `--language <language>`      | Only with `--create` (else exit 2); a language no loaded package provides exits 2 with the install hint; writes a schema 4 rule with `language =` (plan 21)                     |
+| `rule`                                    | `--delete` on an addon rule  | exit 2, like a built-in rule; hint `--disable`; `--set` and `--reset` write the project config of any rule                                                                      |
+| `rule`                                    | `--category`                 | Planned: accepts qualified categories (`python:naming`); built: a bare category name, matched in every set                                                                      |
+| `info`                                    | `--addons`                   | Query flag, exclusive with the other query flags; one line per installed addon (`name version state api`); `--json` gains `addons`                                              |
+| `stats`                                   | `--by language`              | New section value (section 12)                                                                                                                                                  |
+| `check`, `watch`                          | selectors                    | `-R/--only` and `-S` take qualified names (`jccs:epitech/functions/*`, `python:*`, `language:python`) or codes; bare 2.x IDs exit 2 with the qualified suggestion (SET-04, K43) |
+| `check`, `watch`, `ui`, `rule`, `explain` | `--ruleset <[language=]set>` | Repeatable; selects the ruleset of a language for the run (plan 22, SET-13); unknown set exit 2 with the sets of the language (K42)                                             |
+| `rule`                                    | `--list-rulesets`            | Query flag: every ruleset of every loaded language (package, language, title, prefix, default, selected)                                                                        |
+| `stats`                                   | `--by ruleset`               | New section value                                                                                                                                                               |
+| `test`                                    | -                            | Unchanged: vanilla self-test only; addons are tested with `jccs addons --test` (ADD-21)                                                                                         |
+| `init`                                    | `--preset <addon>:<name>`    | Writes the preset and enables its addon (plan 16, REG-12)                                                                                                                       |
+| `--paths`                                 | -                            | Planned: lists the location of each enabled addon; built: no addon entry                                                                                                        |
 
 ## 25. Risks
 
@@ -1075,47 +1133,47 @@ jccs addons [--list | --show <name> | --check [<name>] | --test [<name>]] [--jso
 
 ## 26. Decisions
 
-| ID       | Topic                       | Decision                                                                                                           | Status                 |
-|----------|-----------------------------|--------------------------------------------------------------------------------------------------------------------|------------------------|
-| `CLI-01` | Parser                      | In-house parser over a declarative spec (`sources/cli/`); argparse, click, typer rejected                          | implemented            |
-| `CLI-02` | Global flag placement       | Before the command; `-h`, `--help`, `--no-color` also after it                                                     | implemented            |
-| `CLI-03` | Default command             | None; no command prints usage on stderr, exit 2                                                                    | implemented            |
-| `CLI-04` | Exit-code table             | Extended table (section 20), keeping 84 for findings                                                               | implemented            |
-| `CLI-05` | Rule selector syntax        | CLI: `<category> <rule>` pairs with `*`; config: `cat/rule`, codes, aliases, check selectors                       | partial                |
-| `CLI-06` | Positional paths            | `check [PATH ...]`                                                                                                 | implemented            |
-| `CLI-07` | `--report` form             | Repeatable `[FORMAT:]PATH`                                                                                         | implemented            |
-| `CLI-08` | Stream discipline           | Payload on stdout, everything else on stderr                                                                       | implemented            |
-| `CLI-09` | Environment mapping         | `JCCS_<LONG>` for non-destructive flags                                                                            | proposed               |
-| `CLI-10` | `rule` structure            | Mutually exclusive action flags                                                                                    | implemented            |
-| `CLI-11` | `--exit-zero` scope         | Masks exit 84 only                                                                                                 | implemented            |
-| `CLI-12` | `--strict` meaning          | `--fail-on info` plus heuristic review items counted                                                               | implemented            |
-| `CLI-13` | `-j` assignment             | Give `-j` to `--parallel`: rejected, `-j` stays `--json-log`                                                       | rejected               |
-| `CLI-14` | `--summary-only` vs silent  | Separate: report content vs console                                                                                | implemented            |
-| `CLI-15` | `--min-severity` (2.1.0)    | Display filter after the outcome; counted diagnostics always shown                                                 | implemented            |
-| `CLI-16` | `--parallel`, `--timeout`   | `--parallel` built in 3.3.0, `--timeout` in 3.6.0 (whole-run budget, exit 5)                                       | implemented            |
-| `CLI-17` | `--baseline`                | Declared, refused with exit 2 until plan 06 baselines exist                                                        | accepted               |
-| `CLI-18` | Unlisted check rules        | K31 to K38 record the rules the code enforces                                                                      | implemented            |
-| `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                                                 | implemented            |
-| `CLI-20` | Display pipeline            | Outcome, min-severity, since-last, group-by, top, explain, render; exit code first                                 | implemented            |
-| `CLI-21` | Interactive fixing          | `-i`, `--interactive`, requires `--fix` and a TTY (K16 to K19)                                                     | implemented            |
-| `CLI-22` | History opt-out             | `--no-history` and config `history`; exclusions of section 19.3                                                    | implemented            |
-| `CLI-23` | New commands                | `watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt` as commands                      | partial                |
-| `CLI-24` | Shared selection            | Project selection set of section 9 with the `check` rules                                                          | accepted               |
-| `CLI-25` | Rule IDs per command        | Prefixes W, E, ST, SC, H, D, I, U, P                                                                               | accepted               |
-| `CLI-26` | JSON flag                   | `--json` for every 2.2.0 command except `watch`, which shares `-f text\|json`                                      | accepted               |
-| `CLI-27` | `--ci` scope                | `check` only; unknown to `watch` and `ui`                                                                          | implemented            |
-| `CLI-28` | Short flags of new commands | Only `-i` is new; `-r -c -e -R -s -f -y` reused with their existing meaning                                        | accepted               |
-| `CLI-29` | `test --timeout`            | Per-test budget through POSIX interval timers                                                                      | implemented            |
-| `CLI-30` | `--changed-only :staged`    | Index of git as the changed set (hooks)                                                                            | implemented            |
-| `CLI-31` | `history` graph series      | `--graph` without value; `--metric <counted\|score\|severity>` requires `--graph`                                  | implemented            |
-| `CLI-32` | Addon kill switch           | Global inherited `--no-addons` (ADD-16); same effect as `JCCS_DISABLE_ADDONS=1`                                    | accepted               |
-| `CLI-33` | `addons` command            | Read-only `jccs addons` with `--list`, `--show`, `--check`, `--json`; rules A1 to A6; exits 0, 1, 2, 3 (ADD-09)    | accepted               |
-| `CLI-34` | Addon flags                 | `rule --create --language`, `info --addons`, `stats --by language`, qualified selectors (section 24.3)             | accepted               |
-| `CLI-35` | Addon environment and exits | `JCCS_DISABLE_ADDONS`, `JCCS_ADDON_PATH` have no `JCCS_<LONG>` flag form; a missing enabled addon exits 4 (ADD-18) | accepted               |
-| `CLI-36` | `watch` screen              | Alternate screen redrawn after each run, last frame reprinted on the normal screen at stop (WATCH-17)              | implemented            |
-| `CLI-37` | `watch` refused flags       | `check` flags watch refuses are not declared: unknown flag, exit 2; `-f` keeps its own message (WATCH-18)          | implemented            |
-| `CLI-38` | `watch --group-by`, `--top` | Declared, refused as not available yet until `check` has them (WATCH-20)                                           | superseded by `CLI-39` |
-| `CLI-39` | `watch --group-by`, `--top` | Shared with `check` once it has them: same layout each run, W6 as K20 (WATCH-21)                                   | implemented            |
+| ID       | Topic                       | Decision                                                                                                                                                  | Status              |
+|----------|-----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------|
+| `CLI-01` | Parser                      | In-house parser over a declarative spec (`sources/cli/`); argparse, click, typer rejected                                                                 | implemented         |
+| `CLI-02` | Global flag placement       | Before the command; `-h`, `--help`, `--no-color` also after it                                                                                            | implemented         |
+| `CLI-03` | Default command             | None; no command prints usage on stderr, exit 2                                                                                                           | implemented         |
+| `CLI-04` | Exit-code table             | Extended table (section 20), keeping 84 for findings                                                                                                      | implemented         |
+| `CLI-05` | Rule selector syntax        | CLI: `<category> <rule>` pairs with `*`; config: `cat/rule`, codes, aliases, check selectors                                                              | superseded (SET-04) |
+| `CLI-06` | Positional paths            | `check [PATH ...]`                                                                                                                                        | implemented         |
+| `CLI-07` | `--report` form             | Repeatable `[FORMAT:]PATH`                                                                                                                                | implemented         |
+| `CLI-08` | Stream discipline           | Payload on stdout, everything else on stderr                                                                                                              | implemented         |
+| `CLI-09` | Environment mapping         | `JCCS_<LONG>` for non-destructive flags                                                                                                                   | proposed            |
+| `CLI-10` | `rule` structure            | Mutually exclusive action flags                                                                                                                           | implemented         |
+| `CLI-11` | `--exit-zero` scope         | Masks exit 84 only                                                                                                                                        | implemented         |
+| `CLI-12` | `--strict` meaning          | `--fail-on info` plus heuristic review items counted                                                                                                      | implemented         |
+| `CLI-13` | `-j` assignment             | Give `-j` to `--parallel`: rejected, `-j` stays `--json-log`                                                                                              | rejected            |
+| `CLI-14` | `--summary-only` vs silent  | Separate: report content vs console                                                                                                                       | implemented         |
+| `CLI-15` | `--min-severity` (2.1.0)    | Display filter after the outcome; counted diagnostics always shown                                                                                        | implemented         |
+| `CLI-16` | `--parallel`, `--timeout`   | `--parallel` built in 3.3.0, `--timeout` in 3.6.0 (whole-run budget, exit 5)                                                                              | implemented         |
+| `CLI-17` | `--baseline`                | Declared, refused with exit 2 until plan 06 baselines exist                                                                                               | accepted            |
+| `CLI-18` | Unlisted check rules        | K31 to K38 record the rules the code enforces                                                                                                             | implemented         |
+| `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                                                                                        | implemented         |
+| `CLI-20` | Display pipeline            | Outcome, min-severity, since-last, group-by, top, explain, render; exit code first                                                                        | implemented         |
+| `CLI-21` | Interactive fixing          | `-i`, `--interactive`, requires `--fix` and a TTY (K16 to K19)                                                                                            | implemented         |
+| `CLI-22` | History opt-out             | `--no-history` and config `history`; exclusions of section 19.3                                                                                           | implemented         |
+| `CLI-23` | New commands                | `watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt` as commands                                                             | implemented         |
+| `CLI-24` | Shared selection            | Project selection set of section 9 with the `check` rules                                                                                                 | implemented         |
+| `CLI-25` | Rule IDs per command        | Prefixes W, E, ST, SC, H, D, I, U, P, and A for `addons`                                                                                                  | implemented         |
+| `CLI-26` | JSON flag                   | `--json` for every 2.2.0 command except `watch`, which shares `-f text\|json`; `init`, `prompt` and `ui` have none                                        | partial             |
+| `CLI-27` | `--ci` scope                | `check` only; unknown to `watch` and `ui`                                                                                                                 | implemented         |
+| `CLI-28` | Short flags of new commands | Only `-i` is new; `-r -c -e -R -s -f -o -p -y` reused with their existing meaning                                                                         | implemented         |
+| `CLI-29` | `test --timeout`            | Per-test budget through POSIX interval timers                                                                                                             | implemented         |
+| `CLI-30` | `--changed-only :staged`    | Index of git as the changed set (hooks)                                                                                                                   | implemented         |
+| `CLI-31` | `history` graph series      | `--graph` without value; `--metric <counted\|score\|severity>` requires `--graph`                                                                         | implemented         |
+| `CLI-32` | Addon kill switch           | Global inherited `--no-addons` (ADD-16); same effect as `JCCS_DISABLE_ADDONS=1`                                                                           | implemented         |
+| `CLI-33` | `addons` command            | Read-only `jccs addons` with `--list`, `--show`, `--check`, `--test`, `--json`; rules A1 to A9; exits 0, 1, 2, 3, 4, and 84 for `--test` (ADD-09, ADD-21) | implemented         |
+| `CLI-34` | Addon flags                 | `rule --create --language`, `info --addons`, `stats --by language`, qualified selectors (section 24.3)                                                    | implemented         |
+| `CLI-35` | Addon environment and exits | `JCCS_DISABLE_ADDONS`, `JCCS_ADDON_PATH` have no `JCCS_<LONG>` flag form; a missing enabled addon exits 4 (ADD-18)                                        | implemented         |
+| `CLI-36` | `watch` screen              | Alternate screen redrawn after each run, last frame reprinted on the normal screen at stop (WATCH-17)                                                     | implemented         |
+| `CLI-37` | `watch` refused flags       | `check` flags watch refuses are not declared: unknown flag, exit 2; `-f` keeps its own message (WATCH-18)                                                 | implemented         |
+| `CLI-38` | `watch --group-by`, `--top` | Declared, refused as not available yet until `check` has them (WATCH-20)                                                                                  | superseded (CLI-39) |
+| `CLI-39` | `watch --group-by`, `--top` | Shared with `check` once it has them: same layout each run, W6 as K20 (WATCH-21)                                                                          | implemented         |
 
 ## 27. Invariants and limits
 
@@ -1129,11 +1187,20 @@ INVARIANT: `jccs addons` and `--no-addons` never write and never import code of 
            (plan 18 §5.2).
 LIMIT:     `FlagSpec` has no optional value; `history --graph` takes none and `--metric` carries the series (CLI-31).
 LIMIT:     `score --fail-under` uses `non_negative_int` and its handler refuses values above 100 (exit 2).
-LIMIT:     `CommandSpec.operands` has no count; `explain` (exactly one) and `ui` (at most one) check it in the handler.
+LIMIT:     `CommandSpec.operands` has no count (`single_operand` only shapes the help); `explain` (exactly one), `ui`
+           and `addons` (at most one) check it in the handler.
 LIMIT:     `rule -c` and `rule -s` keep meanings that differ from `check -c` and `check -s` (F2).
-LIMIT:     `addons --check [<name>]` takes the name as an operand, since `FlagSpec` has no optional value.
+LIMIT:     `addons --check [<name>]` and `--test [<name>]` take the name as an operand, since `FlagSpec` has no
+           optional value.
+LIMIT:     the `FlagSpec.since` of the `watch` flags taken from `check` keeps the `check` release when it is set
+           (`--min-severity`, `--cache`, `--no-cache` say 2.1.0, before `watch` existed).
 TODO:      one end-to-end test per row of sections 4.4, 4.5 and 10 to 18 (plan 11).
 TODO:      `JCCS_<LONG>` environment table as generated documentation once CLI-09 is accepted.
+TODO:      `--baseline` (CLI-17), and K24 with it; `--baseline` stays in `UNAVAILABLE_FLAGS` (exit 2).
+TODO:      warning on stderr for `check -S` on a rule that is not active (K13); only the `ui` Run panel warns today.
+TODO:      `--json` for `init`, `prompt` and `ui`, or a narrower CLI-26.
+TODO:      `rule --category` with a qualified category (`python:naming`) and the addon entries of `--paths`
+           (section 24.3).
 
 ## 28. Open questions
 

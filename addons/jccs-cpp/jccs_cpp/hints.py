@@ -6,8 +6,8 @@
 """
 from collections.abc import Sequence
 
+from jccs_cpp.constants import STD_TYPES
 from jccs_cpp.lexer import CppToken
-from jccs_cpp.std_names import STD_TYPES
 
 
 __all__ = ["FileNames", "collect_names"]

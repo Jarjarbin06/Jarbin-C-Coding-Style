@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES, TSX_KIND
+from jccs_typescript.constants import CLOSING_BRACKETS, LANGUAGES, PLAIN_COMMENT_KINDS, TSX_KIND, VALUE_WRAPPERS
 from jccs_typescript.fixers.proofs import fixed_unit, indent_step, line_indent, removal_proven, span_proven
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
@@ -35,13 +35,6 @@ ARROW_PARENTS: dict[str, frozenset[str]] = {
     "jsx_expression": frozenset(),
 }
 
-# Kinds that wrap an expression without changing it (`(f)`, `f!`, `f as T`): a `new` or `.prototype` seen through them
-# still reaches the function.
-WRAPPER_KINDS: frozenset[str] = frozenset({"parenthesized", "non_null", "as_expression", "type_assertion", "satisfies_expression"})
-
-# Comment token kinds: a comment where the fixer removes or replaces tokens refuses the fix.
-COMMENT_TOKEN_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
-
 # `@param` tag of a JSDoc line (the braces of a type are allowed): the name is group 1.
 PARAM_TAG: re.Pattern[str] = re.compile(r"@param\s+(?:\{[^}]*\}\s*)?\[?([A-Za-z_$][\w$]*)")
 
@@ -64,7 +57,7 @@ def _outer(node: TsNode) -> TsNode:
             The node itself or its outermost wrapper.
     """
     current: TsNode = node
-    while current.parent is not None and current.parent.kind in WRAPPER_KINDS:
+    while current.parent is not None and current.parent.kind in VALUE_WRAPPERS:
         current = current.parent
     return current
 
@@ -240,7 +233,7 @@ def _comment_between(unit: TypeScriptUnit, first: int, last: int) -> bool:
         bool
             True when one does.
     """
-    return any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[first + 1:last])
+    return any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[first + 1:last])
 
 
 def arrow_edits(unit: TypeScriptUnit, model: ScopeModel, node: TsNode, bound: TsNode | None = None) -> tuple[Edit, ...]:
@@ -1040,9 +1033,6 @@ WRITING_KINDS: frozenset[str] = frozenset({"update", "delete"})
 # Opening and closing brackets that nest a comma in a pattern or a literal.
 OPENING_BRACKETS: frozenset[str] = frozenset({"(", "[", "{"})
 
-# Closing brackets.
-CLOSING_BRACKETS: frozenset[str] = frozenset({")", "]", "}"})
-
 # Empty literal written for a destructured parameter whose defaults move into its pattern, by pattern shape.
 EMPTY_DEFAULTS: dict[str, str] = {"array": "[]", "object": "{}"}
 
@@ -1308,8 +1298,8 @@ def _default_pairs(unit: TypeScriptUnit, pattern: TsNode, literal: TsNode) -> li
         list[tuple[TsNode, TsNode]] | None
             (target identifier, value) pairs, or None when an element or a value is not plain.
     """
-    elements: list[TsNode] = [child for child in pattern.children if child.kind not in COMMENT_TOKEN_KINDS]
-    values: list[TsNode] = [child for child in literal.children if child.kind not in COMMENT_TOKEN_KINDS]
+    elements: list[TsNode] = [child for child in pattern.children if child.kind not in PLAIN_COMMENT_KINDS]
+    values: list[TsNode] = [child for child in literal.children if child.kind not in PLAIN_COMMENT_KINDS]
     targets: list[Any] = []
     for element in elements:
         target: Any = element.fields.get("target") or (element.fields.get("property") if element.fields.get("shorthand") else None)

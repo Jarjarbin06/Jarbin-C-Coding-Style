@@ -8,13 +8,15 @@ from typing import Any
 from sources.constants import (
     IGNORED_SUPPRESSION_CODE,
     INVALID_SUPPRESSION_CODE,
+    JCCS_FORM,
     SUPPRESSION_NATIVE_ALL,
     SUPPRESSION_NATIVE_NONE,
     SYNTAX_ERROR_CODE,
     UNUSED_SUPPRESSION_CODE,
+    UNUSED_SUPPRESSION_FIXER,
     VANILLA_COMMENT_MARKERS,
 )
-from sources.diagnostics.directives import JCCS_FORM, NO_DIRECTIVES, Directive, DirectiveFile, Selector, has_candidate, read_directives
+from sources.diagnostics.directives import NO_DIRECTIVES, Directive, DirectiveFile, Selector, has_candidate, read_directives
 from sources.diagnostics.model import Diagnostic, Location, Suppression
 from sources.enums import FixApplicability, SeverityLevel, SuppressionPolicy, SuppressionScope
 from sources.errors.config import ProjectConfigError
@@ -31,9 +33,6 @@ INTERNAL_PREFIX: str = "jccs/"
 
 # Number of suggestions given for an unknown selector.
 SUGGESTIONS: int = 3
-
-# `fix.kind` of the unsafe fixer that removes unused JCCS directives (plan 25, section 9.4).
-UNUSED_SUPPRESSION_FIXER: str = "remove_unused_suppression"
 
 
 @dataclass(frozen=True, slots=True)

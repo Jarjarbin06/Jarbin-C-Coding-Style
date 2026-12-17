@@ -3,7 +3,7 @@ from sources.analysis.source import Line
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, FunctionInfo
-from sources.constants import CONDITIONAL_OPENERS
+from sources.constants import CONDITIONAL_OPENERS, LAYOUT_TOKEN_KINDS, RECORD_SPECIFIERS
 from sources.enums import NodeKind, TokenKind
 from sources.fixers.base import Fixer, leading_whitespace, token_at
 from sources.fixers.model import Edit, FixContext
@@ -30,9 +30,6 @@ JUMP_KINDS: frozenset[NodeKind] = frozenset({NodeKind.GOTO_STATEMENT, NodeKind.L
 # Literal operands of a ternary statement: they have no effect, so `ternary_to_if` leaves their arm out.
 LITERAL_NODES: frozenset[NodeKind] = frozenset({NodeKind.NUMBER_LITERAL, NodeKind.STRING_LITERAL, NodeKind.CHAR_LITERAL})
 
-# Token kinds of layout, left out when token texts are compared.
-LAYOUT_TOKENS: frozenset[TokenKind] = frozenset({TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
-
 # Qualifiers whose objects `split_assignments` does not touch: each access of such an object counts.
 UNSPLIT_QUALIFIERS: frozenset[str] = frozenset({"volatile", "_Atomic"})
 
@@ -41,9 +38,6 @@ UNSPLIT_QUALIFIERS: frozenset[str] = frozenset({"volatile", "_Atomic"})
 TYPE_DECLARING_KINDS: frozenset[NodeKind] = frozenset({
     NodeKind.TYPE_DEFINITION, NodeKind.ENUMERATOR, NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER, NodeKind.ENUM_SPECIFIER,
 })
-
-# Record specifiers whose tag `split_record_declaration` declares apart from the variables or typedef.
-RECORD_KINDS: frozenset[NodeKind] = frozenset({NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER})
 
 # Storage classes, left out when `split_assignments` compares the types of two objects.
 STORAGE_WORDS: frozenset[str] = frozenset({"static", "extern", "register", "auto", "_Thread_local", "__thread"})
@@ -933,9 +927,9 @@ class SplitAssignments(StatementRewrite):
             return None
         items: tuple[Node, ...] = tuple(owner.fields.get("declarators") or ())
         end: int = items[0].first.index if owner.kind is NodeKind.DECLARATION and items and items[0].first is not None else declarator.first.index
-        head: list[str] = [token.text for token in unit.tokens[owner.first.index:end] if token.kind not in LAYOUT_TOKENS]
+        head: list[str] = [token.text for token in unit.tokens[owner.first.index:end] if token.kind not in LAYOUT_TOKEN_KINDS]
         own: list[str] = [token.text for token in unit.tokens[declarator.first.index:declarator.last.index + 1]
-                          if token.kind not in LAYOUT_TOKENS and token is not declarator.fields.get("name_token")]
+                          if token.kind not in LAYOUT_TOKEN_KINDS and token is not declarator.fields.get("name_token")]
         if UNSPLIT_QUALIFIERS & {*head, *own} or "typedef" in head:
             return None
         return (*(word for word in head if word not in STORAGE_WORDS), "|", *own)
@@ -1221,7 +1215,7 @@ class MoveDeclarationUp(Fixer):
         if not blank(context.line(destination - 1)) or destination < 3:
             return False
         line: Line = context.source.line(destination - 2)
-        tokens: list[Token] = [token for token in unit.tokens_on_line(line.number) if token.kind not in LAYOUT_TOKENS]
+        tokens: list[Token] = [token for token in unit.tokens_on_line(line.number) if token.kind not in LAYOUT_TOKEN_KINDS]
         if not tokens or tokens[-1].text != ";" or tokens[-1].in_directive:
             return False
         return any(child.kind is NodeKind.DECLARATION and child.last is tokens[-1] for child in unit.tree.children)
@@ -1269,7 +1263,7 @@ class SplitRecordDeclaration(Fixer):
         found: list[Node] = nodes_at(unit, location.line, location.column, NodeKind.DECLARATION, NodeKind.TYPE_DEFINITION)
         declaration: Node | None = found[0] if found else None
         record: Node | None = declaration.fields.get("type_node") if declaration is not None else None
-        if declaration is None or record is None or record.kind not in RECORD_KINDS or not record.fields.get("has_body") or not record.name:
+        if declaration is None or record is None or record.kind not in RECORD_SPECIFIERS or not record.fields.get("has_body") or not record.name:
             return None
         first: Token | None = declaration.first
         last: Token | None = declaration.last
@@ -1283,8 +1277,8 @@ class SplitRecordDeclaration(Fixer):
             return None
         if has_trivia_between(unit, first, opening) or has_trivia_between(unit, closing, last) or unit.in_error(first.offset):
             return None
-        head: list[Token] = [token for token in unit.tokens[first.index:keyword.index] if token.kind not in LAYOUT_TOKENS]
-        tail: list[Token] = [token for token in unit.tokens[closing.index + 1:last.index] if token.kind not in LAYOUT_TOKENS]
+        head: list[Token] = [token for token in unit.tokens[first.index:keyword.index] if token.kind not in LAYOUT_TOKEN_KINDS]
+        tail: list[Token] = [token for token in unit.tokens[closing.index + 1:last.index] if token.kind not in LAYOUT_TOKEN_KINDS]
         if not tail:
             return None
         text: str = context.source.text

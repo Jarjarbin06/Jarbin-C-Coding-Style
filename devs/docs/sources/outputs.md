@@ -4,7 +4,7 @@ Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -31,20 +31,20 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 
 ## 2. Files
 
-| File                      | Holds                                                                                |
-|---------------------------|--------------------------------------------------------------------------------------|
-| `report.py`               | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`           |
-| `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target` |
-| `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`           |
-| `terminal/style.py`       | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles           |
-| `terminal/progress.py`    | `ProgressLine`: adapter for the progress line of `check` on stderr (erase line)      |
-| `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)       |
+| File                      | Holds                                                                                   |
+|---------------------------|-----------------------------------------------------------------------------------------|
+| `report.py`               | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`              |
+| `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`    |
+| `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`              |
+| `terminal/style.py`       | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles              |
+| `terminal/progress.py`    | `ProgressLine`: adapter for the progress line of `check` on stderr (erase line)         |
+| `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)          |
 | `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `shown_diagnostics`, `JSON_SCHEMA_VERSION` |
-| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v3                          |
-| `junit/renderer.py`       | `render_junit`                                                                       |
-| `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`               |
-| `github/renderer.py`      | `render_github`, `escape_data`, `escape_property`                                    |
-| `html/renderer.py`        | `render_html` (one self-contained page)                                              |
+| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v3                             |
+| `junit/renderer.py`       | `render_junit`                                                                          |
+| `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                  |
+| `github/renderer.py`      | `render_github`, `escape_data`, `escape_property`                                       |
+| `html/renderer.py`        | `render_html` (one self-contained page)                                                 |
 
 ## 3. Data flow
 
@@ -77,34 +77,34 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 
 `sources/outputs/report.py:ReportView` is built once per render and gives every renderer the same answers:
 
-| Member            | Gives                                                                     |
-|-------------------|---------------------------------------------------------------------------|
-| `findings`        | Non-review diagnostics, in report order                                   |
-| `review_items`    | Heuristic, manual and uncertain diagnostics                               |
-| `code`            | Display code: rule code, plus `:<check>` when the rule has several checks |
-| `message`         | Message without the leading `<code>: ` of rule templates                  |
-| `counted`         | Whether a diagnostic counts toward failure with the run's thresholds      |
-| `line_text`       | Source line for excerpts, or None when the file was not loaded            |
-| `fixed_line`      | `Fixed: N fix(es) in M file(s)[, K unsafe]` after `--fix` (M: every file changed), else None |
-| `severity_totals` | Counts per severity, most severe first (`SEVERITY_ORDER`)                 |
-| `rule_totals`     | Per rule: code, title, worst severity, count, most findings first         |
-| `explanations`    | `ShortExplanation` by rule ID under `--explain`, else an empty mapping    |
-| `rulesets`        | `{language: qualified set}` of `CheckReport.plan.rulesets` for the checked languages (`CheckReport.languages.checked`), by language |
-| `rulesets_header` | `Rulesets: c=linux` when a language uses a non-default set, else None     |
-| `ruleset_of`      | Qualified set of a diagnostic's rule, `project` for a custom rule, `""`   |
-| `has_addons`      | Whether `CheckReport.addons` holds at least one loaded addon              |
-| `addons_disabled` | Whether the project enables addons that the run does not load (`AddonSet.disabled` and `AddonSet.skipped`) |
-| `addon_entries`   | `AddonEntry` (name, version, `<major>.<revision>` API, homepage) per loaded addon, load order |
-| `addons_header`   | `Addons: fake 1.2.0`, `Addons: disabled (--no-addons)`, or None          |
-| `skipped_header`  | `Not checked: <languages> (addons are disabled: <reason>)`, or None       |
-| `languages_shown` | Whether JSON carries `run.languages` and `diagnostics[].language`        |
-| `languages_payload` | `{checked, skipped, reason}` of `CheckReport.languages`                |
-| `language_of`     | Language of a diagnostic's rule, else of its file (internal codes)        |
-| `addon_of`        | Addon name of a rule whose origin is `addon:<name>`, else None            |
-| `show_suppressed` | `--show-suppressed`: the renderers also list the suppressed diagnostics   |
-| `suppressed`      | `CheckReport.result.suppressed`: diagnostics an inline directive suppresses |
-| `suppression_counts` | `{total, by_form, unused, invalid, ignored}` (section 4.2)             |
-| `suppression_run` | `{policy, native, honoured}` of `CheckReport.plan.suppressions`           |
+| Member               | Gives                                                                                                                               |
+|----------------------|-------------------------------------------------------------------------------------------------------------------------------------|
+| `findings`           | Non-review diagnostics, in report order                                                                                             |
+| `review_items`       | Heuristic, manual and uncertain diagnostics                                                                                         |
+| `code`               | Display code: rule code, plus `:<check>` when the rule has several checks                                                           |
+| `message`            | Message without the leading `<code>: ` of rule templates                                                                            |
+| `counted`            | Whether a diagnostic counts toward failure with the run's thresholds                                                                |
+| `line_text`          | Source line for excerpts, or None when the file was not loaded                                                                      |
+| `fixed_line`         | `Fixed: N fix(es) in M file(s)[, K unsafe]` after `--fix` (M: every file changed), else None                                        |
+| `severity_totals`    | Counts per severity, most severe first (`SEVERITY_ORDER`)                                                                           |
+| `rule_totals`        | Per rule: code, title, worst severity, count, most findings first                                                                   |
+| `explanations`       | `ShortExplanation` by rule ID under `--explain`, else an empty mapping                                                              |
+| `rulesets`           | `{language: qualified set}` of `CheckReport.plan.rulesets` for the checked languages (`CheckReport.languages.checked`), by language |
+| `rulesets_header`    | `Rulesets: c=linux` when a language uses a non-default set, else None                                                               |
+| `ruleset_of`         | Qualified set of a diagnostic's rule, `project` for a custom rule, `""`                                                             |
+| `has_addons`         | Whether `CheckReport.addons` holds at least one loaded addon                                                                        |
+| `addons_disabled`    | Whether the project enables addons that the run does not load (`AddonSet.disabled` and `AddonSet.skipped`)                          |
+| `addon_entries`      | `AddonEntry` (name, version, `<major>.<revision>` API, homepage) per loaded addon, load order                                       |
+| `addons_header`      | `Addons: fake 1.2.0`, `Addons: disabled (--no-addons)`, or None                                                                     |
+| `skipped_header`     | `Not checked: <languages> (addons are disabled: <reason>)`, or None                                                                 |
+| `languages_shown`    | Whether JSON carries `run.languages` and `diagnostics[].language`                                                                   |
+| `languages_payload`  | `{checked, skipped, reason}` of `CheckReport.languages`                                                                             |
+| `language_of`        | Language of a diagnostic's rule, else of its file (internal codes)                                                                  |
+| `addon_of`           | Addon name of a rule whose origin is `addon:<name>`, else None                                                                      |
+| `show_suppressed`    | `--show-suppressed`: the renderers also list the suppressed diagnostics                                                             |
+| `suppressed`         | `CheckReport.result.suppressed`: diagnostics an inline directive suppresses                                                         |
+| `suppression_counts` | `{total, by_form, unused, invalid, ignored}` (section 4.2)                                                                          |
+| `suppression_run`    | `{policy, native, honoured}` of `CheckReport.plan.suppressions`                                                                     |
 
 `ruleset_of` returns `""` for an internal `jccs/*` code (no catalog entry). Every addon addition of section 6 is
 guarded by `has_addons`, `addons_disabled` or `languages_shown`, so a vanilla run gives the same bytes as before
@@ -379,7 +379,7 @@ by `jccs rule` and `jccs test` for their `--output` files.
 | Change         | Where                                                                                                                                                                           |
 |----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | New format     | `sources/enums.py:ReportFormat` (and `OutputFormat` for `--format`), `<format>/renderer.py`, `RENDERERS`, extension in `FORMAT_BY_EXTENSION` (see `howto/add-output-format.md`) |
-| New JSON field | `json_document` and `report.schema.json` in the same change; every change raises `JSON_SCHEMA_VERSION` once per release (`devs/docs/schemas.md`; `3` since 3.5.0)                              |
+| New JSON field | `json_document` and `report.schema.json` in the same change; every change raises `JSON_SCHEMA_VERSION` once per release (`devs/docs/schemas.md`; `3` since 3.5.0)               |
 | New colour     | A method of `terminal/style.py:Style`                                                                                                                                           |
 
 ## 9. Invariants and limits

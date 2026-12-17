@@ -18,8 +18,9 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_python.constants import ADDON_NAME, CLOSING_BRACKETS, EOL_PATTERN, FUNCTION_CLASSES, LANGUAGE, LAYOUT_KINDS, LINE_BREAK_KINDS
-from jccs_python.frontend import FIRST_PARTY_HINT, ModuleIndex, PythonUnit, first_party_names, indexed_paths, project_index, relative_package, unit_memo
+from jccs_python.constants import (ADDON_NAME, CLOSING_BRACKETS, DEFINITION_CLASSES, DUNDER_PATTERN, EOL_PATTERN, FIRST_PARTY_HINT, FUNCTION_CLASSES,
+                                   FUTURE_MODULE, INLINE_TRIVIA_KINDS, LANGUAGE, LAYOUT_KINDS, LINE_BREAK_KINDS, ORDERING_METHODS, TYPE_VAR_PATTERN)
+from jccs_python.frontend import ModuleIndex, PythonUnit, first_party_names, indexed_paths, project_index, relative_package, unit_memo
 from jccs_python.parsing import quiet_parse
 from jccs_python.settings import PythonSettings, read_settings
 
@@ -44,17 +45,11 @@ CODE_MEMO_KEY: str = "code"
 # Key of the bindings in the memo of a parsed view (`Code.memo`).
 BINDINGS_MEMO_KEY: str = "bindings"
 
-# Token kinds skipped after a semicolon to find what follows it on its line.
-GAP_TOKEN_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "continuation"})
-
 # Opening brackets and the closing bracket of each.
 BRACKETS: Mapping[str, str] = {"(": ")", "[": "]", "{": "}"}
 
 # `ast` fields of a statement that hold a body (a list of statements).
 BODY_FIELDS: tuple[str, ...] = ("body", "orelse", "finalbody")
-
-# Statement classes whose bodies define a new scope.
-SCOPE_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
 # Nodes that open a scope of their own below a statement (their names never bind in the enclosing scope).
 NESTED_SCOPE_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.ListComp, ast.SetComp,
@@ -92,9 +87,6 @@ WARNING_SUFFIX: str = "Warning"
 
 # Rich comparison methods (PEP 8 Programming Recommendations).
 RICH_COMPARISONS: tuple[str, ...] = ("__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__")
-
-# Ordering methods among the rich comparisons.
-ORDERING_METHODS: frozenset[str] = frozenset({"__lt__", "__le__", "__gt__", "__ge__"})
 
 # Methods of the logging API whose first argument is a pattern string.
 LOGGING_METHODS: frozenset[str] = frozenset({"debug", "info", "warning", "warn", "error", "critical", "exception", "fatal"})
@@ -144,26 +136,17 @@ KNOWN_DUNDERS: frozenset[str] = frozenset({
 # (`not (a or b)`), or needs them to parse (`not (x := f())`).
 NOT_GROUPED_OPERANDS: tuple[type[ast.AST], ...] = (ast.BoolOp, ast.Compare, ast.IfExp, ast.Lambda, ast.NamedExpr)
 
-# Names a dunder assignment of PEP 8 Module Level Dunder Names may take.
-DUNDER_PATTERN: re.Pattern[str] = re.compile(r"__\w+__")
-
 # Names written in all capital letters with underscores (constants), with an optional leading underscore.
 UPPER_SNAKE_PATTERN: re.Pattern[str] = re.compile(r"_*[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_*")
 
 # Names written in lower case with underscores.
 SNAKE_CASE_PATTERN: re.Pattern[str] = re.compile(r"_*[a-z][a-z0-9]*(?:_[a-z0-9]+)*_*|_+")
 
-# CapWords type variable names, optionally private, with the optional variance suffix of PEP 8.
-TYPE_VAR_PATTERN: re.Pattern[str] = re.compile(r"_?[A-Z][A-Za-z0-9]*(?:_co|_contra)?")
-
 # Stand-in for an unknown position in the source (no finding is located there).
 NO_POSITION: tuple[int, int] = (1, 1)
 
 # Import groups, in their usual order (`__future__`, standard library, third party, first party).
 IMPORT_GROUPS: tuple[str, ...] = ("future", "stdlib", "third_party", "first_party")
-
-# Name of the `__future__` module.
-FUTURE_MODULE: str = "__future__"
 
 # Submodules of standard library packages that `from package import name` may name (Google 2.2; no import is run).
 STDLIB_SUBMODULES: frozenset[str] = frozenset({
@@ -804,7 +787,7 @@ def walk_scope(nodes: Iterable[ast.AST]) -> Iterator[ast.AST]:
         node: ast.AST = stack.pop()
         yield node
         if isinstance(node, NESTED_SCOPE_CLASSES):
-            if isinstance(node, SCOPE_CLASSES):
+            if isinstance(node, DEFINITION_CLASSES):
                 stack.extend(reversed(node.decorator_list))
             if isinstance(node, CALLABLE_CLASSES):
                 stack.extend(reversed([*node.args.defaults, *[item for item in node.args.kw_defaults if item is not None]]))
@@ -1327,7 +1310,7 @@ class Statements(_CodePrimitive):
                 continue
             following: Any = None
             for item in tokens[index + 1:]:
-                if item.kind not in GAP_TOKEN_KINDS:
+                if item.kind not in INLINE_TRIVIA_KINDS:
                     following = item
                     break
             yield token, following is not None and following.kind not in LINE_BREAK_KINDS and following.kind != "dedent"
@@ -3106,7 +3089,7 @@ class Constructs(_CodePrimitive):
             targets: list[ast.AST] = (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign | ast.AugAssign) else [])
             if any(isinstance(target, ast.Name) and target.id == "__all__" for target in targets):
                 return
-        public: list[ast.AST] = [node for node in code.module.body if isinstance(node, SCOPE_CLASSES) and not node.name.startswith("_")]
+        public: list[ast.AST] = [node for node in code.module.body if isinstance(node, DEFINITION_CLASSES) and not node.name.startswith("_")]
         if public:
             first: Any = public[0]
             yield finding(path, code.name_token(first, first.name), name=first.name,
@@ -3374,7 +3357,7 @@ def _local_names(function: ast.AST) -> set[str]:
             declared.update(node.names)
         elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store | ast.Del):
             names.add(node.id)
-        elif isinstance(node, SCOPE_CLASSES):
+        elif isinstance(node, DEFINITION_CLASSES):
             names.add(node.name)
         elif isinstance(node, ast.ExceptHandler) and node.name:
             names.add(node.name)
@@ -3404,7 +3387,7 @@ def _is_public_definition(code: Code, node: ast.AST) -> bool:
     while item is not None and not isinstance(item, ast.Module):
         if isinstance(item, FUNCTION_CLASSES) and item is not node:
             return False
-        if isinstance(item, SCOPE_CLASSES):
+        if isinstance(item, DEFINITION_CLASSES):
             name: str = item.name
             if name.startswith("_") and not (name.startswith("__") and name.endswith("__")):
                 return False
@@ -3519,7 +3502,7 @@ def _build_bindings(code: Code) -> list[Binding]:
             if isinstance(node, ast.Global | ast.Nonlocal):
                 declared.update(node.names)
         for node in own:
-            if isinstance(node, SCOPE_CLASSES):
+            if isinstance(node, DEFINITION_CLASSES):
                 found.append(Binding(node.name, "class" if isinstance(node, ast.ClassDef) else "function", scope, code.name_token(node, node.name), "", node))
                 if isinstance(node, ast.ClassDef):
                     scopes.append((node.body, "class"))

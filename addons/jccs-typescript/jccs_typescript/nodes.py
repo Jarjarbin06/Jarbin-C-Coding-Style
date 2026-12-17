@@ -1,8 +1,10 @@
 """
-    Syntax tree of TypeScript files (plan 27, section 5.5): the node class, the node kinds by group, the code contexts,
-    the aliases of the common kinds of plan 20 and the `Vocabulary` of the frontend. A node has the generic shape of
-    `jccs_api.analysis.Node`: `kind`, `first` and `last` tokens, ordered `children` (a tuple), named `fields`, and
-    positions derived from its tokens. Fields that most nodes lack live in one optional dict (plan 27, section 5.10).
+    Syntax tree of TypeScript files (plan 27, section 5.5): the node class, the node kinds by group, the code contexts
+    and the `Vocabulary` of the frontend. The kind groups that other modules read (expressions, types, JSX, functions),
+    the shared empty fields and the aliases of the common kinds of plan 20 live in `jccs_typescript.constants`. A node
+    has the generic shape of `jccs_api.analysis.Node`: `kind`, `first` and `last` tokens, ordered `children` (a
+    tuple), named `fields`, and positions derived from its tokens. Fields that most nodes lack live in one optional
+    dict (plan 27, section 5.10).
 
     Names that rules report at have an `identifier` child at their exact position, besides the string field `name`:
     declarations, parameters, `type_parameter`, `infer_type`, `mapped_type` (the key), `namespace_declaration` (one per
@@ -12,31 +14,22 @@
 """
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Any
 
 from jccs_api.frontend import Vocabulary
-from jccs_typescript.constants import TOKEN_KINDS, TRIVIA_KINDS
+from jccs_typescript.constants import ALIASES, EMPTY_FIELDS, EXPRESSION_KINDS, JSX_KINDS, TOKEN_KINDS, TRIVIA_KINDS, TYPE_KINDS
 from jccs_typescript.lexer import TsToken
 
 
 __all__ = [
-    "ALIASES",
     "CONTEXTS",
     "DECLARATION_KINDS",
-    "EMPTY_FIELDS",
-    "EXPRESSION_KINDS",
-    "JSX_KINDS",
     "NODE_KINDS",
     "STATEMENT_KINDS",
-    "TYPE_KINDS",
     "TsNode",
     "VOCABULARY",
 ]
 
-
-# Shared empty fields of the nodes that have none (never mutated: `TsNode.set` replaces it by a dict).
-EMPTY_FIELDS: Mapping[str, Any] = MappingProxyType({})
 
 # Node kinds of files and modules.
 MODULE_KINDS: frozenset[str] = frozenset({
@@ -51,8 +44,8 @@ DECLARATION_KINDS: frozenset[str] = frozenset({
     "binding_element",
 })
 
-# Node kinds of classes and their members.
-CLASS_KINDS: frozenset[str] = frozenset({
+# Node kinds of class expressions, class members and heritage clauses (`class_declaration` is a declaration).
+CLASS_AND_MEMBER_KINDS: frozenset[str] = frozenset({
     "class_expression", "property_declaration", "method_declaration", "constructor", "accessor", "index_signature",
     "static_block", "semicolon_element", "heritage_clause",
 })
@@ -64,35 +57,11 @@ STATEMENT_KINDS: frozenset[str] = frozenset({
     "continue", "return", "throw", "try", "catch", "finally", "with_statement", "debugger_statement",
 })
 
-# Node kinds of expressions (`instantiation_expression` is `f<T>` without a call, TypeScript 4.7).
-EXPRESSION_KINDS: frozenset[str] = frozenset({
-    "call", "new_expression", "member_access", "element_access", "identifier", "this", "super", "arrow_function",
-    "function_expression", "object_literal", "property_assignment", "spread", "array_literal", "template_literal",
-    "tagged_template", "string", "number", "bigint", "regex", "null", "boolean", "binary", "logical", "assignment",
-    "unary", "update", "conditional", "parenthesized", "as_expression", "type_assertion", "satisfies_expression",
-    "non_null", "await", "yield", "delete", "typeof", "void", "comma", "instantiation_expression",
-})
-
-# Node kinds of types.
-TYPE_KINDS: frozenset[str] = frozenset({
-    "type_reference", "array_type", "tuple_type", "union_type", "intersection_type", "function_type",
-    "constructor_type", "type_literal", "property_signature", "method_signature", "call_signature",
-    "construct_signature", "mapped_type", "conditional_type", "infer_type", "indexed_access_type", "type_operator",
-    "type_query", "import_type", "literal_type", "template_literal_type", "type_predicate", "parenthesized_type",
-    "keyword_type", "this_type",
-})
-
-# Node kinds of JSX (kind `typescript:tsx` only).
-JSX_KINDS: frozenset[str] = frozenset({
-    "jsx_element", "jsx_self_closing", "jsx_fragment", "jsx_attribute", "jsx_spread_attribute", "jsx_expression",
-    "jsx_text",
-})
-
 # Other node kinds: comments, directives and unparseable regions.
 OTHER_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "error"})
 
 # Every node kind of the TypeScript frontend (plan 27, section 5.5).
-NODE_KINDS: frozenset[str] = (MODULE_KINDS | DECLARATION_KINDS | CLASS_KINDS | STATEMENT_KINDS | EXPRESSION_KINDS
+NODE_KINDS: frozenset[str] = (MODULE_KINDS | DECLARATION_KINDS | CLASS_AND_MEMBER_KINDS | STATEMENT_KINDS | EXPRESSION_KINDS
                               | TYPE_KINDS | JSX_KINDS | OTHER_KINDS)
 
 # Code contexts a token or a node can be in (plan 27, section 5.5).
@@ -100,30 +69,6 @@ CONTEXTS: frozenset[str] = frozenset({
     "file_scope", "module_body", "namespace_body", "class_body", "interface_body", "type_literal", "function_header",
     "function_body", "arrow_body", "static_block", "control_header", "for_header", "condition", "initializer",
     "type_annotation", "decorator", "jsx", "template", "comment", "string",
-})
-
-# Kinds of the functions that may have a body (`function_definition` alias and `function_body` context). A
-# `function_declaration` or `method_declaration` without body (an overload) keeps its kind: its field `body` is None.
-FUNCTION_LIKE_KINDS: frozenset[str] = frozenset({
-    "function_declaration", "method_declaration", "constructor", "accessor", "function_expression", "arrow_function",
-})
-
-# Common kinds of plan 20 that stand for several TypeScript kinds (the others are used as they are), and the
-# structural contexts that the generic primitives of JCCS derive from the kinds of the ancestors of a node.
-ALIASES: Mapping[str, frozenset[str]] = MappingProxyType({
-    "loop": frozenset({"for_statement", "for_in_statement", "for_of_statement", "while_statement", "do_statement"}),
-    "import": frozenset({"import_declaration", "import_equals"}),
-    "class_definition": frozenset({"class_declaration", "class_expression"}),
-    "function_definition": FUNCTION_LIKE_KINDS,
-    "type_assertion": frozenset({"as_expression"}),
-    "operator": frozenset({"punctuator"}),
-    "function_body": FUNCTION_LIKE_KINDS - {"arrow_function"},
-    "arrow_body": frozenset({"arrow_function"}),
-    "class_body": frozenset({"class_declaration", "class_expression"}),
-    "interface_body": frozenset({"interface_declaration"}),
-    "namespace_body": frozenset({"namespace_declaration"}),
-    "jsx": JSX_KINDS,
-    "template": frozenset({"template_literal", "tagged_template", "template_literal_type"}),
 })
 
 

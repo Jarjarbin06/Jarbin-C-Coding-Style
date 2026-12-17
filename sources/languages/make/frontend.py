@@ -5,10 +5,8 @@ from typing import Any
 
 from sources.analysis.source import SourceFile
 from sources.languages.frontend import Health, LanguageFrontend, TextUnit, Unit, Verifier
+from sources.constants import MAKE_CONTINUATION
 
-
-# Odd number of backslashes at the end of a physical Makefile line: the logical line continues on the next one.
-MAKE_LINE_CONTINUATION: re.Pattern[str] = re.compile(r"(?<!\\)(?:\\\\)*\\$")
 
 # Opening and closing lines of a multi-line variable (`define NAME` ... `endef`): every line between them is part of
 # the value, blank lines included.
@@ -47,7 +45,7 @@ def logical_lines(text: str) -> list[str]:
     current: list[str] = []
     for physical in text.replace("\r\n", "\n").split("\n"):
         current.append(physical)
-        if MAKE_LINE_CONTINUATION.search(physical) is None:
+        if MAKE_CONTINUATION.search(physical) is None:
             lines.append("\n".join(current))
             current = []
     if current:

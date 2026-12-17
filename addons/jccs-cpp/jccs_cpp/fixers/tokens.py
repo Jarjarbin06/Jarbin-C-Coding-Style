@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_cpp.constants import INCLUDE_GROUPS, LANGUAGES, LOOP_AND_IF_KINDS, NON_IDENTIFIER
+from jccs_cpp.constants import CONDITIONAL_OPEN_DIRECTIVES, CV_QUALIFIERS, INCLUDE_GROUPS, LANGUAGES, LOOP_AND_IF_KINDS, NON_IDENTIFIER
 from jccs_cpp.facts import guard_of
 from jccs_cpp.fixers.common import ProvenFixer, analysed, diagnostic_position, innermost, line_tokens, project_paths, resolved_include
 from jccs_cpp.lexer import CppToken
@@ -38,9 +38,6 @@ TYPE_KEYWORDS: frozenset[str] = frozenset({
     "wchar_t", "typename",
 })
 
-# cv-qualifiers `cpp:move_const` moves in front of their type.
-CV_QUALIFIERS: frozenset[str] = frozenset({"const", "volatile"})
-
 # Default guard pattern of `cpp:include_guard` (plan 24, section 7.5).
 DEFAULT_GUARD_PATTERN: str = "{PROJECT}_{PATH}_{FILE}_H_"
 
@@ -62,9 +59,6 @@ COMMENT_LINE: re.Pattern[str] = re.compile(r"^[ \t]*//")
 
 # A preprocessor line a sortable conditional block may hold: a conditional directive or an include.
 BLOCK_DIRECTIVE: re.Pattern[str] = re.compile(r"^[ \t]*#[ \t]*(?P<name>if|ifdef|ifndef|elif|else|endif|include)\b(?P<rest>.*)$")
-
-# Directives that open a conditional block.
-OPENING_DIRECTIVES: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
 
 # Directives whose condition is read.
 CONDITION_DIRECTIVES: frozenset[str] = frozenset({"if", "ifdef", "ifndef", "elif"})
@@ -140,7 +134,7 @@ def _block_end(lines: Sequence[Any], start: int) -> int | None:
         name: str = match.group("name")
         if name in CONDITION_DIRECTIVES and not _predefined_condition(name, match.group("rest")):
             return None
-        if name in OPENING_DIRECTIVES:
+        if name in CONDITIONAL_OPEN_DIRECTIVES:
             depth += 1
         elif name == "endif":
             depth -= 1
@@ -168,7 +162,7 @@ def sortable_blocks(lines: Sequence[Any]) -> dict[int, int]:
     number: int = 1
     while number <= len(lines):
         match: re.Match[str] | None = BLOCK_DIRECTIVE.match(lines[number - 1].text)
-        end: int | None = _block_end(lines, number) if match is not None and match.group("name") in OPENING_DIRECTIVES else None
+        end: int | None = _block_end(lines, number) if match is not None and match.group("name") in CONDITIONAL_OPEN_DIRECTIVES else None
         if end is not None:
             blocks[number] = end
             number = end + 1

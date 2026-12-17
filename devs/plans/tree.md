@@ -1,36 +1,40 @@
 # Source tree
 
-Code:    sources/, tests/, bin/, scripts/
+Code:    sources/, jccs_api/, addons/, tests/, bin/, scripts/, .github/workflows/
 Plans:   01-core-architecture.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md, ui/,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md
-Checked: 2026-12-09
-Status:  partial
+Checked: 2026-12-17
+Status:  implemented
 Version: 2.2.0 (addon system: 3.0.0)
 Prefix:  -
 
-The target tree of the repository: what exists in 2.1.0 and the packages, modules and test areas that 2.2.0 and
-3.0.0 add.
+The tree of the repository: the packages, modules and test areas that exist in 3.6.0.
 
 ## 1. Purpose and scope
 
-This page lists the folders and modules of the repository, so that a plan can name where its code goes. Entries
-marked `(2.2.0)` or `(3.0.0)` are planned; every other entry exists. The responsibility of each existing package is
-described in `devs/docs/sources/<package>.md`; this page does not repeat it.
+This page lists the folders and modules of the repository, so that a plan can name where its code goes. Every entry
+exists. The responsibility of each package is described in `devs/docs/sources/<package>.md` (and
+`devs/docs/jccs_api.md`); this page does not repeat it.
 
-Out of scope: files of `docs/` and `devs/docs/` (their own `STYLE.md` pages hold their trees), except the new
-`docs/addons/` folder of 3.0.0 (section 6), `__pycache__/`, `__init__.py` files of packages, and local files that
-git ignores (`.venv/`, `.JCCS/`, `dist/`).
+Out of scope: files of `docs/` and `devs/docs/` (their own `STYLE.md` pages hold their trees), except the
+`docs/addons/` folder of 3.0.0 (section 6), `__pycache__/`, `__init__.py` files of packages, the files of each addon
+beyond its package layout, and local files that git ignores (`.venv/`, `.JCCS/`, `dist/`, `uv.lock`).
 
 ## 2. Repository root
 
 ```text
 Jarbin-C-Coding-Style/
   sources/                    the jccs package (section 3)
-  jccs_api/                   public API for addons, second package of the wheel (3.0.0, section 5)
-  addons/                     official addons, each its own distribution (3.0.0, plan 18 section 3.4)
+  jccs_api/                   public API for addons, second package of the wheel (section 5)
+  addons/                     official addons, each its own distribution (plan 18 section 3.4)
     jccs-sample/              sample addon: fixture of the tests and template (ADD-12), never published
-    jccs-cpp/  jccs-python/   after 3.0.0, own plans and releases
+    jccs-cpp/                 C++ addon (plan 24)
+    jccs-python/              Python addon (plan 23)
+    jccs-typescript/          TypeScript addon (plan 27)
+                              each: pyproject.toml, README.md, CHANGELOG.md, jccs_<name>/ (addon.py, frontend.py,
+                              primitives, fixers, rulesets/, presets/, selftest.py, settings.py), tests/; the
+                              published ones also docs/rules/, scripts/generate_docs.py
   tests/                      JarTest suite (section 4)
   bin/
     jccs                      checkout launcher (python -I, .venv)
@@ -38,21 +42,25 @@ Jarbin-C-Coding-Style/
   scripts/
     generate_docs.py          make docs: docs/reference/
     write_build_info.py       sources/build_info.json for release builds
+    bench_check.py            timing and report digest of a check_project run (plan 26)
   docs/                       user documentation (docs/STYLE.md)
   devs/
     docs/                     developer documentation (devs/docs/STYLE.md)
-    plans/                    plans, flags.md, flags-status.xit, this page
+    plans/                    plans, ui/ (plans of jccs ui), flags.md, flags-status.xit, this page
   resources/                  Epitech coding style PDF, logo
-  .github/workflows/          codeql.yml
+  .github/workflows/          codeql.yml, tests.yml, tests-addons.yml, tests-doctor-install.yml, notify-profile.yml
   action.yml                  composite GitHub Action
   .pre-commit-hooks.yaml      pre-commit hooks for other repositories
-  pyproject.toml              metadata, pins, hatchling build; [ui] extra (2.2.0); packages sources and jccs_api,
-                              [addon-dev] extra, tool.uv.package = true (3.0.0)
-  Makefile                    install, update, uninstall, tests, docs, clean
+  pyproject.toml              metadata, pins, hatchling build of the packages sources and jccs_api; [ui] extra;
+                              dev dependency group; tool.uv.package = true
+  Makefile                    install, update, uninstall, reinstall, install-addons, install-bin, uninstall-bin,
+                              tests, tests-addons, tests-doctor-install, docs, clean
   CHANGELOG.md
   VERSION
   README.md
   LICENSE
+  BADGES  DEPENDS  STATUS     profile metadata: badges, dependencies, status badge
+  .python-version             3.12
 ```
 
 ## 3. sources
@@ -60,28 +68,37 @@ Jarbin-C-Coding-Style/
 ```text
 sources/
   __main__.py                 python -m sources
-  application.py              main, run
-  services.py                 Services: streams, environment, working directory
+  application.py              main, run, report_error
+  services.py                 Services: streams, environment, working directory, addon candidates
   constants.py                every constant shared by several files, CLI tree, config schema
   enums.py                    exit codes and enums
   build_info.json             written by scripts/write_build_info.py (release builds only)
-  analysis/                   internals of the C frontend from 3.0.0 (plan 20 §9.1)
+  addons/                     addon discovery, loading and inspection (plan 18)
+    discovery.py              AddonCandidate, find_candidates: entry points of group jccs.addons, JCCS_ADDON_PATH
+    loader.py                 load_addons, addon_statuses, parse_requirements
+    addon_set.py              AddonSet, LoadedAddon
+    manifest.py               validate_manifest, check_api
+    project.py                load_project, checked_languages, machine_disabled: the addons of a project
+    inspection.py             peek_manifest, check_candidate: jccs addons --show and --check
+    selftest.py               addon_test_cases: jccs addons --test
+    examples.py               rule examples of an addon
+    install.py                install_command
+    versions.py               Version, Requirement, parse_requirement
+    testing.py                fixture_addons, fixture_addon_set: AddonSet of the test fixtures
+  analysis/                   internals of the C frontend (plan 20 §9.1)
     source.py  lexer.py  tokens.py  directives.py  parser.py  syntax.py
     unit.py  facts.py  project.py
-  addons/                     addon discovery and loading (3.0.0, plan 18)
-    discovery.py              find_candidates: entry points of group jccs.addons, JCCS_ADDON_PATH
-    loader.py                 load_addons, AddonSet, LoadedAddon
-    manifest.py               validate_manifest
-    testing.py                fixture_addons: AddonSet of the test fixtures
-  languages/                  language frontends (3.0.0, plan 20)
-    kinds.py                  FileKindRegistry, aliases c, h, make, other
-    assign.py                 assign_language: [files], claims, conflicts
-    model.py                  generic SourceFile, Line, Token, Node, Unit and Facts protocols (leaf module)
+  languages/                  language frontends (plan 20)
+    kinds.py                  KindRegistry, KindSpec, assign_kind: file kinds, [files], claims, conflicts
+    registry.py               LanguageRegistry, vanilla_languages
+    frontend.py               LanguageFrontend, Unit, Verifier, LanguageIndex, Vocabulary, Health
+    model.py                  generic Position, Token, Node and Facts protocols (leaf module)
+    view.py                   ProjectView, ContextView
     c/
-      frontend.py             CFrontend over sources/analysis/
+      frontend.py             CFrontend, CVerifier over sources/analysis/
     make/
-      frontend.py             MakeFrontend, TEXT layer only
-  registries/                 qualified registries (3.0.0, plan 21)
+      frontend.py             MakeFrontend, MakeVerifier, TEXT layer only
+  registries/                 qualified registries (plan 21)
     registry.py               Registry: primitives, fixers, rules, presets, error codes
   cache/
     store.py  codec.py  fingerprint.py
@@ -90,21 +107,32 @@ sources/
   configs/
     ini.py  project.py  editor.py  cleanup.py   project.py also reads ~/.JCCS-global/config.ini;
                                                 cleanup.py: --clean, --clean-all backups, --restore
+    legacy.py                 .JCCS/.jccs.ini renamed to .JCCS/jccs.ini before any load (3.2.0)
+    rule_settings.py          rule settings of the project config: set, toggle, reset, overrides (rule, ui)
+    custom_rules.py           custom rule files: create, duplicate, delete, reset, export, import
     preset.py                 preset format of jccs init: parse, validate, extends, lookup, listing
-    presets/                  built-in presets, <name>.ini each: epitech.ini (default of init), strict.ini,
-                              relaxed.ini
+    presets/                  built-in presets, <name>.ini each: epitech.ini (default of init), gnu.ini, linux.ini
   diagnostics/
     model.py  fingerprint.py
+    directives.py             inline jccs: directives and native comments of a file (plan 25)
+    suppression.py            apply_suppressions (plan 25)
+  docs/                       Markdown helpers and rule reference pages (make docs, jccs_api.docs)
+    markdown.py  rules.py
   engine/
     api.py  scanner.py  plan.py  runner.py  outcome.py  incremental.py  examples.py
+    pool.py                   worker processes of check -p (plan 26)
+    budget.py                 RunBudget: check --timeout
+    forecast.py               run estimate and long-run warning
+    progress.py               CheckProgress
   errors/
     base.py  internal.py  usage.py  config.py  environment.py  control.py
-    addons.py                 AddonError, AddonLoadError, AddonMissingError, AddonConflictError, AddonApiError
-                              (3.0.0)
+    addons.py                 AddonError, AddonLoadError, AddonApiError, AddonConflictError, AddonMissingError
+    ui.py                     JobRefused, ConsoleRefused
   fixers/
-    base.py  registry.py  engine.py  conflicts.py  text.py  layout.py  model.py
-    diff.py  verify.py  writer.py  journal.py
-    interactive.py            check --fix --interactive session (2.2.0, plan 07 §12)
+    base.py  registry.py  names.py  engine.py  conflicts.py  model.py  session.py  diff.py  verify.py
+    writer.py  journal.py  project.py  scope.py
+    text.py  layout.py  tokens.py  statements.py  comments.py  case.py  rename.py  suppression.py
+    interactive.py            check --fix --interactive session (plan 07 §12)
   integrations/
     ci/
       github.py
@@ -113,29 +141,35 @@ sources/
       repository.py
     update/
       releases.py  installers.py  state.py
-    notify/                   notify-send and gdbus backends (2.2.0)
+      addons.py               installed addon distributions and their API range for jccs update
+    notify/                   notify-send and gdbus backends
       notifier.py             select_backend, notification_command, should_notify, Notifier
     shell/
       snippets.py  status.py  symbols.py
   outputs/
     registry.py  report.py
     terminal/
-      renderer.py  style.py  layout.py
+      renderer.py  style.py  layout.py  progress.py
     json/
-      renderer.py  report.schema.json   explain.schema.json (2.2.0, plan 15)
+      renderer.py  report.schema.json
     junit/  sarif/  github/  html/
       renderer.py
   rules/
     catalog.py  definition.py  loader.py  arguments.py  template.py
-    sets/                     built-in rulesets (3.0.0, plan 22); `categories/` of 2.2.0 became sets/epitech/
+    rulesets.py               RulesetRegistry, RulesetSelection, parse_ruleset_values (plan 22)
+    payload.py                RuleState and the JSON of rule --list and --show
+    suppressible.py           which rules an inline directive may suppress (plan 25)
+    validation.py             validate_rule_file: rule --validate
+    sets/                     built-in rulesets (plan 22)
       epitech/                ruleset.ini, then one folder per Epitech category (advanced/ ... variables_and_types/)
-      linux/  gnu/            ruleset.ini and their categories (3.0.0)
+      linux/  gnu/            ruleset.ini and their categories
       make/                   implicit ruleset of Make (G1, F3)
     data/
       verbs.txt
     primitives/
-      base.py  registry.py  text.py  tokens.py  layout.py  spacing.py  indentation.py  braces.py
-      directives.py  naming.py  structure.py  syntax.py  semantic.py  project.py
+      base.py  registry.py  results.py  generic.py  text.py  tokens.py  layout.py  spacing.py  tabs.py
+      columns.py  indentation.py  braces.py  directives.py  preprocessor.py  comments.py  naming.py
+      casts.py  constructs.py  node_fields.py  scopes.py  structure.py  syntax.py  semantic.py  project.py
       repository.py  review.py
   selftest/
     cases.py
@@ -151,9 +185,7 @@ sources/
       command.py  handler.py
     test/
       command.py  handler.py  render.py  runner.py
-    history/
-      command.py  handler.py
-    prompt/
+    watch/
       command.py  handler.py
     explain/
       command.py  handler.py
@@ -161,27 +193,30 @@ sources/
       command.py  handler.py  render.py
     score/
       command.py  handler.py
+    history/
+      command.py  handler.py
     doctor/
       command.py  handler.py
     init/
       command.py  handler.py
-    watch/                    jccs watch (2.2.0, plan 14)
+    prompt/
       command.py  handler.py
     ui/
-                              command.py, handler.py (2.2.0)
-    addons/                   jccs addons (3.0.0, plan 18 §6.2)
+      command.py  handler.py
+    addons/
       command.py  handler.py  render.py
   utils/
     build_info.py  git.py  globs.py  logging.py  schema.py  versions.py
   insights/                   global store and derived views (plan 13)
-    store.py                  ~/.JCCS-global location, history.sqlite schema, migrations
+    store.py                  ~/.JCCS-global location, history-3.sqlite schema, migrations
     recorder.py               history row of a check run, .JCCS/status
-    snapshot.py               projects/<id>.json: last full run of a project, read by stats, score, --since-last
+    snapshot.py               projects-3/<id>.json: last full run of a project, read by stats, score, --since-last
     since_last.py             check --since-last: new and fixed against the snapshot
     score.py                  score formula and grades
     stats.py                  jccs stats measures and sections, from the snapshot
+    history_view.py           jccs history: runs, --since, deltas, forget
     badge.py                  SVG badge and shields endpoint JSON of a score
-  watch/                      jccs watch session (2.2.0, plan 14)
+  watch/                      jccs watch session (plan 14)
     poller.py                 Poller, changed_paths: what is polled and what changed
     loop.py                   Keyboard, watch_loop: idle, debounce, run
     session.py                WatchSession, RunOutcome: one run, frames, JSON lines, reports, notification, hook
@@ -191,30 +226,39 @@ sources/
     resolve.py                identifier resolution, suggestions
     build.py                  explanations from rules and the project plan; short explanations
     internal.py               INTERNAL_CODES
+    addon_errors.py           explain_addon_error: error codes of the addons
     links.py                  reference page links, shared with scripts/generate_docs.py
     render.py                 text, JSON and list outputs
   setup/                      doctor checks and repairs, init file operations (plan 16)
     doctor.py                 CheckResult, Repair, DoctorContext, checks by group, run_checks
     environment.py            Python, dependency and built-in rule status (doctor and info --check-env)
-    repairs.py                move aside, regenerate completion, chmod 700
+    info.py                   jccs info values and environment checks
+    addons.py                 addon statuses, presets, completion data and ruleset folders for doctor, init, completion
+    repairs.py                move aside, regenerate completion, chmod 700, backups before a repair
     shells.py                 login shell, completion candidate paths, rc files (read-only)
+    project_init.py           InitContext, InitChoices: what jccs init writes
     actions.py  wizard.py  hooks.py  precommit.py  gitignore.py
                               init steps and atomic writes, wizard, git hook, pre-commit merge, root .gitignore
-  ui/                         Textual app (2.2.0, plan 17 and folder ui/)
-    app.py                    App, tab bar, header, overlays (ui/01)
-    keymap.py  palette.py     key bindings and [ui] keys; command palette (ui/01)
-    jobs.py  backend.py       job model, lock groups, in-process services (ui/02)
-    childjob.py               child interpreter for test and update (ui/02 UIJ-02)
+  ui/                         Textual app (plan 17 and folder ui/)
+    app.py                    JccsApp, command palette provider, tab bar, overlays (ui/01)
+    options.py  state.py  session.py
+                              UiOptions, UiState (ui/state.json), ProjectSession
+    keymap.py                 key bindings and [ui] keys (ui/01)
+    jobs.py                   job model, lock groups, JobManager (ui/02)
+    children.py               child processes for test and update (ui/02)
+    backend/                  in-process services per tab: check, fixes, rules, insights, live, project, system,
+                              addons, core (ui/02)
     console/runner.py         command console: any jccs line in process (ui/01, ui/02)
     run_settings.py           Run panel state and its argv (ui/04)
-    config_draft.py           configuration editor drafts and diff (ui/08)
-    live.py                   live mode on sources/watch (ui/05)
-    themes.py  symbols.py  text.py  texts.py  controls.py
-                              design tokens, symbol sets, text helpers, labels, form controls (ui/03)
-    screens/                  projects, overview, findings, rules, insights, fixes, live, project, system,
-                              run_panel (one module per tab or overlay, ui/04 to ui/09)
-    widgets/                  log_view and the shared widgets (ui/03)
-    styles/                   .tcss files
+    themes.py  symbols.py  text.py  controls.py  notices.py  clipboard.py
+                              design tokens, symbol sets, text helpers, form controls, toasts, clipboard (ui/03)
+    shell/                    tab shell: bars, tab base, shared controls
+    tabs/                     projects, overview, findings, rules, insights, fixes, live, project, system
+                              (one package per tab, ui/04 to ui/09)
+    overlays/                 console, explain, jobs panel, Run panel
+    modals/                   dialogs (ConfirmModal, ErrorModal, ProgressModal) and tools
+    widgets/                  check tile, file source, ini editor, output view, rule tree, run chart, score gauge
+    styles/                   .tcss files, one per tab or overlay
 ```
 
 ## 4. tests
@@ -223,53 +267,61 @@ sources/
 tests/
   __main__.py                 main suite JTT_JCCS
   JT/
-    helpers.py                suite_exit_code, expect_error; global_dir (2.2.0)
+    helpers.py                suite_exit_code, expect_error, require, program_command, module_command
     JT_JCCS_Constants.py  JT_JCCS_Enums.py  JT_JCCS_Errors.py
     JT_CLI.py           CLI/           Arguments, Context, Converters, Parser
-    JT_ANALYSIS.py      ANALYSIS/      Source, Lexer, Parser, Project, Facts
-    JT_RULES.py         RULES/         Ini, Arguments, Loader, Catalog, Primitives,
-                                       Primitives_Extended, Rationales
-    JT_ENGINE.py        ENGINE/        Plan, Runner, Examples, Project, Cache, Incremental,
-                                       Insights (score, status, store, recorder);
-                                       GlobalConfig (2.2.0)
-    JT_FIXERS.py        FIXERS/        Fixers
-    JT_APPLICATION.py   APPLICATION/   Entry, Check, Rule, Completion, Formats, Fix, Info, Test,
-                                       Integrations, Update, Prompt, History, Explain, Stats, Score, Doctor,
-                                       Init, Clean, Docs, Watch; Ui, Display, Interactive (2.2.0)
-    JT_INSIGHTS.py      INSIGHTS/      Stats, Badge (2.2.0)
-    JT_WATCH.py         WATCH/         Poller, Loop (2.2.0; today in APPLICATION/Watch)
-    JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0; Notify today in APPLICATION/Watch)
-    JT_SETUP.py         SETUP/         Presets, Hooks, PreCommit (the doctor tests are in APPLICATION)
-    JT_UI.py            UI/            Screens (2.2.0)
-    JT_API.py           API/           Surface, Isolation, Errors, Testing, Docs; surface.json (3.0.0)
-    JT_ADDONS.py        ADDONS/        Discovery, Manifest, Activation (3.0.0)
-    JT_LANG.py          LANG/          Kinds, Assign, Frontend, Mixed, Verifier (3.0.0)
-  (the sample addon used by the tests is `addons/jccs-sample/` at the repository root, plan 18 ADD-12)
+    JT_ANALYSIS.py      ANALYSIS/      Directives, Facts, Lexer, Parser, Project, Source
+    JT_RULES.py         RULES/         Arguments, Catalog, Gnu, Ini, Linux, Loader, PrimitiveLanguages, Primitives,
+                                       Primitives_Extended, Primitives_Kernel, Rationales, Registry, Rulesets,
+                                       Schema4, Selection, Selectors
+    JT_ENGINE.py        ENGINE/        AddonPlan, Budget, Cache, Examples, Forecast, Incremental, Insights, Plan,
+                                       Pool, Progress, Project, Runner, SuppressionInsights, Suppressions
+    JT_FIXERS.py        FIXERS/        Case, Comments, Coverage, Fixers, Movers, MultiFile, Project, Registry,
+                                       Rename, Rewrites, Scope, Statements, Suppressions, Tokens
+    JT_LANG.py          LANG/          Assign, Frontend, Kinds, Make, Mixed, Verifier; demo_addon/
+    JT_API.py           API/           Addon, Surface, Testing; fake_addon.py, surface.json
+    JT_ADDONS.py        ADDONS/        AddonSet, Config, Discovery, Fixtures, Install, Loader, NativeSuppressions,
+                                       Versions; sandbox.py
+    JT_SETUP.py         SETUP/         Hooks, PreCommit, Presets
+    JT_DOCTOR.py        DOCTOR/        Contract, Coverage, Faults; Install (make tests-doctor-install only);
+                                       faults.py, sandbox.py
+    JT_APPLICATION.py   APPLICATION/   AddonReports, AddonRuns, Addons, AddonTests, Check, Clean, Completion,
+                                       Display, Docs, Doctor, Entry, Explain, Fix, Formats, History, Info, Init,
+                                       Integrations, Migration, Prompt, Rule, Score, Stats, SuppressionInsights,
+                                       Suppressions, Test, Ui, Update, Watch; addon_fixtures.py
+    JT_UI.py            UI/            Accessibility, Addons, Cases, Check, Clipboard, ConsoleRunner, Coverage,
+                                       EndToEnd, Explain, Findings, Fixes, Insights, JobsModel, Keymap, Live,
+                                       Parity, Project, Rules, Shell, Suppressed, System, Visual, Writes;
+                                       fakes_*.py, helpers.py, snapshots/
+  (the sample addon used by the tests is `addons/jccs-sample/` at the repository root, plan 18 ADD-12; each official
+  addon has its own suite in addons/<name>/tests/, run by make tests-addons)
 ```
 
 Group files follow `tests/JT/<AREA>/JT_<AREA>_JCCS_<Name>.py` (devs/docs/tests.md §9). The 2.2.0 groups are listed
 with their content in plan 11 §10.1, the 3.0.0 groups in plan 11 §10.11.
 
-## 5. jccs_api (3.0.0)
+## 5. jccs_api
 
 Plan 19 §2.1:
 
 ```text
 jccs_api/
   __init__.py                 API_VERSION, API_REVISION, require, the common names
-  addon.py                    Addon, Language, ConfigKey, ref, LazyRef
+  addon.py                    Addon, Language, ConfigKey, ref, LazyRef, NativeSuppression and its parts
   analysis.py                 SourceFile, Line, Token, Node, Unit, Facts, Position, CommonNodeKind, CommonTokenKind
   frontend.py                 LanguageFrontend, FileKindSpec, ProjectHints, LanguageIndex, Vocabulary, Verifier, Health
   primitives.py               Primitive, CheckRun, ProjectView, Finding, node_finding, token_finding, Layer,
                               ArgumentSpec, ArgumentType
   fixers.py                   Fixer, FixContext, Edit, FixApplicability
+  naming.py                   split_name, convert_case, CASE_STYLES: name-case conversion (plan 28)
   errors.py                   JccsError, ConfigError, UsageError, ProjectEnvironmentError, AddonError, ExitCode
   testing.py                  test kit: check_* helpers, run_check, run_fix, SelfTestCase, addon_contract_suite
   docs.py                     generate_rule_pages
+  _rulesets.py                private helpers of testing.py and docs.py (not public)
   py.typed
 ```
 
-## 6. docs/addons (3.0.0)
+## 6. docs/addons
 
 Plan 18 §13; the user pages follow `docs/STYLE.md`:
 
@@ -291,12 +343,10 @@ docs/
 
 INVARIANT: each package of `sources/` has one page `devs/docs/sources/<package>.md` (devs/docs/STYLE.md §2).
 INVARIANT: `tests/` is never imported by `sources/`; `jccs test` loads it dynamically when present.
-INVARIANT: `sources/` imports `jccs_api` only from `sources/addons/` (API-03).
+INVARIANT: `sources/` imports `jccs_api` only from `sources/addons/` (API-03, `JT_sources_never_imports_jccs_api`).
 LIMIT:     `sources/integrations/editors/` is an empty package; editor support lives in `docs/integrations/editors/`.
 LIMIT:     the import package is `sources`, not `jccs` (plan 12 §3.1).
-TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (ui; `setup.md` and `watch.md` exist).
-TODO:      the `(3.0.0)` entries, with `devs/docs/sources/addons.md`, `languages.md`, `registries.md` and
-           `devs/docs/jccs_api.md`.
+LIMIT:     there is no `benchmarks/` folder (plan 01 amendment 12); `scripts/bench_check.py` times `check`.
 
 ## 8. Open questions
 

@@ -11,6 +11,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
+from jccs_cpp.constants import DEFAULT_CONSTINIT_MACROS
 from jccs_cpp.fixers.common import ProvenFixer, analysed, diagnostic_position, innermost, is_header, token_delta
 from jccs_cpp.fixers.declarations import clean_range
 from jccs_cpp.fixers.includes import conditional_depth
@@ -35,9 +36,6 @@ FALLTHROUGH_TOKENS: tuple[str, ...] = ("[", "[", "fallthrough", "]", "]", ";")
 
 # Text of that statement.
 FALLTHROUGH_TEXT: str = "[[fallthrough]];"
-
-# Default value of the `constinit_macros` argument of CPPGOOGLE-S8.
-DEFAULT_CONSTINIT_MACROS: tuple[str, ...] = ("ABSL_CONST_INIT",)
 
 # Declaration kinds `cpp:unnamed_namespace` moves.
 LINKAGE_KINDS: tuple[str, ...] = ("function_definition", "function_declaration", "variable_declaration")

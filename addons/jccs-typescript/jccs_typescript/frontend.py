@@ -22,12 +22,12 @@ from typing import Any, Self
 from jccs_api.analysis import SourceFile
 from jccs_api.frontend import LanguageFrontend, LanguageIndex, Verifier
 from jccs_api.primitives import Layer, project_view
-from jccs_typescript.constants import LANGUAGE
+from jccs_typescript.constants import LANGUAGE, NODES_KEY
 from jccs_typescript.facts import ModuleIndex, TsFacts, build_facts, build_index
 from jccs_typescript.nodes import VOCABULARY
 from jccs_typescript.project import ProjectConfig, read_project_config
 from jccs_typescript.settings import entry_points_of, tsconfig_of
-from jccs_typescript.unit import NODES_KEY, TypeScriptUnit, analyse_source, unit_memo
+from jccs_typescript.unit import TypeScriptUnit, analyse_source, unit_memo
 from jccs_typescript.verifier import TypeScriptVerifier
 
 

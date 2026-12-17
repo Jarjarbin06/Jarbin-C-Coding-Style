@@ -4,7 +4,7 @@ Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-12
+Checked: 2026-12-17
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -26,14 +26,14 @@ nothing about what a command does.
 
 ## 2. Files
 
-| File            | Holds                                                                                                                             |
-|-----------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| `arguments.py`  | `ValueSpec`, `FlagSpec`, `CommandSpec`, `resolve_flag_name`, `validate_command_tree`                                              |
+| File            | Holds                                                                                                                                                                                      |
+|-----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `arguments.py`  | `ValueSpec`, `FlagSpec`, `CommandSpec`, `resolve_flag_name`, `validate_command_tree`                                                                                                       |
 | `converters.py` | Value converters: `non_empty_path`, `non_empty_str`, `non_negative_int`, `positive_int`, `positive_int_or_auto`, `positive_float`, `watch_interval` (0.1 to 10), `watch_debounce` (0 to 5) |
-| `parser.py`     | `ArgumentParser` (public), `_ParseSession` (one parse), `is_flag_token`                                                           |
-| `context.py`    | Parse result: `FlagValue`, `CommandArguments`, `ParsedArguments`                                                                  |
-| `help.py`       | `render_usage`, `render_help`, `command_chain`                                                                                    |
-| `completion.py` | `generate_completion` and the bash, zsh and fish generators                                                                       |
+| `parser.py`     | `ArgumentParser` (public), `_ParseSession` (one parse), `is_flag_token`                                                                                                                    |
+| `context.py`    | Parse result: `FlagValue`, `CommandArguments`, `ParsedArguments`                                                                                                                           |
+| `help.py`       | `render_usage`, `render_help`, `command_chain`                                                                                                                                             |
+| `completion.py` | `generate_completion` and the bash, zsh and fish generators                                                                                                                                |
 
 ## 3. Data flow
 
@@ -127,7 +127,8 @@ back to specs. Both are called by `sources/subcommands/runner.py:dispatch`.
 
 `generate_completion(root, shell, addons=NO_ADDONS)` builds scripts from the same specs:
 
-1. `collect_commands(root, addons)` flattens the tree into `CommandCompletion` records (flags, inherited flags, value kinds).
+1. `collect_commands(root, addons)` flattens the tree into `CommandCompletion` records (flags, inherited flags, value
+   kinds).
 2. `builtin_rule_details` reads the rules of every built-in ruleset from the files of
    `sources/constants.py:BUILTIN_RULESETS_DIRECTORY` (`_set_folders`: each `sources/rules/sets/<set>/` holding a
    `ruleset.ini`), so the rule system is not loaded.
@@ -161,10 +162,10 @@ Descriptions:
   never shortens the typed word.
 - `ZSH_FRONTEND:_jccs_offer` adds only the first matching token, with `compadd -l -d` (one display line per flag);
   `compadd -O` applies the user's matchers. The other aliases are not added: menu selection would list hidden
-  (`-n`) matches on an extra uncoloured line. Tags: `options`, `check-options`, `global-options`, `commands`, `categories`, `arguments`, `rules`
-  (rules and selectors), `codes`, `rulesets`, `backups`, `presets`, `values`. `_jccs_default_styles` sets `format`,
-  `group-name` (empty) and `list-colors` for the `:completion:*:*:jccs:*` context only when the user has none
-  (`zstyle -s` for `format`, `zstyle -L` on the exact pattern for `list-colors`).
+  (`-n`) matches on an extra uncoloured line. Tags: `options`, `check-options`, `global-options`, `commands`,
+  `categories`, `arguments`, `rules` (rules and selectors), `codes`, `rulesets`, `backups`, `presets`, `values`.
+  `_jccs_default_styles` sets `format`, `group-name` (empty) and `list-colors` for the `:completion:*:*:jccs:*` context
+  only when the user has none (`zstyle -s` for `format`, `zstyle -L` on the exact pattern for `list-colors`).
 - fish uses `__jccs_rules`, `__jccs_selectors`, `__jccs_categories`, `__jccs_codes` and `__jccs_rulesets`, which
   print `name<TAB>description`; the operand of a command whose metavar is `code` completes with `__jccs_codes`.
 - Backup names: `BACKUP_FLAG_KINDS` gives `--restore` the kind `backup` and `--clean-backups` the kind
@@ -193,9 +194,9 @@ Descriptions:
   `("check", WATCH_SHARED_FLAGS)`), and the flags a subcommand inherits from the program get the group
   `GLOBAL_FLAG_GROUP` (`global`); `collect_commands` sets `FlagCompletion.group` for them, and `_ordered_groups` puts
   `global` last. The program's own flags have no group. The scripts get
-  `_jccs_flag_groups <command>` (the groups of a command) and `_jccs_flag_rows <command> [<group>]` (`<command>:` for the
-  ungrouped flags, `<command>:<group>` for a group, every flag without a second argument). The zsh front-end offers the
-  ungrouped flags under the tag `options` (`-- options --`), then each group under `<group>-options`
+  `_jccs_flag_groups <command>` (the groups of a command) and `_jccs_flag_rows <command> [<group>]` (`<command>:` for
+  the ungrouped flags, `<command>:<group>` for a group, every flag without a second argument). The zsh front-end offers
+  the ungrouped flags under the tag `options` (`-- options --`), then each group under `<group>-options`
   (`-- check options --`, then `-- global options --`); bash and fish keep one list.
 - Addons (plan 18 §11.9): `CompletionAddons` (`addons`: name, version, summary; `languages`; `presets`: qualified
   name and summary) is built by `sources/setup/addons.py:completion_addons(services)` from the manifests and the

@@ -13,7 +13,7 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, ProjectView, project_view
-from jccs_typescript.constants import LANGUAGES
+from jccs_typescript.constants import DETAIL, DETAIL_MESSAGE, LANGUAGES, VALUE_WRAPPERS
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.scopes import Binding, Reference, ScopeModel, scopes
@@ -21,8 +21,6 @@ from jccs_typescript.unit import TypeScriptUnit
 
 
 __all__ = [
-    "DETAIL",
-    "DETAIL_MESSAGE",
     "Functions",
     "PRIMITIVES",
     "detail_finding",
@@ -34,12 +32,6 @@ __all__ = [
 ]
 
 
-# Data key of the rendered detail of a finding (`{detail}` in messages).
-DETAIL: str = "detail"
-
-# Default message of the primitives of this family.
-DETAIL_MESSAGE: str = "{code}: {detail}"
-
 # What `typescript:functions` can check, in the order of the plan (section 7.5).
 FUNCTION_CHECKS: tuple[str, ...] = (
     "function_expressions", "prefer_declarations", "concise_body_value", "this_rebinding", "bind_this", "callback_references",
@@ -49,9 +41,6 @@ FUNCTION_CHECKS: tuple[str, ...] = (
 
 # Functions `typescript:functions` can skip: generators (no arrow form) and functions that use `this`.
 FUNCTION_SKIPS: tuple[str, ...] = ("generator", "uses_this")
-
-# Wrappers that do not change the value of an expression: parentheses, and the type-only wrappers.
-VALUE_WRAPPERS: frozenset[str] = frozenset({"parenthesized", "non_null", "as_expression", "satisfies_expression", "type_assertion"})
 
 # Kinds of the functions that own a `this` and an `arguments` (non-arrow functions).
 NON_ARROW_FUNCTIONS: frozenset[str] = frozenset({"function_declaration", "function_expression"})

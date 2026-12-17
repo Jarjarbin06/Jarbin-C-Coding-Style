@@ -28,14 +28,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from jccs_typescript.nodes import TYPE_KINDS, TsNode
+from jccs_typescript.constants import ANY, COMMENT_KINDS, NAMESPACE, TYPE, TYPE_KINDS, VALUE, VALUE_WRAPPERS
+from jccs_typescript.nodes import TsNode
 from jccs_typescript.unit import unit_memo
 
 
 __all__ = [
-    "ANY",
     "Binding",
-    "NAMESPACE",
     "READ",
     "READ_WRITE",
     "Reference",
@@ -43,9 +42,7 @@ __all__ = [
     "Scope",
     "ScopeModel",
     "CALL",
-    "TYPE",
     "TYPE_REFERENCE",
-    "VALUE",
     "WRITE",
     "build_scopes",
     "is_type_position",
@@ -56,18 +53,6 @@ __all__ = [
 
 # Memo key of the scope model of a unit (`unit_memo`).
 SCOPES_KEY: str = "typescript:scopes"
-
-# Meaning of a binding or a reference: the value space (variables, functions, classes, enums, namespaces).
-VALUE: int = 1
-
-# Meaning: the type space (interfaces, type aliases, classes, enums, type parameters).
-TYPE: int = 2
-
-# Meaning: the namespace space (namespaces, enums, the head of a qualified type name).
-NAMESPACE: int = 4
-
-# Every meaning (imports, whose target is unknown without the other file; export specifiers).
-ANY: int = VALUE | TYPE | NAMESPACE
 
 # Reference kind: the value is read.
 READ: str = "read"
@@ -117,18 +102,12 @@ FUNCTION_KINDS: frozenset[str] = frozenset({
 # Signature kinds: their parameters are never used by a body.
 SIGNATURE_KINDS: frozenset[str] = frozenset({"method_signature", "call_signature", "construct_signature", "function_type", "constructor_type"})
 
-# Comment-like nodes placed in the tree: no binding, no reference.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
-
-# Wrappers that keep their operand an assignment target (`(a) = 1`, `a! = 1`, `(a as T) = 1`).
-UNWRAP_KINDS: frozenset[str] = frozenset({"parenthesized", "non_null", "as_expression", "satisfies_expression", "type_assertion"})
-
 # Node kinds whose subtree is a type position (`is_type_position`), besides the type kinds.
 TYPE_POSITION_KINDS: frozenset[str] = TYPE_KINDS | {"type_parameter", "index_signature", "interface_declaration", "type_alias"}
 
 # Node kinds that keep an assignment target mode for their operands (destructuring assignment patterns); any other
 # node inside a target (`a.b`, `a[i]`) is read.
-TARGET_KINDS: frozenset[str] = UNWRAP_KINDS | {"identifier", "array_literal", "object_literal", "spread", "property_assignment", "assignment"}
+TARGET_KINDS: frozenset[str] = VALUE_WRAPPERS | {"identifier", "array_literal", "object_literal", "spread", "property_assignment", "assignment"}
 
 # Walk mode: an expression read in value position.
 MODE_VALUE: int = 0
@@ -825,7 +804,7 @@ def _unwrap(node: TsNode) -> TsNode:
             The innermost operand.
     """
     current: TsNode = node
-    while current.kind in UNWRAP_KINDS:
+    while current.kind in VALUE_WRAPPERS:
         inner: Any = current.fields.get("expression")
         if not isinstance(inner, TsNode):
             break
@@ -1112,7 +1091,7 @@ class _Builder:
         """
         types: list[TsNode] = []
         current: TsNode = node
-        while current.kind in UNWRAP_KINDS:
+        while current.kind in VALUE_WRAPPERS:
             annotation: Any = current.fields.get("type")
             if isinstance(annotation, TsNode):
                 types.append(annotation)

@@ -5,7 +5,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -20,24 +20,24 @@ Callers: `sources/subcommands/check/handler.py:run_check`, `sources/subcommands/
 `sources/fixers/engine.py:fix_project`, `sources/selftest/cases.py`.
 
 Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, `configs`, `diagnostics`, `utils`,
-`errors`; it MUST NOT import `cli`, `subcommands`, `outputs`. Only `incremental.py`, `api.py` and `pool.py` (the codec of
-the worker results) import `sources/cache/`. See section 7 for the current exceptions.
+`errors`; it MUST NOT import `cli`, `subcommands`, `outputs`. Only `incremental.py`, `api.py` and `pool.py` (the codec
+of the worker results) import `sources/cache/`. See section 7 for the current exceptions.
 
 ## 2. Files
 
-| File             | Holds                                                                                                                                                                              |
-|------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| File             | Holds                                                                                                                                                                                                                                                                     |
+|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `prepare_run`, `PreparedRun`, `project_context`, `run_spec`, `rebuild_run`, `run_digest`, `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
-| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`                                              |
-| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                             |
-| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`, `CheckSelection`                                                                       |
-| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `compile_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics          |
-| `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence` |
-| `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                               |
-| `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                             |
-| `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1) |
-| `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                  |
-| `budget.py`      | `RunBudget` (`expired`, `leave`, `reason`, `diagnostics`): the time budget of `check --timeout` (section 3.5.2)                                                                    |
+| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`                                                                                                                                     |
+| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                                                                                                                    |
+| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`, `CheckSelection`                                                                                                                                                              |
+| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `compile_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics                                                                                                |
+| `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence`                                                                                        |
+| `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                                                                                                                      |
+| `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                                                                                                                    |
+| `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1)                |
+| `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                                                                                                         |
+| `budget.py`      | `RunBudget` (`expired`, `leave`, `reason`, `diagnostics`): the time budget of `check --timeout` (section 3.5.2)                                                                                                                                                           |
 
 ## 3. Data flow
 
@@ -285,18 +285,20 @@ to 239 MiB and the parent stays at 294 MiB. The remaining serial peak is mostly 
 2. For each bound check of the active and dormant rules: the files of the right kinds, accepted by the rule and
    enabled for the path. `plan.py:CheckSelection` gives this list per file: the checks are indexed by file kind, the
    include/exclude globs of a rule and the overrides matching the path are evaluated once per file, and the list is
-   memoised per path; `execute_plan(selection=)` reuses the one of `PlanSigner` in a cached run. Before the checks of a file run, `_analyse` asks `ProjectContext.language_unit` for it when a
-   check with `Primitive.required_layer(check) >= TOKENS` receives it; a file whose frontend raised
+   memoised per path; `execute_plan(selection=)` reuses the one of `PlanSigner` in a cached run. Before the checks of a
+   file run, `_analyse` asks `ProjectContext.language_unit` for it when a check with
+   `Primitive.required_layer(check) >= TOKENS` receives it; a file whose frontend raised
    (`ProjectContext.analysis_failure`, `languages.md` §4.7) is removed from every check, and gets one
    `jccs/analysis-error` diagnostic (`_analysis_error`, fatal, with `file_diagnostics` only): the language, the addon
-   and its version from `LanguageRegistry.origin`, the exception, and the issues page; `data` holds `language`,
-   `addon`, `version`. Each such file counts in `internal_errors`. Then `_run_check` builds a `CheckRun` and calls
+   and its version from `LanguageRegistry.origin`, the exception, and the issues page; `data` holds `language`, `addon`,
+   `version`. Each such file counts in `internal_errors`. Then `_run_check` builds a `CheckRun` and calls
    `Primitive.run` on the remaining files.
 3. Findings outside the given files are dropped; the check's `report` mode de-duplicates them (`_report_key`).
 4. Each finding becomes a `Diagnostic` (`_to_diagnostic`): message from the template (unknown placeholders kept;
    `compile_message` parses each template once, and a placeholder value is looked up on demand with the precedence
    finding fields, then finding data, then rule arguments; a template with a non-plain placeholder (attribute, index,
-   positional, nested spec) goes through `string.Formatter`, as `render_message` does), `data` with `value`/`limit`, review flag for non-automatic checks, fix applicability and kind.
+   positional, nested spec) goes through `string.Formatter`, as `render_message` does), `data` with `value`/`limit`,
+   review flag for non-automatic checks, fix applicability and kind.
 5. A crashing check yields one `jccs/internal-error` diagnostic (`_internal_error`), located on the file it crashed
    on, whose `data.files` also names the files it had left; it does not run again in this run, and the other checks
    still run. `checks_run` counts the checks run on at least one file. When
@@ -360,21 +362,21 @@ whatever its caller, must not fork. With `FORKSERVER`, `check_project` builds a 
 picklable values) and passes it as `rebuild=` through `run_plan` / `run_with_cache` to `execute_plan`, which gives
 `run_pool` a `LoopSpec` (`pool.py:loop_spec`):
 
-| `RunSpec` field       | Content                                                                                                     |
-|-----------------------|-------------------------------------------------------------------------------------------------------------|
-| `start`, `cwd`        | Directory given to `check_project`; working directory of the checking process (the worker `chdir`s there)   |
-| `options`             | `api.py:REBUILD_OPTIONS` fields of `CheckOptions` (`argument_overrides` as dicts)                           |
-| `env`, `services_cwd` | Environment and cwd of the `Services` of the check (addon discovery, JCCS_DISABLE_ADDONS)                   |
+| `RunSpec` field       | Content                                                                                                    |
+|-----------------------|------------------------------------------------------------------------------------------------------------|
+| `start`, `cwd`        | Directory given to `check_project`; working directory of the checking process (the worker `chdir`s there)  |
+| `options`             | `api.py:REBUILD_OPTIONS` fields of `CheckOptions` (`argument_overrides` as dicts)                          |
+| `env`, `services_cwd` | Environment and cwd of the `Services` of the check (addon discovery, JCCS_DISABLE_ADDONS)                  |
 | `candidates`          | Injected addon candidates, or None to discover them; candidates that cannot be pickled make the run serial |
-| `digest`              | `api.py:run_digest`: BLAKE2b of the configuration file, every loaded file and every skipped file            |
+| `digest`              | `api.py:run_digest`: BLAKE2b of the configuration file, every loaded file and every skipped file           |
 
-| `LoopSpec` field   | Content                                                                                                         |
-|--------------------|-----------------------------------------------------------------------------------------------------------------|
-| `run`              | The `RunSpec`                                                                                                   |
-| `paths`            | Files of the `execute_plan` call, in path order                                                                 |
+| `LoopSpec` field   | Content                                                                                                        |
+|--------------------|----------------------------------------------------------------------------------------------------------------|
+| `run`              | The `RunSpec`                                                                                                  |
+| `paths`            | Files of the `execute_plan` call, in path order                                                                |
 | `allowed`          | Per entry of the `CheckSelection`: the `include` predicate of the call (`PlanSigner.is_cached` with the cache) |
-| `entries`          | Key of each entry: rule, check, severity, active by default                                                     |
-| `file_diagnostics` | As in `execute_plan`                                                                                            |
+| `entries`          | Key of each entry: rule, check, severity, active by default                                                    |
+| `file_diagnostics` | As in `execute_plan`                                                                                           |
 
 ```text
 run_pool(loop, sources, workers, on_file, rebuild=LoopSpec)
@@ -518,22 +520,22 @@ RunResult, hits -> CacheStore.close() -> CacheStatistics
 
 Keys (`_sha256` hashes each part followed by a NUL byte):
 
-| Key            | Recipe                                                                                                                                                               |
-|----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| lexical names  | `lex:c:<CFrontend.version>:<sha256 of the content>` (`LEXICAL_KEY_PREFIX`)                                                                                           |
-| facts          | `facts:<language>:<frontend version>:<sha256 of the content>:<hints hash>` (`facts_key`); stored for C only, with the type hash as hints hash                       |
+| Key            | Recipe                                                                                                                                                                                                                                                                                                                                                                      |
+|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| lexical names  | `lex:c:<CFrontend.version>:<sha256 of the content>` (`LEXICAL_KEY_PREFIX`)                                                                                                                                                                                                                                                                                                  |
+| facts          | `facts:<language>:<frontend version>:<sha256 of the content>:<hints hash>` (`facts_key`); stored for C only, with the type hash as hints hash                                                                                                                                                                                                                               |
 | hints hash     | `hints_hash(loaded, language)`: C, the type hash (`_type_hash`); `other`, `""`; another language, sha256 of `jccs-hints`, language, frontend version, `_stable(frontend.settings)`, `_stable(frontend.project_files)`, `_stable(hints)` (hints computed only when the frontend overrides `hints`); None (file never cached) when they have no stable text or `hints` raised |
-| file key       | sha256 of `jccs-file`, `FILE_KEY_VERSION` (2), path, language, frontend version, content sha256, hints hash of the language, plan signature, `ProjectContext.dependency_digest(path)`, then `addon-deps` and the addon digest when `_addon_digest` is not empty; no key (file never cached) when `_addon_digest` is None |
-| plan signature | `PlanSigner.signature`: sha256 of `jccs-plan`, `plan.layer`, analysis settings, text of every cached check that runs on the file                                     |
+| file key       | sha256 of `jccs-file`, `FILE_KEY_VERSION` (2), path, language, frontend version, content sha256, hints hash of the language, plan signature, `ProjectContext.dependency_digest(path)`, then `addon-deps` and the addon digest when `_addon_digest` is not empty; no key (file never cached) when `_addon_digest` is None                                                    |
+| plan signature | `PlanSigner.signature`: sha256 of `jccs-plan`, `plan.layer`, analysis settings, text of every cached check that runs on the file                                                                                                                                                                                                                                            |
 
 The language is `SourceFile.language` (`""` for `other`) and the frontend version is `LanguageFrontend.version` of
 that language (`incremental.py:_frontend_version`, `""` without frontend): changing the analysis of a language
 invalidates the files of that language only. The hints hash (plan 20 §7) replaces the type hash: a typedef added in
 C changes the keys of the C files only, and another `[addon:<name>]` value or another `hints` result changes the
 keys of the files of that addon's language only. `_file_keys` computes it once per language and run. The lexical-name
-key exists for C only, so its prefix carries `c` and `CFrontend.version` as constants. `FILE_KEY_VERSION` and `sources/constants.py:CACHE_SCHEMA_VERSION`
-are `2` since these keys gained the language (plan 20, LANG-08): the first run after the update empties the cache
-(`cache.md` §3).
+key exists for C only, so its prefix carries `c` and `CFrontend.version` as constants. `FILE_KEY_VERSION` and
+`sources/constants.py:CACHE_SCHEMA_VERSION` are `2` since these keys gained the language (plan 20, LANG-08): the first
+run after the update empties the cache (`cache.md` §3).
 
 `_addon_digest(project, language, path)` is the cross-file dependency digest an addon frontend declares for a file
 (`LanguageFrontend.dependency_digest(path, project)`, plan 26 SPEED-05): the C++ frontend digests the facts of the
@@ -625,7 +627,7 @@ Used by `jccs rule --validate` (`sources/rules/validation.py`) and `--export`
 |--------------------------------------|--------------------------------------------------------------------------|
 | New run setting                      | Field of `CheckOptions`, read in `check_project`                         |
 | New setting that changes diagnostics | Into `analysis_settings` or the plan, so that it is part of the file key |
-| New check spanning files             | `(kind, target)` in `incremental.py:FILE_SET_CHECKS`                     |
+| New check spanning files             | `(kind, target)` in `runner.py:FILE_SET_CHECKS`                          |
 | New internal diagnostic              | Code in `sources/diagnostics/model.py`, emitted in `runner.py`           |
 | New report mode                      | `sources/enums.py:ReportMode` and `runner.py:_report_key`                |
 | New phase timing                     | `watch.lap("<name>")` in `check_project`                                 |
@@ -681,7 +683,8 @@ LIMIT:     the run forecast counts a file with any cache row as reused: a file c
 INVARIANT: the long-run warning goes to stderr only, never to the report or its exit code
            (`JT_APPLICATION_JCCS_Check:JT_check_long_run_warning`).
 INVARIANT: the progress line goes to a terminal stderr only and is erased before the report; a run gives the same
-           diagnostics with or without `on_progress` (`JT_ENGINE_JCCS_Progress`, `JT_APPLICATION_JCCS_Check:JT_check_progress_line`).
+           diagnostics with or without `on_progress` (`JT_ENGINE_JCCS_Progress`,
+           `JT_APPLICATION_JCCS_Check:JT_check_progress_line`).
 LIMIT:     a check run file by file costs one `CheckRun` and one `Primitive.run` call per file: about 5 % more time on
            the rules phase than one call per file set (benchmark of 150 C files and of `tests/`).
 LIMIT:     a typedef name added or removed anywhere changes the type hash, so it invalidates every file of the project
@@ -693,8 +696,8 @@ INVARIANT: the file key of a file holds the hints hash of its language: another 
 (`JT_ENGINE_JCCS_Incremental:JT_incremental_hints_hash`).
 INVARIANT: the file key of a file of an addon language holds the dependency digest its frontend declares: editing a
 file it depends on (a C++ header it includes) makes it a cache miss, the other files stay cached; a digest that
-raises leaves the file uncached without stopping the run (`JT_ENGINE_JCCS_Incremental:JT_incremental_addon_dependencies`,
-`JT_incremental_cpp_header_change`).
+raises leaves the file uncached without stopping the run
+(`JT_ENGINE_JCCS_Incremental:JT_incremental_addon_dependencies`, `JT_incremental_cpp_header_change`).
 INVARIANT: `jccs/syntax-error` on a file is gated by the layer of the rules of its own language: a syntax rule of one
 language never reports the error regions of another (`JT_LANG_JCCS_Mixed:JT_mixed_syntax_errors`,
 `JT_ENGINE_JCCS_AddonPlan:JT_addon_plan_language_layer`).

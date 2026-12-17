@@ -4,7 +4,7 @@ Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
@@ -297,9 +297,9 @@ no `Notifier`.
 
 `notification_command(backend, title, body, critical)` builds an argument list:
 
-| Backend       | Arguments                                                                                                 |
-|---------------|-----------------------------------------------------------------------------------------------------------|
-| `notify-send` | `--app-name=jccs`, `--urgency=normal or critical`, `--expire-time=5000`, `--`, title, body                |
+| Backend       | Arguments                                                                                                |
+|---------------|----------------------------------------------------------------------------------------------------------|
+| `notify-send` | `--app-name=jccs`, `--urgency=normal or critical`, `--expire-time=5000`, `--`, title, body               |
 | `gdbus`       | `call --session`, `org.freedesktop.Notifications.Notify`, GVariant strings, `{'urgency': <byte 1 or 2>}` |
 
 `gvariant_string` quotes a text for `gdbus` (`\` and `'` escaped). The expiry is `NOTIFY_EXPIRE_MS`.
@@ -309,10 +309,10 @@ no `Notifier`.
 `should_notify(mode, first, before, after, was_error, is_error)` compares the counted fingerprint sets of the
 previous successful run (`before`) and of this run (`after`, `None` for an error run):
 
-| `mode`   | Notifies                                                                                   |
-|----------|--------------------------------------------------------------------------------------------|
-| `always` | Every run                                                                                  |
-| `new`    | Not the first run; `after` has fingerprints not in `before`                                |
+| `mode`   | Notifies                                                                                  |
+|----------|-------------------------------------------------------------------------------------------|
+| `always` | Every run                                                                                 |
+| `new`    | Not the first run; `after` has fingerprints not in `before`                               |
 | `change` | Not the first run; entering the error state, leaving it, or fingerprints added or removed |
 
 The texts are built by `WatchSession._notify`: title `JCCS: <root name>`, body `<n> new, <m> fixed - <c> findings
@@ -381,4 +381,4 @@ LIMIT:     a symbol text with a quote, backslash, dollar, backquote or line feed
 INVARIANT: a notification never stops `jccs watch`: `Notifier.send` catches the timeout and `OSError`
 (`JT_APPLICATION_JCCS_Watch:JT_watch_notifications`).
 LIMIT:     a notification dropped by the rate limit is not logged, and the backend is not checked again after start.
-TODO:      `editors/` is empty: `--stdin` and the stable text format are the only editor support (plan 10 §9).
+TODO:      no editor plugin: `--stdin` and the stable text format are the only editor support (plan 10 §9).

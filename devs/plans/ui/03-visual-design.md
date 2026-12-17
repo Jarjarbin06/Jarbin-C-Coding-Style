@@ -1,9 +1,10 @@
 # 03: Visual design
 
-Code:    sources/ui/themes.py, sources/ui/symbols.py, sources/ui/text.py, sources/ui/widgets/, sources/ui/styles/
+Code:    sources/ui/themes.py, sources/ui/symbols.py, sources/ui/text.py, sources/ui/widgets/, sources/ui/styles/,
+         sources/ui/shell/bars.py
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md
-Checked: 2026-12-09
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial
 Version: 2.2.0
 Prefix:  UIV-
 
@@ -401,8 +402,8 @@ their default ratio; the layout follows the width class:
 | Drawer               | Size (plan 01 section 6) | `-medium` and wider                  | `-narrow` or `-short` |
 |----------------------|--------------------------|--------------------------------------|-----------------------|
 | Run panel            | right, 60 columns        | `min(60, width - 40)`                | full width            |
-| Notifications drawer | right, 50 columns        | `min(50, width - 40)`                | full width            |
-| Jobs panel           | bottom, 12 lines         | `min(12, 50% of height)`             | full content height   |
+| Notifications drawer | right, 60 columns        | `min(60, width - 40)`                | full width            |
+| Jobs panel           | bottom, 16 lines         | `min(16, 50% of height)`             | full content height   |
 | Command console      | bottom, half height      | 50% of the height, at least 10 lines | full content height   |
 
 - A drawer covers the content; it never pushes it. The covered content stays visible and scrolls behind it.
@@ -476,38 +477,39 @@ Every component renders the states below the same way; the sections that follow 
 
 ### 5.2 Catalogue
 
-| Component         | Class                                                                                                   | Module                               | Used in (plan)                                                        |
-|-------------------|---------------------------------------------------------------------------------------------------------|--------------------------------------|-----------------------------------------------------------------------|
-| Header            | `ShellHeader`                                                                                           | `sources/ui/shell/header.py`         | shell (01)                                                            |
-| Tab bar           | `TabBar`                                                                                                | `sources/ui/shell/tabs.py`           | shell (01)                                                            |
-| Sub-tab bar       | `SubTabBar`                                                                                             | `sources/ui/shell/tabs.py`           | Rules, Insights, Fixes, Project, System                               |
-| Footer key hints  | `KeyHints`, `KeyChip`                                                                                   | `sources/ui/widgets/key_hints.py`    | shell, drawers, modals                                                |
-| Notification line | `NotificationLine`                                                                                      | `sources/ui/shell/notifications.py`  | shell (01)                                                            |
-| Toast             | Textual `Toast`, styled                                                                                 | `sources/ui/styles/app.tcss`         | every screen                                                          |
-| Status pill       | `StatusPill`, `SeverityBadge`                                                                           | `sources/ui/widgets/pills.py`        | header, tables, detail panes (04 to 09)                               |
-| Badge counter     | `Counter`                                                                                               | `sources/ui/widgets/pills.py`        | header, tabs, drawers                                                 |
-| Data table        | `JccsTable`                                                                                             | `sources/ui/widgets/table.py`        | Projects, Findings, History, Stats, Jobs, Journals, Doctor, Self-test |
-| Tree              | `CheckTree`                                                                                             | `sources/ui/widgets/tree.py`         | Rules, Run panel rule selector, Init wizard                           |
-| List with detail  | `ListDetail`                                                                                            | `sources/ui/widgets/list_detail.py`  | Findings, Rules, Explain browser, Journals, Backups                   |
-| Form fields       | `TextField`, `NumberField`, `EnumSelect`, `CheckField`, `GlobListEditor`, `PathField`, `MultilineField` | `sources/ui/widgets/fields.py`       | Run panel, rule editor, Configuration, Init, Live                     |
-| Buttons           | `ActionButton`                                                                                          | `sources/ui/widgets/buttons.py`      | modals, forms, detail panes                                           |
-| Progress          | `ProgressBar`, `Spinner`, `StepList`, `StepCounter`                                                     | `sources/ui/widgets/progress.py`     | header, jobs, Self-test, Update, Doctor                               |
-| Charts            | `Sparkline`, `BarChart`, `RunChart`                                                                     | `sources/ui/widgets/charts.py`       | Overview, Projects, History, Stats, Score                             |
-| Gauge             | `ScoreGauge`                                                                                            | `sources/ui/widgets/gauge.py`        | Overview, Score                                                       |
-| Tile              | `Tile`                                                                                                  | `sources/ui/widgets/tile.py`         | Overview, Live, Doctor summary                                        |
-| Card              | `Card`                                                                                                  | `sources/ui/widgets/card.py`         | Overview, Info, Update, Init                                          |
-| Source view       | `SourceView`                                                                                            | `sources/ui/widgets/source_view.py`  | File, Findings detail, Explain examples                               |
-| Diff view         | `DiffView`                                                                                              | `sources/ui/widgets/diff_view.py`    | `DiffPreviewModal`, Fixes session, configuration saves                |
-| Output view       | `OutputView`                                                                                            | `sources/ui/widgets/output_view.py`  | console, jobs panel, Self-test, Live hook, Logs                       |
-| Context menu      | `ContextMenu`                                                                                           | `sources/ui/widgets/context_menu.py` | every list, tree, tile (plan 01 section 7)                            |
-| Tooltip           | Textual tooltip, styled                                                                                 | `sources/ui/styles/app.tcss`         | everywhere                                                            |
-| Splitter          | `Splitter`                                                                                              | `sources/ui/widgets/splitter.py`     | split screens (plan 17 UI-10)                                         |
-| Empty state       | `EmptyState`                                                                                            | `sources/ui/widgets/empty_state.py`  | every list and pane                                                   |
-| Error panel       | `ErrorPanel`                                                                                            | `sources/ui/widgets/error_panel.py`  | every pane, `ErrorModal` body                                         |
+| Component         | Class                                                                                                   | Code (`-`: not built)                                                                          | Used in (plan)                                                        |
+|-------------------|---------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
+| Header            | `ShellHeader`                                                                                           | `sources/ui/shell/bars.py:HeaderBar`                                                           | shell (01)                                                            |
+| Tab bar           | `TabBar`                                                                                                | `sources/ui/shell/bars.py:TabBar`                                                              | shell (01)                                                            |
+| Sub-tab bar       | `SubTabBar`                                                                                             | `sources/ui/shell/bars.py:SubTabBar`                                                           | Rules, Insights, Fixes, Project, System                               |
+| Footer key hints  | `KeyHints`, `KeyChip`                                                                                   | `sources/ui/shell/bars.py:JccsFooter`                                                          | shell, drawers, modals                                                |
+| Notification line | `NotificationLine`                                                                                      | `sources/ui/shell/bars.py:NotificationLine`                                                    | shell (01)                                                            |
+| Toast             | Textual `Toast`, styled                                                                                 | Textual `Toast`, not styled yet                                                                | every screen                                                          |
+| Status pill       | `StatusPill`, `SeverityBadge`                                                                           | -                                                                                              | header, tables, detail panes (04 to 09)                               |
+| Badge counter     | `Counter`                                                                                               | -                                                                                              | header, tabs, drawers                                                 |
+| Data table        | `JccsTable`                                                                                             | - (Textual `DataTable` in each tab)                                                            | Projects, Findings, History, Stats, Jobs, Journals, Doctor, Self-test |
+| Tree              | `CheckTree`                                                                                             | `sources/ui/widgets/rule_tree.py:RuleTree`                                                     | Rules, Run panel rule selector, Init wizard                           |
+| List with detail  | `ListDetail`                                                                                            | -                                                                                              | Findings, Rules, Explain browser, Journals, Backups                   |
+| Form fields       | `TextField`, `NumberField`, `EnumSelect`, `CheckField`, `GlobListEditor`, `PathField`, `MultilineField` | - (Textual `Input`, `Select`, `Checkbox`)                                                      | Run panel, rule editor, Configuration, Init, Live                     |
+| Buttons           | `ActionButton`                                                                                          | - (Textual `Button`)                                                                           | modals, forms, detail panes                                           |
+| Progress          | `ProgressBar`, `Spinner`, `StepList`, `StepCounter`                                                     | -                                                                                              | header, jobs, Self-test, Update, Doctor                               |
+| Charts            | `Sparkline`, `BarChart`, `RunChart`                                                                     | `sources/ui/widgets/run_chart.py:RunChart`, `sources/ui/tabs/insights/score.py:ScoreSparkline` | Overview, Projects, History, Stats, Score                             |
+| Gauge             | `ScoreGauge`                                                                                            | `sources/ui/widgets/score_gauge.py:ScoreGauge`                                                 | Overview, Score                                                       |
+| Tile              | `Tile`                                                                                                  | `sources/ui/widgets/check_tile.py:CheckTile`                                                   | Overview, Live, Doctor summary                                        |
+| Card              | `Card`                                                                                                  | -                                                                                              | Overview, Info, Update, Init                                          |
+| Source view       | `SourceView`                                                                                            | `sources/ui/widgets/file_source.py:FileSource`                                                 | File, Findings detail, Explain examples                               |
+| Diff view         | `DiffView`                                                                                              | `sources/ui/tabs/fixes/diff_view.py:DiffScreen`, `sources/ui/modals/tools.py:DiffPreviewModal` | `DiffPreviewModal`, Fixes session, configuration saves                |
+| Output view       | `OutputView`                                                                                            | `sources/ui/widgets/output_view.py:OutputView`                                                 | console, jobs panel, Self-test, Live hook, Logs                       |
+| Context menu      | `ContextMenu`                                                                                           | `sources/ui/modals/tools.py:ContextMenu`                                                       | every list, tree, tile (plan 01 section 7)                            |
+| Tooltip           | Textual tooltip, styled                                                                                 | Textual tooltip, not styled yet                                                                | everywhere                                                            |
+| Splitter          | `Splitter`                                                                                              | -                                                                                              | split screens (plan 17 UI-10)                                         |
+| Empty state       | `EmptyState`                                                                                            | `sources/ui/tabs/insights/parts.py:EmptyBlock` (Insights only)                                 | every list and pane                                                   |
+| Error panel       | `ErrorPanel`                                                                                            | - (`sources/ui/shell/bars.py:Banner` for lasting conditions)                                   | every pane, `ErrorModal` body                                         |
 
 `SeverityBadge` (plan 17 section 3.1) is the severity variant of `StatusPill`; `KeyHints`, `SourceView`, `Splitter`,
 `DiffView`, `RunChart` and `FilterBar` keep their plan 17 names. `FilterBar` is a horizontal row of bar fields
-(section 5.10) and checkboxes, and has no rule of its own.
+(section 5.10) and checkboxes, and has no rule of its own. The Class column holds the design names the screen plans
+cite; the Code column names the class that implements each one today, under another name for most.
 
 ### 5.3 Header
 
@@ -1095,8 +1097,9 @@ major = "#ff5555"
 
 ### 9.3 Live switch
 
-- The palette entries `Theme: <name>` (plan 01 section 10) apply a theme at once for the session (`App.theme`); no
-  restart, no reload of data.
+- The palette entries `Theme: <name>` (plan 01 section 10) apply a theme at once (`App.theme`); no restart, no
+  reload of data. The choice is kept as the theme override of `state.json` (ui/01 UIN-08,
+  `sources/ui/app.py:JccsApp.choose_theme`) and wins over `[ui] theme` at the next start.
 - `Save theme as default` writes `[ui] theme` (plan 17 section 9.3).
 - `Monochrome: on` and `Monochrome: off` toggle the `-mono` class and the derived theme `jccs-mono` (every role set
   to the terminal default colours) for the session; `--no-color` and `NO_COLOR` start with it on and it cannot be
@@ -1260,45 +1263,45 @@ BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.............................................
 
 ## 11. Decisions
 
-| ID       | Topic              | Decision                                                                                                                         | Status   |
-|----------|--------------------|----------------------------------------------------------------------------------------------------------------------------------|----------|
-| `UIV-01` | Single source      | Screen plans use the components and tokens of this plan by name and define none of their own                                     | accepted |
-| `UIV-02` | Colour roles       | 32 roles as Textual variables `$jccs-*` built in `sources/ui/themes.py`; no literal colour in `.tcss` files                      | accepted |
-| `UIV-03` | Theme values       | Hex values of section 3.2 for the three JCCS themes; contrast targets T1 to T8 tested                                            | accepted |
-| `UIV-04` | Severity hues      | CLI hues (fatal magenta, major red, minor yellow); info is slate blue instead of the CLI green, so it never reads as a pass      | accepted |
-| `UIV-05` | Textual themes     | `jccs-*` variables derived from any Textual theme (section 3.4); supersedes the mapping sentence of `UI-11`                      | accepted |
-| `UIV-06` | Fallbacks          | Truecolor values, Rich downgrade for 256 colours, derived `jccs-ansi` for 16 colours, `-mono` attribute rules for monochrome     | accepted |
-| `UIV-07` | Spacing            | Cells and lines only: 0, 1, 2, 4 columns; 0, 1 lines; no vertical padding inside panes                                           | accepted |
-| `UIV-08` | Borders            | `round` panes, `heavy` focus, `double` modals, `solid` drawer edges, Textual `ascii` with the ASCII set                          | accepted |
-| `UIV-09` | Typography         | `bold`, `underline`, `reverse` carry meaning; `dim` and `italic` never do; uppercase for CLI words only                          | accepted |
-| `UIV-10` | Symbols            | Unicode and ASCII sets with the same keys, `[ui] symbols = auto, unicode, ascii`, CLI constants reused, no Nerd Font glyphs      | accepted |
-| `UIV-11` | Breakpoints        | Textual breakpoints: `-narrow` < 100, `-medium` < 120, `-wide` < 160, `-xwide`; `-short` < 30 lines; refines `UI-13`             | accepted |
-| `UIV-12` | Narrow tab bar     | Below 100 columns inactive tabs show their digit only                                                                            | accepted |
-| `UIV-13` | Drawers and modals | Sizes of sections 4.4 and 4.5; drawers cover the content; full width or full screen when narrow                                  | accepted |
-| `UIV-14` | Truncation         | End ellipsis for text, middle for paths, never for codes, numbers and severities; full text in a tooltip and a non-tooltip place | accepted |
-| `UIV-15` | States             | One state model (section 5.1) for every component; focus and selection always shown by a shape or a marker                       | accepted |
-| `UIV-16` | Pills              | Solid pills for verdicts, limits and severities in details; soft pills for tags and job states; the word is always present       | accepted |
-| `UIV-17` | Fields             | One-line bar fields and 3-line form fields; checkboxes are the only boolean control                                              | accepted |
-| `UIV-18` | Disabled controls  | Disabled controls give their reason in words outside the tooltip                                                                 | accepted |
-| `UIV-19` | Charts             | `Sparkline`, `BarChart`, `RunChart` reuse the CLI chart characters; severity series in separate bands                            | accepted |
-| `UIV-20` | Motion and toasts  | Spinner after 200 ms, 5 s new-row tint, toasts 4, 6, 10 s by severity; supersedes the single 4 s of plan 17 section 7.2          | accepted |
-| `UIV-21` | Reduced motion     | `[ui] animations`, `--no-color`, `NO_COLOR`, `TEXTUAL_ANIMATIONS=none` turn animations off; spinners become text                 | accepted |
-| `UIV-22` | Copywriting        | Formats of section 7 in `sources/ui/text.py`; errors in three parts with the CLI `hint:` line                                    | accepted |
-| `UIV-23` | User themes        | TOML files in `<global>/ui/themes/`, colours only, based on a JCCS theme; `.tcss` theme files rejected                           | accepted |
-| `UIV-24` | Live switch        | Palette switches theme, monochrome and symbols for the session; `Save theme as default` writes `[ui] theme`                      | accepted |
-| `UIV-25` | Visual tests       | Every component has a monochrome text-and-attribute snapshot and a `jccs-dark` snapshot; themes pass the contrast test           | accepted |
+| ID       | Topic              | Decision                                                                                                                         | Status      |
+|----------|--------------------|----------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `UIV-01` | Single source      | Screen plans use the components and tokens of this plan by name and define none of their own                                     | partial     |
+| `UIV-02` | Colour roles       | 32 roles as Textual variables `$jccs-*` built in `sources/ui/themes.py`; no literal colour in `.tcss` files                      | implemented |
+| `UIV-03` | Theme values       | Hex values of section 3.2 for the three JCCS themes; contrast targets T1 to T8 tested                                            | partial     |
+| `UIV-04` | Severity hues      | CLI hues (fatal magenta, major red, minor yellow); info is slate blue instead of the CLI green, so it never reads as a pass      | implemented |
+| `UIV-05` | Textual themes     | `jccs-*` variables derived from any Textual theme (section 3.4); supersedes the mapping sentence of `UI-11`                      | implemented |
+| `UIV-06` | Fallbacks          | Truecolor values, Rich downgrade for 256 colours, derived `jccs-ansi` for 16 colours, `-mono` attribute rules for monochrome     | partial     |
+| `UIV-07` | Spacing            | Cells and lines only: 0, 1, 2, 4 columns; 0, 1 lines; no vertical padding inside panes                                           | partial     |
+| `UIV-08` | Borders            | `round` panes, `heavy` focus, `double` modals, `solid` drawer edges, Textual `ascii` with the ASCII set                          | partial     |
+| `UIV-09` | Typography         | `bold`, `underline`, `reverse` carry meaning; `dim` and `italic` never do; uppercase for CLI words only                          | partial     |
+| `UIV-10` | Symbols            | Unicode and ASCII sets with the same keys, `[ui] symbols = auto, unicode, ascii`, CLI constants reused, no Nerd Font glyphs      | partial     |
+| `UIV-11` | Breakpoints        | Textual breakpoints: `-narrow` < 100, `-medium` < 120, `-wide` < 160, `-xwide`; `-short` < 30 lines; refines `UI-13`             | accepted    |
+| `UIV-12` | Narrow tab bar     | Below 100 columns inactive tabs show their digit only                                                                            | accepted    |
+| `UIV-13` | Drawers and modals | Sizes of sections 4.4 and 4.5; drawers cover the content; full width or full screen when narrow                                  | partial     |
+| `UIV-14` | Truncation         | End ellipsis for text, middle for paths, never for codes, numbers and severities; full text in a tooltip and a non-tooltip place | partial     |
+| `UIV-15` | States             | One state model (section 5.1) for every component; focus and selection always shown by a shape or a marker                       | partial     |
+| `UIV-16` | Pills              | Solid pills for verdicts, limits and severities in details; soft pills for tags and job states; the word is always present       | partial     |
+| `UIV-17` | Fields             | One-line bar fields and 3-line form fields; checkboxes are the only boolean control                                              | implemented |
+| `UIV-18` | Disabled controls  | Disabled controls give their reason in words outside the tooltip                                                                 | partial     |
+| `UIV-19` | Charts             | `Sparkline`, `BarChart`, `RunChart` reuse the CLI chart characters; severity series in separate bands                            | implemented |
+| `UIV-20` | Motion and toasts  | Spinner after 200 ms, 5 s new-row tint, toasts 4, 6, 10 s by severity; supersedes the single 4 s of plan 17 section 7.2          | partial     |
+| `UIV-21` | Reduced motion     | `[ui] animations`, `--no-color`, `NO_COLOR`, `TEXTUAL_ANIMATIONS=none` turn animations off; spinners become text                 | partial     |
+| `UIV-22` | Copywriting        | Formats of section 7 in `sources/ui/text.py`; errors in three parts with the CLI `hint:` line                                    | implemented |
+| `UIV-23` | User themes        | TOML files in `<global>/ui/themes/`, colours only, based on a JCCS theme; `.tcss` theme files rejected                           | accepted    |
+| `UIV-24` | Live switch        | Palette switches theme, monochrome and symbols for the session; `Save theme as default` writes `[ui] theme`                      | partial     |
+| `UIV-25` | Visual tests       | Every component has a monochrome text-and-attribute snapshot and a `jccs-dark` snapshot; themes pass the contrast test           | partial     |
 
 ## 12. Invariants and limits
 
 INVARIANT: every component of section 5 has a monochrome rendering whose text and attributes alone carry every state
-           (`JT_UI_JCCS_Components`, monochrome snapshots of each state).
-INVARIANT: the three JCCS themes meet the contrast targets of section 8.1 (`JT_UI_JCCS_Theme`, computed from
-           `sources/ui/themes.py`).
-INVARIANT: no `.tcss` file under `sources/ui/styles/` contains a literal colour (`JT_UI_JCCS_Theme` scans them).
+           (no test yet: TODO below).
+INVARIANT: the three JCCS themes meet the contrast targets of section 8.1 (values of `sources/ui/themes.py`; no test
+           yet: TODO below).
+INVARIANT: no `.tcss` file under `sources/ui/styles/` contains a literal colour (no test yet: TODO below).
 INVARIANT: both symbol sets define the same keys, the ASCII set is 7-bit, and every glyph is one cell wide
-           (`JT_UI_JCCS_Symbols`).
+           (`sources/ui/symbols.py`; no test yet: TODO below).
 INVARIANT: a focus or selection change never changes the size of a widget (`round` and `heavy` share cells).
-INVARIANT: every text cut by truncation is available in full outside its tooltip (`JT_UI_JCCS_Screens`).
+INVARIANT: every text cut by truncation is available in full outside its tooltip (no test yet).
 LIMIT:     contrast is computed on hex values; the terminal's own palette, transparency and font rendering change what
            the user sees, and `jccs-ansi` takes the terminal palette as it is.
 LIMIT:     the 256-colour indexes of section 3.5 are what Rich's downgrade is expected to give; the test checks the
@@ -1308,9 +1311,39 @@ LIMIT:     italic and dim are unsupported or unreadable in some terminals; they 
 LIMIT:     Textual exposes no accessibility tree; screen reader users are served by the command line (section 8.3).
 LIMIT:     the 120-column mockups of section 10 exceed the 100-character diagram width of `devs/docs/STYLE.md`
            section 8: they are screens at real size, not diagrams.
-TODO:      add `symbols` (`auto`, `unicode`, `ascii`) and `animations` (bool) to the global-only `[ui]` section of
-           plan 05 (CFG-17), with `keys` and `bell` of plan 01.
-TODO:      list `JT_UI_JCCS_Components`, `JT_UI_JCCS_Theme` and `JT_UI_JCCS_Symbols` in `11-testing.md`.
+TODO:      the groups `JT_UI_JCCS_Theme` (contrast targets, also after the 256-colour downgrade; no literal colour in
+           `.tcss`), `JT_UI_JCCS_Components` (monochrome snapshots per state) and `JT_UI_JCCS_Symbols`, listed in
+           `11-testing.md` (UIV-03, UIV-25): none exists, so the invariants above have no test.
+TODO:      the components of section 5.2 whose Code is `-` (UIV-01): screens build them from Textual widgets.
+TODO:      `$space-*` and `$gap-*` variables in the `.tcss` files (UIV-07): they use literal cells.
+TODO:      `round` pane borders with a `heavy` focused border and Textual `ascii` borders with the ASCII set (UIV-08):
+           panes are split by `solid` rules, drawer edges are `heavy`, no border follows the symbol set.
+TODO:      a word or symbol for a suppressed row of Findings (UIV-09): its severity cell is only `dim strike`
+           (`sources/ui/tabs/findings/pane.py:Pane._fill_table`).
+TODO:      reuse the CLI chart and bar constants (`CHART_LEVELS`, `STATS_BAR_CHARS`) in `sources/ui/symbols.py`, which
+           copies their glyphs (UIV-10).
+TODO:      Textual breakpoints (UIV-11): widgets test the width themselves (run panel and Explain viewer below 100
+           columns, tab bar and rule editor below 120).
+TODO:      inactive tabs reduced to their digit below 100 columns (UIV-12): the tab bar only shortens its labels
+           below 120 (`sources/ui/shell/bars.py:TabBar`).
+TODO:      modal sizes of section 4.5 and the `min(..., width - 40)` drawer widths (UIV-13): modals use the `dialog`
+           widths of `sources/ui/styles/app.tcss` (72 or 110 columns, or 95%), drawers a fixed size.
+TODO:      middle truncation of paths (UIV-14): `sources/ui/text.py:truncate` cuts at the end only.
+TODO:      the cursor marker column (`▶` / `>`) of tables and the shared loading, empty and error blocks of section
+           5.1 (UIV-15).
+TODO:      solid and soft `StatusPill` variants and the `Counter` (UIV-16): verdicts and severities are bold words.
+TODO:      disabled reasons outside the tooltip for every control (UIV-18): the Project > Addons buttons give theirs
+           in the tooltip only (`config_refusal`).
+TODO:      toast times by severity, the 200 ms spinner delay and the 5 s new-row tint (UIV-20): every toast shows for
+           4 s (`sources/ui/app.py:JccsApp.toast`).
+TODO:      static spinners when animations are off (UIV-21): the live spinner still turns with `animation_level`
+           `none`.
+TODO:      automatic switch to `jccs-ansi` on a 16-colour terminal (UIV-06): it is only selectable by name.
+TODO:      user themes of section 9.2 (UIV-23).
+TODO:      palette entries `Save theme as default`, `Monochrome: on` / `off` with the `jccs-mono` theme, and
+           `Symbols: unicode` / `ascii` (UIV-24).
+TODO:      monochrome attribute snapshots and `jccs-dark` snapshots of every component (UIV-25): `JT_UI_JCCS_Visual`
+           compares the text of each tab only.
 
 ## 13. Open questions
 

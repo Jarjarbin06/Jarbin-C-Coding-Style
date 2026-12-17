@@ -1,9 +1,11 @@
 # 06: Rules and explain
 
-Code:    sources/ui/screens/rules/, sources/ui/widgets/, sources/configs/, sources/rules/, sources/explain/
+Code:    sources/ui/tabs/rules/, sources/ui/overlays/explain.py, sources/ui/backend/rules.py,
+         sources/ui/widgets/rule_tree.py, sources/ui/widgets/rule_file_area.py, sources/configs/, sources/rules/,
+         sources/explain/
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 15-explanations.md
-Checked: 2026-12-10
-Status:  accepted
+Checked: 2026-12-17
+Status:  implemented
 Version: 2.2.0
 Prefix:  UIR-
 
@@ -35,11 +37,12 @@ editor of the other sections of `.jccs.ini` (plan `08-project-and-setup.md`), co
 
 3.0.0 (plan 22): the catalogue tree gains two levels above the categories, package then ruleset
 (`jccs` > `epitech` (selected) / `linux` / `gnu`, then `project` for custom rules, then each addon). Rules of a set
-that is not selected show the state `not selected`; `Space` on one of them adds it as a single rule
-(`[rules] enable`, SET-09) after the usual diff preview. A `Ruleset` action on a language node changes
-`[rulesets] <language>` of the configuration (diff preview, then the configuration save path of plan 08).
-Every ID shown, copied or written is qualified; codes stay the short form.
-
+that is not selected show the state `not selected`; `Space` on one of them records `[rule:<id>] enabled = true`
+for that rule only (`rule --enable <id>`, SET-09), saved through the usual diff preview. The `Ruleset` action (`L`)
+on a package or ruleset node (the tree has no language level) changes `[rulesets] <language>` of the configuration
+through the draft of plan 08 (`ConfigurationView.propose_change`: validation, diff preview, save); it is refused
+while the change set of section 7 holds changes. Every ID shown, copied or written is qualified; codes stay the
+short form.
 
 ### 2.1 Sub-tabs
 
@@ -62,8 +65,8 @@ Every ID shown, copied or written is qualified; codes stay the short form.
 - 120 columns or more: Catalogue shows the tree (62%) and the preview pane (38%); Detail two columns; Editor the
   form (62%) and the pending pane (38%); Custom the file list (25%) and the editor (75%); Explain the list (62%) and
   the preview (38%).
-- 80 to 119 columns: one pane each. `p` toggles the Catalogue preview, `d` shows the pending changes of the Editor as
-  a diff, `l` toggles the Custom file list; Detail stacks its columns; Explain hides its preview.
+- 80 to 119 columns: one pane each. `p` toggles the Catalogue preview and the Editor pending pane, `l` toggles the
+  Custom file list; Detail stacks its columns; Explain hides its preview.
 - Below 80x24: `Terminal too small` (plan 17 section 6.1).
 - Columns of the tree drop from the right when narrow, in this order: Origin, Detection, Fix, Status (section 4.2).
 - The splitters of plan 17 UI-10 separate the panes; their sizes are kept per sub-tab for the session.
@@ -72,8 +75,8 @@ Every ID shown, copied or written is qualified; codes stay the short form.
 
 ### 3.1 Rules model
 
-`sources/ui/screens/rules/model.py:RulesModel` is the immutable view the five sub-tabs render. A `read` job (plan 02
-section 3) builds it through `sources/ui/backend.py`:
+`sources/ui/backend/rules.py:RulesModel` is the immutable view the five sub-tabs render. A `read` job (plan 02
+section 3) builds it with `RulesBackend.build_model` (`model_body`):
 
 | Field           | Source                                                                                           |
 |-----------------|--------------------------------------------------------------------------------------------------|
@@ -329,8 +332,8 @@ Detail is the read-only page of one rule, the union of `rule --show` and `explai
 
 - Detail is a scrollable document; `Tab` moves between blocks; each block title is a link target of the palette
   (`Rule C-F4: Arguments`).
-- `c` copies the JSON of `rule --show <category> <rule> --json` (`sources/rules/payload.py:rule_object`); `C` copies
-  the JSON of `explain <code> --json`.
+- `c` copies the JSON of `rule --show <id> --json` (`sources/rules/payload.py:rule_object`); `C` copies the JSON of
+  `explain <code> --json`.
 
 ```text
 +- jccs 2.2.0 -- ~/epitech/my_ls -- run #3 10:12:04 0.42 s -- FAILED 12 ----------------------------------------- [?] -+
@@ -489,7 +492,7 @@ Plan 17 open question 3 is answered yes (UIR-07): the Editor reads and writes `[
 +----------------------------------------------------------------------------------------------------------------------+
 ```
 
-At 80 columns the pending pane is hidden; `d` shows the pending changes as a diff (section 7.3).
+At 80 columns the pending pane is hidden; `p` shows it, and `d` shows the pending changes as a diff (section 7.3).
 
 ## 7. Pending changes and saving
 
@@ -510,17 +513,20 @@ ChangeSet: ordered by first change; a second change of the same (section, key) r
 - The change set survives switching sub-tabs and tabs, and is lost on quit after the confirmation of plan 01
   section 13 (`Discard 3 unsaved changes and quit?`).
 - Opening another project with pending changes asks `Discard 3 unsaved changes of ~/epitech/my_ls?` (plan 08).
+- The change set belongs to the Rules tab (`sources/ui/tabs/rules/pane.py:Pane.changes`). Project > Configuration
+  keeps its own draft per file (plan 08 UIP-04), which does not show these changes. The `Ruleset` action of section 2
+  goes through that draft, and is refused while this change set holds changes, since both saves write the same file.
 
 ### 7.2 Mapping to the code paths
 
-| Change                               | Function of `rule_settings` (plan 17 UI-08)               | Equivalent command                                  |
-|--------------------------------------|-----------------------------------------------------------|-----------------------------------------------------|
-| Rule on, off                         | `toggle_rule`                                             | `jccs rule --enable` or `--disable <c> <r>`         |
-| Check on, off                        | `toggle_check`                                            | `jccs rule --set <c> <r> check.<id>.enabled <bool>` |
-| Severity, include, exclude, argument | `set_setting`                                             | `jccs rule --set <c> <r> <key> <value>`             |
-| Key back to inherit                  | `unset_setting` (new)                                     | none                                                |
-| Override add, remove                 | `add_override_selector`, `remove_override_selector` (new) | none                                                |
-| Rule reset                           | `reset_rule`                                              | `jccs rule --reset <c> <r>`                         |
+| Change                               | Function of `rule_settings` (plan 17 UI-08)         | Equivalent command                               |
+|--------------------------------------|-----------------------------------------------------|--------------------------------------------------|
+| Rule on, off                         | `toggle_rule`                                       | `jccs rule --enable` or `--disable <id>`         |
+| Check on, off                        | `toggle_check`                                      | `jccs rule --set <id> check.<id>.enabled <bool>` |
+| Severity, include, exclude, argument | `set_setting`                                       | `jccs rule --set <id> <key> <value>`             |
+| Key back to inherit                  | `unset_setting`                                     | none                                             |
+| Override add, remove                 | `add_override_selector`, `remove_override_selector` | none                                             |
+| Rule reset                           | `reset_rule`                                        | `jccs rule --reset <id>`                         |
 
 The section written is the existing one of the rule (written with its id or an alias), else `[rule:<id>]`
 (`rule_settings.section_name`), as `rule --set` does.
@@ -574,7 +580,7 @@ the watcher of section 3.4 already saw it), the save stops with `ConfirmModal`:
 The Custom sub-tab lists the custom rule files of the project (custom rules directory, `[paths] rules_dir`), grouped
 by category, each with a state: `valid`, `invalid` (load error), `failing examples`, `modified` (buffer differs from
 disk). Selecting a file opens it in the editor pane. Built-in and addon rules are not listed; their file opens
-read-only from Detail (`o`) with the banner `Built-in rule file, read-only. D duplicates it as a custom rule.`
+read-only from Detail (`F`) with the banner `Built-in rule file, read-only. D duplicates it as a custom rule.`
 
 ```text
 +- jccs 2.2.0 -- ~/epitech/my_ls -- run #3 10:12:04 0.42 s -- FAILED 12 ----------------------------------------- [?] -+
@@ -652,23 +658,25 @@ At 80x24 the file list is hidden and `l` toggles it:
 
 `n` (or `+ New`, palette `New custom rule`) opens a modal:
 
-| Field    | Widget                                                   | Validation (same as `rule --create`)                   |
-|----------|----------------------------------------------------------|--------------------------------------------------------|
-| Category | select of the existing categories, or a new name         | snake_case (`IDENTIFIER_PATTERN`)                      |
-| Name     | input                                                    | snake_case; not a built-in rule name; no existing file |
-| Preview  | read-only view of `render_rule_skeleton(category, name)` | -                                                      |
+| Field    | Widget                                                              | Validation (same as `rule --create`)                   |
+|----------|---------------------------------------------------------------------|--------------------------------------------------------|
+| Category | select of the existing categories, or a new name                    | snake_case (`IDENTIFIER_PATTERN`)                      |
+| Name     | input                                                               | snake_case; not a built-in rule name; no existing file |
+| Language | select `Not set (C)` and `RulesBackend.languages()` (3.0.0)         | a vanilla language (`--language`)                      |
+| Preview  | read-only view of `RulesBackend.skeleton(category, name, language)` | -                                                      |
 
-`Create` runs a `config-write` job with argv `jccs rule --create <category> <name>`, which writes the skeleton (a
-valid preview rule) through `sources/configs/custom_rules.py:create_rule` (section 15), then opens the new file in the
-editor with the cursor on `title =`. The rule stays off until enabled (preview rules are never active by default,
-plan 03 RULE-09); the toast says so and offers `Enable now`.
+`Create` runs a `config-write` job with argv `jccs rule --create <category> <name> [--language <language>]`, which
+writes the skeleton (a valid preview rule) through `sources/configs/custom_rules.py:create_rule` (section 15), then
+opens the new file in the editor with the cursor on `title =`. The rule stays off until enabled (preview rules are
+never active by default, plan 03 RULE-09); the toast says so and offers `Enable now`.
 
 ### 8.3 Duplicate a rule
 
-`D` on any rule (Catalogue, Detail, Explain viewer, context menu `Duplicate as custom`) asks the new name in an
-`InputModal` (default `<name>_copy`, same validation as `--create`). The job runs `jccs rule --duplicate <category>
-<rule> <new-name>` semantics (`custom_rules.duplicate_rule`): same category, id rewritten, `code`, `aliases` and
-`[epitech] ref` cleared, fixtures copied. The copy opens in the editor.
+`D` on any rule (Catalogue, Detail, Explain viewer, context menu `Duplicate as custom`) asks a confirmation that
+names the copy; there is no name to choose (SET-14, `RulesBackend.duplicate_target`). The job runs
+`jccs rule --duplicate <id>` (`custom_rules.duplicate_rule`): the copy is `project:<category>/<name>` with the code
+`<custom prefix><code>` and the old code as alias, fixtures copied. A custom rule, or a copy whose file exists, is
+refused with a toast. The copy opens in the editor.
 
 ### 8.4 File editor
 
@@ -1042,6 +1050,11 @@ Screen keys never reuse global keys (plan 01 UIN-02); list keys of plan 01 secti
 | `e`             | Explain viewer (same as `E`)                               | hover the code: tooltip with the lead       |
 | `<`, `>`        | Severity of the rule or check one level down, up (pending) | -                                           |
 | `f`             | Filters modal (narrow layout)                              | click a filter                              |
+| `/`             | Focus the search field                                     | click Search                                |
+| `x`             | Clear every filter                                         | -                                           |
+| `s`, `S`        | Sort on the next column, reverse the sort (section 4.2)    | click a column header                       |
+| `y`             | Copy the equivalent `jccs rule` command of the filters     | -                                           |
+| `L`             | Ruleset of a package or ruleset node (section 2)           | context menu                                |
 | `p`             | Toggle the preview pane (narrow layout)                    | drag the splitter                           |
 | `n`             | New custom rule                                            | `+ New` button in Custom                    |
 | `D`             | Duplicate as custom                                        | context menu                                |
@@ -1060,22 +1073,27 @@ arguments, Duplicate as custom, Export, Delete, Reset) plus `Copy as JSON`, `Dis
 
 ### 12.2 Detail, Editor, Custom, Explain
 
-| Sub-tab | Key                                        | Action                                                                 |
-|---------|--------------------------------------------|------------------------------------------------------------------------|
-| Detail  | `Enter`                                    | Editor; on the Findings line, Findings filtered on the rule            |
-| Detail  | `o`                                        | Open the documentation link; on the file line, the read-only rule file |
-| Detail  | `c`, `C`                                   | Copy `rule --show --json`, `explain --json`                            |
-| Detail  | `v`                                        | Examples mode                                                          |
-| Editor  | `Tab`, `Shift+Tab`                         | Next, previous field                                                   |
-| Editor  | `Enter`, `Escape`                          | Accept, restore the field being edited                                 |
-| Editor  | `Ctrl+Backspace`                           | Field back to inherit                                                  |
-| Editor  | `Ctrl+S`, `d`, `u`                         | Save, diff, revert                                                     |
-| Custom  | `Enter`                                    | Edit the selected file                                                 |
-| Custom  | `Ctrl+S`, `F9`                             | Save, validate now                                                     |
-| Custom  | `Ctrl+Z`, `Ctrl+Y`, `Ctrl+F`, `Ctrl+Space` | Undo, redo, find, complete                                             |
-| Custom  | `l`                                        | Toggle the file list (narrow layout)                                   |
-| Custom  | `n`, `I`, `O`, `U`, `Delete`, `c`          | As in the Catalogue, when the file list has focus                      |
-| Explain | `Enter`, `y`, `c`, `g`                     | Viewer, copy code, copy list JSON, cycle grouping                      |
+| Sub-tab | Key                                        | Action                                                      |
+|---------|--------------------------------------------|-------------------------------------------------------------|
+| Detail  | `Enter`                                    | Editor; on the Findings line, Findings filtered on the rule |
+| Detail  | `o`                                        | Open the documentation link                                 |
+| Detail  | `F`                                        | View the rule file (read-only for built-in and addon rules) |
+| Detail  | `h`                                        | Findings filtered on the rule                               |
+| Detail  | `c`, `C`                                   | Copy `rule --show --json`, `explain --json`                 |
+| Detail  | `v`                                        | Examples mode                                               |
+| Editor  | `Tab`, `Shift+Tab`                         | Next, previous field                                        |
+| Editor  | `Enter`, `Escape`                          | Accept, restore the field being edited                      |
+| Editor  | `Ctrl+Backspace`                           | Field back to inherit                                       |
+| Editor  | `Ctrl+S`, `d`, `u`                         | Save, diff, revert                                          |
+| Editor  | `p`                                        | Toggle the pending pane (narrow layout)                     |
+| Editor  | `Delete`                                   | Revert the selected change of the pending pane              |
+| Custom  | `Enter`                                    | Edit the selected file                                      |
+| Custom  | `Ctrl+S`, `F9`                             | Save, validate now                                          |
+| Custom  | `Ctrl+Z`, `Ctrl+Y`, `Ctrl+F`, `Ctrl+Space` | Undo, redo, find, complete                                  |
+| Custom  | `l`                                        | Toggle the file list (narrow layout)                        |
+| Custom  | `V`                                        | Validate a file... (section 8.5)                            |
+| Custom  | `n`, `I`, `O`, `U`, `Delete`, `c`          | As in the Catalogue, when the file list has focus           |
+| Explain | `Enter`, `y`, `c`, `g`, `/`                | Viewer, copy code, copy list JSON, cycle grouping, search   |
 
 Every button and clickable element has one of these keys (plan 17 UI-12); the help screen and the palette list them
 from `sources/ui/keymap.py` (plan 01).
@@ -1105,7 +1123,7 @@ Every write also has the final diff of section 7.3 or 8.6; no write happens with
 | Create, duplicate, import, delete, reset | `config-write`     | `write` | `jccs rule --create ...` and the others | model, catalogue, then a check     |
 | Save a custom rule file                  | `config-write`     | `write` | `(no jccs rule command: writes <path>)` | model, catalogue, then a check     |
 | Validate buffer or file                  | `read`             | `free`  | `jccs rule --validate <path>`           | validation pane                    |
-| Export                                   | `export`           | `free`  | `jccs rule --export <c> <r> <path>`     | nothing                            |
+| Export                                   | `export`           | `free`  | `jccs rule --export <id> <path>`        | nothing                            |
 | Explain                                  | `read`             | `free`  | `jccs explain <code> [-c <path>]`       | viewer                             |
 
 - Write jobs wait for a running check (shared `write_lock`, plan 02 section 4) and run one at a time; the screen shows
@@ -1117,21 +1135,23 @@ Every write also has the final diff of section 7.3 or 8.6; no write happens with
 
 ## 15. Code moves
 
-Plan 17 forbids `sources/ui/` to import `sources/subcommands/`; plan 02 UIJ-07 moves handler logic first, without
-behaviour change. For this plan (UIR-18):
+Plan 17 keeps `sources/ui/` away from `sources/subcommands/`; plan 02 UIJ-07 moves handler logic first, without
+behaviour change. The logic of `jccs rule` and `jccs explain` lives in domain modules, which both the handlers and
+`RulesBackend` call; the Rules tab imports neither handler (UIR-18):
 
-| Today                                                                                     | Moves to                                                               |
-|-------------------------------------------------------------------------------------------|------------------------------------------------------------------------|
-| `RuleActions.set`, `toggle`, `reset` and the setting helpers                              | `configs/rule_settings.py`, `configs/editor.py:edit_config_file`       |
-| `RuleActions.create`, `duplicate`, `delete`, `import_rule`, `export` and their helpers    | `sources/configs/custom_rules.py`                                      |
-| `RuleActions.validate` problem list                                                       | `sources/rules/validation.py:validate_rule_text`, `validate_rule_file` |
-| `sources/subcommands/rule/render.py:rule_object`, `render_rule_json`, `render_rules_json` | `sources/rules/payload.py`                                             |
-| `_states`, `_configured`, `_settings`                                                     | `sources/configs/rule_settings.py:rule_states`, `configured_values`    |
-| Keyword match of `RuleActions.list`                                                       | `sources/rules/catalog.py:matches_keyword`                             |
-| Context of `sources/subcommands/explain/handler.py:_context`                              | `sources/explain/build.py:explain_context`                             |
+| Logic of the handlers                                                | Lives in                                                                        |
+|----------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| `RuleActions.set`, `toggle`, `reset` and the setting helpers         | `sources/configs/rule_settings.py`, `configs/editor.py:edit_config_file`        |
+| `RuleActions.create`, `duplicate`, `delete`, `import_rule`, `export` | `sources/configs/custom_rules.py`                                               |
+| `RuleActions.validate` problem list                                  | `sources/rules/validation.py:validate_rule_text`, `validate_rule_file`          |
+| `rule --show --json` and `rule --list --json` payloads               | `sources/rules/payload.py:rule_object`, `render_rule_json`, `render_rules_json` |
+| Rule states and configured values                                    | `sources/configs/rule_settings.py:rule_states`, `configured_values`             |
+| Keyword match of `RuleActions.list`                                  | `sources/rules/catalog.py:matches_keyword`                                      |
+| Project context of `jccs explain`                                    | `sources/explain/build.py:explain_context`                                      |
 
-`RuleActions` and `run_explain` then call these functions; the `jccs rule` and `jccs explain` JarTests guard the move.
-New functions: `unset_setting`, `add_override_selector`, `remove_override_selector`.
+`sources/subcommands/rule/handler.py:RuleActions` and `run_explain` call these functions; the `jccs rule` and
+`jccs explain` JarTests guard them. Functions without a command: `unset_setting`, `add_override_selector`,
+`remove_override_selector`.
 
 ## 16. Coverage
 
@@ -1158,49 +1178,57 @@ The validation modal of `Validate a file...` has a `c` key that copies `rule --v
 
 ## 17. Decisions
 
-| ID       | Topic             | Decision                                                                                                      | Status   |
-|----------|-------------------|---------------------------------------------------------------------------------------------------------------|----------|
-| `UIR-01` | Layout            | Five sub-tabs with one shared selection; supersedes the single screen of plan 17 section 5.5                  | accepted |
-| `UIR-02` | Change set        | One change set per project, shared by every sub-tab and the viewer; one atomic write per save                 | accepted |
-| `UIR-03` | Keys              | Section 12 keys; the plan 17 section 5.5 keys (`Space`, `Enter`, `Ctrl+S`, `u`, `e`, `/`) keep their meaning  | accepted |
-| `UIR-04` | Tri-state toggles | Category toggles act on the rules the filters show, one `--enable` or `--disable` each; never `[rules]`       | accepted |
-| `UIR-05` | Origins           | Values show their origin: `run` or `override`, `project`, `rule file`, `default`, and override entries        | accepted |
-| `UIR-06` | Inherit           | Inherit removes the key (`unset_setting`); no CLI equivalent, shown as such                                   | accepted |
-| `UIR-07` | Overrides         | Editor lists and edits the `[override:<glob>]` entries of the rule; answers plan 17 open question 3           | accepted |
-| `UIR-08` | Conflicts         | Reapply the change set on the new file with a diff; supersedes the no-merge part of plan 17 UI-08             | accepted |
-| `UIR-09` | Rule file editor  | `TextArea` with a line tokenizer for the rule dialect, Pygments C in code lines; no tree-sitter               | accepted |
-| `UIR-10` | Live validation   | Load at 300 ms, examples at 800 ms, stale results dropped; load errors block save, failing examples ask       | accepted |
-| `UIR-11` | Import conflicts  | Built-in name refused; existing id: Import as or Replace; clash or invalid: Edit before import                | accepted |
-| `UIR-12` | Export            | Refuses an existing destination, like `rule --export`                                                         | accepted |
-| `UIR-13` | Reset             | Resetting a custom rule shows the file diff against the template first                                        | accepted |
-| `UIR-14` | Explain viewer    | Widgets over `build_explanations` with the `explain` sections and texts; copies equal the CLI                 | accepted |
-| `UIR-15` | Effective values  | Session root and `-c`, as `explain -r -c`; run overrides shown apart, never copied                            | accepted |
-| `UIR-16` | Explain browser   | Entries of `explain --list`, grouped by category, custom, internal                                            | accepted |
-| `UIR-17` | Search            | Catalogue search uses `rule --search` semantics; fuzzy search stays in the palette                            | accepted |
-| `UIR-18` | Code moves        | `rule` and `explain` handler logic moves to `configs/`, `rules/` and `explain/` modules (section 15)          | accepted |
-| `UIR-19` | Read-only         | Built-in and addon rule files never editable; invalid or unwritable configuration is read-only                | accepted |
-| `UIR-20` | No project        | Rules tab disabled (plan 01); the Explain viewer works with built-in values                                   | accepted |
-| `UIR-21` | Watcher           | Configuration and custom rule files checked on show and every 2 s while the tab is shown                      | accepted |
-| `UIR-22` | `-c` sessions     | Settings go to the session `-c` file (plan 17 section 9.2); commands note that `jccs rule` writes `.jccs.ini` | accepted |
+| ID       | Topic             | Decision                                                                                                      | Status      |
+|----------|-------------------|---------------------------------------------------------------------------------------------------------------|-------------|
+| `UIR-01` | Layout            | Five sub-tabs with one shared selection; supersedes the single screen of plan 17 section 5.5                  | implemented |
+| `UIR-02` | Change set        | One change set per project, shared by every sub-tab and the viewer; one atomic write per save                 | implemented |
+| `UIR-03` | Keys              | Section 12 keys; the plan 17 section 5.5 keys (`Space`, `Enter`, `Ctrl+S`, `u`, `e`, `/`) keep their meaning  | implemented |
+| `UIR-04` | Tri-state toggles | Category toggles act on the rules the filters show, one `--enable` or `--disable` each; never `[rules]`       | implemented |
+| `UIR-05` | Origins           | Values show their origin: `run` or `override`, `project`, `rule file`, `default`, and override entries        | implemented |
+| `UIR-06` | Inherit           | Inherit removes the key (`unset_setting`); no CLI equivalent, shown as such                                   | implemented |
+| `UIR-07` | Overrides         | Editor lists and edits the `[override:<glob>]` entries of the rule; answers plan 17 open question 3           | implemented |
+| `UIR-08` | Conflicts         | Reapply the change set on the new file with a diff; supersedes the no-merge part of plan 17 UI-08             | implemented |
+| `UIR-09` | Rule file editor  | `TextArea` with a line tokenizer for the rule dialect, Pygments C in code lines; no tree-sitter               | implemented |
+| `UIR-10` | Live validation   | Load at 300 ms, examples at 800 ms, stale results dropped; load errors block save, failing examples ask       | implemented |
+| `UIR-11` | Import conflicts  | Built-in name refused; existing id: Import as or Replace; clash or invalid: Edit before import                | implemented |
+| `UIR-12` | Export            | Refuses an existing destination, like `rule --export`                                                         | implemented |
+| `UIR-13` | Reset             | Resetting a custom rule shows the file diff against the template first                                        | implemented |
+| `UIR-14` | Explain viewer    | Widgets over `build_explanations` with the `explain` sections and texts; copies equal the CLI                 | implemented |
+| `UIR-15` | Effective values  | Session root and `-c`, as `explain -r -c`; run overrides shown apart, never copied                            | implemented |
+| `UIR-16` | Explain browser   | Entries of `explain --list`, grouped by category, custom, internal                                            | implemented |
+| `UIR-17` | Search            | Catalogue search uses `rule --search` semantics; fuzzy search stays in the palette                            | implemented |
+| `UIR-18` | Code moves        | `rule` and `explain` handler logic moves to `configs/`, `rules/` and `explain/` modules (section 15)          | implemented |
+| `UIR-19` | Read-only         | Built-in and addon rule files never editable; invalid or unwritable configuration is read-only                | implemented |
+| `UIR-20` | No project        | Rules tab disabled (plan 01); the Explain viewer works with built-in values                                   | implemented |
+| `UIR-21` | Watcher           | Configuration and custom rule files checked on show and every 2 s while the tab is shown                      | implemented |
+| `UIR-22` | `-c` sessions     | Settings go to the session `-c` file (plan 17 section 9.2); commands note that `jccs rule` writes `.jccs.ini` | implemented |
 
 ## 18. Invariants and limits
 
 INVARIANT: every settings write goes through `sources/configs/editor.py:edit_config_file`, so an invalid result is
-           never left on disk (`JT_UI_JCCS_Writes`).
-INVARIANT: no write happens without a diff confirmation (`JT_UI_JCCS_Rules`).
-INVARIANT: the UI never writes a custom rule file that fails to load (`JT_UI_JCCS_Rules`).
+           never left on disk (`JT_UI_JCCS_Rules:JT_rules_edit_config_file_restores`,
+           `JT_rules_invalid_save_restores_file`).
+INVARIANT: no write happens without a diff confirmation (`JT_UI_JCCS_Rules:JT_rules_toggle_diff_then_save`).
+INVARIANT: the UI never writes a custom rule file that fails to load
+           (`JT_UI_JCCS_Rules:JT_rules_custom_editor_validation_and_save`).
 INVARIANT: a save of a change set that has a `jccs rule` equivalent for every change gives the same file as running
-           those commands in order (`JT_UI_JCCS_Parity`).
+           those commands in order (`JT_UI_JCCS_Rules:JT_rules_save_parity`,
+           `JT_UI_JCCS_Parity:JT_parity_rule_toggle_save`).
 INVARIANT: the copied text and JSON of the Explain viewer equal `jccs explain` output with the same `-r`, `-c` and
-           example mode (`JT_UI_JCCS_Parity`).
+           example mode (`JT_UI_JCCS_Explain:JT_explain_viewer_equals_cli`).
 INVARIANT: built-in and addon rule files are never written (`JT_UI_JCCS_Rules`).
 LIMIT:     unset of one key, overrides, `Import as` and `Replace` have no `jccs rule` command; the console cannot
            reproduce them (open question 1).
 LIMIT:     a category toggle writes one `[rule:<id>] enabled` line per rule, which is longer than a `[rules]` entry.
 LIMIT:     example runs of slow rules leave live validation to `F9` and save.
 LIMIT:     deleting a custom rule keeps its fixture files, like `rule --delete`.
-TODO:      plan 03 section 12 says `--reset` re-renders a custom rule only with `--force`; `RuleActions.reset` always
-           re-renders and `rule` has no `--force`; settle it in plan 03 before the Reset action ships.
+LIMIT:     `sources/ui/` still imports the `check`, `doctor`, `watch`, `test`, `update` and `addons` handlers
+           (`devs/docs/sources/ui.md` §16); the Rules tab and `RulesBackend` import neither `rule` nor `explain`.
+TODO:      plan 03 section 12 still says `--reset` re-renders a custom rule only with `--force`; the shipped Reset
+           (UIR-13) and `RuleActions.reset` always re-render after the diff, and `rule` has no `--force`: align plan 03.
+TODO:      the panes of the tab have no splitters (section 2.2); their widths are fixed.
+TODO:      the SHA-256 cache of section 14 does not exist: the model is rebuilt after each configuration change,
+           report and `Ctrl+R`; the watcher of section 3.4 avoids rebuilds by comparing size and mtime only.
 
 ## 19. Open questions
 

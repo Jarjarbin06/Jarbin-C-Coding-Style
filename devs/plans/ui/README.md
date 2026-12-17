@@ -2,10 +2,10 @@
 
 Code:    sources/ui/, sources/subcommands/ui/
 Plans:   17-terminal-ui.md
-Checked: 2026-12-09
-Status:  -
-Version: -
-Prefix:  -
+Checked: 2026-12-17
+Status:  partial
+Version: 2.2.0
+Prefix:  UI?-
 
 Index of the plans of `jccs ui`: one file per area of the terminal application, from the shell and the job model to
 every screen, the visual design, the common cases and the tests.
@@ -22,20 +22,20 @@ Every plan of this folder follows `devs/docs/STYLE.md` section 10.4.
 
 ## 2. Plans
 
-| File                             | Prefix  | Status   | Version | Content                                                                          |
-|----------------------------------|---------|----------|---------|----------------------------------------------------------------------------------|
-| `00-coverage.md`                 | `UIC-`  | accepted | 2.2.0   | Audit of plan 17, command and flag coverage matrix, screen map of the whole UI    |
-| `01-shell-and-navigation.md`     | `UIN-`  | accepted | 2.2.0   | Application shell, tabs, keymap, mouse, palette, command console, modals, focus  |
-| `02-jobs-and-backend.md`         | `UIJ-`  | accepted | 2.2.0   | Job model: every command as a job, progress, cancellation, locks, CLI parity      |
-| `03-visual-design.md`            | `UIV-`  | accepted | 2.2.0   | Design tokens, layout grid, widgets catalogue, states, symbols, motion            |
-| `04-check-findings-fixes.md`     | `UIK-`  | accepted | 2.2.0   | Run panel (every check flag), Overview, Findings, File, fixes, reports, rollback  |
-| `05-live-mode.md`                | `UIL-`  | accepted | 2.2.0   | Live mode (every watch flag), notifications, hook, live updates                   |
-| `06-rules-and-explain.md`        | `UIR-`  | accepted | 2.2.0   | Rules catalogue and editor (every `rule` action), Explain browser                 |
-| `07-insights.md`                 | `UII-`  | accepted | 2.2.0   | History, Stats and Score screens (every flag), badges and exports                 |
-| `08-project-and-setup.md`        | `UIP-`  | accepted | 2.2.0   | Projects, init wizard, configuration editor, presets, clean, backups, paths       |
-| `09-system.md`                   | `UIS-`  | accepted | 2.2.0   | Doctor, update, self-test, info, prompt, completion, logs                         |
-| `10-common-cases.md`             | `UIE-`  | accepted | 2.2.0   | Catalogue of common and edge cases with the expected behaviour                    |
-| `11-testing.md`                  | `UIQ-`  | accepted | 2.2.0   | Test strategy, coverage gates, parity tests, snapshots, performance               |
+| File                         | Prefix | Status      | Version | Content                                                                          |
+|------------------------------|--------|-------------|---------|----------------------------------------------------------------------------------|
+| `00-coverage.md`             | `UIC-` | implemented | 2.2.0   | Audit of plan 17, command and flag coverage matrix, screen map of the whole UI   |
+| `01-shell-and-navigation.md` | `UIN-` | partial     | 2.2.0   | Application shell, tabs, keymap, mouse, palette, command console, modals, focus  |
+| `02-jobs-and-backend.md`     | `UIJ-` | implemented | 2.2.0   | Job model: every command as a job, progress, cancellation, locks, CLI parity     |
+| `03-visual-design.md`        | `UIV-` | partial     | 2.2.0   | Design tokens, layout grid, widgets catalogue, states, symbols, motion           |
+| `04-check-findings-fixes.md` | `UIK-` | implemented | 2.2.0   | Run panel (every check flag), Overview, Findings, File, fixes, reports, rollback |
+| `05-live-mode.md`            | `UIL-` | partial     | 2.2.0   | Live mode (every watch flag), notifications, hook, live updates                  |
+| `06-rules-and-explain.md`    | `UIR-` | implemented | 2.2.0   | Rules catalogue and editor (every `rule` action), Explain browser                |
+| `07-insights.md`             | `UII-` | partial     | 2.2.0   | History, Stats and Score screens (every flag), badges and exports                |
+| `08-project-and-setup.md`    | `UIP-` | partial     | 2.2.0   | Projects, init wizard, configuration editor, presets, clean, backups, paths      |
+| `09-system.md`               | `UIS-` | partial     | 2.2.0   | Doctor, update, self-test, info, prompt, completion, logs                        |
+| `10-common-cases.md`         | `UIE-` | partial     | 2.2.0   | Catalogue of common and edge cases with the expected behaviour                   |
+| `11-testing.md`              | `UIQ-` | partial     | 2.2.0   | Test strategy, coverage gates, parity tests, snapshots, performance              |
 
 ## 3. Reading order
 

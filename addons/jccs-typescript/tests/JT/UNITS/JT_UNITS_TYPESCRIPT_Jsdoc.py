@@ -1,9 +1,7 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from jccs_typescript.jsdoc import (
-    AFTER_DECORATORS, ATTACHED, DETACHED, JSDOC_KEY, JsdocBlock, JsdocModel, attached_docs, doc_of, docs_of, jsdoc_blocks, jsdoc_model,
-    parse_jsdoc,
-)
+from jccs_typescript.constants import AFTER_DECORATORS
+from jccs_typescript.jsdoc import ATTACHED, DETACHED, JSDOC_KEY, JsdocBlock, JsdocModel, attached_docs, doc_of, docs_of, jsdoc_blocks, jsdoc_model, parse_jsdoc
 from jccs_typescript.lexer import TsToken, tokenize
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.unit import TypeScriptUnit

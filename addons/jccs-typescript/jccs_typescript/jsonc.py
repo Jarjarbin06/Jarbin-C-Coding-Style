@@ -7,6 +7,8 @@
 from dataclasses import dataclass
 from typing import Any
 
+from jccs_typescript.errors import JsoncFailure
+
 
 __all__ = ["JsoncError", "JsoncResult", "read_jsonc"]
 
@@ -86,40 +88,6 @@ class JsoncResult:
         return self.error is None
 
 
-class _Failure(Exception):
-    """
-        Internal: the reader stops at an offset with a message (caught by `read_jsonc`, never raised to callers).
-        (Exception)
-
-        Attributes
-        ----------
-        message : str
-            What is wrong.
-        offset : int
-            0-based offset.
-    """
-
-    def __init__(self, message: str, offset: int) -> None:
-        """
-            Build the failure.
-
-            Parameters
-            ----------
-            message : str
-                What is wrong.
-            offset : int
-                0-based offset.
-
-            Returns
-            ----------
-            None
-                Nothing.
-        """
-        super().__init__(message)
-        self.message: str = message
-        self.offset: int = offset
-
-
 class _Reader:
     """
         Internal recursive-descent reader over one text (nesting bounded by MAX_NESTING).
@@ -160,7 +128,7 @@ class _Reader:
 
             Raises
             ----------
-            _Failure
+            JsoncFailure
                 An unterminated block comment.
         """
         text: str = self.text
@@ -177,7 +145,7 @@ class _Reader:
             elif text.startswith("/*", self.position):
                 end = text.find("*/", self.position + 2)
                 if end < 0:
-                    raise _Failure("unterminated block comment", self.position)
+                    raise JsoncFailure("unterminated block comment", self.position)
                 self.position = end + 2
             else:
                 return
@@ -198,16 +166,16 @@ class _Reader:
 
             Raises
             ----------
-            _Failure
+            JsoncFailure
                 The text is not a value.
         """
         self.skip()
         if self.position >= len(self.text):
-            raise _Failure("value expected, found the end of the text", self.position)
+            raise JsoncFailure("value expected, found the end of the text", self.position)
         char: str = self.text[self.position]
         if char in "{[":
             if depth >= MAX_NESTING:
-                raise _Failure(f"nesting deeper than {MAX_NESTING}", self.position)
+                raise JsoncFailure(f"nesting deeper than {MAX_NESTING}", self.position)
             return self.object(depth) if char == "{" else self.array(depth)
         if char in "\"'":
             return self.string()
@@ -217,7 +185,7 @@ class _Reader:
                 return result
         if char in NUMBER_CHARS:
             return self.number()
-        raise _Failure(f"unexpected character {char!r}", self.position)
+        raise JsoncFailure(f"unexpected character {char!r}", self.position)
 
     def object(self, depth: int) -> dict[str, Any]:
         """
@@ -235,7 +203,7 @@ class _Reader:
 
             Raises
             ----------
-            _Failure
+            JsoncFailure
                 A malformed object.
         """
         self.position += 1
@@ -243,23 +211,23 @@ class _Reader:
         while True:
             self.skip()
             if self.position >= len(self.text):
-                raise _Failure("'}' expected, found the end of the text", self.position)
+                raise JsoncFailure("'}' expected, found the end of the text", self.position)
             if self.text[self.position] == "}":
                 self.position += 1
                 return result
             if self.text[self.position] not in "\"'":
-                raise _Failure("property name expected (a quoted string)", self.position)
+                raise JsoncFailure("property name expected (a quoted string)", self.position)
             key: str = self.string()
             self.skip()
             if self.position >= len(self.text) or self.text[self.position] != ":":
-                raise _Failure("':' expected after a property name", self.position)
+                raise JsoncFailure("':' expected after a property name", self.position)
             self.position += 1
             result[key] = self.value(depth + 1)
             self.skip()
             if self.position < len(self.text) and self.text[self.position] == ",":
                 self.position += 1
             elif self.position >= len(self.text) or self.text[self.position] != "}":
-                raise _Failure("',' or '}' expected", self.position)
+                raise JsoncFailure("',' or '}' expected", self.position)
 
     def array(self, depth: int) -> list[Any]:
         """
@@ -277,7 +245,7 @@ class _Reader:
 
             Raises
             ----------
-            _Failure
+            JsoncFailure
                 A malformed array.
         """
         self.position += 1
@@ -285,7 +253,7 @@ class _Reader:
         while True:
             self.skip()
             if self.position >= len(self.text):
-                raise _Failure("']' expected, found the end of the text", self.position)
+                raise JsoncFailure("']' expected, found the end of the text", self.position)
             if self.text[self.position] == "]":
                 self.position += 1
                 return result
@@ -294,7 +262,7 @@ class _Reader:
             if self.position < len(self.text) and self.text[self.position] == ",":
                 self.position += 1
             elif self.position >= len(self.text) or self.text[self.position] != "]":
-                raise _Failure("',' or ']' expected", self.position)
+                raise JsoncFailure("',' or ']' expected", self.position)
 
     def string(self) -> str:
         """
@@ -307,7 +275,7 @@ class _Reader:
 
             Raises
             ----------
-            _Failure
+            JsoncFailure
                 An unterminated string or a bad escape.
         """
         text: str = self.text
@@ -317,7 +285,7 @@ class _Reader:
         parts: list[str] = []
         while True:
             if self.position >= len(text) or text[self.position] in "\r\n":
-                raise _Failure("unterminated string", start)
+                raise JsoncFailure("unterminated string", start)
             char: str = text[self.position]
             if char == quote:
                 self.position += 1
@@ -333,11 +301,11 @@ class _Reader:
             elif escape == "u":
                 digits: str = text[self.position + 2:self.position + 6]
                 if len(digits) != 4 or any(item not in "0123456789abcdefABCDEF" for item in digits):
-                    raise _Failure("bad \\u escape", self.position)
+                    raise JsoncFailure("bad \\u escape", self.position)
                 parts.append(chr(int(digits, 16)))
                 self.position += 6
             else:
-                raise _Failure(f"bad escape \\{escape}", self.position)
+                raise JsoncFailure(f"bad escape \\{escape}", self.position)
 
     def number(self) -> int | float:
         """
@@ -350,7 +318,7 @@ class _Reader:
 
             Raises
             ----------
-            _Failure
+            JsoncFailure
                 Not a number.
         """
         start: int = self.position
@@ -360,7 +328,7 @@ class _Reader:
         try:
             return int(literal) if literal.lstrip("+-").isdigit() else float(literal)
         except ValueError:
-            raise _Failure(f"bad number {literal!r}", start) from None
+            raise JsoncFailure(f"bad number {literal!r}", start) from None
 
 
 def _position(text: str, offset: int) -> tuple[int, int]:
@@ -406,8 +374,8 @@ def read_jsonc(text: Any) -> JsoncResult:
         value: Any = reader.value(0)
         reader.skip()
         if reader.position < len(reader.text):
-            raise _Failure("unexpected text after the value", reader.position)
-    except _Failure as failure:
+            raise JsoncFailure("unexpected text after the value", reader.position)
+    except JsoncFailure as failure:
         line, column = _position(text, failure.offset + shift)
         return JsoncResult(None, JsoncError(failure.message, line, column))
     except (RecursionError, MemoryError, ValueError, OverflowError) as error:  # noqa: BLE001 - the reader never raises

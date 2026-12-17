@@ -2,7 +2,7 @@
 
 Code:    sources/cache/
 Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
 
@@ -21,11 +21,11 @@ files are analysed: that is `sources/engine/incremental.py` (`devs/docs/sources/
 
 ## 2. Files
 
-| File             | Holds                                                                                         |
-|------------------|-----------------------------------------------------------------------------------------------|
-| `store.py`       | `CacheStore`, `CACHE_SCHEMA`, `CACHE_PRUNE_STATEMENT`, busy timeout                           |
+| File             | Holds                                                                                          |
+|------------------|------------------------------------------------------------------------------------------------|
+| `store.py`       | `CacheStore`, `CACHE_SCHEMA`, `CACHE_PRUNE_STATEMENT`, busy timeout                            |
 | `fingerprint.py` | `engine_fingerprint`: hash of the installed `sources/` package; `run_fingerprint`: with addons |
-| `codec.py`       | `encode_diagnostic`, `decode_diagnostic`                                                      |
+| `codec.py`       | `encode_diagnostic`, `decode_diagnostic`                                                       |
 
 `CACHE_SCHEMA_VERSION`, `CACHE_FILE_NAME`, the size limits (`CACHE_MAX_*`) and `CACHE_ROW_SIZES` are in
 `sources/constants.py` (section RESULT CACHE); `CacheCodecError` is in `sources/errors/internal.py`.
@@ -88,7 +88,7 @@ The file key recipe is in `devs/docs/sources/engine.md` §3.8.
 `sources/cache/fingerprint.py:engine_fingerprint` hashes `jccs <PROGRAM_VERSION> cache schema <CACHE_SCHEMA_VERSION>`
 then the relative path, size and bytes of every file of the installed `sources/` package (`SOURCES_DIRECTORY`):
 code, built-in rule files, data. `__pycache__` directories and `.pyc`/`.pyo` files are skipped
-(`IGNORED_DIRECTORIES`, `IGNORED_SUFFIXES`). Without `root`, the result is computed once per process
+(`CACHE_IGNORED_DIRECTORIES`, `IGNORED_SUFFIXES`). Without `root`, the result is computed once per process
 (`_INSTALLED_FINGERPRINT`). A different fingerprint in `meta` drops every entry.
 
 `run_fingerprint(addons)` is what `sources/engine/incremental.py:open_cache` stores (plan 18 §10.4, ADD-11). Without

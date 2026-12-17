@@ -16,28 +16,22 @@ from collections.abc import Mapping
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
-from jccs_typescript.constants import CONTEXTUAL_KEYWORDS, RESERVED_WORDS
+from jccs_typescript.constants import (
+    ANY, BINDING_KINDS, CLASS_KINDS, CONTEXTUAL_KEYWORDS, JSX_ELEMENT_KINDS, NAMED_MEMBER_KINDS, PLAIN_COMMENT_KINDS, PROJECT_KINDS, RESERVED_WORDS,
+)
 from jccs_typescript.facts import heritage_names
 from jccs_typescript.fixers.proofs import fixed_unit
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.primitives.classes import CLASS_KINDS, class_members, is_exported_class
-from jccs_typescript.scopes import ANY, Binding, Scope, ScopeModel
+from jccs_typescript.primitives.classes import class_members, is_exported_class
+from jccs_typescript.scopes import Binding, Scope, ScopeModel
 from jccs_typescript.unit import TypeScriptUnit
 from jccs_typescript.verifier import TypeScriptVerifier
 
 
-__all__ = ["BINDING_KINDS", "MEMBER_NODE_KINDS", "PROJECT_KINDS", "binding_rename", "class_of", "enum_member_rename", "file_refusal", "member_rename", "member_token",
+__all__ = ["binding_rename", "class_of", "enum_member_rename", "file_refusal", "member_rename", "member_token",
            "name_refusal", "proven_rename", "subclass_refusal"]
 
-
-# Binding kinds a file-local rename handles (T-10): variables, parameters, functions, type parameters and namespace
-# imports. Classes, interfaces, type aliases and enums are types other files name (T-11).
-BINDING_KINDS: frozenset[str] = frozenset({"var", "let", "const", "using", "parameter", "catch", "function", "type_parameter", "import"})
-
-# Binding kinds a project rename handles (T-11): those of T-10 and the types other files name (classes, interfaces,
-# type aliases, enums). Namespaces merge with other declarations and are not renamed.
-PROJECT_KINDS: frozenset[str] = BINDING_KINDS | {"class", "interface", "type", "enum"}
 
 # Strict-mode reserved words and names a binding cannot take, on top of the reserved and contextual keywords.
 STRICT_RESERVED: frozenset[str] = frozenset({"implements", "interface", "package", "private", "protected", "public", "static", "let", "yield", "await", "eval",
@@ -49,15 +43,9 @@ MEMBER_RESERVED: frozenset[str] = frozenset({"constructor", "prototype"})
 # An identifier a rename writes (ASCII; `$` allowed).
 IDENTIFIER_NAME: re.Pattern[str] = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 
-# Class member kinds a member rename handles.
-MEMBER_NODE_KINDS: frozenset[str] = frozenset({"property_declaration", "method_declaration", "accessor"})
-
 # Node kinds whose `this` is not the one of the enclosing class member (arrows keep it).
 THIS_OWNER_KINDS: frozenset[str] = frozenset({"function_declaration", "function_expression", "method_declaration", "constructor", "accessor", "property_declaration",
                                               "static_block", "class_declaration", "class_expression", "file"})
-
-# Node kinds of a JSX element whose tag name is a reference.
-JSX_KINDS: frozenset[str] = frozenset({"jsx_element", "jsx_self_closing"})
 
 # JSDoc tags that name a parameter: `@param x`, `@param {T} x`, `@param [x]`, `@param [x=1]`.
 PARAM_TAG: str = r"(@param\s+(?:\{{[^}}]*\}}\s*)?\[?){name}(?![\w$])"
@@ -67,9 +55,6 @@ LINK_TAG: str = r"(\{{@link(?:code|plain)?\s+){name}(?![\w$])"
 
 # A mention of a name in backticks in a comment (`` `x` `` exactly), as the documentation templates write it.
 MENTION: str = r"`{name}`"
-
-# Comment token kinds whose backticked mentions a rename rewrites.
-COMMENT_TOKEN_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
 
 # Scope kinds that bound the comments a rename of a local rewrites: the enclosing function, or the file.
 MENTION_SCOPE_KINDS: frozenset[str] = frozenset({"function", "module", "static_block"})
@@ -262,7 +247,7 @@ def _reference_edits(unit: TypeScriptUnit, node: TsNode, old: str, new: str) -> 
     if node.kind in ("type_reference", "type_query"):
         tokens: list[TsToken] = _name_tokens(unit, node, old)
         return [Edit(tokens[0].offset, tokens[0].end_offset, new)] if tokens else None
-    if node.kind in JSX_KINDS and node.first is not None:
+    if node.kind in JSX_ELEMENT_KINDS and node.first is not None:
         edits: list[Edit] = []
         opening: TsToken | None = _significant_after(unit, node.first)
         if opening is None or opening.text != old:
@@ -391,7 +376,7 @@ def _jsdoc_edits(unit: TypeScriptUnit, model: ScopeModel, binding: Binding, new:
         first, last = _mention_region(unit, binding.scope)
         mention: re.Pattern[str] = re.compile(MENTION.format(name=re.escape(old)))
         for token in unit.tokens:
-            if token.kind in COMMENT_TOKEN_KINDS and first <= token.offset < last:
+            if token.kind in PLAIN_COMMENT_KINDS and first <= token.offset < last:
                 written: str = changed.get(token.index, token.text)
                 changed[token.index] = mention.sub(lambda match: f"`{new}`", written)
     for token in unit.tokens:
@@ -710,7 +695,7 @@ def member_rename(unit: TypeScriptUnit, model: ScopeModel, member: TsNode, new: 
         return "a base of the class may declare the name"
     if new in _member_names(owner):
         return f"the class already has a member '{new}'"
-    declarations: list[TsNode] = [item for item in class_members(owner) if item.kind in MEMBER_NODE_KINDS and item.fields.get("name") == old]
+    declarations: list[TsNode] = [item for item in class_members(owner) if item.kind in NAMED_MEMBER_KINDS and item.fields.get("name") == old]
     if member.kind == "parameter":
         declarations = [member]
     for item in declarations:

@@ -1,29 +1,36 @@
 # Repository root files
 
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
-         VERSION, addons/
+         VERSION, STATUS, BADGES, DEPENDS, resources/, .github/workflows/, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
 
 ## 1. Overview
 
-| File                     | Role                                                  | Read by                                        |
-|--------------------------|-------------------------------------------------------|------------------------------------------------|
-| `pyproject.toml`         | Project metadata, Python version, pinned dependencies | `uv`, packaging tools                          |
-| `.python-version`        | Python version of the development environment         | `uv`, `pyenv`                                  |
-| `Makefile`               | Install, update, test and clean targets               | Maintainers, users of a checkout               |
-| `VERSION`                | Released version, as a tag name                       | Nothing in the code (section 6)                |
-| `CHANGELOG.md`           | Release notes, one section per version                | `jccs update --notes`                          |
-| `.gitignore`             | Files git never tracks                                | git, `sources/engine/scanner.py` (through git) |
-| `.pre-commit-hooks.yaml` | Hooks offered to projects using pre-commit            | pre-commit, in other repositories              |
-| `action.yml`             | Composite GitHub Action offered to other repositories | GitHub Actions, in other repositories          |
-| `addons/`                | Official addons, each its own distribution (§10)      | `make tests-addons`, JCCS tests (fixtures)     |
+| File                     | Role                                                                                                                                   | Read by                                        |
+|--------------------------|----------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------|
+| `pyproject.toml`         | Project metadata, Python version, pinned dependencies                                                                                  | `uv`, packaging tools                          |
+| `.python-version`        | Python version of the development environment                                                                                          | `uv`, `pyenv`                                  |
+| `Makefile`               | Install, update, test and clean targets                                                                                                | Maintainers, users of a checkout               |
+| `VERSION`                | Released version, as a tag name                                                                                                        | Profile README (section 6)                     |
+| `CHANGELOG.md`           | Release notes, one section per version                                                                                                 | `jccs update --notes`                          |
+| `.gitignore`             | Files git never tracks                                                                                                                 | git, `sources/engine/scanner.py` (through git) |
+| `.pre-commit-hooks.yaml` | Hooks offered to projects using pre-commit                                                                                             | pre-commit, in other repositories              |
+| `action.yml`             | Composite GitHub Action offered to other repositories                                                                                  | GitHub Actions, in other repositories          |
+| `addons/`                | Official addons, each its own distribution (§10)                                                                                       | `make tests-addons`, JCCS tests (fixtures)     |
+| `STATUS`                 | Status badge of the project (`stable`), one shields.io image                                                                           | Profile README (section 6)                     |
+| `BADGES`                 | shields.io badges of the project (project, language, type, domain, quality) on one line                                                | Profile README (section 6)                     |
+| `DEPENDS`                | Toolkit packages JCCS uses, one `jarbin-toolkit:<Name>` per line; the test-only ones after `# tests`                                   | Profile README (section 6)                     |
+| `resources/`             | `epitech_c_coding_style.pdf` (Epitech C Coding Style v8, source of the `epitech` rules); the logo, `jccs_logo.svg` and `jccs_logo.png` | Maintainers (plans 03 and 22); not packaged    |
 
 `.github/workflows/codeql.yml` (CodeQL analysis of this repository) is not part of JCCS and is not documented here.
+`.github/workflows/notify-profile.yml` (`Notify profile`) runs on a push to the default branch that changes `VERSION`,
+`STATUS`, `BADGES` or `DEPENDS`: it calls the reusable workflow `notify-profile.yml` of the `Jarjarbin06/Jarjarbin06`
+repository with the `PROFILE_DISPATCH_TOKEN` secret, so that the profile README of the owner reads those files again.
 Three workflows run on every pull request to `main` and on each push to it, in parallel, one test command each, so
 that one run can be cancelled without the others; Python 3.12 comes through `uv`. A failing or erroring test fails
 the job, and a new push cancels the previous run of the same workflow.
@@ -41,7 +48,7 @@ No test job is a required check of `main` (ruleset `Main protection`), so a canc
 | Key                                | Value                                                     | Kept in sync with                                        |
 |------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `3.6.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `3.6.1`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -132,18 +139,21 @@ installing that release when addons are installed (`sources/integrations/update/
 without it, the API major follows the JCCS major and the revision is unknown. Write it in every release that changes
 `jccs_api.API_REVISION`.
 
-## 6. VERSION
+## 6. VERSION and profile files
 
-One line, the version as a tag name (`v3.6.0`). No code, script or test reads it; it records the current version for
-people and future release tooling.
+`VERSION` holds one line, the version as a tag name (`v3.6.1`). `STATUS`, `BADGES` and `DEPENDS` describe the project
+for the profile README of the owner (`Jarjarbin06/Jarjarbin06`), which reads the four files on the default branch;
+the `Notify profile` workflow (section 1) asks it to sync when one of them changes. No code, script or test of JCCS
+reads them.
 
 ## 7. .gitignore
 
 | Section       | Entries                                                                                                                               |
 |---------------|---------------------------------------------------------------------------------------------------------------------------------------|
 | Folders       | `perso/`, `dist/`, `dist_done/`, `htmlcov/`, `__pycache__/`, `.idea/`, `.obsidian/`, `.run/`, `.venv/`, `.claude/`, `.tmp/`, `.JCCS/` |
-| Files         | `devs/RELEASING.md`, `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`                             |
-| Force include | `!sources/outputs/json/report.schema.json`, `!sources/build_info.json`                                                                |
+| Files         | `devs/RELEASING.md`, `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`, `.directory`               |
+| Force include | `!sources/outputs/json/report.schema.json`, `!sources/build_info.json`, `!tests/JT/API/surface.json`                                  |
+| Dotfiles      | `.bash_profile`, `.bashrc`, `.gitconfig`, `.gitmodules`, `.profile`, `.ripgreprc`, `.vscode`, `.zprofile`, `.zshrc`                   |
 
 - `*.json` ignores every JSON file (reports, logs, journals written while testing), and the force-include section
   re-allows the JSON files that belong to the repository. A `!` line makes git see the file again; it does not add
@@ -205,9 +215,9 @@ addons/
       rulesets/<set>/...       sets sample (default) and strict, package data
       presets/<name>.ini       presets relaxed and strict (sample:relaxed, sample:strict)
     tests/                     its own JarTest suite (devs/docs/tests.md §11)
-  jccs-cpp/                    C++ addon (plan 24): sets core (default) and google; JCCS >=3.0,<4
-  jccs-python/                 Python addon (plan 23): sets pep8 (default), google, pep257; JCCS >=3.3,<4
-  jccs-typescript/             TypeScript addon (plan 27): sets google (default) and core; JCCS >=3.4,<4
+  jccs-cpp/                    C++ addon (plan 24): sets core (default) and google; JCCS >=3.5,<4
+  jccs-python/                 Python addon (plan 23): sets pep8 (default), google, pep257; JCCS >=3.5,<4
+  jccs-typescript/             TypeScript addon (plan 27): sets google (default) and core; JCCS >=3.5,<4
     jccs_typescript/           manifest, lexer, parser, scopes, facts, verifier, primitives, fixers, rulesets, presets
     docs/rules/<set>/          rule pages generated by scripts/generate_docs.py (make docs; --check in the suite)
     tests/                     its own JarTest suite: CONTRACT, UNITS, RUNS, DOCS
@@ -215,14 +225,15 @@ addons/
 
 - JCCS tests read these folders through `sources/addons/testing.py:fixture_addons` (`devs/docs/sources/addons.md`
   §3.8); a developer uses one with `JCCS_ADDON_PATH=addons/jccs-sample`.
-- `jccs-sample` depends on `jarbin-c-coding-style>=3.0,<4`, which the checkout (3.4.0) satisfies. The opt-in
+- `jccs-sample` depends on `jarbin-c-coding-style>=3.0,<4`, which the checkout satisfies. The opt-in
   install test installs it offline with `--no-deps --target` (`devs/docs/tests.md` §5.11). `JCCS_ADDON_PATH` and the
   fixtures never check the dependency.
 - `uv build` of an addon folder writes `dist/` there unless `--out-dir` is given.
 - The language addons have the layout of `jccs-sample`, plus `docs/rules/` and `scripts/generate_docs.py`; their
   READMEs describe their frontend and how to add a rule to a set.
-- `jccs-python`, `jccs-cpp` and `jccs-typescript` require JCCS 3.5 (native suppression forms, `jccs_api` 1.2); the
-  checkout satisfies it once its `VERSION` is 3.5.0. `JCCS_ADDON_PATH` and the fixtures never check the dependency, so the suite runs before.
+- `jccs-python`, `jccs-cpp` and `jccs-typescript` require JCCS 3.5 (`jarbin-c-coding-style>=3.5,<4`: native
+  suppression forms, `jccs_api` 1.2), which the checkout satisfies. `JCCS_ADDON_PATH` and the fixtures never check
+  the dependency.
 
 ## 11. Invariants and limits
 
@@ -235,9 +246,9 @@ LIMIT:     the version is written in three places (`pyproject.toml`, `sources/co
 `VERSION`) and no test checks that they agree.
 LIMIT:     the wheel installs the top-level package as `sources`, a generic name that can clash with another package
 in a shared environment (none with pipx, which isolates each application).
-LIMIT:     `!sources/build_info.json` makes the generated build record trackable, while plan 12 §5.5 describes it as
-git-ignored.
+LIMIT:     `!sources/build_info.json` makes the generated build record trackable: a file written in a checkout shows
+as untracked and can be committed (the release procedure deletes it after `uv build`).
 LIMIT:     `make clean` removes every `*.xml` at the repository root, including JUnit reports written there.
 LIMIT:     `SCRIPT_DIR` is defined in the Makefile but not used.
-TODO:      a release target (version bump, changelog check, `scripts/write_build_info.py`, tag) once the release
-pipeline exists (plan 12).
+TODO:      no Makefile release target (version bump, changelog check, `scripts/write_build_info.py`, tag): a release
+follows the manual steps of plan 12 §12.1.

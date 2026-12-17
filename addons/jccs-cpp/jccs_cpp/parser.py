@@ -13,11 +13,10 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from jccs_cpp.constants import ASSIGNMENT_OPERATORS, CV_QUALIFIERS
+from jccs_cpp.constants import ASSIGNMENT_OPERATORS, BRACKET_PAIRS, CV_QUALIFIERS, STD_TEMPLATES, STD_TYPES
 from jccs_cpp.errors import ParseFailure, TooDeep
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
-from jccs_cpp.std_names import STD_TEMPLATES, STD_TYPES
 
 
 __all__ = ["MAX_DEPTH", "Parser", "parse"]
@@ -101,9 +100,6 @@ OPERATOR_FUNCTION_NAMES: frozenset[str] = frozenset({
 
 # Tokens after `NAME(...)` that make it part of a declaration rather than a macro invocation.
 MACRO_DECLARATION_FOLLOW: frozenset[str] = frozenset({"=", ",", "[", "(", "::", "<", ".", "->", ":", "?"})
-
-# Opening and closing brackets.
-OPENERS: dict[str, str] = {"(": ")", "[": "]", "{": "}"}
 
 # Closing brackets.
 CLOSERS: frozenset[str] = frozenset({")", "]", "}"})
@@ -306,7 +302,7 @@ class Parser:
         stack: list[int] = []
         for index, token in enumerate(self.significant):
             value: str = token.value
-            if value in OPENERS:
+            if value in BRACKET_PAIRS:
                 stack.append(index)
             elif value in CLOSERS and stack:
                 pairs[stack.pop()] = index
@@ -952,7 +948,7 @@ class Parser:
                 previous: str = ","
                 for token in inner:
                     value: str = token.value
-                    if value in OPENERS:
+                    if value in BRACKET_PAIRS:
                         depth += 1
                     elif value in CLOSERS:
                         depth -= 1
@@ -2934,7 +2930,7 @@ class Parser:
         colon: bool = False
         for position in range(self._position + 1, close):
             value: str = self.significant[position].value
-            if value in OPENERS:
+            if value in BRACKET_PAIRS:
                 depth += 1
             elif value in CLOSERS:
                 depth -= 1
@@ -3817,7 +3813,7 @@ class Parser:
             value: str = self._value()
             if value == "]" and depth == 0:
                 break
-            if value in OPENERS:
+            if value in BRACKET_PAIRS:
                 depth += 1
             elif value in CLOSERS:
                 depth -= 1
@@ -3830,7 +3826,7 @@ class Parser:
             if token.value == "," and depth == 0:
                 items.append([])
                 continue
-            if token.value in OPENERS:
+            if token.value in BRACKET_PAIRS:
                 depth += 1
             elif token.value in CLOSERS:
                 depth -= 1

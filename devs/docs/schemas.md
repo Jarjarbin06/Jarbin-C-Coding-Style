@@ -8,7 +8,7 @@ Code:    sources/constants.py, sources/outputs/json/renderer.py, sources/outputs
          jccs_api/__init__.py
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/12-distribution-and-maintenance.md,
          devs/plans/13-insights.md, devs/plans/22-rulesets.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 Every versioned format of JCCS (JSON outputs, files it reads and writes, cache keys, the addon API), its constant, and
 its version in each published release.
@@ -74,6 +74,7 @@ versions written are listed by `jccs info` as `report_schema_versions` (`sources
 | 2.1.0   | `1`     | Added `run.cache` and `summary.files.cache_hits`                                              |
 | 2.2.0   | `1`     | Added `run.limits`, `summary.since_last` and `diagnostics[].explanation`                      |
 | 3.0.0   | `2`     | Qualified rule IDs in `diagnostics[].rule`, `summary.by_rule`, `fixes[].rule`; `run.rulesets` |
+| 3.5.0   | `3`     | `run.suppressions`, `summary.suppressed`, `diagnostics[].suppressed`                          |
 
 ### 3.2 Rule JSON
 
@@ -202,6 +203,7 @@ Constant: `sources/constants.py:PROJECT_CONFIG_VERSION`, with `MIN_PROJECT_CONFI
 | 2.0.0   | `1`     | First version                                                                             |
 | 2.2.0   | `2`     | Sections `[limits]` and `[watch]`                                                         |
 | 3.0.0   | `3`     | Qualified rule IDs; `[rulesets]`, `[addons]`, `[files]`; versions `1` and `2` are refused |
+| 3.5.0   | `4`     | `[suppressions]` and `[rule:<id>] suppressible`; version `3` still loads                  |
 
 ### 4.2 Rule files
 
@@ -221,10 +223,11 @@ a rule `.ini` file.
 Constant: `sources/constants.py:PRESET_SCHEMA_VERSION`, with `MIN_PRESET_SCHEMA_VERSION` (3.0.0). Versions:
 `[preset] schema` of a preset file of `jccs init`.
 
-| Release | Version | Change                                                     |
-|---------|---------|------------------------------------------------------------|
-| 2.2.0   | `1`     | First version                                              |
-| 3.0.0   | `2`     | Qualified rule IDs and `[rulesets]`; schema `1` is refused |
+| Release | Version | Change                                                              |
+|---------|---------|---------------------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                                       |
+| 3.0.0   | `2`     | Qualified rule IDs and `[rulesets]`; schema `1` is refused          |
+| 3.5.0   | `3`     | `[suppressions]` (`PRESET_SECTION_SCHEMAS`); schema `2` still loads |
 
 ### 4.4 Result cache
 
@@ -243,10 +246,10 @@ per-file keys; `sources/analysis/project.py:DIGEST_VERSION`, the recipe of the d
 Constants: `sources/constants.py:SCHEMA_VERSION` (`meta.schema_version` of the history database) and
 `sources/constants.py:SNAPSHOT_SCHEMA_VERSION` (the snapshot files of the last full run of each project).
 
-| Release | Store | Snapshot | Change                                                                                  |
-|---------|-------|----------|-----------------------------------------------------------------------------------------|
-| 2.2.0   | `1`   | `1`      | First version: `history.sqlite`, `projects/`                                            |
-| 3.0.0   | `3`   | `2`      | New files `history-3.sqlite`, `projects-3/`; `runs.rulesets`; qualified IDs, `language` |
+| Release | Store | Snapshot | Change                                                                                   |
+|---------|-------|----------|------------------------------------------------------------------------------------------|
+| 2.2.0   | `1`   | `1`      | First version: `history.sqlite`, `projects/`                                             |
+| 3.0.0   | `3`   | `2`      | New files `history-3.sqlite`, `projects-3/`; `runs.rulesets`; qualified IDs, `language`  |
 | 3.5.0   | `4`   | `3`      | `runs.suppressed` (migration 3 to 4); suppressed diagnostics with `suppressed: "inline"` |
 
 The store went from `1` to `3`: no release has schema `2`, and no 2.x file is migrated (`devs/docs/sources/insights.md`
@@ -264,11 +267,11 @@ Constant: `sources/fixers/journal.py:MANIFEST_VERSION`. Versions: `.JCCS/fix-jou
 
 ### 4.7 Other files
 
-| Constant                                             | Versions                                | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 |
-|------------------------------------------------------|-----------------------------------------|-------|-------|-------|-------|
-| `sources/integrations/update/state.py:STATE_VERSION` | Update state file of the global folder  | `1`   | `1`   | `1`   | `1`   |
-| `sources/setup/hooks.py:HOOK_VERSION`                | `# jccs-hook: <n>` line of the git hook | -     | -     | `1`   | `1`   |
-| `sources/ui/state.py:STATE_SCHEMA`                   | `<global>/ui/state.json` of `jccs ui`   | -     | -     | `1`   | `1`   |
+| Constant                                             | Versions                                | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 | 3.1.0 | 3.2.0 | 3.3.0 | 3.4.0 | 3.5.0 | 3.6.0 |
+|------------------------------------------------------|-----------------------------------------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|
+| `sources/integrations/update/state.py:STATE_VERSION` | Update state file of the global folder  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| `sources/constants.py:HOOK_VERSION`                  | `# jccs-hook: <n>` line of the git hook | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| `sources/ui/state.py:STATE_SCHEMA`                   | `<global>/ui/state.json` of `jccs ui`   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 
 ## 5. Addon API
 
@@ -279,6 +282,7 @@ stability rule is in `devs/docs/jccs_api.md`.
 |---------|---------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | 3.0.0   | `1`     | First version                                                                                                                                                                                                                                           |
 | 3.4.0   | `1`     | Revision `1`: keyword parameter `unsafe` of `testing.run_fix`; `FixContext.root`, `FixContext.indent`, `FixContext.insert_line`, `fixers.IndentStyle`; `Fixer.proves_comments_only`, `proofs`, `proof`, `declared_proofs`, `fallback`, `fallback_proof` |
+| 3.5.0   | `1`     | Revision `2`: `NativeSuppression`, `NativeScope`, `NextLine`, `NativePosition`, `NativeExample`; `Language.native_suppressions`                                                                                                                         |
 
 ## 6. Invariants and limits
 

@@ -3,7 +3,7 @@
 Code:    sources/explain/, sources/subcommands/explain/, sources/outputs/ (`--explain` decoration)
 Plans:   02-cli-specification.md, 03-rule-system.md, 05-configuration-system.md, 08-output-and-reporting.md,
          18-addon-system.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-17
 Status:  partial
 Version: 2.2.0
 Prefix:  EXP-
@@ -36,17 +36,19 @@ jccs explain [-c <path>] [-r <dir>] [--json] [--examples | --no-examples] <ident
 jccs explain [-c <path>] [-r <dir>] [--json] --list
 ```
 
-| Flag             | Value     | Default     | Effect                                                                |
-|------------------|-----------|-------------|-----------------------------------------------------------------------|
-| `<identifier>`   | string    | -           | Epitech code, rule id, alias, check selector or internal `jccs/` code |
-| `--json`         | -         | off         | JSON on stdout (section 7)                                            |
-| `--examples`     | -         | off         | Every example of the rule, untruncated                                |
-| `--no-examples`  | -         | off         | No `Example` section                                                  |
-| `--list`         | -         | off         | Every known code with its title, one per line (section 8)             |
-| `-c`, `--config` | path      | discovery   | Configuration file whose values are shown as effective values         |
-| `-r`, `--root`   | directory | current dir | Start directory of the project discovery                              |
-| `--no-color`     | -         | off         | Inherited: no styling                                                 |
-| `-h`, `--help`   | -         | -           | Inherited: help                                                       |
+| Flag             | Value            | Default      | Effect                                                                        |
+|------------------|------------------|--------------|-------------------------------------------------------------------------------|
+| `<identifier>`   | string           | -            | Epitech code, rule id, alias, check selector or internal `jccs/` code         |
+| `--json`         | -                | off          | JSON on stdout (section 7)                                                    |
+| `--examples`     | -                | off          | Every example of the rule, untruncated                                        |
+| `--no-examples`  | -                | off          | No `Example` section                                                          |
+| `--list`         | -                | off          | Every known code with its title, one per line (section 8)                     |
+| `-c`, `--config` | path             | discovery    | Configuration file whose values are shown as effective values                 |
+| `-r`, `--root`   | directory        | current dir  | Start directory of the project discovery                                      |
+| `--ruleset`      | `[language=]set` | `[rulesets]` | Ruleset of a language for effective values and `--list`, repeatable (plan 22) |
+| `--no-addons`    | -                | off          | Inherited: load no addon                                                      |
+| `--no-color`     | -                | off          | Inherited: no styling                                                         |
+| `-h`, `--help`   | -                | -            | Inherited: help                                                               |
 
 - `explain` MUST NOT accept the other flags of the project selection set (`-e`, `--include`, `-R`, `--cache`,
   `--no-cache`, positional PATHs): they select files, and `explain` analyses none.
@@ -105,7 +107,7 @@ No match is a usage error (exit 2):
 
 ```text
 jccs: error: Unknown rule or code 'C-F44'.
-hint: Did you mean 'C-F4', 'C-F1' or 'C-F2'?
+hint: Did you mean 'C-F4' or 'C-O4' or 'C-L4'?
 ```
 
 - Candidates: every Epitech code and custom code, rule id, alias, check selector `<code>:<check>` and internal code.
@@ -124,21 +126,25 @@ Plan 18 §11.3 and plan 21 §8. `explain` loads the addons the project enables; 
 that installed addon when the project does not enable it (plan 18 §5.2), manifest and rule files only.
 
 - Package prefix (EXP-19): a `:` whose left part is `jccs` or the name of an installed addon is a package prefix, not
-  a check selector. `python:naming/class_name` is a rule id, `python:N801` a code of that addon,
-  `python:naming/class_name:pascal_case` a check selector of an addon rule. Addon names never collide with a rule
-  id, a category or a code, since they contain no `/` and are reserved against vanilla names (ADD-03). Any other
-  `<left>:<check>` keeps the meaning of section 3.1.
+  a check selector. `python:pep8/blank_lines/top_level` is a qualified rule ID (package, ruleset, category, name,
+  plan 22) and `python:pep8/blank_lines/top_level:before` a check selector of an addon rule. Addon names never
+  collide with a rule id, a category or a code, since they contain no `/` and are reserved against vanilla names
+  (ADD-03). Any other `<left>:<check>` keeps the meaning of section 3.1.
 - Addon error codes (EXP-20): `<addon>:<id>` that names an error class registered by `Addon.errors`
-  (`python:E0001`, plan 18 §9.1) is explained from the class docstring (`Why`) and its `advice` attribute (`Fix`),
-  with the title line, `Detection: error`, the exit code of the class, and `See` from `docs_url` of the manifest. An
-  error code is looked up before the rule codes of its addon; the registries forbid an error code equal to a rule
-  code of the same addon (REG-01).
-- Rule codes stay bare and unique among loaded rules (plan 21 §5.4), so `explain PY-N1` works without a prefix.
-- Several matches list vanilla rules first, then addon rules by package, then custom rules (section 3.3).
-- Suggestions take candidates from every loaded package, in qualified form (`Did you mean 'python:N801'?`).
-- `--list` groups lines by package (`jccs` first, then addons by name, then internal codes); `--list --json` gains
-  `package` and `language` per code, and `builtin` becomes `origin` (`builtin`, `addon:<name>`, `custom`) when an
-  addon is enabled (ADD-13: unchanged otherwise).
+  (`python:E0001`, plan 18 §9.1) is explained from the class docstring (title and `Why`) and its `advice` attribute
+  (`Fix`), with `Detection: internal` and `See` from the `issues` URL of the manifest, else its homepage
+  (`sources/explain/addon_errors.py:explain_addon_error`). It is looked up when no rule matches the identifier, for
+  an installed addon whether the project enables it or not, and never with `--no-addons`; the registries forbid an
+  error code equal to a rule code of the same addon (REG-01).
+- Rule codes stay bare and unique among loaded rules (plan 21 §5.4), so `explain PYPEP8-E302` works without a
+  prefix and `python:PYPEP8-E302` is an unknown identifier.
+- Several matches list built-in rules first, then the other rules (addon and custom) by rule ID
+  (`sources/explain/resolve.py:ordered`, section 3.3).
+- Suggestions take candidates from every loaded package: codes, qualified rule IDs, aliases and check selectors
+  (`sources/explain/resolve.py:explain_candidates`).
+- `--list` groups lines by language and ruleset, each group under a `<language>: <ruleset>, <title>` line, then the
+  internal codes (plan 22); `--list --json` gains `language`, `ruleset`, `ruleset_title` and `selected` per code,
+  and keeps `builtin`, which is `false` for addon rules.
 
 ## 4. Explanation model
 
@@ -168,6 +174,7 @@ rendered by `sources/explain/render.py`; nothing in the model depends on the out
 |                      | `examples`         | `tuple[ExampleExcerpt, ...]`         | `RuleDefinition.examples`, section 6.6                 |
 |                      | `selected_check`   | `str \| None`                        | check id of a check selector                           |
 |                      | `turn_off`         | `TurnOff \| None`                    | section 6.7; `None` for an internal code               |
+|                      | `suppressibility`  | `Suppressibility \| None`            | `sources/rules/suppressible.py`, plan 25 §9.3 (3.5.0)  |
 | `ArgumentValue`      | `name`             | `str`                                | `[argument:<name>]`                                    |
 |                      | `type`             | `str`                                | `ArgumentSpec` type name                               |
 |                      | `default`          | `str`                                | `sources/configs/project.py:default_text`              |
@@ -235,11 +242,11 @@ rendered by `sources/explain/render.py`; nothing in the model depends on the out
 
 ### 6.1 Full example
 
-`jccs explain c-f4` inside a project whose `.jccs.ini` sets `[rule:C-F4] max_lines = 25` and
+`jccs explain c-f4` inside a project whose `.JCCS/jccs.ini` sets `[rule:C-F4] max_lines = 25` and
 `[override:tests/] disable = functions`. The rationale shown is the one this plan proposes for C-F4.
 
 ```text
-C-F4  Number of lines  (functions/number_of_lines)
+C-F4  Number of lines  (jccs:epitech/functions/number_of_lines)
 Severity: major   Detection: automatic   Status: stable, enabled in this project
 
 Why
@@ -276,7 +283,7 @@ Example
      5   }
 
 Turn off
-  For the whole project, in .JCCS/.jccs.ini:
+  For the whole project, in .JCCS/jccs.ini:
     [rules]
     disable = C-F4
   For some files only:
@@ -284,7 +291,10 @@ Turn off
     disable = C-F4
   Already disabled by: [override:tests/] disable = functions
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/functions.md#c-f4-number-of-lines
+Suppressible: yes
+  // jccs: ignore[C-F4] -- <reason>
+
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 ### 6.2 Title and status lines
@@ -299,16 +309,17 @@ See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/refere
 
 ### 6.3 Sections
 
-| Section     | Content                                                                | Omitted when                        |
-|-------------|------------------------------------------------------------------------|-------------------------------------|
-| `Why`       | rationale, wrapped at min(terminal width, 100) with a 2-space indent   | never                               |
-| `Rule`      | summary, same wrapping                                                 | rationale fell back to the summary  |
-| `Arguments` | one line per argument not referenced by any check: name, value, origin | every argument is shown in `Checks` |
-| `Checks`    | one line per check (section 6.4)                                       | never (a rule has at least one)     |
-| `Fix`       | safe fix available or not (section 6.5)                                | never                               |
-| `Example`   | section 6.6                                                            | `--no-examples`, or no example      |
-| `Turn off`  | config snippets (section 6.7)                                          | internal codes (section 10)         |
-| `See`       | documentation link (one line, never wrapped)                           | `doc` is `None`                     |
+| Section        | Content                                                                | Omitted when                        |
+|----------------|------------------------------------------------------------------------|-------------------------------------|
+| `Why`          | rationale, wrapped at min(terminal width, 100) with a 2-space indent   | never                               |
+| `Rule`         | summary, same wrapping                                                 | rationale fell back to the summary  |
+| `Arguments`    | one line per argument not referenced by any check: name, value, origin | every argument is shown in `Checks` |
+| `Checks`       | one line per check (section 6.4)                                       | never (a rule has at least one)     |
+| `Fix`          | safe fix available or not (section 6.5)                                | never                               |
+| `Example`      | section 6.6                                                            | `--no-examples`, or no example      |
+| `Turn off`     | config snippets (section 6.7)                                          | internal codes (section 10)         |
+| `Suppressible` | `yes` and the inline directive, or `no (<source>)` (plan 25 §9.3)      | internal codes (section 10)         |
+| `See`          | documentation link (one line, never wrapped)                           | `doc` is `None`                     |
 
 ### 6.4 Checks
 
@@ -351,29 +362,29 @@ disables the rule (or the selected check), one per `[rule:<id>] enabled = false`
 
 ```json
 {
-  "schema_version": 1,
-  "jccs_version": "2.2.0",
+  "schema_version": 3,
+  "jccs_version": "3.6.0",
   "query": "c-f4",
   "matched_by": "epitech_code",
-  "project": {"root": "/home/user/project", "config": "/home/user/project/.JCCS/.jccs.ini", "valid": true},
+  "project": {"root": "/home/user/project", "config": "/home/user/project/.JCCS/jccs.ini", "valid": true},
   "explanations": [
     {
       "kind": "rule",
       "code": "C-F4",
-      "rule_id": "functions/number_of_lines",
+      "rule_id": "jccs:epitech/functions/number_of_lines",
       "title": "Number of lines",
       "severity": "major",
       "default_severity": "major",
       "detection": "automatic",
       "status": "stable",
       "builtin": true,
-      "source": "sources/rules/categories/functions/number_of_lines.ini",
+      "source": "sources/rules/sets/epitech/functions/number_of_lines.ini",
       "enabled": true,
       "rationale": "A short function does one thing and can be read without scrolling. ...",
       "rationale_origin": "rationale",
       "summary": "The body of a function is as short as possible and does not exceed 20 lines.",
       "advice": "Move steps of the body into helper functions.",
-      "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/functions.md#c-f4-number-of-lines",
+      "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines",
       "selected_check": null,
       "arguments": [
         {"name": "max_lines", "type": "int", "default": "20", "value": "25", "origin": "project",
@@ -389,6 +400,7 @@ disables the rule (or the selected check), one per `[rule:<id>] enabled = false`
            "marks": [{"line": 1, "column": 1, "check": "body_lines"}]}
         ]}
       ],
+      "suppressible": {"suppressible": true, "source": "rule", "directive": "// jccs: ignore[C-F4] -- <reason>"},
       "turn_off": {"project": "[rules]\ndisable = C-F4\n", "per_file": "[override:<glob>]\ndisable = C-F4\n",
                    "disabled_by": ["[override:tests/] disable = functions"]}
     }
@@ -396,23 +408,29 @@ disables the rule (or the selected check), one per `[rule:<id>] enabled = false`
 }
 ```
 
-- `matched_by`: `internal`, `check_selector`, `epitech_code`, `rule_id`, `alias`, `custom_code`.
+- `schema_version` is `sources/constants.py:EXPLAIN_SCHEMA_VERSION`: 1 in 2.2.0, 2 since 3.0.0 (qualified rule IDs,
+  rulesets and addons), 3 since 3.5.0 (`suppressible`, plan 25).
+- `matched_by`: `internal`, `check_selector`, `epitech_code`, `rule_code`, `rule_id`, `alias`, `custom_code`,
+  `addon_error` (`sources/enums.py:MatchKind`).
 - `project` is `null` outside a project; `valid` is `false` when the configuration was invalid (section 5).
 - JSON never truncates examples (`elided` is always `false`); `--no-examples` gives `"examples": []`.
 - Internal codes have `kind = "internal"`, `detection = "internal"`, `rule_id`, `severity`, `status`, `enabled`,
   `default_severity`, `source` set to `null`, empty `arguments`, `checks`, `examples`, and `turn_off` set to `null`.
-- TODO: the schema file `sources/outputs/json/explain.schema.json` is not written; `explain --json` output is not
-  validated against a schema yet.
+- The schema file `sources/outputs/json/explain.schema.json` is not written; `explain --json` output is not validated
+  against a schema (TODO in section 16).
 
 ## 8. List mode
 
 `jccs explain --list` prints every code, one per line, `<code><TAB><title>`, for scripts and shell completion:
 
 - Built-in rules first, by Epitech code in natural order (`C-G9` before `C-G10`), then built-in rules without an
-  Epitech code by rule id, then custom rules of the project by code, then internal codes.
+  Epitech code by rule id, then custom rules of the project by code, then internal codes. Since 3.0.0 the rules are
+  grouped by language and ruleset, each group under a `<language>: <ruleset>, <title>` line, and the internal codes
+  under `Internal codes` (section 3.5, plan 22).
 - Rules that share a code give one line per rule, with the rule id in a third column (`<code><TAB><title><TAB><id>`);
   other lines have two columns.
-- `--json` prints `{"schema_version": 1, "codes": [{"code", "title", "rule_id", "kind", "builtin"}]}`.
+- `--json` prints `{"schema_version": 3, "codes": [{"code", "title", "rule_id", "kind", "builtin", "language",
+  "ruleset", "ruleset_title", "selected"}]}` (schema 1 in 2.2.0, without the last four keys).
 - The completion scripts MAY call `jccs explain --list` for the positional of `explain`; the 2.2.0 scripts embed the
   built-in codes at generation time, like `rule` (`sources/cli/completion.py:builtin_rule_details`), and add the
   internal codes.
@@ -462,7 +480,8 @@ src/add.c:12:1: major [C-F4] the body of 'add' is 27 lines long (max 20)
   selector.
 - The indent is 4 spaces; the `why:` line is not wrapped (the lead is at most 100 characters, rule R2).
 - With `--group-by rule`, the lines are printed once under each rule header instead of under each diagnostic,
-  because every line of the block would repeat them. Not built: `--group-by` does not exist yet (plan 08).
+  because every line of the block would repeat them. Not built: `--group-by rule` (2.2.0) still prints them under
+  each diagnostic (`sources/outputs/terminal/renderer.py:_blocks`, EXP-11).
 - `--explain` also applies to `jccs watch` (plan 14 §4.2), with the same text lines.
 - SARIF and html already show the rationale whenever a rule has one (`sources/outputs/sarif/renderer.py` writes
   `help.text` and `helpUri`; `sources/outputs/html/renderer.py` adds a `Why` entry). They gain content as soon as the
@@ -486,18 +505,23 @@ src/add.c:12:1: major [C-F4] the body of 'add' is 27 lines long (max 20)
 that the table covers every such constant. The texts in `INTERNAL_CODES` are authoritative; the table below gives
 their intent.
 
-| Code                  | Title          | Rationale (lead)                                                          | Advice                                      |
-|-----------------------|----------------|---------------------------------------------------------------------------|---------------------------------------------|
-| `jccs/syntax-error`   | Syntax error   | JCCS could not parse part of the file, so rules that need it are skipped  | Fix the syntax; compile the file            |
-| `jccs/encoding`       | Encoding       | The file is not valid UTF-8, so its lines cannot be measured reliably     | Convert the file to UTF-8                   |
-| `jccs/file-skipped`   | File skipped   | The file is larger than `max_file_size` and was listed but not loaded     | Raise `max_file_size` or exclude it         |
-| `jccs/fix-rejected`   | Fix rejected   | A safe fix failed its verification and was not written                    | Fix the line by hand; report the case       |
-| `jccs/internal-error` | Internal error | A rule crashed on this file; its findings for the file are missing        | Report it with `jccs info --build`          |
-| `jccs/analysis-error` | Analysis error | A language frontend crashed on this file; its checks were skipped (3.0.0) | Report it to the addon named in the message |
+| Code                       | Title               | Rationale (lead)                                                           | Advice                                         |
+|----------------------------|---------------------|----------------------------------------------------------------------------|------------------------------------------------|
+| `jccs/syntax-error`        | Syntax error        | JCCS could not parse part of the file, so rules that need it are skipped   | Fix the syntax; compile the file               |
+| `jccs/encoding`            | Encoding            | The file is not valid UTF-8, so its lines cannot be measured reliably      | Convert the file to UTF-8                      |
+| `jccs/file-skipped`        | File skipped        | The file is larger than `max_file_size` and was listed but not loaded      | Raise `max_file_size` or exclude it            |
+| `jccs/fix-rejected`        | Fix rejected        | A safe fix failed its verification and was not written                     | Fix the line by hand; report the case          |
+| `jccs/internal-error`      | Internal error      | A rule crashed on this file; its findings for the file are missing         | Report it with `jccs info --build`             |
+| `jccs/analysis-error`      | Analysis error      | A language frontend crashed on this file; its checks were skipped (3.0.0)  | Report it to the addon named in the message    |
+| `jccs/timeout`             | Time budget reached | The run reached the `--timeout` budget before it checked this file (3.6.0) | Raise `--timeout` or check fewer files         |
+| `jccs/invalid-suppression` | Invalid suppression | An inline `jccs` directive cannot apply, so it suppresses nothing (3.5.0)  | Correct the directive                          |
+| `jccs/unused-suppression`  | Unused suppression  | A directive selector matched no finding of its active rule (3.5.0)         | Remove or move the directive                   |
+| `jccs/ignored-suppression` | Ignored suppression | A suppression comment is recognised but not honoured (3.5.0)               | Fix the finding, or write an allowed directive |
 
-In 3.0.0, `jccs/internal-error` and `jccs/analysis-error` raised by addon code name the addon and its version, and
-their advice points to the `issues` URL of its manifest instead of the JCCS issue tracker
-(`sources/explain/internal.py` learns the addon variant, plan 18 §9.3).
+Since 3.0.0, the message of a `jccs/internal-error` or `jccs/analysis-error` raised by addon code names the addon
+and its version and ends with `report it at <issues URL of its manifest>` (`sources/engine/runner.py:_internal_error`,
+`_analysis_error`, plan 18 §9.3); the advice of `INTERNAL_CODES` sends the report to the addon the message names,
+else to JCCS.
 
 Internal explanations print the title line, the status line with `Detection: internal`, `Why`, `Fix` (the advice)
 and `See` (the troubleshooting page `docs/troubleshooting.md` at the version tag). They have no `Checks`, `Example`
@@ -538,8 +562,10 @@ The JarTest group `RULES` gains `tests/JT/RULES/JT_RULES_JCCS_Rationales.py`:
 | `JT_rationale_has_no_digit_limit`       | R6: no digit sequence equal to a default argument value, in either text     |
 | `JT_internal_codes_are_explained`       | `INTERNAL_CODES` covers every `jccs/` `*_CODE` of constants.py              |
 
-The 42 built-in rules (every rule file of `sources/rules/categories/`) are schema 3 and set `rationale` and `advice`
-since 2026-12-07; the batch was reviewed with the `jccs explain <code>` output of each rule.
+The 42 built-in rules of 2.2.0 set `rationale` and `advice` since 2026-12-07; the batch was reviewed with the
+`jccs explain <code>` output of each rule. Since 3.0.0 the built-in rule files live in `sources/rules/sets/<set>/`;
+every rule of every built-in set sets both keys and is at the current rule schema
+(`sources/constants.py:RULE_SCHEMA_VERSION`), which `JT_every_builtin_rule_has_a_rationale` checks.
 
 ## 12. Module layout
 
@@ -550,6 +576,7 @@ since 2026-12-07; the batch was reviewed with the `jccs explain <code>` output o
 | `sources/explain/resolve.py`               | `resolve_identifier`, `Resolution(matched_by, rules, check, internal)` |
 | `sources/explain/build.py`                 | `build_explanations`, `short_explanations`, example truncation         |
 | `sources/explain/internal.py`              | `INTERNAL_CODES`                                                       |
+| `sources/explain/addon_errors.py`          | `explain_addon_error`: error codes defined by an addon (EXP-20)        |
 | `sources/explain/links.py`                 | `reference_link`, headings, anchors (shared with `generate_docs.py`)   |
 | `sources/explain/render.py`                | `render_text`, `render_json`, `render_list`                            |
 | `sources/subcommands/explain/command.py`   | flag specification                                                     |
@@ -610,17 +637,20 @@ errors: it has no effect where nothing is shown.
 | `EXP-12` | `--explain` SARIF/html | Additions only with the flag; SARIF and html without the flag stay as before                                | implemented            |
 | `EXP-13` | Rationale rules        | R1 to R6 and the advice rules, enforced by `JT_RULES_JCCS_Rationales`; all built-in rules                   | implemented            |
 | `EXP-14` | Language               | English only in 2.2.0                                                                                       | implemented            |
-| `EXP-15` | Rule file keys         | Reuse the existing `[rule] rationale` and `[rule] docs_url`; no new key, no `[docs]` section                | superseded by `EXP-16` |
-| `EXP-16` | Manual fix advice      | New `[rule] advice` key, rule schema 3 (loader reads 2 and 3); `Fix` prints safe-fix line then advice       | implemented            |
+| `EXP-15` | Rule file keys         | Reuse the existing `[rule] rationale` and `[rule] docs_url`; no new key, no `[docs]` section                | superseded (EXP-16)    |
+| `EXP-16` | Manual fix advice      | New `[rule] advice` key, rule schema 3 (loader still reads 2); `Fix` prints safe-fix line then advice       | implemented            |
 | `EXP-17` | Text styling           | `explain/render.py` uses `outputs/terminal/style.py:Style`, the only styling adapter                        | implemented            |
 | `EXP-18` | `[jccs] explain` scope | Project config only in 2.2.0; global layer with the other display keys (plan 05, CFG-15)                    | implemented            |
-| `EXP-19` | Qualified identifiers  | `<package>:` prefix for addon rule ids, codes and check selectors; resolution across packages (section 3.5) | accepted               |
-| `EXP-20` | Addon error codes      | `<addon>:<id>` explained from the error class docstring and `advice` (ADD-10)                               | accepted               |
-| `EXP-21` | Addon documentation    | Rule `docs_url`, else the manifest template, else none; internal errors of addons link the `issues` URL     | accepted               |
+| `EXP-19` | Qualified identifiers  | `<package>:` prefix for addon rule ids and check selectors; resolution across packages (section 3.5)        | partial                |
+| `EXP-20` | Addon error codes      | `<addon>:<id>` explained from the error class docstring and `advice` (ADD-10)                               | implemented            |
+| `EXP-21` | Addon documentation    | Rule `docs_url`, else the manifest template, else none; internal errors of addons link the `issues` URL     | implemented            |
 
 ## 16. Invariants and limits
 
-INVARIANT: `explain` never writes a file nor creates a directory (`JT_APPLICATION_JCCS_Explain`, temp project).
+INVARIANT: `explain` writes no file and creates no directory, apart from the rename below
+           (`JT_APPLICATION_JCCS_Explain`, temp project).
+LIMIT:     like every command, `explain` renames a `.JCCS/.jccs.ini` to `.JCCS/jccs.ini` before it reads it (3.2.0,
+           `sources/configs/legacy.py`); it writes nothing else.
 INVARIANT: `--explain` never changes the exit code, the counts or the order of diagnostics (display pipeline, plan 08).
 INVARIANT: without `--explain`, SARIF has no `help.markdown` and html no "Why this matters" panel
            (`JT_APPLICATION_JCCS_Explain:JT_check_explain_sarif_html`).
@@ -635,7 +665,9 @@ LIMIT:     the versioned documentation link of a git checkout points to the tag 
            for an unreleased commit.
 LIMIT:     `[jccs] explain` is read from the project config only (EXP-18).
 TODO:      `sources/outputs/json/explain.schema.json` and its validation test (section 7).
-TODO:      one block of `why:` and `see:` lines per rule with `--group-by rule`, once `--group-by` exists (EXP-11).
+TODO:      one block of `why:` and `see:` lines per rule with `--group-by rule`, not one per diagnostic (EXP-11).
+TODO:      `explain <addon>:<rule>` loads an installed addon the project does not enable; today only its error
+           codes resolve, its rules are unknown identifiers (EXP-19, section 3.5).
 
 ## 17. Open questions
 

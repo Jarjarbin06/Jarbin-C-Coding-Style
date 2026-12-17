@@ -33,7 +33,7 @@ jccs check
 [x] --report [<format>:]<path> - Write an extra report artifact (text/json/junit/sarif/github/html), repeatable
 [x] --ci - Bundle: no-color, non-interactive, deterministic exit codes (github format, job summary and outputs under GitHub Actions)
 [x] --fail-on <info|minor|major|fatal> - Only return non-zero exit for violations at/above this level
-[x] --min-severity <info|minor|major|fatal> - Hide diagnostics below this level from the output and the reports (default minor; counted findings stay shown) (2.1.0)
+[x] --min-severity <info|minor|major|fatal> - Hide diagnostics below this level from the output and the reports, counted ones too; the verdict, the exit code and the counts do not change (default minor) (2.1.0; hides counted findings since 3.3.0)
 [x] --max-errors <n> - Allow up to N errors before failing (progressive adoption)
 [x] --changed-only <git-ref|:staged> - Scan only files changed vs a git ref, or the staged files (fast PR checks, hooks)
 [ ] --baseline <path> - Ignore known findings listed in a baseline file (refused: needs baselines (plan 06))
@@ -133,6 +133,7 @@ jccs watch
 [x] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
 [x] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
 [x] --ruleset <[language=]set> - Ruleset of a language for every run, repeatable (3.0.0)
+[x] -p, --parallel <n|auto> - Worker processes that check the files of each run (default auto; 1 runs in one process) (3.3.0)
 [x] --show-suppressed - List the suppressed findings of each run, with their directive (3.5.0)
 [x] --no-suppressions - Every run honours no inline suppression directive; the runs are not recorded in the history (3.5.0)
 
@@ -148,7 +149,7 @@ jccs explain
 
 jccs stats
 [x] -r, --root <path> - Project whose last recorded full check is shown (2.2.0)
-[x] --by <rule|file|category|ruleset|directory|severity> - Show only this section, repeatable (2.2.0; ruleset since 3.0.0)
+[x] --by <rule|file|category|ruleset|language|directory|severity> - Show only this section, repeatable (2.2.0; ruleset and language since 3.0.0)
 [x] --top <n> - Rows per section, default 10 (2.2.0)
 [x] --all-rows - Also list the rules, files, categories and folders without failing findings (2.2.0)
 [x] --graph - Draw each section as horizontal bars (failing findings, then the others) instead of a table (2.2.0)
@@ -171,7 +172,8 @@ jccs history
 [x] --limit <n> - Number of runs shown, default 20, 0 for all (2.2.0)
 [x] --since <date|duration> - Runs since a date (2026-11-01) or a duration (7d) (2.2.0)
 [x] --all-scopes - Include partial runs (2.2.0)
-[x] --graph [counted|score|severity] - Draw a terminal chart of the runs (2.2.0)
+[x] --graph - Draw a terminal chart of the runs instead of the table (2.2.0)
+[x] --metric <counted|score|severity> - Value drawn by --graph, default counted (2.2.0)
 [x] --projects - List every recorded project (2.2.0)
 [x] --forget - Remove the history of the current project (2.2.0)
 [x] --all - With --forget, remove the history of every project (2.2.0)
@@ -180,7 +182,7 @@ jccs history
 
 jccs doctor
 [x] -r, --root <path> - Directory where the project discovery starts (2.2.0)
-[x] --only <install|shell|project|global|integrations|addons> - Run only this group of checks, repeatable (2.2.0; addons 3.0.0)
+[x] --only <install|environment|shell|project|global|integrations|addons> - Run only this group of checks, repeatable (2.2.0; addons 3.0.0; environment 3.6.0)
 [x] --offline - Skip the update check, the only check that uses the network (2.2.0)
 [x] --json - Emit the checks as JSON (2.2.0)
 [x] --fix - Apply the safe local repairs after a confirmation, ask about each repair that runs an installer, then check again (2.2.0; asks first 3.6.0)
@@ -189,9 +191,9 @@ jccs doctor
 
 jccs init
 [x] -r, --root <path> - Directory to initialise (2.2.0)
-[x] --preset <preset> - Preset of .jccs.ini: a built-in (jccs:<preset>), global or addon (<addon>:<preset>, which enables the addon) preset name, a preset file path, or none; default epitech (2.2.0; addon presets 3.0.0)
+[x] --preset <preset> - Preset of jccs.ini: a built-in (jccs:<preset>), global or addon (<addon>:<preset>, which enables the addon) preset name, a preset file path, or none; default epitech (2.2.0; addon presets 3.0.0)
 [x] --list-presets - List the available presets and where they come from, then exit (2.2.0)
-[x] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
+[x] --force - Overwrite an existing jccs.ini or pre-commit hook, after a backup (2.2.0)
 [x] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
 [x] --install-completion - Install the completion script of the current shell (--completion before 3.0.0)
 [x] --install-prompt - Print the shell prompt snippet instructions (--prompt before 3.0.0)

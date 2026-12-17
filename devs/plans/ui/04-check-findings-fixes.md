@@ -1,13 +1,13 @@
 # 04: Check, findings and fixes
 
-Code:    sources/ui/run_settings.py, sources/ui/screens/run_panel.py, sources/ui/screens/overview.py,
-         sources/ui/screens/findings.py, sources/ui/screens/file.py, sources/ui/screens/fixes.py,
-         sources/ui/modals/export.py, sources/fixers/session.py
+Code:    sources/ui/run_settings.py, sources/ui/overlays/run_panel.py, sources/ui/tabs/overview/,
+         sources/ui/tabs/findings/ (File screen: file_view.py, export dialog: export.py), sources/ui/tabs/fixes/,
+         sources/ui/backend/check.py, sources/ui/backend/fixes.py, sources/fixers/session.py
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 03-visual-design.md,
          05-live-mode.md, 02-cli-specification.md, 05-configuration-system.md, 07-automatic-fixing.md,
          08-output-and-reporting.md
-Checked: 2026-12-10
-Status:  accepted
+Checked: 2026-12-17
+Status:  implemented
 Version: 2.2.0
 Prefix:  UIK-
 
@@ -193,8 +193,8 @@ key (UIK-06):
 
 ### 2.9 Validation and refused combinations
 
-The panel never builds a command line that `check` refuses (UIK-07, `JT_UI_JCCS_RunPanel`). Each conflict rule of
-plan 02 sections 4.4 and 4.5 is enforced by the controls:
+The panel never builds a command line that `check` refuses (UIK-07, `JT_UI_JCCS_Check:JT_run_settings_never_refused`).
+Each conflict rule of plan 02 sections 4.4 and 4.5 is enforced by the controls:
 
 | Rule         | Control behaviour                                                                                                    |
 |--------------|----------------------------------------------------------------------------------------------------------------------|
@@ -221,7 +221,7 @@ valid value stays in effect), and disables `Run`.
 ## 3. Run panel
 
 `R` (or the palette entry `Run with options...`) opens the run panel: right drawer of 60 columns (UIN-10),
-full height of the content; at 80 columns it takes the whole width. Focus goes to the first field of the first
+full height of the content; below 100 columns it takes the whole width. Focus goes to the first field of the first
 section that differs, else to `Scope`. `Escape` or `R` closes it; focus returns to the opener (UIN-04).
 
 Sections are collapsible: `Scope` and `Outcome` are open by default, every other section opens when it differs from
@@ -385,7 +385,7 @@ exports` (toggle, `config: <value>`), `Summary only` (toggle).
 | Trace                       | `Off`, `Verbose`, `Super verbose`            | Trace lines in the job log (Jobs panel), the text `check -V` writes on stderr                                                                                                           |
 | Configuration file          | read-only path                               | `Change...` opens Project > Configuration (plan 08)                                                                                                                                     |
 | Baseline                    | disabled                                     | `Not available yet: baselines need plan 06 (CLI-17)`                                                                                                                                    |
-| Parallel workers            | disabled                                     | `Not available yet: JCCS runs in one process (plan 09)`                                                                                                                                 |
+| Parallel workers            | `auto` or an integer >= 1                    | `-p`, `--parallel` (3.3.0), only when set; never makes the report stale (the worker count never changes the result)                                                                     |
 | Timeout                     | absent                                       | Console-only since 3.6.0: a time budget of CI runs; a run of the UI is cancelled instead                                                                                                |
 
 The trace lines are built from the report by the functions `run_check` uses (`describe_cache`, the timing laps, the
@@ -617,7 +617,8 @@ At 80x24, grouped by rule with `top 2` and `new` on:
 
 | Filter       | Control                                                   | Key       | Kind          |
 |--------------|-----------------------------------------------------------|-----------|---------------|
-| Severity     | Toggles `F`, `M`, `m`, `i` (fatal, major, minor, info)    | `F M m i` | view          |
+| Severity     | Toggles `F`, `M`, `W`, `i` (fatal, major, minor, info)    | `F M W i` | view          |
+| Suppressed   | Toggle `suppressed <n>`, hidden while the report has none | `u`       | view          |
 | Review       | Toggle `review`                                           | `v`       | view          |
 | Min severity | Select `min: <level>`                                     | `<`, `>`  | display (2.1) |
 | Rule         | Field, completion from the catalog, comma-separated codes | -         | view          |
@@ -647,8 +648,8 @@ The minimum severity is the `--min-severity` of the command line, applied live (
   fail-on)`); internal `jccs/*` diagnostics are never hidden.
 - The UI default is `info`, so every diagnostic is shown on first open, as plan 17 intended; the equivalent command
   line carries `--min-severity info`.
-- The severity toggles `F M m i` stay as view filters on top of it (UIK-12): `min` decides what the report shows and
-  exports, the toggles what the table lists.
+- The severity toggles `F M W i` stay as view filters on top of it (UIK-12): `min` decides what the report shows and
+  exports, the toggles what the table lists. The minor toggle is `W` because `m` marks rows (UIK-17).
 
 ### 5.4 Since last run
 
@@ -736,7 +737,8 @@ nothing and the footer says `No safe fix for C-F4`.
 | Key           | Action                            | Key      | Action                               |
 |---------------|-----------------------------------|----------|--------------------------------------|
 | `Enter`       | File screen at the row            | `e`      | Explain the selected code            |
-| `F M m i`     | Severity toggles                  | `v`      | Review toggle                        |
+| `F M W i`     | Severity toggles                  | `v`      | Review toggle                        |
+| `u`           | Suppressed toggle (3.5.0)         |          |                                      |
 | `<`, `>`      | Lower, raise the minimum severity | `n`      | Since-last toggle                    |
 | `b`           | Cycle group mode                  | `t`      | Top N                                |
 | `Space`       | Fold a group header               | `z`, `Z` | Fold, unfold every group             |
@@ -793,7 +795,8 @@ row or header opens its context menu; hover a code cell shows the rule title and
   shows the equivalent command line (`jccs check --no-history <run settings> --report ...`), which gives the same
   files for the same tree, except time fields. `Rows shown` and `Marked rows` render a report restricted to those
   diagnostics with the same renderer; they have no command-line equivalent and the dialog says so.
-- `Copy to clipboard` (one text, json or github target, at most 1 MB, OSC 52) copies instead of writing.
+- `Copy to clipboard` (one text, json or github target, at most 1 MB; native clipboard tool, then OSC 52) copies
+  instead of writing.
 - With a stale report (section 8) the dialog shows `The report predates <reason>. F5 runs the check first.` and a
   `Run and export` button that runs the check, then exports.
 - Result: toast `Report written: jccs.sarif (sarif, 14 findings)` with the action `Copy path`; with several targets
@@ -1225,22 +1228,22 @@ opens the File screen at the fix; `b` rebuilds a stale session. Mouse: click a m
 
 ## 9. Jobs, locks and reloads
 
-| Action                                    | Kind           | Group                       | Equivalent command line                                                                                    | Reload after (UIJ-05)                     |
-|-------------------------------------------|----------------|-----------------------------|------------------------------------------------------------------------------------------------------------|-------------------------------------------|
-| Run (`r`, `F5`, `Run`)                    | `check`        | `analysis`                  | `jccs check <run settings>`                                                                                | report, Overview, Findings, File, session |
-| Ref check and changed-file count          | `read`         | `free`                      | `git rev-parse`, `git diff --name-only` (not jccs)                                                         | panel fields                              |
-| Files preview (include, exclude)          | `read`         | `free`                      | -                                                                                                          | panel line                                |
-| Export                                    | `export`       | `free`                      | `jccs check ... --report FORMAT:PATH` (Report rows)                                                        | nothing                                   |
-| Session build, recompute, diff views      | `fix`          | `free`, shared `write_lock` | `jccs check --fix --diff <run settings>` (`D`)                                                             | session                                   |
-| Apply (session, File, Findings, Overview) | `fix`          | `write`                     | `jccs check --fix [--no-backup] <run settings>` when every fix is accepted, else `jccs check --fix -i ...` | check, then session, journals             |
-| Journal list and file states              | `read`         | `free`                      | -                                                                                                          | journals pane                             |
-| Rollback                                  | `rollback`     | `write`                     | `jccs check --rollback <id>`                                                                               | check, journals                           |
-| Write to configuration, disable for files | `config-write` | `write`                     | `jccs rule --set ...` for overrides; none for `[jccs]` keys                                                | configuration, catalog, check             |
-| Open in editor                            | -              | -                           | -                                                                                                          | check when not live                       |
+| Action                                    | Kind           | Group                        | Equivalent command line                                                                                    | Reload after (UIJ-05)                     |
+|-------------------------------------------|----------------|------------------------------|------------------------------------------------------------------------------------------------------------|-------------------------------------------|
+| Run (`r`, `F5`, `Run`)                    | `check`        | `analysis`                   | `jccs check <run settings>`                                                                                | report, Overview, Findings, File, session |
+| Ref check and changed-file count          | `read`         | `free`                       | `git rev-parse`, `git diff --name-only` (not jccs)                                                         | panel fields                              |
+| Files preview (include, exclude)          | `read`         | `free`                       | -                                                                                                          | panel line                                |
+| Export                                    | `export`       | `free`                       | `jccs check ... --report FORMAT:PATH` (Report rows)                                                        | nothing                                   |
+| Session build, recompute, diff views      | `fix`          | `analysis`, shared file lock | `jccs check --fix --diff <run settings>` (`D`)                                                             | session                                   |
+| Apply (session, File, Findings, Overview) | `fix`          | `write`                      | `jccs check --fix [--no-backup] <run settings>` when every fix is accepted, else `jccs check --fix -i ...` | check, then session, journals             |
+| Journal list and file states              | `read`         | `free`                       | -                                                                                                          | journals pane                             |
+| Rollback                                  | `rollback`     | `write`                      | `jccs check --rollback <id>`                                                                               | check, journals                           |
+| Write to configuration, disable for files | `config-write` | `write`                      | `jccs rule --set ...` for overrides; none for `[jccs]` keys                                                | configuration, catalog, check             |
+| Open in editor                            | -              | -                            | -                                                                                                          | check when not live                       |
 
-- Session builds and diff views write nothing: they run in the free group and take `write_lock` shared, like a check,
-  so they never read a file a write job is writing (UIK-24, refines the `fix` row of plan 02 section 3, which puts
-  every `fix` job in the write group).
+- Session builds and diff views write nothing: they run in the `analysis` group and share the file lock, like a
+  check, so they never read a file a write job is writing (UIK-24, refines the `fix` row of plan 02 section 3, which
+  puts every `fix` job in the write group).
 - A run cancels the previous run (UI-05); a run started while a write job holds the lock waits for it.
 - Apply, rollback and config writes queue behind each other and are never cancelled once started (UIJ-08).
 
@@ -1293,57 +1296,59 @@ Every row of `00-coverage.md` section 4.2 owned by this plan, and its control:
 
 ## 12. Decisions
 
-| ID       | Topic              | Decision                                                                                                                                                                                         | Status   |
-|----------|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| `UIK-01` | Run settings       | `RunSettings` holds every run option; analysis fields mark the report stale, display fields apply at once                                                                                        | accepted |
-| `UIK-02` | Equivalent command | Every run, export and fix shows the `jccs check` line that gives the same verdict and files                                                                                                      | accepted |
-| `UIK-03` | Persistence        | Run settings persist per project in `state.json`; `record_history` is never restored; restoring warns                                                                                            | accepted |
-| `UIK-04` | Run presets        | Named per project in `state.json`, four built-in; unrelated to `init` presets, never written to the project                                                                                      | accepted |
-| `UIK-05` | Differences        | Source shown per field; a value equal to the configuration is stored as `None`                                                                                                                   | accepted |
-| `UIK-06` | Write to config    | Only fields with a project key, chosen by the user, through a diff preview and `edit_config_file`                                                                                                | accepted |
-| `UIK-07` | Conflicts          | The controls prevent every K-rule refusal; invalid settings block runs                                                                                                                           | accepted |
-| `UIK-08` | Run panel          | Right drawer with Scope, Files, Rules, Overrides, Outcome, Display, Advanced; supersedes UI-03 for runs (the `ui` flags are unchanged) and the "no targets, no only" rule of plan 17 section 3.3 | accepted |
-| `UIK-09` | History            | UI runs are not recorded unless `Record in history` is checked for the run (refines UI-06)                                                                                                       | accepted |
-| `UIK-10` | Run log            | No run log by default; opt-in writes the `check` log; supersedes "the only log the UI writes" of plan 17 section 10 for opted-in runs                                                            | accepted |
-| `UIK-11` | Minimum severity   | Live display filter with `hide_below` semantics, UI default `info`; supersedes plan 17 section 5.3 on `--min-severity`                                                                           | accepted |
-| `UIK-12` | Severity toggles   | `F M m i` stay view filters on top of the minimum severity                                                                                                                                       | accepted |
-| `UIK-13` | Since last         | Reference = last recorded full run, read before each run; `New` column whenever a reference exists                                                                                               | accepted |
-| `UIK-14` | Group by           | Table default `flat`; grouped table with folding, review items last; top only in group modes                                                                                                     | accepted |
-| `UIK-15` | Export             | Dialog with several targets, every format and its options; key `X` (`x` is clear filters, plan 01 section 3.2); rows Report, shown or marked                                                     | accepted |
-| `UIK-16` | Summary view       | `=` shows the `--summary-only` content as sortable tables                                                                                                                                        | accepted |
-| `UIK-17` | Multi-select       | Marks with `m`; fix, copy, export, explain, filter, check, disable for files                                                                                                                     | accepted |
-| `UIK-18` | Overview fix all   | `f` keeps the plan 17 confirmation and adds `Review first`                                                                                                                                       | accepted |
-| `UIK-19` | File screen        | Gutter severity, safe fix, new; stat every second for changes; editor run without a shell                                                                                                        | accepted |
-| `UIK-20` | Fix session        | `FixSession` (FIX-11) with pending, accepted, skipped, rejected; later passes appended; decisions revisable; pending is not written                                                              | accepted |
-| `UIK-21` | Fix keys           | `y n a A z Z u`, `Ctrl+S` applies; `q` and `N` keep their shell meaning                                                                                                                          | accepted |
-| `UIK-22` | Journal toggle     | `Keep a journal` is on at each start, never persisted; turning it off asks                                                                                                                       | accepted |
-| `UIK-23` | Stale session      | Rebuilt silently without decisions, banner with `b` otherwise; apply rebuilds changed files first                                                                                                | accepted |
-| `UIK-24` | Fix previews       | Session builds and diffs are `fix` jobs in the free group with a shared lock; only apply is a write (refines UIJ-08)                                                                             | accepted |
-| `UIK-25` | Rollback           | Per-file states before rollback; key `u`; supersedes the `R` key of plan 17 section 5.7                                                                                                          | accepted |
-| `UIK-26` | Disable for files  | Writes `[override:<path>]` through a diff preview; answers plan 17 open question 3                                                                                                               | accepted |
-| `UIK-27` | Errors             | A failed run keeps the previous report, stale, with a banner; no modal opens by itself                                                                                                           | accepted |
-| `UIK-28` | Outcome preview    | Fail on, strict and max errors are previewed on the current report with `describe_outcome`                                                                                                       | accepted |
+| ID       | Topic              | Decision                                                                                                                                                                                         | Status      |
+|----------|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `UIK-01` | Run settings       | `RunSettings` holds every run option; analysis fields mark the report stale, display fields apply at once                                                                                        | implemented |
+| `UIK-02` | Equivalent command | Every run, export and fix shows the `jccs check` line that gives the same verdict and files                                                                                                      | implemented |
+| `UIK-03` | Persistence        | Run settings persist per project in `state.json`; `record_history` is never restored; restoring warns                                                                                            | implemented |
+| `UIK-04` | Run presets        | Named per project in `state.json`, four built-in; unrelated to `init` presets, never written to the project                                                                                      | implemented |
+| `UIK-05` | Differences        | Source shown per field; a value equal to the configuration is stored as `None`                                                                                                                   | implemented |
+| `UIK-06` | Write to config    | Only fields with a project key, chosen by the user, through a diff preview and `edit_config_file`                                                                                                | implemented |
+| `UIK-07` | Conflicts          | The controls prevent every K-rule refusal; invalid settings block runs                                                                                                                           | implemented |
+| `UIK-08` | Run panel          | Right drawer with Scope, Files, Rules, Overrides, Outcome, Display, Advanced; supersedes UI-03 for runs (the `ui` flags are unchanged) and the "no targets, no only" rule of plan 17 section 3.3 | implemented |
+| `UIK-09` | History            | UI runs are not recorded unless `Record in history` is checked for the run (refines UI-06)                                                                                                       | implemented |
+| `UIK-10` | Run log            | No run log by default; opt-in writes the `check` log; supersedes "the only log the UI writes" of plan 17 section 10 for opted-in runs                                                            | implemented |
+| `UIK-11` | Minimum severity   | Live display filter with `hide_below` semantics, UI default `info`; supersedes plan 17 section 5.3 on `--min-severity`                                                                           | implemented |
+| `UIK-12` | Severity toggles   | `F M W i` stay view filters on top of the minimum severity                                                                                                                                       | implemented |
+| `UIK-13` | Since last         | Reference = last recorded full run, read before each run; `New` column whenever a reference exists                                                                                               | implemented |
+| `UIK-14` | Group by           | Table default `flat`; grouped table with folding, review items last; top only in group modes                                                                                                     | implemented |
+| `UIK-15` | Export             | Dialog with several targets, every format and its options; key `X` (`x` is clear filters, plan 01 section 3.2); rows Report, shown or marked                                                     | implemented |
+| `UIK-16` | Summary view       | `=` shows the `--summary-only` content as sortable tables                                                                                                                                        | implemented |
+| `UIK-17` | Multi-select       | Marks with `m`; fix, copy, export, explain, filter, check, disable for files                                                                                                                     | implemented |
+| `UIK-18` | Overview fix all   | `f` keeps the plan 17 confirmation and adds `Review first`                                                                                                                                       | implemented |
+| `UIK-19` | File screen        | Gutter severity, safe fix, new; stat every second for changes; editor run without a shell                                                                                                        | implemented |
+| `UIK-20` | Fix session        | `FixSession` (FIX-11) with pending, accepted, skipped, rejected; later passes appended; decisions revisable; pending is not written                                                              | implemented |
+| `UIK-21` | Fix keys           | `y n a A z Z u`, `Ctrl+S` applies; `q` and `N` keep their shell meaning                                                                                                                          | implemented |
+| `UIK-22` | Journal toggle     | `Keep a journal` is on at each start, never persisted; turning it off asks                                                                                                                       | implemented |
+| `UIK-23` | Stale session      | Rebuilt silently without decisions, banner with `b` otherwise; apply rebuilds changed files first                                                                                                | implemented |
+| `UIK-24` | Fix previews       | Session builds and diffs are `fix` jobs in the `analysis` group with a shared lock; only apply is a write (refines UIJ-08)                                                                       | implemented |
+| `UIK-25` | Rollback           | Per-file states before rollback; key `u`; supersedes the `R` key of plan 17 section 5.7                                                                                                          | implemented |
+| `UIK-26` | Disable for files  | Writes `[override:<path>]` through a diff preview; answers plan 17 open question 3                                                                                                               | implemented |
+| `UIK-27` | Errors             | A failed run keeps the previous report, stale, with a banner; no modal opens by itself                                                                                                           | implemented |
+| `UIK-28` | Outcome preview    | Fail on, strict and max errors are previewed on the current report with `describe_outcome`                                                                                                       | implemented |
 
 ## 13. Invariants and limits
 
 INVARIANT: the equivalent command line of a run gives the same verdict, counted findings and written files as the UI
            run (`JT_UI_JCCS_Parity`).
-INVARIANT: the run panel never produces a combination that `check` refuses (`JT_UI_JCCS_RunPanel`).
+INVARIANT: the run panel never produces a combination that `check` refuses
+           (`JT_UI_JCCS_Check:JT_run_settings_never_refused`, `JT_run_panel_invalid_blocks_run`).
 INVARIANT: display settings never change the verdict; the report in memory keeps every diagnostic.
 INVARIANT: no fix is written without `Apply` (or a fix action) and its confirmation; every write goes through the fix
            session, the writer and the journal unless `Keep a journal` is off (`JT_UI_JCCS_Writes`).
 INVARIANT: accepting every fix of a session writes the same files as `jccs check --fix` (`JT_UI_JCCS_Parity`).
-INVARIANT: an export in `Report` mode equals the `--report` file of its command line, time fields aside.
+INVARIANT: an export in `Report` mode equals the `--report` file of its command line, time fields aside
+           (`JT_UI_JCCS_Findings:JT_export_report_equals_cli`).
+INVARIANT: `RunSettings.to_argv` parses back to the same options
+           (`JT_UI_JCCS_Check:JT_run_settings_every_flag_round_trip`).
 LIMIT:     `Rows shown` and `Marked rows` exports have no command-line equivalent.
 LIMIT:     the File screen detects a change through `(st_mtime_ns, st_size)` once per second; an edit that keeps both
            is missed until the next run.
 LIMIT:     a hunk of the session shows its fix against the text before it; the final text can differ when later
            fixes touch nearby lines (plan 07 LIMIT).
 LIMIT:     run presets and run settings live in the global directory: they are personal, not shared with the team.
-TODO:      `sources/fixers/session.py:FixSession` (FIX-11, plan 07 TODO) before the Fixes tab.
-TODO:      move the recording step of `check` (`sources/subcommands/check/handler.py:_record_history`) and the
-           run log setup to reusable functions (UIJ-07) before `Record in history` and `Write a run log`.
-TODO:      `RunSettings.to_argv` round-trip test: parse the line with `ROOT_COMMAND` and compare the options.
+TODO:      hover tooltip of a code cell (section 5.9): no table cell has a tooltip; the detail line gives the rule
+           title and the rationale lead.
 
 ## 14. Open questions
 

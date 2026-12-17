@@ -4,7 +4,7 @@ Code:    sources/languages/
 Plans:   devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
          devs/plans/19-public-api.md, devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md,
          devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-17
 
 The languages JCCS checks: file kinds and how a file gets one, the frontend interface that analyses the files of a
 language, the vanilla C and Make frontends, and the registry of a run.
@@ -307,7 +307,7 @@ jccs_api/primitives.py:project_view  -> view.py:ContextView(run.project)
 | A file kind           | A `KindSpec` with its claims, in `VANILLA_KINDS` or in the `KindRegistry` given to the run                                                                                                                            |
 | A language            | A `LanguageFrontend` subclass in `sources/languages/<language>/frontend.py`, its kinds, an entry in `registry.py:vanilla_languages`, its name in `sources/constants.py:VANILLA_LANGUAGES` (adds its `[rulesets]` key) |
 | A ruleset of it       | `sources/rules/sets/<set>/ruleset.ini` with `language = <language>` (`howto/add-rule.md` §5)                                                                                                                          |
-| Safe fixes for it     | A `Verifier` returned by `LanguageFrontend.verifier` (`TokenVerifier(vocabulary)` for whitespace-only fixes)                                                                                                         |
+| Safe fixes for it     | A `Verifier` returned by `LanguageFrontend.verifier` (`TokenVerifier(vocabulary)` for whitespace-only fixes)                                                                                                          |
 | A new analysis output | Increase `LanguageFrontend.version` of that frontend, so the cache drops its files                                                                                                                                    |
 
 `LanguageRegistry` refuses two frontends of one language and a language of the kind registry without a frontend;
@@ -327,7 +327,8 @@ INVARIANT: the cache key of a file holds its language, the version of its fronte
 (`sources/engine/incremental.py:_file_keys`, `JT_ENGINE_JCCS_Incremental:JT_incremental_hints_hash`).
 INVARIANT: `ProjectContext.language_unit` never raises; a frontend exception becomes `jccs/analysis-error` on the file
 (`JT_LANG_JCCS_Frontend:JT_project_analysis_failure`, `JT_LANG_JCCS_Mixed:JT_mixed_analysis_error`).
-INVARIANT: `with_settings` never changes the frontend of the registry (`JT_LANG_JCCS_Frontend:JT_frontend_with_settings`).
+INVARIANT: `with_settings` never changes the frontend of the registry
+(`JT_LANG_JCCS_Frontend:JT_frontend_with_settings`).
 INVARIANT: `with_project_files` never changes the frontend of the registry, and a frontend receives the project files of
 its own language only (`JT_LANG_JCCS_Frontend:JT_frontend_with_project_files`,
 `JT_LANG_JCCS_Mixed:JT_mixed_project_files`).

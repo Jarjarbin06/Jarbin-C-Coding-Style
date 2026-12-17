@@ -8,7 +8,7 @@ from sources.analysis.directives import MacroDefinition
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
-from sources.constants import C_LANGUAGE, KEYWORDS, PROJECT_DIRECTORY_NAME
+from sources.constants import C_LANGUAGE, IGNORED_DIRECTORIES, KEYWORDS, MEMBER_OPERATORS, TAG_KEYWORDS
 from sources.diagnostics.model import Diagnostic
 from sources.enums import NodeKind, TokenKind
 from sources.fixers.base import Fixer, token_at
@@ -39,12 +39,6 @@ FILE_CLASSES: frozenset[str] = frozenset({"function", "variable", "constant", "t
 # Classes of the file group whose names have a linkage: renamed only with internal linkage, or in a program.
 LINKED_CLASSES: frozenset[str] = frozenset({"function", "variable", "constant"})
 
-# Tokens before a use of a field (member access, designated initializer).
-MEMBER_OPERATORS: frozenset[str] = frozenset({".", "->"})
-
-# Keywords before a use of a tag.
-RECORD_KEYWORDS: frozenset[str] = frozenset({"struct", "union", "enum"})
-
 # Tokens before a use of a label (`goto x`, the GNU label address `&&x`).
 LABEL_JUMPS: frozenset[str] = frozenset({"goto", "&&"})
 
@@ -63,9 +57,6 @@ RENAME_SUFFIXES: tuple[str, ...] = ("", "_t")
 # mentions (plan 28, V-54).
 SOURCE_SUFFIXES: frozenset[str] = frozenset({".c", ".h", ".i", ".cc", ".cp", ".cpp", ".cxx", ".c++", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tpp",
                                              ".m", ".mm", ".s", ".S", ".asm", ".sx"})
-
-# Directories never walked when looking for those files.
-UNSEEN_IGNORED_DIRECTORIES: frozenset[str] = frozenset({".git", PROJECT_DIRECTORY_NAME})
 
 # Largest unseen source file read, in bytes: a larger one refuses the rename (it cannot be searched cheaply).
 UNSEEN_MAX_SIZE: int = 4 * 1024 * 1024
@@ -359,7 +350,7 @@ def _unseen_sources(context: FixContext) -> Iterator[Path]:
         return
     seen: frozenset[str] = frozenset(source.path for source in context.project.files() if source.skipped is None)
     for directory, subdirectories, names in os.walk(root, followlinks=False):
-        subdirectories[:] = sorted(name for name in subdirectories if name not in UNSEEN_IGNORED_DIRECTORIES)
+        subdirectories[:] = sorted(name for name in subdirectories if name not in IGNORED_DIRECTORIES)
         for name in sorted(names):
             path: Path = Path(directory) / name
             if path.suffix in SOURCE_SUFFIXES and path.relative_to(root).as_posix() not in seen and path.is_file() and not path.is_symlink():
@@ -467,7 +458,7 @@ def _file_scope_uses(unit: CUnit, uses: Iterable[Token], own: frozenset[int], gr
             return False
         if group == FILE_GROUP and member:
             return False
-        if name_class == "tag" and use.offset not in own and (before is None or before.text not in RECORD_KEYWORDS):
+        if name_class == "tag" and use.offset not in own and (before is None or before.text not in TAG_KEYWORDS):
             return False
     return True
 

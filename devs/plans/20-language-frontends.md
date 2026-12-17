@@ -3,8 +3,9 @@
 Code:    sources/languages/, sources/analysis/, sources/engine/, sources/fixers/engine.py, jccs_api/frontend.py
 Plans:   01-core-architecture.md, 04-c-source-analysis.md, 07-automatic-fixing.md, 09-performance.md,
          18-addon-system.md, 19-public-api.md, 21-extension-registries.md, 27-typescript-addon.md
-Checked: 2026-12-12
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial (shipped in 3.0.0; left: the per-language contexts of LANG-06 and the C engine path of LANG-10,
+         TODO lines of section 12)
 Version: 3.0.0
 Prefix:  LANG-
 
@@ -46,7 +47,7 @@ A language has a name (`c`, `make`, `python`), a set of file kinds, and one fron
 | `make:makefile`   | `Makefile`, `makefile`, `GNUmakefile`, `*.mk`     | `make`                        |
 | `other`           | every file no language claims                     | `other`                       |
 
-- `FileKind` stops being a closed enum: `sources/languages/kinds.py:FileKindRegistry` holds every kind of every
+- `FileKind` stops being a closed enum: `sources/languages/kinds.py:KindRegistry` holds every kind of every
   loaded language (LANG-03). The enum values `c`, `h`, `make`, `other` stay valid aliases in rule files and
   configuration forever (rule schemas 2 to 4).
 - `<language>` alone in `applies_to` means every kind of that language (`applies_to = python`); `<language>:*` is the
@@ -65,7 +66,7 @@ A language claims files with:
 
 ### 3.3 Assignment
 
-`sources/languages/assign.py:assign_language(path, head_bytes, config) -> FileKindRef`, in order:
+`sources/languages/kinds.py:assign_kind(path, head, registry=, languages=, files=) -> str` (the kind), in order:
 
 1. `[files]` of `.jccs.ini` (plan 18, section 7.2): first matching glob wins (LANG-04). The value is `<language>`
    (the first kind the language declares), `<language>:<kind>` (`*.inl = c:header`), or `none`: the file is `other`
@@ -94,22 +95,28 @@ class LanguageFrontend(ABC):
     layers: ClassVar[frozenset[Layer]]        # layers it can produce (TEXT always)
     vocabulary: ClassVar[Vocabulary]          # token kinds, node kinds, code contexts it produces
 
-    def hints(self, sources: Sequence[SourceFile], cached: Mapping[str, Any]) -> ProjectHints: ...
-    def analyse(self, source: SourceFile, hints: ProjectHints) -> Unit: ...
-    def facts(self, unit: Unit) -> Facts: ...
-    def link(self, facts: Mapping[str, Facts], sources: Mapping[str, SourceFile]) -> LanguageIndex: ...
-    def dependency_digest(self, path: str, index: LanguageIndex) -> str: ...
+    def hints(self, sources: Sequence[SourceFile], cached: Mapping[str, Any]) -> Mapping[str, Any]: ...
+    def analyse(self, source: SourceFile, hints: Mapping[str, Any]) -> Unit: ...
+    def facts(self, unit: Unit) -> Any: ...
+    def link(self, facts: Mapping[str, Any], sources: Mapping[str, SourceFile]) -> LanguageIndex: ...
+    def dependency_digest(self, path: str, project: Any) -> str: ...
+    def syntax_errors(self, unit: Unit) -> Sequence[Any]: ...
     def verifier(self) -> Verifier | None: ...
 ```
 
-| Hook                | Required | Default                 | Role                                                                                            |
-|---------------------|----------|-------------------------|-------------------------------------------------------------------------------------------------|
-| `hints`             | no       | empty `ProjectHints`    | Lexical pre-pass over every file of the language (C: typedef names)                             |
-| `analyse`           | yes      | -                       | One file: tokens, tree, errors, comments, contexts. MUST never raise on bad input (error nodes) |
-| `facts`             | no       | empty `Facts`           | JSON-serialisable summary of a unit, cached by content and hints                                |
-| `link`              | no       | empty `LanguageIndex`   | Cross-file index built from facts (C: functions, calls, includes)                               |
-| `dependency_digest` | no       | digest of the file only | What else a file's results depend on (C: include graph, names)                                  |
-| `verifier`          | no       | None                    | Safe-fix verification (section 8)                                                               |
+`ProjectHints` is `Mapping[str, Any]` (`sources/languages/model.py`). The frontend also carries the `[addon:<name>]`
+values (`settings`, `with_settings`) and the project files its `Language` declares (`project_files`,
+`with_project_files`), `devs/docs/sources/languages.md` §4.
+
+| Hook                | Required | Default                               | Role                                                                                            |
+|---------------------|----------|---------------------------------------|-------------------------------------------------------------------------------------------------|
+| `hints`             | no       | empty `ProjectHints`                  | Lexical pre-pass over every file of the language (C: typedef names)                             |
+| `analyse`           | yes      | -                                     | One file: tokens, tree, errors, comments, contexts. MUST never raise on bad input (error nodes) |
+| `facts`             | no       | empty `Facts`                         | JSON-serialisable summary of a unit, cached by content and hints                                |
+| `link`              | no       | empty `LanguageIndex`                 | Cross-file index built from facts (C: functions, calls, includes)                               |
+| `dependency_digest` | no       | digest of the file only               | What else a file's results depend on (C: include graph, names)                                  |
+| `syntax_errors`     | no       | `unit.errors`, else the `error` nodes | Regions reported as `jccs/syntax-error` (section 6.3)                                           |
+| `verifier`          | no       | None                                  | Safe-fix verification (section 8)                                                               |
 
 A frontend that only has a tokenizer declares `layers = {TEXT, TOKENS}` and returns a `Unit` with `tree = None`;
 rules needing `SYNTAX` or `PROJECT` on that language are refused at load (plan 21, REG decisions).
@@ -261,23 +268,23 @@ end to end before any addon exists.
 
 ## 11. Decisions
 
-| ID        | Topic                  | Decision                                                                                                          | Status   |
-|-----------|------------------------|-------------------------------------------------------------------------------------------------------------------|----------|
-| `LANG-01` | Frontend interface     | `LanguageFrontend` with `analyse` required and `hints`, `facts`, `link`, `dependency_digest`, `verifier` optional | accepted |
-| `LANG-02` | One engine             | No second engine; languages plug into analysis and primitives only                                                | accepted |
-| `LANG-03` | File kinds             | Open registry of `<language>:<kind>`; `c`, `h`, `make`, `other` stay aliases forever                              | accepted |
-| `LANG-04` | `[files]`              | Project globs map files to a language or a `<language>:<kind>`, before detection                                  | accepted |
-| `LANG-05` | Claim conflicts        | Vanilla wins over addons; two addons with equal claims stop the run until `[files]` decides                       | accepted |
-| `LANG-06` | Project context        | One `LanguageContext` per checked language; C indexes behind `project.index("c")`                                 | accepted |
-| `LANG-07` | Pipeline               | `build_project_context` builds the contexts of `[jccs] languages`; other files are `other`                        | accepted |
-| `LANG-08` | Cache keys             | Language and frontend version in every analysis and file key; cache schema 2                                      | accepted |
-| `LANG-09` | Fix verification       | `Verifier` per frontend; generic token verifier; no verifier means no safe fix                                    | accepted |
-| `LANG-10` | C behind the interface | C and Make move behind frontends with byte-identical outputs and unchanged tests                                  | accepted |
-| `LANG-11` | Common vocabulary      | `CommonNodeKind`/`CommonTokenKind`, with per-language aliases, for cross-language primitives; versioned with `API_REVISION` | accepted |
-| `LANG-12` | `[files] none`         | `none` makes matching files `other` without excluding them from the project                                       | accepted |
-| `LANG-13` | Make                   | Make stays text-only in 3.0.0, with its implicit ruleset `jccs:make` (plan 22)                                    | accepted |
-| `LANG-14` | Vanilla kind IDs       | Vanilla kinds keep `c`, `h`, `make`, `other` as their identifiers; `c:source` and the other qualified forms are synonyms | accepted |
-| `LANG-15` | Unit access            | `ProjectContext.unit(path)` keeps returning C units; `language_unit(path)` dispatches to any frontend; the engine moves to it with the first addon language | accepted |
+| ID        | Topic                  | Decision                                                                                                                                                    | Status      |
+|-----------|------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `LANG-01` | Frontend interface     | `LanguageFrontend` with `analyse` required and `hints`, `facts`, `link`, `dependency_digest`, `verifier` optional                                           | implemented |
+| `LANG-02` | One engine             | No second engine; languages plug into analysis and primitives only                                                                                          | implemented |
+| `LANG-03` | File kinds             | Open registry of `<language>:<kind>`; `c`, `h`, `make`, `other` stay aliases forever                                                                        | implemented |
+| `LANG-04` | `[files]`              | Project globs map files to a language or a `<language>:<kind>`, before detection                                                                            | implemented |
+| `LANG-05` | Claim conflicts        | Vanilla wins over addons; two addons with equal claims stop the run until `[files]` decides                                                                 | implemented |
+| `LANG-06` | Project context        | One `LanguageContext` per checked language; C indexes behind `project.index("c")`                                                                           | partial     |
+| `LANG-07` | Pipeline               | `build_project_context` builds the contexts of `[jccs] languages`; other files are `other`                                                                  | implemented |
+| `LANG-08` | Cache keys             | Language and frontend version in every analysis and file key; cache schema 2                                                                                | implemented |
+| `LANG-09` | Fix verification       | `Verifier` per frontend; generic token verifier; no verifier means no safe fix                                                                              | implemented |
+| `LANG-10` | C behind the interface | C and Make move behind frontends with byte-identical outputs and unchanged tests                                                                            | partial     |
+| `LANG-11` | Common vocabulary      | `CommonNodeKind`/`CommonTokenKind`, with per-language aliases, for cross-language primitives; versioned with `API_REVISION`                                 | implemented |
+| `LANG-12` | `[files] none`         | `none` makes matching files `other` without excluding them from the project                                                                                 | implemented |
+| `LANG-13` | Make                   | Make stays text-only in 3.0.0, with its implicit ruleset `jccs:make` (plan 22)                                                                              | implemented |
+| `LANG-14` | Vanilla kind IDs       | Vanilla kinds keep `c`, `h`, `make`, `other` as their identifiers; `c:source` and the other qualified forms are synonyms                                    | implemented |
+| `LANG-15` | Unit access            | `ProjectContext.unit(path)` keeps returning C units; `language_unit(path)` dispatches to any frontend; the engine moves to it with the first addon language | implemented |
 
 ## 12. Invariants and limits
 
@@ -287,7 +294,12 @@ INVARIANT: a frontend never raises on bad input: broken code gives error nodes; 
 INVARIANT: with only C and Make, 3.0.0 gives the same diagnostics, fingerprints and outputs as 2.2.0.
 LIMIT:     a file belongs to one language: embedded languages (SQL in strings, C in Markdown) are not analysed.
 LIMIT:     Make has no tokenizer in 3.0.0; Makefile rules are text rules only.
-TODO:      parallel analysis per language (plan 09 PERF decisions) once frontends are proven pure.
+LIMIT:     files are analysed in parallel by the process pool of plan 26 (`sources/engine/pool.py`, SPEED-03); the
+           `hints` pre-pass of a language stays serial.
+TODO:      `LanguageContext` and `CIndex` (LANG-06): `ProjectContext` keeps the C indexes and dispatches other languages
+           through `language_unit` (`sources/analysis/project.py`).
+TODO:      the engine still builds C through `sources/analysis/` instead of `CFrontend.hints`, `analyse` and `facts`,
+           and `SourceFile.is_c_like` stays (`sources/fixers/scope.py`, `sources/analysis/project.py`) (LANG-10).
 
 ## 13. Open questions
 

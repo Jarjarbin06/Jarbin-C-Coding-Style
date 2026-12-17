@@ -4,8 +4,8 @@ Code:    sources/setup/doctor.py, sources/setup/repairs.py, sources/setup/enviro
          sources/subcommands/ui/handler.py, tests/JT/DOCTOR/
 Plans:   16-project-setup.md, 12-distribution-and-maintenance.md, 13-insights.md, 18-addon-system.md,
          25-inline-suppression.md
-Checked: 2026-12-16
-Status:  implemented (M1 to M5 done 2026-12-16)
+Checked: 2026-12-17
+Status:  implemented (M1 to M5 done 2026-12-16, released with JCCS 3.6.0)
 Version: 3.6.0
 Prefix:  DOCTOR-
 
@@ -89,7 +89,8 @@ For R2 only:
 
 ## 4. Checks
 
-Status: `new` (to build), `changed` (exists, gains detection or a repair), `kept` (exists, gets fault tests only).
+State: what 3.6.0 did to the check: `new` (added), `changed` (gained detection or a repair), `kept` (gained fault
+tests only).
 
 ### 4.1 `install`
 
@@ -161,14 +162,14 @@ Status: `new` (to build), `changed` (exists, gains detection or a repair), `kept
 
 ### 4.5 `global`
 
-| ID                   | Detects                                                    | Status            | Level     | Repair or hint                                 | State   |
-|----------------------|------------------------------------------------------------|-------------------|-----------|------------------------------------------------|---------|
-| `global.directory`   | Not writable; mode not `0700`                              | `error`/`warning` | R1 (mode) | `chmod 700`                                    | kept    |
-| `global.config`      | Global config does not load                                | `error`           | R3        | the loader hint                                | kept    |
-| `global.history`     | Corrupt, newer schema, or read-only                        | `error`/`warning` | R1        | move aside; `chmod u+w` when owned by the user | changed |
-| `global.history_old` | Stores of older schemas left next to the current one       | `warning`         | R3        | the files and sizes; delete them by hand       | new     |
-| `global.projects`    | A snapshot not valid JSON                                  | `warning`         | R1        | move aside                                     | kept    |
-| `global.backups`     | `--clean-all` backups over `DOCTOR_BACKUPS_SIZE` (256 MiB) | `warning`         | R3        | `jccs --clean-backups <project|all>`           | new     |
+| ID                   | Detects                                                     | Status            | Level     | Repair or hint                                 | State   |
+|----------------------|-------------------------------------------------------------|-------------------|-----------|------------------------------------------------|---------|
+| `global.directory`   | Not writable; mode not `0700`                               | `error`/`warning` | R1 (mode) | `chmod 700`                                    | kept    |
+| `global.config`      | Global config does not load                                 | `error`           | R3        | the loader hint                                | kept    |
+| `global.history`     | Corrupt, newer schema, or read-only                         | `error`/`warning` | R1        | move aside; `chmod u+w` when owned by the user | changed |
+| `global.history_old` | Stores of older schemas left next to the current one        | `warning`         | R3        | the files and sizes; delete them by hand       | new     |
+| `global.projects`    | A snapshot not valid JSON                                   | `warning`         | R1        | move aside                                     | kept    |
+| `global.backups`     | `--clean-all` backups over `BACKUPS_WARNING_SIZE` (256 MiB) | `warning`         | R3        | `jccs --clean-backups <project|all>`           | new     |
 
 ### 4.6 `integrations`
 
@@ -310,22 +311,22 @@ Effort: about 8 working days (M1 2, M2 1, M3 2, M4 2, M5 1).
 
 ## 8. Decisions
 
-| ID          | Topic               | Decision                                                                                                                 | Status   |
-|-------------|---------------------|--------------------------------------------------------------------------------------------------------------------------|----------|
-| `DOCTOR-01` | Repair levels       | R1 auto, R2 confirmed one by one, R3 hint (section 2)                                                                    | accepted |
-| `DOCTOR-02` | Scope of R1         | Only files JCCS wrote or owns; supersedes the hook part of `SETUP-17`                                                    | accepted |
-| `DOCTOR-03` | Scope of R2         | Installers of `detect_install`, JCCS launchers, `rev:`, `jccs.ini` upgrade; supersedes the package part of `SETUP-17`    | accepted |
-| `DOCTOR-04` | `-y` and R2         | `-y` never answers an R2 question; no terminal: not run                                                                  | accepted |
-| `DOCTOR-05` | `--no-install`      | New flag: `--fix` without R2                                                                                             | accepted |
-| `DOCTOR-06` | Reversibility       | Backups `.bak-<stamp>`, `.corrupt-<stamp>`; never delete; rc files never edited                                          | accepted |
-| `DOCTOR-07` | `environment` group | New group; `addons.path` becomes `environment.addons`, alias kept one minor version                                      | accepted |
-| `DOCTOR-08` | JSON                | `level` per check, `summary.confirm`; `DOCTOR_SCHEMA_VERSION` 3                                                          | accepted |
-| `DOCTOR-09` | Fault catalogue     | `tests/JT/DOCTOR/`, one fault per broken state, four-step test, coverage test                                            | accepted |
-| `DOCTOR-10` | Install matrix      | Opt-in group, five install methods, out of `make tests`, run by the Tests workflow                                       | accepted |
-| `DOCTOR-11` | pre-commit `rev:`   | R2, not R1: `.pre-commit-config.yaml` is a committed file (answer of 2026-12-16)                                         | accepted |
-| `DOCTOR-12` | Hook languages      | `project.hook_languages` compares the config languages with the tracked files, never runs a check (answer of 2026-12-16) | accepted |
-| `DOCTOR-13` | Config schema       | `project.schema` upgrades an older `jccs.ini` in R2, with a backup; a newer one is R3 (answer of 2026-12-16)             | accepted |
-| `DOCTOR-14` | Old history stores  | `global.history_old` stays R3: the files and their sizes, deleted by hand (answer of 2026-12-16)                         | accepted |
+| ID          | Topic               | Decision                                                                                                                         | Status      |
+|-------------|---------------------|----------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `DOCTOR-01` | Repair levels       | R1 auto, R2 confirmed one by one, R3 hint (section 2)                                                                            | implemented |
+| `DOCTOR-02` | Scope of R1         | Only files JCCS wrote or owns; supersedes the hook part of `SETUP-17`                                                            | implemented |
+| `DOCTOR-03` | Scope of R2         | Installers of `detect_install`, JCCS launchers, `rev:`, `jccs.ini` upgrade; supersedes the package part of `SETUP-17`            | implemented |
+| `DOCTOR-04` | `-y` and R2         | `-y` never answers an R2 question; no terminal: not run                                                                          | implemented |
+| `DOCTOR-05` | `--no-install`      | New flag: `--fix` without R2                                                                                                     | implemented |
+| `DOCTOR-06` | Reversibility       | Backups `.bak-<stamp>`, `.corrupt-<stamp>`; never delete; rc files never edited                                                  | implemented |
+| `DOCTOR-07` | `environment` group | New group; `addons.path` becomes `environment.addons`, alias kept one minor version                                              | implemented |
+| `DOCTOR-08` | JSON                | `level` per check, `summary.confirm`; `DOCTOR_SCHEMA_VERSION` 3                                                                  | implemented |
+| `DOCTOR-09` | Fault catalogue     | `tests/JT/DOCTOR/`, one fault per broken state, four-step test, coverage test                                                    | implemented |
+| `DOCTOR-10` | Install matrix      | Opt-in group, five install methods, out of `make tests`, run by the `Doctor install tests` workflow (`tests-doctor-install.yml`) | implemented |
+| `DOCTOR-11` | pre-commit `rev:`   | R2, not R1: `.pre-commit-config.yaml` is a committed file (answer of 2026-12-16)                                                 | implemented |
+| `DOCTOR-12` | Hook languages      | `project.hook_languages` compares the config languages with the tracked files, never runs a check (answer of 2026-12-16)         | implemented |
+| `DOCTOR-13` | Config schema       | `project.schema` upgrades an older `jccs.ini` in R2, with a backup; a newer one is R3 (answer of 2026-12-16)                     | implemented |
+| `DOCTOR-14` | Old history stores  | `global.history_old` stays R3: the files and their sizes, deleted by hand (answer of 2026-12-16)                                 | implemented |
 
 ## 9. Invariants and limits
 
@@ -337,7 +338,8 @@ LIMIT:     doctor runs in the Python of the `jccs` that starts it: when that ins
            (missing `.venv`, bad interpreter, a missing dependency module), only another install, the launcher's own
            message or the missing-module error of `main` (M5) can report it.
 LIMIT:     R2 installers need the network; the fault tests use fake installers, the install matrix (out of
-           `make tests`, run by the Tests workflow) installs offline from the uv cache.
+           `make tests`, run by the `Doctor install tests` workflow, `.github/workflows/tests-doctor-install.yml`)
+           installs offline from the uv cache.
 LIMIT:     `project.hook_languages` compares languages only: a hook whose rules do not fit the code of a checked
            language (the 3.5.0 release case) shows `ok`; `jccs check` on the repository tells it.
 TODO:      a `jccs doctor` entry point that does not need the JCCS Python (a shell script in `bin/`), for the first

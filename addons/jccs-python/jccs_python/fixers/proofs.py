@@ -15,17 +15,7 @@ from jccs_python.parsing import quiet_parse
 from jccs_python.tokens import tokenize_text
 
 
-__all__ = ["CODE_DUMP_PROOF", "COMMENTS_ONLY_PROOF", "EXPECTED_TREE_PROOF", "code_dump", "comments_only", "expected_tree", "parse", "same_code", "same_tree", "transformed_tree"]
-
-
-# Name of the proof of the fixers that change docstrings only (`Fixer.proofs`).
-CODE_DUMP_PROOF: str = "code_dump"
-
-# Name of the proof of the fixers that change comments only (`Fixer.proofs`).
-COMMENTS_ONLY_PROOF: str = "comments_only"
-
-# Name of the proof of the fixers that replace one node by an expected one (`Fixer.proofs`).
-EXPECTED_TREE_PROOF: str = "expected_tree"
+__all__ = ["code_dump", "comments_only", "expected_tree", "parse", "same_code", "same_tree", "transformed_tree"]
 
 
 def parse(text: str) -> ast.Module | None:
