@@ -4,6 +4,8 @@
 
 name: Notify profile
 
+permissions: {}
+
 on:
   push:
     paths:
