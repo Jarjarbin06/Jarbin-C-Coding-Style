@@ -15,8 +15,8 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_python.constants import (CLOSING_BRACKETS, COMPOUND_KEYWORDS, FSTRING_MIDDLE_KINDS, LANGUAGE, LINE_BREAK_KINDS, OPENING_BRACKETS,
-                                   STRING_PREFIX_PATTERN)
+from jccs_python.constants import (CLOSING_BRACKETS, COMPOUND_KEYWORDS, FSTRING_MIDDLE_KINDS, LANGUAGE, LINE_BREAK_KINDS, NAME_KINDS,
+                                   NESTED_QUOTES_KEY, OPENING_BRACKETS, STRING_PREFIX_PATTERN)
 from jccs_python.frontend import unit_memo
 from jccs_python.tokens import PythonToken, line_starts
 
@@ -31,7 +31,6 @@ __all__ = [
     "Indentation",
     "Issue",
     "LineLength",
-    "NESTED_QUOTES_KEY",
     "Quotes",
     "Spacing",
     "TrailingCommas",
@@ -70,13 +69,6 @@ OP_KINDS: frozenset[str] = frozenset({"operator", "punctuator"})
 
 # Keywords after which a one-element tuple starts (the tuple of `return x,`, `yield x,`, `del x,`).
 TUPLE_START_KEYWORDS: frozenset[str] = frozenset({"return", "yield", "del"})
-
-# Token kinds of a name (tokenize NAME).
-NAME_KINDS: frozenset[str] = frozenset({"keyword", "identifier"})
-
-# Parameter key a fixer adds to the parameters of a `python:quotes` check when the project targets Python 3.12 or
-# later (plan 28, P-05): strings of the quote of an f-string may then be written inside its replacement fields.
-NESTED_QUOTES_KEY: str = "nested_quotes"
 
 # Token kinds that start an f-string or a t-string.
 FSTRING_START_KINDS: frozenset[str] = frozenset({"fstring_start", "tstring_start"})

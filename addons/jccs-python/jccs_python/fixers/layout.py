@@ -18,12 +18,13 @@ from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.primitives import ArgumentSpec
-from jccs_python.constants import CLOSING_BRACKETS, LANGUAGE, OPENING_BRACKETS, STRING_PREFIX_PATTERN
+from jccs_python.constants import (CLOSING_BRACKETS, COMMENTS_ONLY_PROOF, LANGUAGE, NAME_KINDS, NESTED_QUOTES_KEY, OPENING_BRACKETS,
+                                   RUNNING_STATEMENTS, STRING_PREFIX_PATTERN, WHITESPACE_PATTERN)
 from jccs_python.fixers.project import fix_hints, fix_unit
 from jccs_python.parsing import quiet_parse
-from jccs_python.fixers.proofs import COMMENTS_ONLY_PROOF, comments_only, parse, same_tree
+from jccs_python.fixers.proofs import comments_only, parse, same_tree
 from jccs_python.primitives.code import has_main_guard
-from jccs_python.primitives.layout import (NAME_KINDS, NESTED_QUOTES_KEY, BlankLines, Comments, Continuation, FileLayout, Indentation, Issue, Quotes, Spacing,
+from jccs_python.primitives.layout import (BlankLines, Comments, Continuation, FileLayout, Indentation, Issue, Quotes, Spacing,
                                            TrailingCommas, blank_lines_issues, collapse_hashes_edit, comments_issues, continuation_issues, quotes_issues, reindent_edits, spacing_issues,
                                            trailing_commas_issues, with_defaults)
 from jccs_python.settings import running_version
@@ -58,9 +59,6 @@ TRIPLE_DOUBLE: str = '"""'
 
 # First Python version whose f-strings accept strings of their own quote in replacement fields (PEP 701).
 NESTED_QUOTES_VERSION: tuple[int, int] = (3, 12)
-
-# Any run of whitespace, removed from comments before `fix_comment` compares them.
-WHITESPACE_PATTERN: re.Pattern[str] = re.compile(r"\s+")
 
 # Lines of a file that may hold its coding cookie (PEP 263).
 COOKIE_ROWS: int = 2
@@ -97,10 +95,6 @@ SHEBANG_LINE: str = "#!/usr/bin/env python3"
 
 # Start of a shebang line.
 SHEBANG_START: str = "#!"
-
-# Top-level statements that run the program, as PYGOOGLE-M1 reads them (with an expression statement that is a call or
-# an `await`): a module holding one is a script, whose `#!` line `fix_shebang` never removes.
-RUNNING_STATEMENTS: tuple[type[ast.stmt], ...] = (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)
 
 # Execute bits of a file mode (user, group, other).
 EXECUTE_BITS: int = 0o111

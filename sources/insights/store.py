@@ -8,13 +8,10 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.constants import DIRECTORY_PRIVATE_MODE, HISTORY_FILE_NAME, LEGACY_HISTORY_FILE_NAME, PROGRAM_VERSION, SCHEMA_VERSION
+from sources.constants import DIRECTORY_PRIVATE_MODE, GLOBAL_DIRECTORY_VARIABLE, HISTORY_FILE_NAME, LEGACY_HISTORY_FILE_NAME, PROGRAM_VERSION, SCHEMA_VERSION
 from sources.enums import RunScope
 from sources.errors.environment import HistoryStoreError
 
-
-# Environment variable naming the global directory (tests, CI, read-only homes); it MUST be absolute (plan 13, 2.1).
-GLOBAL_DIRECTORY_VARIABLE: str = "JCCS_GLOBAL_DIR"
 
 # Name of the global directory in the home directory.
 GLOBAL_DIRECTORY_NAME: str = ".JCCS-global"

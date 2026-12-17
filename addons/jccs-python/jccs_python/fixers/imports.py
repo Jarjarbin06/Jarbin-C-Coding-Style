@@ -23,10 +23,10 @@ from pathlib import Path
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_python.constants import LANGUAGE
+from jccs_python.constants import EXPECTED_TREE_PROOF, FUTURE_MODULE, LANGUAGE
 from jccs_python.fixers.layout import file_layout
 from jccs_python.fixers.project import FixHints, fix_hints
-from jccs_python.fixers.proofs import EXPECTED_TREE_PROOF, expected_tree, parse
+from jccs_python.fixers.proofs import expected_tree, parse
 from jccs_python.primitives.code import import_key
 from jccs_python.primitives.layout import FileLayout
 
@@ -49,9 +49,6 @@ __all__ = [
 
 # Name of the proof of `sort_imports` (`Fixer.proofs`).
 IMPORT_MULTISET_PROOF: str = "import_multiset"
-
-# Module of the `__future__` imports: always the first group (Python requires them before any other statement).
-FUTURE_MODULE: str = "__future__"
 
 # Groups of a check that sets none (the `groups` default of `python:imports`).
 DEFAULT_GROUPS: tuple[str, ...] = ("stdlib", "third_party", "first_party")

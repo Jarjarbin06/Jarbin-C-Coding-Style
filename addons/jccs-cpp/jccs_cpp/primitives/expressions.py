@@ -11,7 +11,7 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, ProjectView, project_view, token_finding
-from jccs_cpp.constants import ADDON_NAME, DETAIL, DETAIL_MESSAGE, INCLUDE_GROUPS, LANGUAGES, NON_IDENTIFIER
+from jccs_cpp.constants import ADDON_NAME, CONDITIONAL_OPEN_DIRECTIVES, DETAIL, DETAIL_MESSAGE, INCLUDE_GROUPS, LANGUAGES, NON_IDENTIFIER
 from jccs_cpp.facts import guard_of, paths_by_name, resolve_include, transitive_includes
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
@@ -83,9 +83,6 @@ TEST_SUFFIXES: tuple[str, ...] = ("_test", "_unittest")
 
 # Header suffixes of the `cpp:header` kind.
 HEADER_SUFFIXES: tuple[str, ...] = (".hpp", ".hh", ".hxx", ".h++", ".ipp", ".tpp", ".h")
-
-# Directives that open a conditional block.
-CONDITIONAL_OPEN: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
 
 # Placeholder pattern of `cpp:include_guard`.
 PLACEHOLDER: re.Pattern[str] = re.compile(r"\{([A-Z]+)\}")
@@ -1561,7 +1558,7 @@ def base_includes(unit: CppUnit) -> list[CppNode]:
     found: list[CppNode] = []
     for node in _directives(unit):
         name: str = str(node.fields.get("name", ""))
-        if node.kind == "directive" and name in CONDITIONAL_OPEN:
+        if node.kind == "directive" and name in CONDITIONAL_OPEN_DIRECTIVES:
             depth += 1
         elif node.kind == "directive" and name == "endif":
             depth -= 1

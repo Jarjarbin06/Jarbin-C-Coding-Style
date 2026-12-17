@@ -3,6 +3,20 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [3.6.1] - 2026-12-17
+
+Addon API: 1.2
+
+### Fixed
+
+- The API reference of `addon_contract_suite` (`jccs_api.testing`) told addon authors to install an `addon-dev`
+  extra, which does not exist: it now says to install `jarbin-toolkit-jartest` next to **JCCS**.
+- `jccs rule --help` said `--category` scopes `--list` and `--show`: it scopes `--list` and `--search`, as the
+  refusal says.
+- `jccs rule --json` with an action that has no JSON output named every JSON action but `--list-rulesets`.
+- The flag reference gave `watch --min-severity`, `--cache` and `--no-cache` the release 2.1.0, before `watch`
+  existed: they date from 2.2.0.
+
 ## [3.6.0] - 2026-12-16
 
 Addon API: 1.2

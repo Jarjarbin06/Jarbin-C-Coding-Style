@@ -11,27 +11,20 @@ import re
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES
+from jccs_typescript.constants import CLASS_KINDS, CONSTANT_KINDS, LANGUAGES, PLAIN_COMMENT_KINDS
 from jccs_typescript.fixers.code import _statement_removal
 from jccs_typescript.fixers.declarations import _member_removal
 from jccs_typescript.fixers.exports import module_index
 from jccs_typescript.fixers.proofs import fixed_unit, indent_step, line_indent, span_proven
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.primitives.classes import CLASS_KINDS, _this_member, class_members
+from jccs_typescript.primitives.classes import _this_member, class_members
 from jccs_typescript.primitives.functions import unwrap
 from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 
 
 __all__ = ["FIXERS", "InlineAccessors", "MemberToLocal", "MoveFieldInitializer", "ParameterProperty", "StaticReceiver"]
-
-
-# Token kinds of comments: a comment in an edited member or statement refuses the fix.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
-
-# Expression kinds whose value `move_field_initializer` moves: literals that read nothing (plan 28, T-50).
-CONSTANT_KINDS: frozenset[str] = frozenset({"string", "number", "bigint", "boolean", "null", "regex"})
 
 
 def _position(context: FixContext) -> tuple[int, int]:
@@ -89,7 +82,7 @@ def _has_comment(unit: TypeScriptUnit, node: TsNode) -> bool:
     """
     if node.first is None or node.last is None:
         return False
-    return any(token.kind in COMMENT_KINDS for token in unit.tokens[node.first.index:node.last.index + 1])
+    return any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[node.first.index:node.last.index + 1])
 
 
 def _has_jsdoc(unit: TypeScriptUnit, node: TsNode) -> bool:
@@ -113,7 +106,7 @@ def _has_jsdoc(unit: TypeScriptUnit, node: TsNode) -> bool:
     index: int = node.first.index - 1
     while index >= 0 and unit.tokens[index].kind in ("whitespace", "newline"):
         index -= 1
-    return index >= 0 and unit.tokens[index].kind in COMMENT_KINDS
+    return index >= 0 and unit.tokens[index].kind in PLAIN_COMMENT_KINDS
 
 
 def _body(function: TsNode) -> list[TsNode]:
@@ -131,7 +124,7 @@ def _body(function: TsNode) -> list[TsNode]:
             The statements.
     """
     body: Any = function.fields.get("body")
-    return [child for child in body.children if child.kind not in COMMENT_KINDS] if isinstance(body, TsNode) else []
+    return [child for child in body.children if child.kind not in PLAIN_COMMENT_KINDS] if isinstance(body, TsNode) else []
 
 
 def _this_assignment(statement: TsNode) -> tuple[str, TsNode] | None:
@@ -1148,7 +1141,7 @@ class MemberToLocal(Fixer):
         """
         if not parameter.fields.get("property_modifiers") or parameter.fields.get("decorators") or any(child.kind == "decorator" for child in parameter.children):
             return None
-        if parameter.first is None or any(token.kind in COMMENT_KINDS for token in unit.tokens[parameter.first.index:name_node.first.index]):
+        if parameter.first is None or any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[parameter.first.index:name_node.first.index]):
             return None
         binding: Binding | None = model.binding_of(name_node)
         edits: list[Edit] = [Edit(parameter.start_offset, name_node.start_offset, "")]

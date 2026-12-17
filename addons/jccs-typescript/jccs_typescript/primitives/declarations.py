@@ -8,8 +8,8 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, node_finding, project_view, token_finding
-from jccs_typescript.constants import DECLARATION_KIND, LANGUAGES
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS, TsNode
+from jccs_typescript.constants import COMMENT_KINDS, DECLARATION_KIND, FUNCTION_LIKE_KINDS, LANGUAGES, NAMED_MEMBER_KINDS, OBJECT_MEMBER_KINDS, VALUE_WRAPPERS
+from jccs_typescript.nodes import TsNode
 from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit
 
@@ -17,7 +17,6 @@ from jccs_typescript.unit import TypeScriptUnit
 __all__ = [
     "PRIMITIVES",
     "BooleanProperties",
-    "COMMENT_KINDS",
     "DeclarationOrder",
     "Declarations",
     "Destructuring",
@@ -34,12 +33,6 @@ __all__ = [
     "unwrap",
 ]
 
-
-# Node kinds of comments and directives placed in the tree: never statements.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
-
-# Wrapper expression kinds whose operand is the value that matters (`(x)`, `x as T`, `x!`, `x satisfies T`).
-WRAPPER_KINDS: frozenset[str] = frozenset({"parenthesized", "as_expression", "satisfies_expression", "non_null", "type_assertion"})
 
 # Literal kinds of primitive values (a template literal included).
 PRIMITIVE_KINDS: frozenset[str] = frozenset({"string", "number", "bigint", "boolean", "null", "template_literal"})
@@ -59,12 +52,6 @@ SPREAD_CATEGORIES: tuple[str, ...] = ("array_literal", "new_expression", "this",
 
 # Binding kinds that `use_before_declaration` checks (variables only: functions and classes are not variables).
 VARIABLE_BINDING_KINDS: frozenset[str] = frozenset({"var", "let", "const"})
-
-# Class member kinds that have a name (`typescript:object_keys` class_member_names).
-NAMED_MEMBER_KINDS: frozenset[str] = frozenset({"property_declaration", "method_declaration", "accessor"})
-
-# Member kinds of an object literal whose key is checked.
-OBJECT_MEMBER_KINDS: frozenset[str] = frozenset({"property_assignment", "accessor"})
 
 # Calls whose result is a symbol (`Symbol()`, `Symbol.for()`).
 SYMBOL_CALLS: frozenset[str] = frozenset({"Symbol", "Symbol.for"})
@@ -110,7 +97,7 @@ def unwrap(node: Any) -> Any:
             The innermost operand (the node itself when it is no wrapper).
     """
     current: Any = node
-    while isinstance(current, TsNode) and current.kind in WRAPPER_KINDS:
+    while isinstance(current, TsNode) and current.kind in VALUE_WRAPPERS:
         inner: Any = current.fields.get("expression")
         if not isinstance(inner, TsNode):
             inner = next((child for child in current.children if child.kind not in COMMENT_KINDS), None)

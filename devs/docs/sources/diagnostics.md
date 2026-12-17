@@ -2,7 +2,7 @@
 
 Code:    sources/diagnostics/
 Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 The diagnostic model shared by the engine, the fixers and every output format, the fingerprints that identify a
 finding across edits, and the inline suppression directives (plan 25).
@@ -24,12 +24,12 @@ Consumers: `sources/engine/runner.py` (creates diagnostics, assigns fingerprints
 
 ## 2. Files
 
-| File             | Holds                                                                                     |
-|------------------|-------------------------------------------------------------------------------------------|
-| `model.py`       | `Location`, `Diagnostic`, `Suppression`                                                   |
-| `fingerprint.py` | `normalize_line_text`, `strip_directive_comments`, `compute_fingerprint`, `assign_fingerprints` |
+| File             | Holds                                                                                                                   |
+|------------------|-------------------------------------------------------------------------------------------------------------------------|
+| `model.py`       | `Location`, `Diagnostic`, `Suppression`                                                                                 |
+| `fingerprint.py` | `normalize_line_text`, `strip_directive_comments`, `compute_fingerprint`, `assign_fingerprints`                         |
 | `directives.py`  | `read_directives`, `read_native_comment`, `has_candidate`, `Directive`, `Selector`, `DirectiveProblem`, `DirectiveFile` |
-| `suppression.py` | `build_context`, `SuppressionContext`, `file_directives`, `apply_suppressions`, the unused-directive edits |
+| `suppression.py` | `build_context`, `SuppressionContext`, `file_directives`, `apply_suppressions`, the unused-directive edits              |
 
 ## 3. Model
 
@@ -71,9 +71,9 @@ Internal codes:
 | `UNUSED_SUPPRESSION_CODE`  | `jccs/unused-suppression`  | `suppression.py:apply_suppressions`, `[suppressions] unused`                         |
 | `IGNORED_SUPPRESSION_CODE` | `jccs/ignored-suppression` | `suppression.py:apply_suppressions`, `info`                                          |
 
-`NEVER_COUNTED_CODES` (`file-skipped`, `fix-rejected`, `ignored-suppression`, `timeout`) are excluded from the failure count whatever the threshold
-(`sources/engine/outcome.py:counts_toward_failure`). `CRASH_CODES` (`internal-error`, `analysis-error`) make the run
-exit `1` and keep its results out of the cache.
+`NEVER_COUNTED_CODES` (`file-skipped`, `fix-rejected`, `ignored-suppression`, `timeout`) are excluded from the failure
+count whatever the threshold (`sources/engine/outcome.py:counts_toward_failure`). `CRASH_CODES` (`internal-error`,
+`analysis-error`) make the run exit `1` and keep its results out of the cache.
 
 ## 4. Fingerprints
 
@@ -98,14 +98,14 @@ Directives are read and applied once per run, in `engine/runner.py:finish_diagno
 `SuppressionContext` (`ActivePlan.suppressions`, built by `engine/api.py:prepare_run` with `build_context`). A plan
 built by hand (rule examples, `jccs test`) has none, so its runs honour no directive.
 
-| Step                          | Where                                  | Does                                                                     |
-|-------------------------------|----------------------------------------|--------------------------------------------------------------------------|
-| Pre-scan                      | `directives.py:has_candidate`          | A file without a directive start (`DIRECTIVE_CANDIDATE`) nor a native marker is skipped |
-| Comments                      | `suppression.py:file_directives`       | Tokens of kind `comment` (`vocabulary.token_kinds_of`), else text lines with the markers of `LanguageRegistry.comment_markers` |
-| Parse                         | `directives.py:read_directives`        | Segments, grammar, selectors, scopes, block pairing, native forms        |
-| Resolve                       | `suppression.py:_resolve`, `_resolve_native` | Selectors to rule IDs of the file's language (`SuppressionContext.names`) |
-| Apply                         | `suppression.py:apply_suppressions`    | Marks `Diagnostic.suppressed` (narrowest scope wins), adds hygiene codes |
-| Split                         | `engine/runner.py:RunResult.split`     | `RunResult.diagnostics` without the suppressed ones, `RunResult.suppressed` |
+| Step     | Where                                        | Does                                                                                                                           |
+|----------|----------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| Pre-scan | `directives.py:has_candidate`                | A file without a directive start (`DIRECTIVE_CANDIDATE`) nor a native marker is skipped                                        |
+| Comments | `suppression.py:file_directives`             | Tokens of kind `comment` (`vocabulary.token_kinds_of`), else text lines with the markers of `LanguageRegistry.comment_markers` |
+| Parse    | `directives.py:read_directives`              | Segments, grammar, selectors, scopes, block pairing, native forms                                                              |
+| Resolve  | `suppression.py:_resolve`, `_resolve_native` | Selectors to rule IDs of the file's language (`SuppressionContext.names`)                                                      |
+| Apply    | `suppression.py:apply_suppressions`          | Marks `Diagnostic.suppressed` (narrowest scope wins), adds hygiene codes                                                       |
+| Split    | `engine/runner.py:RunResult.split`           | `RunResult.diagnostics` without the suppressed ones, `RunResult.suppressed`                                                    |
 
 - The policy (`[suppressions] policy`), the honoured tools (`native`) and the unused severity come from
   `configs/project.py:SuppressionSettings`; `[rule:<id>] suppressible = false`, a `fatal` severity and the rule file
@@ -148,7 +148,8 @@ INVARIANT: fingerprints are assigned after sorting; the occurrence index depends
 INVARIANT: `fingerprint` does not take part in `Diagnostic` equality, so de-duplication ignores it.
 LIMIT:     the fingerprint changes when the offending line text changes, even by a fix of another rule on that line.
 LIMIT:     `Diagnostic` has no `related` spans.
-INVARIANT: text in a string or code token is never read as a directive (`tests/JT/ANALYSIS/JT_ANALYSIS_JCCS_Directives.py`).
+INVARIANT: text in a string or code token is never read as a directive
+(`tests/JT/ANALYSIS/JT_ANALYSIS_JCCS_Directives.py`).
 INVARIANT: a malformed directive suppresses nothing (`JT_ANALYSIS_JCCS_Directives`, `JT_ENGINE_JCCS_Suppressions`).
 INVARIANT: `jccs/*` diagnostics and findings of `fatal` or non-suppressible rules are never suppressed
 (`tests/JT/ENGINE/JT_ENGINE_JCCS_Suppressions.py`).

@@ -110,7 +110,7 @@ def addon_contract_suite(addon: Addon | None = None, samples: Mapping[str, Mappi
 ```
 
 Function. A JarTest group of every check of the kit, ready to be fetched by the addon's `tests/__main__.py`. It needs
-the `addon-dev` extra (`jarbin-toolkit-jartest`).
+`jarbin-toolkit-jartest` installed next to **JCCS** (**JCCS** has no `addon-dev` extra yet).
 
 Parameters:
 

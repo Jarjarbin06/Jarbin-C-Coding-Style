@@ -13,7 +13,9 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, ProjectView, project_view
-from jccs_typescript.constants import LANGUAGES
+from jccs_typescript.constants import (
+    COMMENT_KINDS, DETAIL, DETAIL_MESSAGE, FUNCTION_LIKE_KINDS, FUNCTION_VALUE_KINDS, LANGUAGES, OBJECT_TYPE_CHOICES, WRAPPER_PRIMITIVES,
+)
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.scopes import Binding, Reference, ScopeModel, scopes
@@ -36,23 +38,11 @@ __all__ = [
 ]
 
 
-# Key of the free text of a finding, usable as `{detail}` in messages.
-DETAIL: str = "detail"
-
-# Default message of the primitives of this module.
-DETAIL_MESSAGE: str = "{code}: {detail}"
-
 # Checks of `typescript:types`.
 TYPES_CHECKS: tuple[str, ...] = (
     "inferrable_annotations", "redundant_type_arguments", "nullable_aliases", "type_literal_aliases", "index_key_names", "any",
     "any_explanation", "empty_object_type", "wrapper_types", "function_type", "structural_classes",
 )
-
-# Wrapper object types and the primitive type each one stands for (`Object` has no primitive: `object` is not the
-# same type, it refuses primitives).
-WRAPPER_PRIMITIVES: MappingProxyType = MappingProxyType({
-    "Number": "number", "String": "string", "Boolean": "boolean", "Symbol": "symbol", "Object": "object",
-})
 
 # Default wrapper names of `wrapper_types` (every wrapper).
 DEFAULT_WRAPPER_NAMES: tuple[str, ...] = ("Number", "String", "Boolean", "Symbol", "Object")
@@ -60,10 +50,6 @@ DEFAULT_WRAPPER_NAMES: tuple[str, ...] = ("Number", "String", "Boolean", "Symbol
 # Flags of a class field whose annotation is not inferred from its initializer (plan 28, T-83): an ambient or abstract
 # field has no initializer to infer from, an optional or definite one is invalid with an initializer.
 UNINFERRED_FIELD_FLAGS: tuple[str, ...] = ("declare", "abstract", "optional", "definite")
-
-# Choices of `object_type` of `typescript:types` (plan 28, T-79): `none` leaves `Object` alone (`object` refuses the
-# primitives that `Object` accepts), `object` writes the non-primitive type.
-OBJECT_TYPE_CHOICES: tuple[str, ...] = ("none", "object")
 
 # Key names of an index signature that say nothing about the keys (Google `#indexable-types`: give the key a
 # meaningful label); compared in lower case.
@@ -130,14 +116,6 @@ ASSERTION_KINDS: tuple[str, ...] = ("as_expression", "type_assertion")
 # Checks of `typescript:api_annotations`.
 API_CHECKS: tuple[str, ...] = ("exported_values", "return_types")
 
-# Function expressions whose signature is the type of a variable they initialise.
-FUNCTION_VALUE_KINDS: frozenset[str] = frozenset({"arrow_function", "function_expression"})
-
-# Node kinds of functions (the owner of a `return`).
-FUNCTION_LIKE_KINDS: frozenset[str] = frozenset({
-    "function_declaration", "function_expression", "arrow_function", "method_declaration", "constructor", "accessor",
-})
-
 # Checks of `typescript:overloads`.
 OVERLOAD_CHECKS: tuple[str, ...] = ("callback_arity", "trailing_parameters", "single_position_union", "general_before_specific", "signature_count")
 
@@ -148,9 +126,6 @@ OVERLOAD_CONTAINERS: tuple[str, ...] = ("file", "block", "class_declaration", "c
 SIGNATURE_KINDS: frozenset[str] = frozenset({
     "function_declaration", "method_declaration", "method_signature", "call_signature", "construct_signature",
 })
-
-# Node kinds placed in statement and member lists that never break a run of overloads.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
 
 # Normalised types more general than any other at one parameter position (`general_before_specific`).
 GENERAL_TYPES: frozenset[str] = frozenset({"any", "unknown", "object"})

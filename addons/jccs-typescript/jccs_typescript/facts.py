@@ -35,7 +35,7 @@ from typing import Any, Self
 
 from jccs_api.frontend import LanguageIndex
 from jccs_typescript.constants import (
-    ALL_NAMES, ASSIGNMENT_NAME, DEFAULT_NAME, INDEX_NAME, JS_TO_TS_EXTENSIONS, RESOLVE_EXTENSIONS,
+    ALL_NAMES, ASSIGNMENT_NAME, COMMENT_KINDS, DEFAULT_NAME, INDEX_NAME, JS_TO_TS_EXTENSIONS, MUTABLE_KEYWORDS, RELATIVE_PREFIXES, RESOLVE_EXTENSIONS,
 )
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
@@ -55,9 +55,6 @@ DECLARATION_KIND_NAMES: Mapping[str, str] = {
     "import_equals": "alias",
 }
 
-# Keywords of variable statements whose bindings can be reassigned (mutable exports).
-MUTABLE_KEYWORDS: frozenset[str] = frozenset({"let", "var"})
-
 # Node kinds of class members and the member kind written in the facts.
 CLASS_MEMBER_KINDS: Mapping[str, str] = {
     "property_declaration": "property", "method_declaration": "method", "constructor": "constructor",
@@ -70,9 +67,6 @@ FUNCTION_KINDS: frozenset[str] = frozenset({
     "function_declaration", "function_expression", "arrow_function", "method_declaration", "constructor", "accessor",
     "static_block",
 })
-
-# Node kinds of comments placed in the tree (skipped when reading statements).
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
 
 # Attribute of a triple-slash reference directive: `<reference path="x" />`.
 REFERENCE_PATTERN: re.Pattern[str] = re.compile(r"<reference\s+(?P<kind>path|types|lib|no-default-lib)\s*=\s*([\"'])(?P<target>.*?)\2")
@@ -635,9 +629,6 @@ def build_facts(tree: TsNode, tokens: tuple[TsToken, ...], nodes: tuple[TsNode, 
 # ---------------------------------------------------------------------------
 # Module index (hook `link`)
 # ---------------------------------------------------------------------------
-
-# Prefixes of a relative module specifier.
-RELATIVE_PREFIXES: tuple[str, ...] = ("./", "../")
 
 # Import forms that read every export of the module (namespace import, `require`, `import()`, `import("x").T`).
 WHOLE_MODULE_FORMS: frozenset[str] = frozenset({"namespace", "require", "dynamic", "type_import"})

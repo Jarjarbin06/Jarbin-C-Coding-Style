@@ -23,14 +23,14 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
-from jccs_python.constants import LANGUAGE
+from jccs_python.constants import DEFINITION_CLASSES, DUNDER_PATTERN, FUTURE_MODULE, LANGUAGE, ORDERING_METHODS, RUNNING_STATEMENTS
 from jccs_python.fixers.code import FixPlan, PlannedFixer, _alone_on_rows, _binds, _node_at, _replace_child, _start_at, _walk_index, char_offset, node_span
-from jccs_python.fixers.imports import FUTURE_MODULE, ImportBlock, ImportEntry, group_classifier, import_block
+from jccs_python.fixers.imports import ImportBlock, ImportEntry, group_classifier, import_block
 from jccs_python.fixers.layout import file_layout
 from jccs_python.fixers.project import fix_hints
 from jccs_python.fixers.proofs import parse
 from jccs_python.fixers.symbols import _symbol_index
-from jccs_python.primitives.code import DUNDER_PATTERN, has_main_guard, import_key
+from jccs_python.primitives.code import has_main_guard, import_key
 from jccs_python.primitives.layout import FileLayout, literals
 
 
@@ -47,9 +47,6 @@ DUNDER_ALL: str = "__all__"
 FUNCTOOLS_MODULE: str = "functools"
 TOTAL_ORDERING: str = "total_ordering"
 
-# Methods of a class that define an ordering; `add_total_ordering` needs exactly one of them, with `__eq__`.
-ORDERING_METHODS: frozenset[str] = frozenset({"__lt__", "__le__", "__gt__", "__ge__"})
-
 # Equality method `functools.total_ordering` relies on.
 EQUALITY_METHOD: str = "__eq__"
 
@@ -62,13 +59,6 @@ NO_GUARD_FILES: frozenset[str] = frozenset({"__init__.py", "__main__.py", "setup
 
 # File of a package: its imported names are its interface (re-exports), never rewritten by `import_module`.
 PACKAGE_FILE: str = "__init__.py"
-
-# Definitions after which the trailing statements of a module start (`wrap_main_guard`).
-DEFINITION_CLASSES: tuple[type[ast.stmt], ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-
-# Top-level statements that run the program, as PYGOOGLE-M1 reads them (with an expression statement that is a call or
-# an `await`).
-RUNNING_STATEMENTS: tuple[type[ast.stmt], ...] = (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)
 
 # Compound statements that may bind module names conditionally.
 COMPOUND_STATEMENTS: tuple[type[ast.stmt], ...] = (ast.If, ast.Try, ast.TryStar, ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.While, ast.Match)

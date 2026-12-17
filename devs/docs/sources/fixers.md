@@ -4,7 +4,7 @@ Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-17
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -130,33 +130,33 @@ nothing (or a failing proof) gets `fallback` with `--unsafe-fixes`; the fix is t
 
 The C proofs that are normalisations of the significant token stream are `verify.py:STREAM_PROOFS` (one function
 each): `whitespace_only` (identity), `same_literal_values` (a string or character literal compared by its prefix and
-decoded values, `literal_values`: `\e`, `\x1B` and `\033` all give 27), `comment_layout_only` (the whitespace at the start of the lines of a comment
-after its first line is dropped), `comments_only` (comments dropped) and `splice_only` (line splices dropped; with it,
-`significant_stream` reads the space before a directive token through the splices before it, `_spaced`, so that
-`#define F\` then `(x)` and `#define F(x)` agree while `#define F (x)` differs). `stream_proof(before, after, names)` lexes
-both texts and compares their streams normalised by every named proof; an unknown name fails. `CVerifier.same_program
-(before, after, proofs=...)` accepts a batch of safe fixes under the union of the proofs of its fixes ("safe with
-proof"); `engine.py:_same_program` passes `proofs` only to a verifier whose `same_program` has that parameter (addon
-verifiers get the two units). A proof that is not a normalisation is written as a function in `verify.py` and called
-from the fixer's `proof`:
+decoded values, `literal_values`: `\e`, `\x1B` and `\033` all give 27), `comment_layout_only` (the whitespace at the
+start of the lines of a comment after its first line is dropped), `comments_only` (comments dropped) and `splice_only`
+(line splices dropped; with it, `significant_stream` reads the space before a directive token through the splices before
+it, `_spaced`, so that `#define F\` then `(x)` and `#define F(x)` agree while `#define F (x)` differs).
+`stream_proof(before, after, names)` lexes both texts and compares their streams normalised by every named proof; an
+unknown name fails. `CVerifier.same_program(before, after, proofs=...)` accepts a batch of safe fixes under the union
+of the proofs of its fixes ("safe with proof"); `engine.py:_same_program` passes `proofs` only to a verifier whose
+`same_program` has that parameter (addon verifiers get the two units). A proof that is not a normalisation is written as
+a function in `verify.py` and called from the fixer's `proof`:
 
-| Proof                                        | Holds when                                                                                     |
-|----------------------------------------------|------------------------------------------------------------------------------------------------|
-| `inserted_tokens_only(before, after, texts)` | The significant tokens of `before` stay in order, every added one has its text in `texts`      |
-| `removed_tokens_only(before, after, texts)`  | The same, the other way: every removed token has its text in `texts`                           |
-| `same_declarations(before, after)`           | Same declarators with the same specifiers in order, same tokens outside the declarations       |
-| `same_tree_modulo_braces(before, after)`     | Same tree shape and tokens once a block of one statement that is a control body is flattened   |
-| `wrapped_macro_body(before, after, name)`    | The object-like macros `name` stay object-like, at least one body wrapped in `(` `)` (re-lex)  |
-| `added_directives_only(before, after, ...)`  | With each directive re-lexed as one item, only the named directives are added (and removed)    |
-| `consistent_rename(before, after, names)`    | The stream with the old identifiers mapped to the new ones is the fixed stream; no new existed |
-| `replaced_tokens_only(before, after, pairs)` | Same length; each token that differs is replaced by one of the texts `pairs` allows for it     |
-| `token_permutation(before, after, proofs)`   | One run of tokens, comments included, moved: from the first difference, a rotation; `proofs`   |
-|                                              | (stream proofs, none by default) normalise both streams first (`comment_layout_only`: V-52)    |
-| `parenthesized_parameters(..., name, x)`     | Same macro and parameters (re-lex), the body with some uses of `x` wrapped in `(` `)` only     |
-| `do_while_body(before, after, name)`         | Same macro and parameters (re-lex), the body wrapped in `do {` `}` `while (0)`, `;` added once |
-| `alias_tokens(before, after, aliases)`       | `replaced_tokens_only` with one standard spelling per GNU keyword (V-33)                       |
+| Proof                                        | Holds when                                                                                      |
+|----------------------------------------------|-------------------------------------------------------------------------------------------------|
+| `inserted_tokens_only(before, after, texts)` | The significant tokens of `before` stay in order, every added one has its text in `texts`       |
+| `removed_tokens_only(before, after, texts)`  | The same, the other way: every removed token has its text in `texts`                            |
+| `same_declarations(before, after)`           | Same declarators with the same specifiers in order, same tokens outside the declarations        |
+| `same_tree_modulo_braces(before, after)`     | Same tree shape and tokens once a block of one statement that is a control body is flattened    |
+| `wrapped_macro_body(before, after, name)`    | The object-like macros `name` stay object-like, at least one body wrapped in `(` `)` (re-lex)   |
+| `added_directives_only(before, after, ...)`  | With each directive re-lexed as one item, only the named directives are added (and removed)     |
+| `consistent_rename(before, after, names)`    | The stream with the old identifiers mapped to the new ones is the fixed stream; no new existed  |
+| `replaced_tokens_only(before, after, pairs)` | Same length; each token that differs is replaced by one of the texts `pairs` allows for it      |
+| `token_permutation(before, after, proofs)`   | One run of tokens, comments included, moved: from the first difference, a rotation; `proofs`    |
+|                                              | (stream proofs, none by default) normalise both streams first (`comment_layout_only`: V-52)     |
+| `parenthesized_parameters(..., name, x)`     | Same macro and parameters (re-lex), the body with some uses of `x` wrapped in `(` `)` only      |
+| `do_while_body(before, after, name)`         | Same macro and parameters (re-lex), the body wrapped in `do {` `}` `while (0)`, `;` added once  |
+| `alias_tokens(before, after, aliases)`       | `replaced_tokens_only` with one standard spelling per GNU keyword (V-33)                        |
 | `same_concatenated_literals(before, after)`  | Each run of adjacent literals merged (prefixes, concatenated decoded values), same stream; with |
-|                                              | `asm_layout`, the tabs and spaces after a newline dropped (V-41, V-42)                         |
+|                                              | `asm_layout`, the tabs and spaces after a newline dropped (V-41, V-42)                          |
 
 `inserted_tokens_only` compares `(kind, text)` pairs (`code_items`), not the spacing inside directives: `macro_body`
 pairs it with `wrapped_macro_body`, which re-lexes the directives. The tree proofs parse both texts with
@@ -256,72 +256,72 @@ the run.
 
 ## 5. Fixers
 
-| `fix.kind`                   | Class                     | Rule checks                                                                | File     |
-|------------------------------|---------------------------|----------------------------------------------------------------------------|----------|
-| `strip_trailing_whitespace`  | `StripTrailingWhitespace` | C-G7 `trailing`, CLINUX-G1 `trailing`                                      | text     |
-| `remove_leading_blank_lines` | `RemoveLeadingBlankLines` | C-G8 `leading`                                                             | text     |
-| `trim_trailing_blank_lines`  | `TrimTrailingBlankLines`  | C-G8 `trailing`                                                            | text     |
-| `ensure_final_newline`       | `EnsureFinalNewline`      | C-A3 `final_newline`                                                       | text     |
-| `normalize_line_endings`     | `NormalizeLineEndings`    | C-G6 `carriage_return`                                                     | text     |
-| `indent_with_spaces`         | `IndentWithSpaces`        | C-L2 `tabulation` (comment lines too: `comment_layout_only`)               | text     |
-| `indent_with_tabs`           | `IndentWithTabs`          | CLINUX-L1 `spaces` (comment lines too: `comment_layout_only`)              | text     |
-| `round_indentation`          | `RoundIndentation`        | C-L2 `unit`                                                                | text     |
-| `reindent_line`              | `ReindentLine`            | C-L2, CGNU-L2, CLINUX-L1 `level` (heuristic: review item fix)              | text     |
-| `indent_directive`           | `IndentDirective`         | C-G3 `directive_indent`                                                    | text     |
-| `remove_blank_line`          | `RemoveBlankLine`         | C-L6 `other_blank_line`                                                    | text     |
-| `fix_spacing`                | `FixSpacing`              | C-L3 (7 checks), C-V3, CLINUX-L4 (4 checks), CLINUX-V1, CGNU-L4 (3 checks) | layout   |
-| `place_braces`               | `PlaceBraces`             | C-L4, CLINUX-L3, CGNU-L3 `opening`, `closing`                              | layout   |
-| `split_statements`           | `SplitStatements`         | C-L1, CLINUX-L2 `several_statements`, `condition_and_statement`            | layout   |
-| `close_token_gap`            | `CloseTokenGap`           | CLINUX-L4 (3 `token_gap` checks)                                           | layout   |
-| `column_one`                 | `ColumnOne`               | CGNU-F2 `name_column`, `brace_column`, CGNU-V2 `braces`, CGNU-L1 `opener`  | layout   |
-| `separate_functions`         | `SeparateFunctions`       | C-G2 `between_functions`, CLINUX-G2 `between_functions`                    | layout   |
-| `blank_after_declarations`   | `BlankAfterDeclarations`  | C-L6 `after_declarations`                                                  | layout   |
-| `insert_function_comment`    | `InsertFunctionComment`   | CGNU-F3 `missing` (unsafe)                                                 | comments |
-| `insert_variable_comment`    | `InsertVariableComment`   | CGNU-G6 `missing` (unsafe)                                                 | comments |
-| `insert_file_header`         | `InsertFileHeader`        | CGNU-G3 `missing` (unsafe)                                                 | comments |
-| `comment_conditional`        | `CommentConditional`      | CGNU-G7 `endif`, `else` (unsafe)                                           | comments |
-| `insert_kernel_doc`          | `InsertKernelDoc`         | CLINUX-F6 `exported` (unsafe)                                              | comments |
-| `insert_epitech_header`      | `InsertEpitechHeader`     | C-G1 `c_header`, `makefile_header` (unsafe; C and Make)                    | comments |
-| `comment_conditional`        | `CommentConditional`      | CLINUX-H2 `endif_comment`, CGNU-G7 `sense` (unsafe, review item fixes)     | comments |
-| `comment_sentences`          | `CommentSentences`        | CGNU-G5 `two_spaces`, `capital_letter` (unsafe, review item fixes)         | comments |
-| `void_parameter_list`        | `VoidParameterList`       | C-F6 `empty_list` (unsafe)                                                 | tokens   |
-| `split_declaration`          | `SplitDeclaration`        | C-L5 `one_per_statement`, CGNU-L7 `spanning`, CLINUX-L5 (unsafe)           | tokens   |
-| `fix_braces`                 | `FixBraces`               | CLINUX-C2 (3 checks), CGNU-C1 `nested_if_else` (unsafe)                    | tokens   |
-| `prototype_form`             | `PrototypeForm`           | CLINUX-F5 `extern`, `parameter_names` (unsafe)                             | tokens   |
-| `kernel_alloc`               | `KernelAlloc`             | CLINUX-A1 `cast`, `structure_name`, `array` (unsafe, review item; §5.7)    | tokens   |
-| `macro_body`                 | `MacroBody`               | CLINUX-H1 `constant_parentheses`, `parameter_parentheses`, `multiple_...`  | tokens   |
-| `insert_include_guard`       | `InsertIncludeGuard`      | C-H2 `guard`, `language_extensions` `pragma_once` (unsafe)                 | tokens   |
-| `rename_identifier`          | `RenameIdentifier`        | C-F2, C-V1, CGNU-V8, CLINUX-V2 naming checks (unsafe; section 5.3)         | rename   |
-| `join_continued_lines`       | `JoinContinuedLines`      | C-G6 `backslash_end`, C-H3 `single_line` (safe with `splice_only`; §5.4)   | text     |
-| `break_before_operator`      | `BreakBeforeOperator`     | CGNU-L5 `break_before_operator` (section 5.4)                              | layout   |
-| `join_else_if`               | `JoinElseIf`              | CGNU-C1 `else_if` (section 5.4)                                            | layout   |
-| `reflow_block_comment`       | `ReflowBlockComment`      | CLINUX-F6 `multi_line` (unsafe; section 5.4)                               | comments |
-| `remove_modeline`            | `RemoveModeline`          | CLINUX-G4 `emacs_mode`, `emacs_variables`, `vim_modeline` (unsafe; §5.4)   | comments |
-| `header_file_name`           | `HeaderFileName`          | CGNU-G3 `file_name` (unsafe; section 5.4)                                  | comments |
-| `replace_escape_e`           | `ReplaceEscapeE`          | `language_extensions` `escape_e` (safe with `same_literal_values`; §5.5)   | tokens   |
-| `bool_literals`              | `BoolLiterals`            | CLINUX-V5 `integer_value`, `double_negation` (unsafe; sections 5.5, 5.7)   | tokens   |
-| `split_comma_statement`      | `SplitCommaStatement`     | CLINUX-L2 `comma_statements` (unsafe; section 5.5)                         | tokens   |
-| `kernel_macros`              | `KernelMacros`            | CLINUX-A2 `array_size` (unsafe, review item fix; section 5.5)              | tokens   |
-| `add_static`                 | `AddStatic`               | C-A4 `should_be_static` (unsafe, review item fix; section 5.5)             | tokens   |
-| `add_const`                  | `AddConst`                | C-A1 `const_candidate` (unsafe, review item fix; section 5.5)              | tokens   |
-| `move_export`                | `MoveExport`              | CLINUX-G3 `export` (unsafe; section 5.5)                                   | stmts    |
-| `hoist_condition_assignment` | `HoistConditionAssignment`| C-L1 `assignment_in_condition`, CGNU-C2 `assignment` (unsafe; §5.5)        | stmts    |
-| `hoist_declaration`          | `HoistDeclaration`        | C-L5 `beginning_of_function` (unsafe; section 5.5)                         | stmts    |
-| `place_form_feed`            | `PlaceFormFeed`           | CGNU-G2 `alone_on_line`, `inside_function` (section 5.6)                   | text     |
-| `ternary_to_if`              | `TernaryToIf`             | C-C2 `unused_value` (unsafe; section 5.6)                                  | stmts    |
-| `logic_to_if`                | `LogicToIf`               | C-L1 `logic_statement` (unsafe; section 5.6)                               | stmts    |
-| `split_assignments`          | `SplitAssignments`        | C-L1, CLINUX-L2 `several_assignments` (unsafe; section 5.6)                | stmts    |
-| `move_declaration_up`        | `MoveDeclarationUp`       | CGNU-G8 `after_definition`, CGNU-L6 `extern`, `prototype` (unsafe; §5.6)   | stmts    |
-| `split_record_declaration`   | `SplitRecordDeclaration`  | CGNU-V6 `combined` (unsafe; section 5.6)                                   | stmts    |
-| `move_body_comment`          | `MoveBodyComment`         | C-F8 `comment_in_body` (unsafe; section 5.6)                               | comments |
-| `standard_keyword`           | `StandardKeyword`         | `language_extensions` `keyword` (unsafe; section 5.7)                      | tokens   |
-| `define_to_enum`             | `DefineToEnum`            | CGNU-H1 `define` (unsafe, review item fix; section 5.7)                    | tokens   |
-| `explicit_int`               | `ExplicitInt`             | CGNU-V3 `implicit_int` (unsafe; section 5.7)                               | tokens   |
-| `gnu_message_text`           | `GnuMessageText`          | CGNU-A10 `final_period`, CGNU-A16 `grave_accent` (unsafe, review; §5.7)    | tokens   |
-| `include_instead_of_declaration` | `IncludeInsteadOfDeclaration` | CGNU-A14 `own_declaration` (unsafe; section 5.7)                   | tokens   |
-| `warn_once`                  | `WarnOnce`                | CLINUX-A3 `warn_on_once` (unsafe, review item fix; section 5.7)            | tokens   |
-| `join_string`                | `JoinString`              | CLINUX-F1 `split_string` (unsafe, review item fix; section 5.7)            | tokens   |
-| `split_asm_template`         | `SplitAsmTemplate`        | CLINUX-G5 `one_instruction_per_string` (unsafe; section 5.7)               | tokens   |
+| `fix.kind`                       | Class                         | Rule checks                                                                | File     |
+|----------------------------------|-------------------------------|----------------------------------------------------------------------------|----------|
+| `strip_trailing_whitespace`      | `StripTrailingWhitespace`     | C-G7 `trailing`, CLINUX-G1 `trailing`                                      | text     |
+| `remove_leading_blank_lines`     | `RemoveLeadingBlankLines`     | C-G8 `leading`                                                             | text     |
+| `trim_trailing_blank_lines`      | `TrimTrailingBlankLines`      | C-G8 `trailing`                                                            | text     |
+| `ensure_final_newline`           | `EnsureFinalNewline`          | C-A3 `final_newline`                                                       | text     |
+| `normalize_line_endings`         | `NormalizeLineEndings`        | C-G6 `carriage_return`                                                     | text     |
+| `indent_with_spaces`             | `IndentWithSpaces`            | C-L2 `tabulation` (comment lines too: `comment_layout_only`)               | text     |
+| `indent_with_tabs`               | `IndentWithTabs`              | CLINUX-L1 `spaces` (comment lines too: `comment_layout_only`)              | text     |
+| `round_indentation`              | `RoundIndentation`            | C-L2 `unit`                                                                | text     |
+| `reindent_line`                  | `ReindentLine`                | C-L2, CGNU-L2, CLINUX-L1 `level` (heuristic: review item fix)              | text     |
+| `indent_directive`               | `IndentDirective`             | C-G3 `directive_indent`                                                    | text     |
+| `remove_blank_line`              | `RemoveBlankLine`             | C-L6 `other_blank_line`                                                    | text     |
+| `fix_spacing`                    | `FixSpacing`                  | C-L3 (7 checks), C-V3, CLINUX-L4 (4 checks), CLINUX-V1, CGNU-L4 (3 checks) | layout   |
+| `place_braces`                   | `PlaceBraces`                 | C-L4, CLINUX-L3, CGNU-L3 `opening`, `closing`                              | layout   |
+| `split_statements`               | `SplitStatements`             | C-L1, CLINUX-L2 `several_statements`, `condition_and_statement`            | layout   |
+| `close_token_gap`                | `CloseTokenGap`               | CLINUX-L4 (3 `token_gap` checks)                                           | layout   |
+| `column_one`                     | `ColumnOne`                   | CGNU-F2 `name_column`, `brace_column`, CGNU-V2 `braces`, CGNU-L1 `opener`  | layout   |
+| `separate_functions`             | `SeparateFunctions`           | C-G2 `between_functions`, CLINUX-G2 `between_functions`                    | layout   |
+| `blank_after_declarations`       | `BlankAfterDeclarations`      | C-L6 `after_declarations`                                                  | layout   |
+| `insert_function_comment`        | `InsertFunctionComment`       | CGNU-F3 `missing` (unsafe)                                                 | comments |
+| `insert_variable_comment`        | `InsertVariableComment`       | CGNU-G6 `missing` (unsafe)                                                 | comments |
+| `insert_file_header`             | `InsertFileHeader`            | CGNU-G3 `missing` (unsafe)                                                 | comments |
+| `comment_conditional`            | `CommentConditional`          | CGNU-G7 `endif`, `else` (unsafe)                                           | comments |
+| `insert_kernel_doc`              | `InsertKernelDoc`             | CLINUX-F6 `exported` (unsafe)                                              | comments |
+| `insert_epitech_header`          | `InsertEpitechHeader`         | C-G1 `c_header`, `makefile_header` (unsafe; C and Make)                    | comments |
+| `comment_conditional`            | `CommentConditional`          | CLINUX-H2 `endif_comment`, CGNU-G7 `sense` (unsafe, review item fixes)     | comments |
+| `comment_sentences`              | `CommentSentences`            | CGNU-G5 `two_spaces`, `capital_letter` (unsafe, review item fixes)         | comments |
+| `void_parameter_list`            | `VoidParameterList`           | C-F6 `empty_list` (unsafe)                                                 | tokens   |
+| `split_declaration`              | `SplitDeclaration`            | C-L5 `one_per_statement`, CGNU-L7 `spanning`, CLINUX-L5 (unsafe)           | tokens   |
+| `fix_braces`                     | `FixBraces`                   | CLINUX-C2 (3 checks), CGNU-C1 `nested_if_else` (unsafe)                    | tokens   |
+| `prototype_form`                 | `PrototypeForm`               | CLINUX-F5 `extern`, `parameter_names` (unsafe)                             | tokens   |
+| `kernel_alloc`                   | `KernelAlloc`                 | CLINUX-A1 `cast`, `structure_name`, `array` (unsafe, review item; §5.7)    | tokens   |
+| `macro_body`                     | `MacroBody`                   | CLINUX-H1 `constant_parentheses`, `parameter_parentheses`, `multiple_...`  | tokens   |
+| `insert_include_guard`           | `InsertIncludeGuard`          | C-H2 `guard`, `language_extensions` `pragma_once` (unsafe)                 | tokens   |
+| `rename_identifier`              | `RenameIdentifier`            | C-F2, C-V1, CGNU-V8, CLINUX-V2 naming checks (unsafe; section 5.3)         | rename   |
+| `join_continued_lines`           | `JoinContinuedLines`          | C-G6 `backslash_end`, C-H3 `single_line` (safe with `splice_only`; §5.4)   | text     |
+| `break_before_operator`          | `BreakBeforeOperator`         | CGNU-L5 `break_before_operator` (section 5.4)                              | layout   |
+| `join_else_if`                   | `JoinElseIf`                  | CGNU-C1 `else_if` (section 5.4)                                            | layout   |
+| `reflow_block_comment`           | `ReflowBlockComment`          | CLINUX-F6 `multi_line` (unsafe; section 5.4)                               | comments |
+| `remove_modeline`                | `RemoveModeline`              | CLINUX-G4 `emacs_mode`, `emacs_variables`, `vim_modeline` (unsafe; §5.4)   | comments |
+| `header_file_name`               | `HeaderFileName`              | CGNU-G3 `file_name` (unsafe; section 5.4)                                  | comments |
+| `replace_escape_e`               | `ReplaceEscapeE`              | `language_extensions` `escape_e` (safe with `same_literal_values`; §5.5)   | tokens   |
+| `bool_literals`                  | `BoolLiterals`                | CLINUX-V5 `integer_value`, `double_negation` (unsafe; sections 5.5, 5.7)   | tokens   |
+| `split_comma_statement`          | `SplitCommaStatement`         | CLINUX-L2 `comma_statements` (unsafe; section 5.5)                         | tokens   |
+| `kernel_macros`                  | `KernelMacros`                | CLINUX-A2 `array_size` (unsafe, review item fix; section 5.5)              | tokens   |
+| `add_static`                     | `AddStatic`                   | C-A4 `should_be_static` (unsafe, review item fix; section 5.5)             | tokens   |
+| `add_const`                      | `AddConst`                    | C-A1 `const_candidate` (unsafe, review item fix; section 5.5)              | tokens   |
+| `move_export`                    | `MoveExport`                  | CLINUX-G3 `export` (unsafe; section 5.5)                                   | stmts    |
+| `hoist_condition_assignment`     | `HoistConditionAssignment`    | C-L1 `assignment_in_condition`, CGNU-C2 `assignment` (unsafe; §5.5)        | stmts    |
+| `hoist_declaration`              | `HoistDeclaration`            | C-L5 `beginning_of_function` (unsafe; section 5.5)                         | stmts    |
+| `place_form_feed`                | `PlaceFormFeed`               | CGNU-G2 `alone_on_line`, `inside_function` (section 5.6)                   | text     |
+| `ternary_to_if`                  | `TernaryToIf`                 | C-C2 `unused_value` (unsafe; section 5.6)                                  | stmts    |
+| `logic_to_if`                    | `LogicToIf`                   | C-L1 `logic_statement` (unsafe; section 5.6)                               | stmts    |
+| `split_assignments`              | `SplitAssignments`            | C-L1, CLINUX-L2 `several_assignments` (unsafe; section 5.6)                | stmts    |
+| `move_declaration_up`            | `MoveDeclarationUp`           | CGNU-G8 `after_definition`, CGNU-L6 `extern`, `prototype` (unsafe; §5.6)   | stmts    |
+| `split_record_declaration`       | `SplitRecordDeclaration`      | CGNU-V6 `combined` (unsafe; section 5.6)                                   | stmts    |
+| `move_body_comment`              | `MoveBodyComment`             | C-F8 `comment_in_body` (unsafe; section 5.6)                               | comments |
+| `standard_keyword`               | `StandardKeyword`             | `language_extensions` `keyword` (unsafe; section 5.7)                      | tokens   |
+| `define_to_enum`                 | `DefineToEnum`                | CGNU-H1 `define` (unsafe, review item fix; section 5.7)                    | tokens   |
+| `explicit_int`                   | `ExplicitInt`                 | CGNU-V3 `implicit_int` (unsafe; section 5.7)                               | tokens   |
+| `gnu_message_text`               | `GnuMessageText`              | CGNU-A10 `final_period`, CGNU-A16 `grave_accent` (unsafe, review; §5.7)    | tokens   |
+| `include_instead_of_declaration` | `IncludeInsteadOfDeclaration` | CGNU-A14 `own_declaration` (unsafe; section 5.7)                           | tokens   |
+| `warn_once`                      | `WarnOnce`                    | CLINUX-A3 `warn_on_once` (unsafe, review item fix; section 5.7)            | tokens   |
+| `join_string`                    | `JoinString`                  | CLINUX-F1 `split_string` (unsafe, review item fix; section 5.7)            | tokens   |
+| `split_asm_template`             | `SplitAsmTemplate`            | CLINUX-G5 `one_instruction_per_string` (unsafe; section 5.7)               | tokens   |
 
 Fixers locate their target from the diagnostic: the line (`FixContext.line`), the token at the diagnostic column
 (`base.py:token_at`), or the syntax node starting there. `FixSpacing` reads the spacing class from
@@ -458,9 +458,10 @@ of the line of the chain head (or loop), or of the `else` of an `else` branch.
 
 `CommentConditional` states the condition of the last `#elif` branch of a chain (`OpenConditional.branch`, plan 28
 V-58): `#elif B` ... `#else /* not B */` ... `#endif /* not B */`, `#elifndef` negated, the Linux form as the branch
-writes it; `sense` is not checked in a chain, so its fix is refused there. It tells its checks apart by the parameters: `aspect = endif_comment` (Linux form: the operand of
-the opener as written, no sense, `LINUX_MAX_COLUMNS`), `mode = sense` (`_sense`: the comment, without delimiters, must
-be the condition alone after an optional `not` or `!`, `STATED_CONDITION`), otherwise the GNU templates.
+writes it; `sense` is not checked in a chain, so its fix is refused there. It tells its checks apart by the parameters:
+`aspect = endif_comment` (Linux form: the operand of the opener as written, no sense, `LINUX_MAX_COLUMNS`),
+`mode = sense` (`_sense`: the comment, without delimiters, must be the condition alone after an optional `not` or `!`,
+`STATED_CONDITION`), otherwise the GNU templates.
 
 `VoidParameterList` and `FixBraces` read the macros of the file and of the project (`tokens.py:macro_names`, the
 project view of C5). `InsertIncludeGuard` (V-43) names the guard after the file (`guard_name`: `my-list.h` gives
@@ -479,12 +480,12 @@ INVARIANT: every fix of this section is unsafe and proposed only when its own pr
 ### 5.3 Renames (plan 28, V-53, V-54 and C12)
 
 `rename.py:RenameIdentifier` (`fix = unsafe`) renames a name to the case its naming check requires, at its
-declaration and at every use, in its file (V-53) or in every file of the project that uses it (V-54). The new name is the first of `snake_case`, then `upper_snake`, each without
-then with the suffix `_t`, that the converter of section 4.4 gives and that matches the `case.<class>` pattern of the
-check (`naming` diagnostics carry the class in `data["class"]`); CLINUX-V2 `constant_macros` (a `directive` check)
-takes `upper_snake`. `_plan` tries the rename in the file first (`rename_targets`); a file-scope name or a field that
-it refuses there is tried across the project (`project_rename_targets`), and its edits of other files carry their
-path (a multi-file fix, section 4.5).
+declaration and at every use, in its file (V-53) or in every file of the project that uses it (V-54). The new name is
+the first of `snake_case`, then `upper_snake`, each without then with the suffix `_t`, that the converter of section 4.4
+gives and that matches the `case.<class>` pattern of the check (`naming` diagnostics carry the class in
+`data["class"]`); CLINUX-V2 `constant_macros` (a `directive` check) takes `upper_snake`. `_plan` tries the rename in the
+file first (`rename_targets`); a file-scope name or a field that it refuses there is tried across the project
+(`project_rename_targets`), and its edits of other files carry their path (a multi-file fix, section 4.5).
 
 The C rename helper (C12) places every declaration of the name in the file (`declarations`, from
 `rules/primitives/naming.py:declared_names`) in a scope group, and renames every identifier token of the name in the
@@ -602,11 +603,11 @@ unsafe; each proves its own edit (section 4.1). The `health` proof is `tokens.py
 lines before a destination line and removes the lines of `drop` next to them (a blank line that would be left double,
 so that C-L6 and CLINUX-G2 keep holding). With `indent`, the leading whitespace of the first moved line is replaced by
 it on every moved line (refused when a line is less indented than the first); `suffix` is written after the moved
-lines (an end of line for a blank line). A move over other lines is an insertion and a removal, so that it does not overlap the fixes
-between them; a move next to the removed lines is one edit. `MoveExport` drops the blank line on the side the export
-leaves when it had one on each side. `HoistDeclaration.proof` (`hoisted_declaration`) rebuilds the expected stream from
-the tokens of the original (the specifiers and declarator after the anchor, `name = value ;` in place) and compares it
-with the fixed text.
+lines (an end of line for a blank line). A move over other lines is an insertion and a removal, so that it does not
+overlap the fixes between them; a move next to the removed lines is one edit. `MoveExport` drops the blank line on the
+side the export leaves when it had one on each side. `HoistDeclaration.proof` (`hoisted_declaration`) rebuilds the
+expected stream from the tokens of the original (the specifiers and declarator after the anchor, `name = value ;` in
+place) and compares it with the fixed text.
 
 C10: `analysis/directives.py:MacroDefinition` gives the significant tokens of a body (`code`), the parameter tokens
 (`parameter_tokens`) and the uses of the parameters in the body (`parameter_uses`); `verify.py:macros_named` re-lexes a
@@ -624,15 +625,15 @@ INVARIANT: `ReplaceEscapeE` is safe: `CVerifier.same_program` accepts `same_lite
 The fixes of M6 that rewrite or move statements, declarations and comments with the statement mover (C9). All but
 `PlaceFormFeed` are unsafe and prove their own edit (section 4.1); `health` is `tokens.py:healthy`.
 
-| Fixer                    | Edit                                                                                                                                                 | Proof                                                       | Refused                                                                                                                                 |
-|--------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| `PlaceFormFeed`          | `alone_on_line`: the line split around the `\f`, spaces and tabs around it removed; `inside_function`: the `\f` removed, a line of layout emptied or deleted | `whitespace_only` (safe)                                    | A `\f` in a literal, a comment or a directive, two on a line, a splice, a line starting inside a token, `alone_on_line` in a function  |
-| `TernaryToIf`            | `c ? a() : b();` replaced by `if (c)`, `a();`, `else`, `b();`; a literal arm left out (`if (!(c))` for the first)                                    | `rewritten_statement`, `health`                             | A nested ternary, a comma expression, two literal arms, a statement that is not alone on one line of a block                            |
-| `LogicToIf`              | `a && b();` replaced by `if (a)`, `b();`; `\|\|` by `if (!(a))`                                                                                     | `rewritten_statement`, `health`                             | A chain of logical operators, a statement that is not alone on one line of a block                                                      |
-| `SplitAssignments`       | `a = b = v;` replaced by `b = v;` then `a = b;`, from the right                                                                                      | `rewritten_statement`, `health`                             | Not `=`, not plain names, a repeated name, a value that assigns or increments, types that differ (`object_type`), `volatile`, `_Atomic` |
-| `MoveDeclarationUp`      | The declaration lines moved before the comment of the first function definition (`leading_comment_line`), unindented, after a declaration ending there or with a blank line after | `token_permutation`, `health`                               | An initializer, `typedef`, `static` in a function, a comment above or on its lines, a directive or a type of its own declared between, a collision |
-| `SplitRecordDeclaration` | The words before the tag removed; `;`, a line break and `<words> struct tag <declarators>;` written after the `}`                                     | `split_record`, `health`                                    | An anonymous record, a token between `struct` and the tag, trivia outside the body, declarators off the line of the `;`                |
-| `MoveBodyComment`        | The comment lines moved right above the first line of the function, unindented                                                                       | `comments_only`, `token_permutation(comment_layout_only)`   | Code before or after it on its lines, a directive, `CODE_MARKS` in its text, a line less indented than its first                         |
+| Fixer                    | Edit                                                                                                                                                                              | Proof                                                     | Refused                                                                                                                                            |
+|--------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `PlaceFormFeed`          | `alone_on_line`: the line split around the `\f`, spaces and tabs around it removed; `inside_function`: the `\f` removed, a line of layout emptied or deleted                      | `whitespace_only` (safe)                                  | A `\f` in a literal, a comment or a directive, two on a line, a splice, a line starting inside a token, `alone_on_line` in a function              |
+| `TernaryToIf`            | `c ? a() : b();` replaced by `if (c)`, `a();`, `else`, `b();`; a literal arm left out (`if (!(c))` for the first)                                                                 | `rewritten_statement`, `health`                           | A nested ternary, a comma expression, two literal arms, a statement that is not alone on one line of a block                                       |
+| `LogicToIf`              | `a && b();` replaced by `if (a)`, `b();`; `\|\|` by `if (!(a))`                                                                                                                   | `rewritten_statement`, `health`                           | A chain of logical operators, a statement that is not alone on one line of a block                                                                 |
+| `SplitAssignments`       | `a = b = v;` replaced by `b = v;` then `a = b;`, from the right                                                                                                                   | `rewritten_statement`, `health`                           | Not `=`, not plain names, a repeated name, a value that assigns or increments, types that differ (`object_type`), `volatile`, `_Atomic`            |
+| `MoveDeclarationUp`      | The declaration lines moved before the comment of the first function definition (`leading_comment_line`), unindented, after a declaration ending there or with a blank line after | `token_permutation`, `health`                             | An initializer, `typedef`, `static` in a function, a comment above or on its lines, a directive or a type of its own declared between, a collision |
+| `SplitRecordDeclaration` | The words before the tag removed; `;`, a line break and `<words> struct tag <declarators>;` written after the `}`                                                                 | `split_record`, `health`                                  | An anonymous record, a token between `struct` and the tag, trivia outside the body, declarators off the line of the `;`                            |
+| `MoveBodyComment`        | The comment lines moved right above the first line of the function, unindented                                                                                                    | `comments_only`, `token_permutation(comment_layout_only)` | Code before or after it on its lines, a directive, `CODE_MARKS` in its text, a line less indented than its first                                   |
 
 `StatementRewrite` (`statements.py`) is the base of `TernaryToIf`, `LogicToIf` and `SplitAssignments`: its subclass
 gives the statement and the pieces of its replacement (nodes, written as their source text, and fixed text), `propose`
@@ -657,18 +658,18 @@ INVARIANT: `PlaceFormFeed` is safe: a form feed is a whitespace token, so the ve
 The token rewrites of M6 in `tokens.py`. All are unsafe and prove their own edit (section 4.1); `health` is
 `tokens.py:healthy`. The checks of a heuristic rule or with `detection = heuristic` get review item fixes.
 
-| Fixer                          | Edit                                                                                              | Proof                                                | Refused                                                                                                                                                             |
-|--------------------------------|---------------------------------------------------------------------------------------------------|------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `KernelAlloc` (`array`)        | `kzalloc(n * sizeof(*p), g)` written `kzalloc_objs(*p, n, g)`; `kmalloc` gives `kmalloc_objs`     | `health`                                             | Not two factors, a `sizeof` of a type name or of anything but a name, `*`, member or element chain, another allocator, not two arguments, trivia inside              |
-| `BoolLiterals` (`double_negation`) | `!!` removed before a value given to a bool (initializer, assignment, bool return)            | `removed_tokens_only({"!"})`, `health`               | A target that is not a plain bool (`type_names` of the check), a pointer or array, a name declared more than once, trivia between `!!` and the operand             |
-| `StandardKeyword`              | `__inline__` to `inline`, `__restrict` to `restrict`, `__const` to `const`... (`KEYWORD_ALIASES`) | `alias_tokens`                                       | `__alignof__` before anything but a type keyword, a token in a directive, a standard keyword that is a macro of the project                                       |
-| `DefineToEnum`                 | `#define N v` written `enum { N = v };`, sign kept, parentheses dropped, comment kept              | `health`                                             | A suffix, a value beyond `INT_MAX`, the name in another directive or defined twice in the project, a conditional block other than the guard, a header without guard or `#pragma once`, `__ASSEMBLY__`, braces, a splice |
-| `ExplicitInt`                  | ` int` after the last specifier, `int` and a line break before a GNU function name, or `int `     | `inserted_tokens_only({"int"})`, `health`            | A specifier that is not a keyword, a macro name, a declaration without specifier of a function (`FOO (x);`), an unparsed region (K&R)                             |
-| `GnuMessageText`               | The `.` at the diagnostic removed, or the `` ` `` written `'`                                      | `one_literal_changed`, `health`                      | Another character, a string with a splice or in a directive                                                                                                         |
-| `IncludeInsteadOfDeclaration`  | The declaration lines replaced by `#include <h>` (`SYSTEM_HEADERS`), or deleted when an earlier include names `h` | `health`                              | A name not in the table, `()`, several declarators, a conditional block other than the guard, other code or a comment on its lines, a definition in the project, a later feature test macro |
-| `WarnOnce`                     | `WARN_ON` to `WARN_ON_ONCE`, `WARN` to `WARN_ONCE`                                                | `replaced_tokens_only`, `health`                     | Not followed by `(`, a project macro whose `_ONCE` form is not one                                                                                                 |
-| `JoinString`                   | The pieces of a string literal on several lines written as one literal                           | `same_concatenated_literals`, `health`               | Trivia or a macro between the pieces, different prefixes, a trigraph, an escape the next piece extends (the joined value must decode to the same values)            |
-| `SplitAsmTemplate`             | The template written one instruction per string, `\n\t` after each but the last, aligned under the first string | `same_concatenated_literals(asm_layout)`, `health` | `;`, a prefix, trivia or a macro between pieces, a piece that does not end with `\n` but the last, a trailing `\n`, an empty instruction, a tab before the first string |
+| Fixer                              | Edit                                                                                                              | Proof                                              | Refused                                                                                                                                                                                                                 |
+|------------------------------------|-------------------------------------------------------------------------------------------------------------------|----------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `KernelAlloc` (`array`)            | `kzalloc(n * sizeof(*p), g)` written `kzalloc_objs(*p, n, g)`; `kmalloc` gives `kmalloc_objs`                     | `health`                                           | Not two factors, a `sizeof` of a type name or of anything but a name, `*`, member or element chain, another allocator, not two arguments, trivia inside                                                                 |
+| `BoolLiterals` (`double_negation`) | `!!` removed before a value given to a bool (initializer, assignment, bool return)                                | `removed_tokens_only({"!"})`, `health`             | A target that is not a plain bool (`type_names` of the check), a pointer or array, a name declared more than once, trivia between `!!` and the operand                                                                  |
+| `StandardKeyword`                  | `__inline__` to `inline`, `__restrict` to `restrict`, `__const` to `const`... (`KEYWORD_ALIASES`)                 | `alias_tokens`                                     | `__alignof__` before anything but a type keyword, a token in a directive, a standard keyword that is a macro of the project                                                                                             |
+| `DefineToEnum`                     | `#define N v` written `enum { N = v };`, sign kept, parentheses dropped, comment kept                             | `health`                                           | A suffix, a value beyond `INT_MAX`, the name in another directive or defined twice in the project, a conditional block other than the guard, a header without guard or `#pragma once`, `__ASSEMBLY__`, braces, a splice |
+| `ExplicitInt`                      | ` int` after the last specifier, `int` and a line break before a GNU function name, or `int `                     | `inserted_tokens_only({"int"})`, `health`          | A specifier that is not a keyword, a macro name, a declaration without specifier of a function (`FOO (x);`), an unparsed region (K&R)                                                                                   |
+| `GnuMessageText`                   | The `.` at the diagnostic removed, or the `` ` `` written `'`                                                     | `one_literal_changed`, `health`                    | Another character, a string with a splice or in a directive                                                                                                                                                             |
+| `IncludeInsteadOfDeclaration`      | The declaration lines replaced by `#include <h>` (`SYSTEM_HEADERS`), or deleted when an earlier include names `h` | `health`                                           | A name not in the table, `()`, several declarators, a conditional block other than the guard, other code or a comment on its lines, a definition in the project, a later feature test macro                             |
+| `WarnOnce`                         | `WARN_ON` to `WARN_ON_ONCE`, `WARN` to `WARN_ONCE`                                                                | `replaced_tokens_only`, `health`                   | Not followed by `(`, a project macro whose `_ONCE` form is not one                                                                                                                                                      |
+| `JoinString`                       | The pieces of a string literal on several lines written as one literal                                            | `same_concatenated_literals`, `health`             | Trivia or a macro between the pieces, different prefixes, a trigraph, an escape the next piece extends (the joined value must decode to the same values)                                                                |
+| `SplitAsmTemplate`                 | The template written one instruction per string, `\n\t` after each but the last, aligned under the first string   | `same_concatenated_literals(asm_layout)`, `health` | `;`, a prefix, trivia or a macro between pieces, a piece that does not end with `\n` but the last, a trailing `\n`, an empty instruction, a tab before the first string                                                 |
 
 `guard_depth` and `conditional_depth` tell the include guard from the conditional blocks a definition or a
 declaration lies in; `project_units` gives the units of every C file of the project (the file first). `SplitAsmTemplate`
@@ -716,10 +717,10 @@ fix) and those of every file in `Resolution.files`.
 typedef names, the `LanguageRegistry`, the `[files]` entries and the checked languages of the whole project
 (`_single_file`, `build_project_context(extra_type_names=..., languages=..., addon_settings=..., file_kinds=...,
 checked=...)`, read from `ProjectContext.file_kinds` and `ProjectContext.checked`): a `.h` file that the project maps
-to another language (`[files] *.h = cpp:header`, `[jccs] languages = cpp`) keeps that language when it is verified. `engine.py:_health` asks the
-frontend of the file's language, configured with its `[addon:<name>]` values (`ProjectContext.frontend`), for its
-`Verifier` (`LanguageFrontend.verifier`, `languages.md` §4.1) and compares the units of
-`ProjectContext.language_unit(path)` before and after:
+to another language (`[files] *.h = cpp:header`, `[jccs] languages = cpp`) keeps that language when it is verified.
+`engine.py:_health` asks the frontend of the file's language, configured with its `[addon:<name>]` values
+(`ProjectContext.frontend`), for its `Verifier` (`LanguageFrontend.verifier`, `languages.md` §4.1) and compares the
+units of `ProjectContext.language_unit(path)` before and after:
 
 | Language       | Verifier                                                                 | Result                                                                                                                                        |
 |----------------|--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
@@ -847,8 +848,8 @@ restored alone, as before.
 
 `sources/fixers/interactive.py:fix_project_interactive` replaces `fix_project` under `check --fix --interactive`
 (plan 07 §12). It takes an `ask(fix, source) -> answer` callback (`ask(fix, source, others)` for a multi-file fix,
-`others` mapping its other paths to their `SourceFile`, `other_sources`); the question itself (diff hunk, prompt, help) lives
-in `sources/subcommands/check/interactive.py` (subcommands.md).
+`others` mapping its other paths to their `SourceFile`, `other_sources`); the question itself (diff hunk, prompt, help)
+lives in `sources/subcommands/check/interactive.py` (subcommands.md).
 
 ```text
 first analysis -> files with fixes, in path order

@@ -4,7 +4,7 @@ Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-17
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
 the last-full-run snapshot of the global directory, the statistics `jccs stats` builds from that snapshot, and the
@@ -54,7 +54,7 @@ built from that snapshot only, the SVG badge and shields.io object of a score, a
 | `badge.py`        | `ADVANCES`, `text_width`, `badge_message`, `render_badge`, `shields_payload`                                  |
 | `recorder.py`     | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
 | `recorder.py`     | `utc_timestamp`, `git_metadata`, `selection_signature`, `run_rulesets`, `build_run`                           |
-| `store.py`        | `GLOBAL_DIRECTORY_VARIABLE`, `GLOBAL_DIRECTORY_NAME`, `global_directory`, `legacy_history_file`, `project_id` |
+| `store.py`        | `GLOBAL_DIRECTORY_NAME`, `global_directory`, `legacy_history_file`, `project_id`                              |
 | `store.py`        | `SCHEMA_VERSION`, `SCHEMA_STATEMENTS`, `MIGRATIONS`, `RunRecord`, `StoredRun`, `ProjectEntry`, `HistoryStore` |
 | `store.py`        | `forget_projects` (`history --forget` without its prompt)                                                     |
 | `history_view.py` | `FULL_SCOPES`, `ALL_SCOPES`, `local_time`, `parse_since`, `load_runs`                                         |
@@ -165,7 +165,7 @@ call it. The status file is listed in `.JCCS/.gitignore`
 
 `store.py:global_directory(env)` resolves the per-user directory from the environment of `Services`:
 
-1. `JCCS_GLOBAL_DIR` (`GLOBAL_DIRECTORY_VARIABLE`) when set and not empty. A relative value raises
+1. `JCCS_GLOBAL_DIR` (`sources/constants.py:GLOBAL_DIRECTORY_VARIABLE`) when set and not empty. A relative value raises
    `HistoryStoreError` (exit `4`).
 2. Else `$HOME/.JCCS-global` (`GLOBAL_DIRECTORY_NAME`).
 3. Else `None`: no global directory, history is off and nothing is printed.
@@ -292,12 +292,12 @@ detached). Any failure (no git, outside a work tree, no commit, timeout, unexpec
 `recorder.py:selection_signature(report, only, include, exclude)` is the first 16 hexadecimal characters
 (`SELECTION_SIGNATURE_LENGTH`) of the SHA-256 of a compact, key-sorted JSON object:
 
-| Key         | Value                                                                                      |
-|-------------|--------------------------------------------------------------------------------------------|
-| `only`      | Sorted `--only` selectors                                                                  |
-| `include`   | Sorted include globs, config then flag                                                     |
-| `exclude`   | Sorted exclude globs, config then flag                                                     |
-| `overrides` | `[glob, enable, disable]` of each `[override:<glob>]` of the config                        |
+| Key         | Value                                                                                                     |
+|-------------|-----------------------------------------------------------------------------------------------------------|
+| `only`      | Sorted `--only` selectors                                                                                 |
+| `include`   | Sorted include globs, config then flag                                                                    |
+| `exclude`   | Sorted exclude globs, config then flag                                                                    |
+| `overrides` | `[glob, enable, disable]` of each `[override:<glob>]` of the config                                       |
 | `plan`      | `PlanSigner(report.plan, analysis_settings(config, checked_of(report))).plan_digest()` (`engine.md` §3.8) |
 
 Two runs with the same signature ran the same rules with the same settings on the same file selection. Runs with
@@ -324,21 +324,21 @@ not comparable (plan 18 §6.1, ADD-16). Disabling addons in a project that enabl
 `hide_below`, so it holds every diagnostic, whatever `--min-severity`, the suppressed ones
 (`report.result.suppressed`) after the others:
 
-| Key              | Value                                                                                                  |
-|------------------|--------------------------------------------------------------------------------------------------------|
-| `schema_version` | `SNAPSHOT_SCHEMA_VERSION` (`3`: suppressed diagnostics, plan 25 §7.6)                                  |
-| `project`        | `id` (project id), `root` (resolved root)                                                              |
-| `run`            | `id` (history row), `started_at`, `version`, `scope`, `selection`, `fail_on`, `strict`, `exit_code`,   |
-|                  | `score`, `grade`, `rulesets` (`RunRecord.ruleset_map()`), `addons` (`RunRecord.addon_map()`, only     |
-|                  | when not empty), from the `RunRecord`                                                                  |
-| `totals`         | `files`, `lines`, `counted`, `review`, `fatal`, `major`, `minor`, `info`, `suppressed`, from the      |
-|                  | `RunRecord`                                                                                            |
-| `files`          | Path of each analysed file in `report.project.files` to its `count_code_lines`                         |
-| `rules`          | Qualified rule ID of each rule with a diagnostic to its catalog `title` (missing rules skipped)        |
-| `diagnostics`    | One object per diagnostic: `fingerprint`, qualified `rule_id`, `code` (no check ID), `check` (check    |
-|                  | ID or `null`), `severity`, `path`, `line`, `counted`, `detection`, `review`, `fixable`, `language`     |
-|                  | (`diagnostic_language`: language of the rule, else of the file); `snapshot_entry` adds `suppressed`    |
-|                  | (`Suppression.kind`, `inline`) to a suppressed diagnostic only                                         |
+| Key              | Value                                                                                                |
+|------------------|------------------------------------------------------------------------------------------------------|
+| `schema_version` | `SNAPSHOT_SCHEMA_VERSION` (`3`: suppressed diagnostics, plan 25 §7.6)                                |
+| `project`        | `id` (project id), `root` (resolved root)                                                            |
+| `run`            | `id` (history row), `started_at`, `version`, `scope`, `selection`, `fail_on`, `strict`, `exit_code`, |
+|                  | `score`, `grade`, `rulesets` (`RunRecord.ruleset_map()`), `addons` (`RunRecord.addon_map()`, only    |
+|                  | when not empty), from the `RunRecord`                                                                |
+| `totals`         | `files`, `lines`, `counted`, `review`, `fatal`, `major`, `minor`, `info`, `suppressed`, from the     |
+|                  | `RunRecord`                                                                                          |
+| `files`          | Path of each analysed file in `report.project.files` to its `count_code_lines`                       |
+| `rules`          | Qualified rule ID of each rule with a diagnostic to its catalog `title` (missing rules skipped)      |
+| `diagnostics`    | One object per diagnostic: `fingerprint`, qualified `rule_id`, `code` (no check ID), `check` (check  |
+|                  | ID or `null`), `severity`, `path`, `line`, `counted`, `detection`, `review`, `fixable`, `language`   |
+|                  | (`diagnostic_language`: language of the rule, else of the file); `snapshot_entry` adds `suppressed`  |
+|                  | (`Suppression.kind`, `inline`) to a suppressed diagnostic only                                       |
 
 `counted` is `counts_toward_failure(item, report.fail_on, report.strict_heuristics)`; `fixable` is `fix`
 `FixApplicability.SAFE`. No message, column, source text or explanation is stored. The title (`rules`), the code
@@ -401,16 +401,16 @@ other rulesets has another selection signature, so `selection_changed` is true a
 
 Runs are compared only when they used the same set for each language (plan 22 §9):
 
-| Reader                                  | Rule                                                                                        |
-|-----------------------------------------|---------------------------------------------------------------------------------------------|
-| `history_view.py:comparable(a, b)`      | `a.record.ruleset_map() == b.record.ruleset_map()`                                          |
-| `history_view.py:deltas(runs)`          | `None` (Delta `-`) when the next older listed run is not comparable                         |
-| `history_view.py:rulesets_text(run)`    | `c=linux` (set without package, by language), `none` for a run without sets                 |
-| `history_view.py:addons_text(run)`      | `python 1.0.0, ...` (sorted by name), `none` for a vanilla run; `history` prints            |
-|                                         | `Runs used other addons: <texts>.` under the table when the listed runs differ               |
-| `score.py:trend_reference`              | Candidates need the same selection and the same `rulesets` as `Snapshot.run["rulesets"]`    |
-| `score.py:other_rulesets`               | True when another full run of the project used other rulesets; `False` without a store      |
-| `subcommands/history/handler.py` graph  | Draws only the runs comparable with the newest listed run                                   |
+| Reader                                 | Rule                                                                                     |
+|----------------------------------------|------------------------------------------------------------------------------------------|
+| `history_view.py:comparable(a, b)`     | `a.record.ruleset_map() == b.record.ruleset_map()`                                       |
+| `history_view.py:deltas(runs)`         | `None` (Delta `-`) when the next older listed run is not comparable                      |
+| `history_view.py:rulesets_text(run)`   | `c=linux` (set without package, by language), `none` for a run without sets              |
+| `history_view.py:addons_text(run)`     | `python 1.0.0, ...` (sorted by name), `none` for a vanilla run; `history` prints         |
+|                                        | `Runs used other addons: <texts>.` under the table when the listed runs differ           |
+| `score.py:trend_reference`             | Candidates need the same selection and the same `rulesets` as `Snapshot.run["rulesets"]` |
+| `score.py:other_rulesets`              | True when another full run of the project used other rulesets; `False` without a store   |
+| `subcommands/history/handler.py` graph | Draws only the runs comparable with the newest listed run                                |
 
 Rows written without sets (`'{}'`) compare equal to each other only. The addons of a run do not change whether
 runs are comparable: they only add the notes of `history` and `check --since-last`. `run_payload` (`history --json`)
@@ -458,15 +458,15 @@ count only the unsuppressed diagnostics at or above
 
 ### 7.3 Sections
 
-| `StatsSection` | Group key of a diagnostic                     | Density                  |
-|----------------|-----------------------------------------------|--------------------------|
-| `RULE`         | `code` (rule code), its `rule_id` and title   | -                        |
-| `FILE`         | `path`                                        | lines of the file        |
-| `CATEGORY`     | `rule_category(rule_id)`                      | -                        |
-| `RULESET`      | `rule_ruleset(rule_id)`                       | -                        |
-| `LANGUAGE`     | `diagnostic_language(item)`: its language, `unknown` (`UNKNOWN_LANGUAGE`) when not recorded | - |
-| `DIRECTORY`    | `directory_of(path)`                          | lines of the directory   |
-| `SEVERITY`     | `severity`                                    | -                        |
+| `StatsSection` | Group key of a diagnostic                                                                   | Density                |
+|----------------|---------------------------------------------------------------------------------------------|------------------------|
+| `RULE`         | `code` (rule code), its `rule_id` and title                                                 | -                      |
+| `FILE`         | `path`                                                                                      | lines of the file      |
+| `CATEGORY`     | `rule_category(rule_id)`                                                                    | -                      |
+| `RULESET`      | `rule_ruleset(rule_id)`                                                                     | -                      |
+| `LANGUAGE`     | `diagnostic_language(item)`: its language, `unknown` (`UNKNOWN_LANGUAGE`) when not recorded | -                      |
+| `DIRECTORY`    | `directory_of(path)`                                                                        | lines of the directory |
+| `SEVERITY`     | `severity`                                                                                  | -                      |
 
 - `rule_category` is the folder after the set (`functions` for `jccs:epitech/functions/number_of_lines`), the first
   folder of a `project:<category>/<name>` ID, and the first component of an internal `jccs/*` code.

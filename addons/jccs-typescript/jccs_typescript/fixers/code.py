@@ -8,14 +8,15 @@ from typing import Any
 
 from jccs_api.analysis import build_source_file
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES, PROOF_TREE, PROOF_WHITESPACE, TERMINATOR_ASI_BRACE
+from jccs_typescript.constants import (
+    CONDITION_STATEMENTS, CONTROL_BLOCK_PARENTS, LANGUAGES, NO_OPTIONS, OPTIONS_INDEX, PARSE_INT_NAMES, PLAIN_COMMENT_KINDS, PROOF_TREE, PROOF_WHITESPACE,
+    STRICT_OPERATORS, TERMINATOR_ASI_BRACE,
+)
 from jccs_typescript.fixers.proofs import removal_proven, span_proven
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.primitives.control import (
-    CONDITION_HOLDERS, CONTROL_BLOCK_PARENTS, _clause_statements, _terminates, control_bodies, first_statement, redundant_parentheses,
-)
-from jccs_typescript.primitives.expressions import NO_OPTIONS, OPTIONS_INDEX, error_class_call
+from jccs_typescript.primitives.control import _clause_statements, _terminates, control_bodies, first_statement, redundant_parentheses
+from jccs_typescript.primitives.expressions import error_class_call
 from jccs_typescript.primitives.functions import global_root, unwrap
 from jccs_typescript.primitives.layout import in_error
 from jccs_typescript.scopes import scopes
@@ -55,9 +56,6 @@ BLOCK_INDENT: str = "  "
 # Characters that glue to a neighbouring identifier or keyword when the parentheses between them are removed.
 WORD_CHARACTERS: frozenset[str] = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$\\")
 
-# Strict forms of the loose equality operators.
-STRICT_OPERATORS: dict[str, str] = {"==": "===", "!=": "!=="}
-
 # Values `wrap_error` wraps in `new Error(...)`: a string literal and an untagged template (plan 28, T-24).
 MESSAGE_KINDS: tuple[str, ...] = ("string", "template_literal")
 
@@ -66,9 +64,6 @@ STATEMENT_LIST_KINDS: frozenset[str] = frozenset({"file", "block", "case", "defa
 
 # Statements `remove_statement` removes (`TSGOOGLE-X10`).
 REMOVABLE_STATEMENTS: tuple[str, ...] = ("debugger_statement",)
-
-# Token kinds of comments: a comment inside a rewritten expression refuses the fix.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
 
 # Operand kinds that make a `+` chain a string concatenation and become text of a template literal (plan 28, T-22).
 TEMPLATE_PART_KINDS: frozenset[str] = frozenset({"string", "template_literal"})
@@ -369,7 +364,7 @@ class Parens(Fixer):
         if context.parameters.get("assignment_in_condition") == "double_parens":
             for node in _at(unit, ("assignment",), line, column):
                 parent: TsNode | None = node.parent
-                if parent is not None and parent.kind in CONDITION_HOLDERS and parent.fields.get("condition") is node:
+                if parent is not None and parent.kind in CONDITION_STATEMENTS and parent.fields.get("condition") is node:
                     return (Edit(node.start_offset, node.start_offset, "("), Edit(node.end_offset, node.end_offset, ")"))
             return ()
         text: str = context.source.text
@@ -933,7 +928,7 @@ def _comments_in(unit: TypeScriptUnit, node: TsNode) -> bool:
     """
     if node.first is None or node.last is None:
         return False
-    return any(token.kind in COMMENT_KINDS for token in unit.tokens[node.first.index:node.last.index + 1])
+    return any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[node.first.index:node.last.index + 1])
 
 
 def _text(unit: TypeScriptUnit, node: TsNode) -> str:
@@ -1502,7 +1497,7 @@ class DropNew(Fixer):
                 return ()
             if not node.fields.get("has_arguments") or node.fields.get("type_arguments") or _shadowed(unit, str(callee.name), callee):
                 return ()
-            if any(token.kind in COMMENT_KINDS for token in unit.tokens[node.first.index:callee.first.index]):
+            if any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[node.first.index:callee.first.index]):
                 return ()
             return span_proven(context, unit, (Edit(node.start_offset, callee.start_offset, ""),), node)
         return ()
@@ -1727,9 +1722,6 @@ def _next_significant_token(unit: TypeScriptUnit, index: int) -> TsToken | None:
 # Callees `number_parse` replaces by `Number(s)` with one argument (plan 28, T-23).
 FLOAT_PARSERS: frozenset[str] = frozenset({"parseFloat", "Number.parseFloat"})
 
-# Callees `number_parse` replaces by `Number(s)` when the radix is the literal 10.
-INT_PARSERS: frozenset[str] = frozenset({"parseInt", "Number.parseInt"})
-
 # Text of the decimal radix argument of `parseInt`.
 DECIMAL_RADIX: str = "10"
 
@@ -1805,14 +1797,14 @@ class NumberParse(Fixer):
         model: Any = scopes(unit)
         for node in reversed(_at(unit, ("call",), line, column)):
             name: str = global_root(model, node.fields.get("callee"))
-            if name not in FLOAT_PARSERS and name not in INT_PARSERS:
+            if name not in FLOAT_PARSERS and name not in PARSE_INT_NAMES:
                 continue
             arguments: list[Any] = _arguments(node)
             if node.fields.get("optional") or node.fields.get("type_arguments") or not _arguments_comment_free(unit, node) or _shadowed(unit, "Number", node):
                 return ()
             if len(arguments) != (1 if name in FLOAT_PARSERS else 2):
                 return ()
-            if name in INT_PARSERS:
+            if name in PARSE_INT_NAMES:
                 radix: Any = unwrap(arguments[1])
                 if not isinstance(radix, TsNode) or radix.kind != "number" or _text(unit, radix) != DECIMAL_RADIX:
                     return ()
@@ -1961,7 +1953,7 @@ def _attached_start(unit: TypeScriptUnit, node: TsNode) -> int:
         if token.kind in ("whitespace", "newline"):
             index -= 1
             continue
-        if token.kind not in COMMENT_KINDS or not _starts_line(text, token.offset) or _line_indent(text, token.offset) != indent:
+        if token.kind not in PLAIN_COMMENT_KINDS or not _starts_line(text, token.offset) or _line_indent(text, token.offset) != indent:
             break
         start = _line_start(text, token.offset)
         index -= 1
@@ -2129,7 +2121,7 @@ class ForInToKeys(Fixer):
             if _shadowed(unit, "Object", node) or left.last is None or right.last is None:
                 return ()
             keyword: TsToken | None = _next_significant_token(unit, left.last.index + 1)
-            if keyword is None or keyword.text != "in" or any(token.kind in COMMENT_KINDS for token in unit.tokens[left.first.index:right.last.index + 1]):
+            if keyword is None or keyword.text != "in" or any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[left.first.index:right.last.index + 1]):
                 return ()
             edits: tuple[Edit, ...] = (Edit(keyword.offset, keyword.offset + len(keyword.text), "of"), Edit(right.start_offset, right.start_offset, "Object.keys("),
                                        Edit(right.end_offset, right.end_offset, ")"))

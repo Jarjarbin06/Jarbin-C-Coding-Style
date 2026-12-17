@@ -4,8 +4,9 @@ Code:    sources/registries/, sources/rules/, sources/fixers/registry.py, source
          sources/cli/completion.py, sources/explain/
 Plans:   03-rule-system.md, 05-configuration-system.md, 07-automatic-fixing.md, 15-explanations.md,
          16-project-setup.md, 18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md
-Checked: 2026-12-10
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial (shipped in 3.0.0; left: the registries of rules, presets and error codes of REG-01, TODO lines of
+         section 11)
 Version: 3.0.0
 Prefix:  REG-
 
@@ -28,16 +29,16 @@ selection across packages, origins, collisions, and the consumers (`explain`, `r
 
 `<package>:<name>`, where `<package>` is `jccs` (vanilla) or an addon name (plan 18, ADD-02):
 
-| Item       | Qualified form                                                                    | Example                         | Bare form allowed for                    |
-|------------|-----------------------------------------------------------------------------------|---------------------------------|------------------------------------------|
-| Primitive  | `<package>:<kind>`                                                                | `python:docstring`              | vanilla primitives                       |
-| Fixer      | `<package>:<kind>`                                                                | `python:sort_imports`           | vanilla fixers                           |
-| Rule ID    | `<package>:<set>/<category>/<name>`, custom `project:<category>/<name>` (plan 22) | `python:pep8/naming/class_name` | never (SET-04)                           |
-| Ruleset    | `<package>:<set>`                                                                 | `jccs:linux`                    | where unambiguous (plan 22, section 5.2) |
-| Rule code  | starts with its set prefix, unique per language                                   | `PY-N1`, `C-F4`, `CLINUX-L1`    | always bare                              |
-| Preset     | `<package>:<name>`                                                                | `python:strict`                 | vanilla and global presets               |
-| Error code | `<package>:<id>`                                                                  | `python:E0001`                  | vanilla internal codes (`jccs/...`)      |
-| File kind  | `<language>:<kind>`                                                               | `python:source`                 | `c`, `h`, `make`, `other` (plan 20)      |
+| Item       | Qualified form                                                                    | Example                            | Bare form allowed for                    |
+|------------|-----------------------------------------------------------------------------------|------------------------------------|------------------------------------------|
+| Primitive  | `<package>:<kind>`                                                                | `python:docstring`                 | vanilla primitives                       |
+| Fixer      | `<package>:<kind>`                                                                | `python:sort_imports`              | vanilla fixers                           |
+| Rule ID    | `<package>:<set>/<category>/<name>`, custom `project:<category>/<name>` (plan 22) | `python:pep8/naming/class_names`   | never (SET-04)                           |
+| Ruleset    | `<package>:<set>`                                                                 | `jccs:linux`                       | where unambiguous (plan 22, section 5.2) |
+| Rule code  | starts with its set prefix, unique per language                                   | `PYPEP8-N801`, `C-F4`, `CLINUX-L1` | always bare                              |
+| Preset     | `<package>:<name>`                                                                | `python:relaxed`                   | vanilla and global presets               |
+| Error code | `<package>:<id>`                                                                  | `python:E0001`                     | vanilla internal codes (`jccs/...`)      |
+| File kind  | `<language>:<kind>`                                                               | `python:source`                    | `c`, `h`, `make`, `other` (plan 20)      |
 
 `:` is the separator everywhere (REG-02): it never appears in a category, rule, primitive, fixer or preset name
 (`IDENTIFIER_PATTERN`, `PRESET_NAME_PATTERN`), so parsing is unambiguous. The `/` of rule IDs and the `:check`
@@ -45,12 +46,12 @@ suffix of selectors keep their 2.2.0 meaning: `python:naming/class_name:pascal_c
 
 ### 2.2 Resolution of a bare name
 
-| Where the bare name is written                | Resolved in                                                   |
-|-----------------------------------------------|---------------------------------------------------------------|
-| `kind =` / `fix.kind =` of a vanilla or custom rule | vanilla (`jccs`)                                        |
-| `kind =` / `fix.kind =` of an addon rule      | the rule's own addon, then vanilla (REG-03)                   |
-| selectors in `.jccs.ini`, `--only`, `--disable` | rule IDs are always qualified (plan 22, SET-04); codes stay bare |
-| `--preset`, `extends`                         | vanilla, then the global folder (2.2.0 order)                 |
+| Where the bare name is written                      | Resolved in                                                      |
+|-----------------------------------------------------|------------------------------------------------------------------|
+| `kind =` / `fix.kind =` of a vanilla or custom rule | vanilla (`jccs`)                                                 |
+| `kind =` / `fix.kind =` of an addon rule            | the rule's own addon, then vanilla (REG-03)                      |
+| selectors in `.jccs.ini`, `--only`, `--disable`     | rule IDs are always qualified (plan 22, SET-04); codes stay bare |
+| `--preset`, `extends`                               | vanilla, then the global folder (2.2.0 order)                    |
 
 A bare name that resolves nowhere gives the 2.2.0 error with suggestions taken from every package, qualified
 (`Did you mean 'python:docstring'?`).
@@ -84,14 +85,14 @@ class Registry(Generic[T]):
 
 `jccs_api.primitives.Primitive` (plan 19) gains, with defaults so that vanilla primitives need no change:
 
-| Attribute     | Default                                                                     | Meaning                                                                            |
-|---------------|-----------------------------------------------------------------------------|------------------------------------------------------------------------------------|
-| `kind`        | -                                                                           | Bare name; the registry adds the package                                           |
-| `languages`   | `("c",)` for vanilla code primitives, `("*",)` for text and repository ones | Languages the primitive accepts (`*`: every language)                              |
-| `layer`       | -                                                                           | Highest layer it needs (plan 20, section 6.2)                                      |
-| `vocabulary`  | `None`                                                                      | Node and token kinds it reads; `None` means the rule's language vocabulary decides |
-| `spans_files` | `False`                                                                     | Whether its result depends on the set of files (replaces `FILE_SET_CHECKS`)        |
-| `where_keys`  | unchanged                                                                   | `where.*` keys; values are validated with the language vocabulary                  |
+| Attribute               | Default                                                                     | Meaning                                                                                            |
+|-------------------------|-----------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| `kind`                  | -                                                                           | Bare name; the registry adds the package                                                           |
+| `languages`             | `("c",)` for vanilla code primitives, `("*",)` for text and repository ones | Languages the primitive accepts (`*`: every language)                                              |
+| `layer`                 | -                                                                           | Highest layer it needs (plan 20, section 6.2)                                                      |
+| `vocabulary_parameters` | empty                                                                       | Parameters whose values are node or token kinds, checked with the rule's language vocabulary       |
+| `spans_files`           | `False`                                                                     | Whether its result depends on the set of files (replaces `FILE_SET_CHECKS`; not built, section 11) |
+| `where_keys`            | unchanged                                                                   | `where.*` keys; values are validated with the language vocabulary                                  |
 
 ### 4.2 Three tiers
 
@@ -124,22 +125,22 @@ For each `[check:*]`, after the 2.2.0 checks, the loader:
 
 `RuleCatalog.load(sources)` takes an ordered list of `RuleSource(package, directory, origin)`:
 
-| Origin         | Directory                          | Package  | IDs                                      |
-|----------------|------------------------------------|----------|------------------------------------------|
-| `builtin`      | `sources/rules/sets/<set>/`           | `jccs`    | `jccs:<set>/category/name`               |
-| `addon:<name>` | package data `rulesets/<set>/` of the addon | `<name>` | `<name>:<set>/category/name`        |
-| `custom`       | `.JCCS/<rules_dir>/`                  | `project` | `project:category/name`                  |
+| Origin         | Directory                                   | Package   | IDs                          |
+|----------------|---------------------------------------------|-----------|------------------------------|
+| `builtin`      | `sources/rules/sets/<set>/`                 | `jccs`    | `jccs:<set>/category/name`   |
+| `addon:<name>` | package data `rulesets/<set>/` of the addon | `<name>`  | `<name>:<set>/category/name` |
+| `custom`       | `.JCCS/<rules_dir>/`                        | `project` | `project:category/name`      |
 
 `RuleDefinition.builtin: bool` becomes `origin: str` with properties `builtin`, `from_addon`, `custom` (REG-07).
 Every consumer of `builtin` switches:
 
-| Consumer                                     | Behaviour with addon rules                                               |
-|----------------------------------------------|--------------------------------------------------------------------------|
-| `catalog.py` name collision                  | a custom rule may not reuse the name of any built-in or addon rule       |
-| `rule --delete`, `--reset`, `--set`, toggles | refused for addon rules, like built-in ones (`--duplicate` to customise) |
-| `explain/links.py:reference_link`            | `docs_url` of the rule, else the manifest template, else none            |
-| `explain` lists                              | grouped by package                                                       |
-| `incremental.py:_source_hash`                | empty for built-in and addon rules (covered by the fingerprint, ADD-11)  |
+| Consumer                                     | Behaviour with addon rules                                                    |
+|----------------------------------------------|-------------------------------------------------------------------------------|
+| `catalog.py` name collision                  | a custom rule may not reuse the name of any built-in or addon rule            |
+| `rule --delete`, `--reset`, `--set`, toggles | refused for addon rules, like built-in ones (`--duplicate` to customise)      |
+| `explain/links.py:reference_link`            | `docs_url` of the rule, else the manifest template, else none                 |
+| `explain` lists                              | grouped by package                                                            |
+| `incremental.py:_source_hash`                | empty for built-in and addon rules (covered by the fingerprint, ADD-11)       |
 | `jccs addons --test`                         | examples of addon rules under `addons/<name>/rules/<set>/...` (plan 18 §12.3) |
 
 ### 5.2 Rule schema 4
@@ -159,19 +160,21 @@ Every consumer of `builtin` switches:
   as in 2.2.0).
 - `RULE_SCHEMA_VERSION = "4"`, `SUPPORTED_RULE_SCHEMAS = ("2", "3", "4")`, `RULE_KEY_SCHEMAS` gains `language`,
   `requires` and the `[standard]` section (REG-09). Built-in rules are rewritten to schema 4 only when they change.
+  Schema 5 (3.4.0: `where.field.<name>`, `where.min_lines`) is the current `RULE_SCHEMA_VERSION`; schemas 2 to 4
+  still load.
 
 ### 5.3 Selection across packages
 
-| Selector                        | Selects                                                                         |
-|---------------------------------|---------------------------------------------------------------------------------|
-| `*`                             | every rule of the selected sets of the checked languages, and the custom rules  |
-| `jccs:*`                        | every rule of the selected vanilla sets                                         |
-| `jccs:linux/*`                  | every rule of the set `linux` (when not selected: adds them, plan 22 SET-09)    |
-| `jccs:epitech/functions/*`      | a category of a set                                                             |
-| `python:*`                      | every rule of the selected sets of the addon `python`                           |
-| `project:*`, `project:naming/*` | custom rules of the project                                                     |
-| `language:python`               | every selected rule whose `language` is `python`, whatever its package (REG-10) |
-| `C-F4`, `PY-N1`, `CLINUX-L1`    | a rule by code (codes are unique per language, section 5.4)                     |
+| Selector                           | Selects                                                                         |
+|------------------------------------|---------------------------------------------------------------------------------|
+| `*`                                | every rule of the selected sets of the checked languages, and the custom rules  |
+| `jccs:*`                           | every rule of the selected vanilla sets                                         |
+| `jccs:linux/*`                     | every rule of the set `linux` (when not selected: adds them, plan 22 SET-09)    |
+| `jccs:epitech/functions/*`         | a category of a set                                                             |
+| `python:*`                         | every rule of the selected sets of the addon `python`                           |
+| `project:*`, `project:naming/*`    | custom rules of the project                                                     |
+| `language:python`                  | every selected rule whose `language` is `python`, whatever its package (REG-10) |
+| `C-F4`, `PYPEP8-N801`, `CLINUX-L1` | a rule by code (codes are unique per language, section 5.4)                     |
 
 `[rule:jccs:epitech/functions/number_of_lines]` and `[override:<glob>]` accept these selectors. A rule of a language
 that is not checked is dormant (plan 18, section 10.2).
@@ -179,8 +182,8 @@ that is not checked is dormant (plan 18, section 10.2).
 ### 5.4 Codes and aliases
 
 Every ruleset declares a code prefix and every code of the set MUST start with it (plan 22, SET-07): `C-` for
-`epitech`, `CLINUX-` for `linux`, `CGNU-` for `gnu`, `PY-` for `python:pep8`. Codes and aliases are unique per language;
-a collision is `AddonConflictError` (REG-13).
+`epitech`, `CLINUX-` for `linux`, `CGNU-` for `gnu`, `PYPEP8-` for `python:pep8`. Codes and aliases are unique per
+language; a collision is `AddonConflictError` (REG-13).
 
 ## 6. Fixers
 
@@ -197,12 +200,12 @@ a collision is `AddonConflictError` (REG-13).
 
 ### 7.1 Sources and names
 
-| Source           | Folder                                         | Name written         | Origin shown by `--list-presets` |
-|------------------|------------------------------------------------|----------------------|----------------------------------|
-| built-in         | `sources/configs/presets/`                     | `epitech` or `jccs:epitech` | `built-in`                |
-| addon            | package data `presets/` of an installed addon  | `<addon>:<name>`     | `addon:<name>`                   |
-| global           | `~/.JCCS-global/presets/`                      | `<name>`             | `global`                         |
-| file             | a path                                         | -                    | `file`                           |
+| Source   | Folder                                        | Name written                | Origin shown by `--list-presets` |
+|----------|-----------------------------------------------|-----------------------------|----------------------------------|
+| built-in | `sources/configs/presets/`                    | `epitech` or `jccs:epitech` | `built-in`                       |
+| addon    | package data `presets/` of an installed addon | `<addon>:<name>`            | `addon:<name>`                   |
+| global   | `~/.JCCS-global/presets/`                     | `<name>`                    | `global`                         |
+| file     | a path                                        | -                           | `file`                           |
 
 - `PresetSource.ADDON` is new; `find_preset` resolves `<addon>:<name>` in the addon folder only, so a global preset
   can never shadow an addon preset (REG-12).
@@ -216,8 +219,9 @@ a collision is `AddonConflictError` (REG-13).
 
 An addon preset MAY set `[jccs] languages = python`: the written `.jccs.ini` checks only Python, every vanilla C
 and Make rule is dormant, and the `epitech` `[limits]` are not inherited unless the preset extends `epitech`. The
-sample addon ships one such preset (`sample:only`) and one that adds its language to the Epitech checks
-(`sample:with-epitech`, `extends = epitech`).
+presets of `jccs-python` and `jccs-cpp` do so (`python:pep8`, `cpp:core`); those of `jccs-typescript` set no
+`languages` (TS-14). The sample addon ships `sample:relaxed` and `sample:strict`, which set no `languages`; no
+official preset extends `epitech`.
 
 ## 8. Consumers
 
@@ -245,21 +249,21 @@ sample addon ships one such preset (`sample:only`) and one that adds its languag
 
 ## 10. Decisions
 
-| ID       | Topic              | Decision                                                                                        | Status   |
-|----------|--------------------|-------------------------------------------------------------------------------------------------|----------|
-| `REG-01` | Registries         | One registry each for primitives, fixers, rules, presets, error codes, keyed by qualified names | accepted |
-| `REG-02` | Separator          | `<package>:<name>` everywhere; `jccs` is the vanilla package                                    | accepted |
-| `REG-03` | Bare names         | Vanilla first; inside an addon rule, the addon first then vanilla                               | accepted |
-| `REG-04` | Lifecycle          | Built once per run, vanilla then addons in `requires` order, then frozen                        | accepted |
-| `REG-05` | `FIX_KINDS`        | Removed; fixer names come from the registry                                                     | accepted |
-| `REG-06` | Generic primitives | Kinds come from the rule; defaults use the common vocabulary                                    | accepted |
-| `REG-07` | Rule origin        | `origin` (`builtin`, `addon:<name>`, `custom`) replaces `builtin: bool`                         | accepted |
-| `REG-08` | `[standard]`       | Generic style-guide reference; `[epitech]` stays as its vanilla spelling                        | accepted |
-| `REG-09` | Rule schema 4      | `language`, `requires`, `[standard]`, qualified names; schemas 2 and 3 still read               | accepted |
-| `REG-10` | Language selector  | `language:<name>` selects rules by language, across packages                                    | accepted |
-| `REG-11` | Fixer languages    | Fixers declare languages; safe fixes need a verifier for the language                           | accepted |
-| `REG-12` | Addon presets      | `<addon>:<name>`, resolved only in the addon; `extends` accepts qualified names; no language alias (`c:epitech` is not accepted) | accepted |
-| `REG-13` | Code prefixes      | Enforced per ruleset (plan 22, SET-07); codes unique per language                               | accepted |
+| ID       | Topic              | Decision                                                                                                                         | Status      |
+|----------|--------------------|----------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `REG-01` | Registries         | One registry each for primitives, fixers, rules, presets, error codes, keyed by qualified names                                  | partial     |
+| `REG-02` | Separator          | `<package>:<name>` everywhere; `jccs` is the vanilla package                                                                     | implemented |
+| `REG-03` | Bare names         | Vanilla first; inside an addon rule, the addon first then vanilla                                                                | implemented |
+| `REG-04` | Lifecycle          | Built once per run, vanilla then addons in `requires` order, then frozen                                                         | implemented |
+| `REG-05` | `FIX_KINDS`        | Removed; fixer names come from the registry                                                                                      | implemented |
+| `REG-06` | Generic primitives | Kinds come from the rule; defaults use the common vocabulary                                                                     | implemented |
+| `REG-07` | Rule origin        | `origin` (`builtin`, `addon:<name>`, `custom`) replaces `builtin: bool`                                                          | implemented |
+| `REG-08` | `[standard]`       | Generic style-guide reference; `[epitech]` stays as its vanilla spelling                                                         | implemented |
+| `REG-09` | Rule schema 4      | `language`, `requires`, `[standard]`, qualified names; schemas 2 and 3 still read                                                | implemented |
+| `REG-10` | Language selector  | `language:<name>` selects rules by language, across packages                                                                     | implemented |
+| `REG-11` | Fixer languages    | Fixers declare languages; safe fixes need a verifier for the language                                                            | implemented |
+| `REG-12` | Addon presets      | `<addon>:<name>`, resolved only in the addon; `extends` accepts qualified names; no language alias (`c:epitech` is not accepted) | implemented |
+| `REG-13` | Code prefixes      | Enforced per ruleset (plan 22, SET-07); codes unique per language                                                                | implemented |
 
 ## 11. Invariants and limits
 
@@ -270,6 +274,10 @@ INVARIANT: a bare name in a vanilla or custom rule never resolves to addon code.
 LIMIT:     custom rules (`.JCCS/rules/`) can use addon primitives only when the addon is enabled; such a rule fails to
            load on a machine without the addon.
 TODO:      per-package rule documentation index in `docs/reference/rules/README.md` (links to addon sites).
+TODO:      registries of rules, presets and error codes (REG-01): `sources/registries/registry.py:Registry` serves the
+           primitives and the fixer names only (`devs/docs/sources/registries.md`).
+TODO:      `Primitive.spans_files` (section 4.1): the checks that span the file set are still listed in
+           `sources/engine/runner.py:FILE_SET_CHECKS`.
 
 ## 12. Open questions
 

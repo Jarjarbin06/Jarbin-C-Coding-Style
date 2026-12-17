@@ -5,7 +5,7 @@ Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -491,7 +491,7 @@ INVARIANT: with addons on, the addon rules of the Rules model are those of `jccs
 there are none (`JT_UI_JCCS_Addons:JT_addons_rules_model_packages`).
 LIMIT:     Enable does not offer `[jccs] version = 3` (ui/08 section 9): a file below schema 3 is from JCCS 2.x and is
 never rewritten (E139).
-TODO:      the Configuration editor has no generated fields for `[jccs] languages` or `[files]`.
+TODO:      the Configuration editor has no generated fields for `[files]` (`FIXED_SECTIONS` has no `files` entry).
 LIMIT:     Project > Addons Test has no cancel key, no ETA nor watchdog, unlike System > Self-test; cancel it in the
 jobs panel (`JT_UI_JCCS_Addons:JT_addons_test_tree_progress_rerun`).
 INVARIANT: a suppressed row is never counted, marked nor fixed from Findings, and `jccs ui --no-suppressions` adds

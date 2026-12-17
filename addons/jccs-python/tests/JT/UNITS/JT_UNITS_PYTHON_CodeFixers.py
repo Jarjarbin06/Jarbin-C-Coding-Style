@@ -11,11 +11,11 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.testing import FixResult, run_check, run_fix
 from jccs_python.addon import ADDON
+from jccs_python.constants import TARGET_HINT
 from jccs_python.fixers import FIXERS
 from jccs_python.fixers.code import (AnnotateNoneReturn, CompareSingleton, ExplicitReturnNone, LambdaToDef, LenTruth, LoggingArgs, MapToComprehension,
                                      NoneDefault, PlusToFstring, Startswith, TypeIdentity, string_literal)
 from jccs_python.fixers.imports import AbsoluteImport, package_path
-from jccs_python.frontend import TARGET_HINT
 from jccs_python.primitives.code import Comparisons, Constructs, Imports, code_of
 
 from ..helpers import analyse, source, suite_exit_code

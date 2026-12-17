@@ -1,8 +1,8 @@
 # Add a flag
 
-Code:    sources/constants.py, sources/cli/, sources/subcommands/<name>/handler.py
+Code:    sources/constants.py, sources/cli/, sources/subcommands/
 Plans:   devs/plans/02-cli-specification.md
-Checked: 2026-12-10
+Checked: 2026-12-17
 
 Recipe for a new global or subcommand flag. Parsing, help and shell completion are generated from the flag spec.
 

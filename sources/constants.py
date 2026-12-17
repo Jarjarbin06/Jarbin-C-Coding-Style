@@ -41,6 +41,7 @@ from sources.enums import (
 )
 from sources.integrations.shell.symbols import SymbolSet
 from sources.rules.arguments import ArgumentSpec
+from sources.utils.versions import parse_version
 
 
 # ============================================================
@@ -54,7 +55,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "3.6.0"
+PROGRAM_VERSION: str = "3.6.1"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -116,8 +117,26 @@ CONDITIONAL_BRANCHES: frozenset[str] = frozenset({"else", "elif", "elifdef", "el
 # Directives that open a conditional block.
 CONDITIONAL_OPENERS: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
 
+# Keywords before a tag name (`struct point`): tag uses for renames, tag declarations for the token fixers.
+TAG_KEYWORDS: frozenset[str] = frozenset({"struct", "union", "enum"})
+
+# Tokens that end a statement, so that the next token starts one (macro bodies, continuation lines).
+STATEMENT_BOUNDARIES: frozenset[str] = frozenset({";", "{", "}"})
+
+# Token kinds of layout, skipped when the code tokens around an item are looked for or compared.
+LAYOUT_TOKEN_KINDS: frozenset[TokenKind] = frozenset({TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
+
 # Spellings of the inline assembly keyword (parser, `constructs` primitives).
 ASM_KEYWORDS: frozenset[str] = frozenset({"asm", "__asm__", "__asm"})
+
+# Encoding prefix and opening quote of a string literal or a character constant (`L"`, `u8'`).
+LITERAL_START: re.Pattern[str] = re.compile(r"(u8|u|U|L)?(['\"])")
+
+# Digits of a hexadecimal escape (any number of them) and of a universal character name.
+HEX_DIGITS: str = "0123456789abcdefABCDEF"
+
+# Odd number of backslashes at the end of a Makefile line: the line continues on the next one (a comment too).
+MAKE_CONTINUATION: re.Pattern[str] = re.compile(r"(?<!\\)(?:\\\\)*\\$")
 
 # Strength of a claim on an exact file name, a glob and a shebang (plan 20, section 3.2).
 NAME_STRENGTH: int = 3
@@ -167,6 +186,9 @@ FIX_REJECTED_CODE: str = "jccs/fix-rejected"
 # Line comment markers of the vanilla languages, for the inline suppression directives (plan 25, section 5.2); C reads
 # its directives from its comment tokens.
 VANILLA_COMMENT_MARKERS: MappingProxyType[str, tuple[str, ...]] = MappingProxyType({"c": ("//",), "make": ("#",)})
+
+# Form of the directives written with the JCCS grammar (the native forms of addons carry their tool name).
+JCCS_FORM: str = "jccs"
 
 # Code of a malformed suppression directive, or one that cannot apply (plan 25, section 9.1).
 INVALID_SUPPRESSION_CODE: str = "jccs/invalid-suppression"
@@ -364,6 +386,9 @@ ASCII_STATS_BAR_CHARS: tuple[str, str] = ("#", ".")
 # Width used when the terminal size is unknown (history charts, stats bars).
 DEFAULT_TERMINAL_WIDTH: int = 80
 
+# Values of TERM that cannot draw a full-screen application (`jccs ui`, ui/10 E2, UIE-05; `doctor`).
+DUMB_TERMINALS: frozenset[str] = frozenset({"", "dumb"})
+
 # Rule file schema written by this JCCS (`rule --create`); schema 3 adds `[rule] advice`, schema 4 adds
 # `[rule] rulesets` and the `[standard]` section (plan 03, section 6.7), schema 5 adds `where.field.<name>` and
 # `where.min_lines` (3.4.0).
@@ -438,6 +463,20 @@ BLOCK_OWNERS: frozenset[NodeKind] = frozenset({
 # Node kinds of structure, union and enumeration specifiers.
 RECORD_KINDS: tuple[NodeKind, ...] = (NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER, NodeKind.ENUM_SPECIFIER)
 
+# Node kinds of structure and union specifiers (records whose tag or size the fixers use; no enumerations).
+RECORD_SPECIFIERS: frozenset[NodeKind] = frozenset({NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER})
+
+# Statements that count as one simple statement: a block may lose its braces around one (`brace_usage`, `fix_braces`).
+SIMPLE_STATEMENT_KINDS: frozenset[NodeKind] = frozenset({
+    NodeKind.EXPRESSION_STATEMENT, NodeKind.RETURN_STATEMENT, NodeKind.BREAK_STATEMENT,
+    NodeKind.CONTINUE_STATEMENT, NodeKind.GOTO_STATEMENT,
+})
+
+# Control statements whose header is followed by a body (structure checks, `split_statements`).
+CONTROL_KINDS: frozenset[NodeKind] = frozenset({
+    NodeKind.IF_STATEMENT, NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT, NodeKind.SWITCH_STATEMENT,
+})
+
 # Marker returned when a token is the first code of its line (only indentation before it).
 LINE_START: str = "<line start>"
 
@@ -455,6 +494,24 @@ RESERVED_KINDS: frozenset[str] = frozenset({"python", "plugin"})
 
 # Node kinds that are declarations inside a function body.
 DECLARATION_KINDS: tuple[NodeKind, ...] = (NodeKind.DECLARATION, NodeKind.TYPE_DEFINITION)
+
+# Comment delimiters removed before reading the text of a comment.
+COMMENT_DELIMITERS: re.Pattern[str] = re.compile(r"^\s*(/\*+|//)|\*+/\s*$")
+
+# `defined X` and `defined (X)`, reduced to `X` when a condition is compared with its comment.
+DEFINED_PATTERN: re.Pattern[str] = re.compile(r"defined\s*\(?\s*(\w+)\s*\)?")
+
+# Separator that ends every instruction string of an inline assembly template but the last one.
+ASM_INSTRUCTION_END: str = "\\n\\t"
+
+# Tokens after which a macro parameter needs no parentheses.
+SAFE_BEFORE_PARAMETER: frozenset[str] = frozenset({"(", ",", "[", "{", ";", "=", "#", "##", "return"})
+
+# Tokens before which a macro parameter needs no parentheses.
+SAFE_AFTER_PARAMETER: frozenset[str] = frozenset({")", ",", "]", "}", ";", "##"})
+
+# Member access operators: the name after one is a member (a field), not a variable or a macro parameter.
+MEMBER_OPERATORS: frozenset[str] = frozenset({".", "->"})
 
 # Separator between the package and the rest of a qualified name: ruleset (`jccs:linux`), preset (`python:strict`),
 # rule ID (`jccs:epitech/functions/number_of_lines`), registry entry (`<package>:<name>`).
@@ -623,6 +680,9 @@ GLOB_CHARACTERS: frozenset[str] = frozenset("*?[")
 
 # Name of the JCCS directory at the project root (config, custom rules, state).
 PROJECT_DIRECTORY_NAME: str = ".JCCS"
+
+# Directories never scanned nor walked (version control and JCCS state): the scanner, the cross-file renames.
+IGNORED_DIRECTORIES: frozenset[str] = frozenset({".git", PROJECT_DIRECTORY_NAME})
 
 # Name of the project config file inside the JCCS directory, without its `.ini` extension.
 CONFIG_FILE_STEM: str = "jccs"
@@ -1003,6 +1063,9 @@ JOURNAL_ORIGINALS_DIRECTORY: str = "originals"
 # fixer of `jccs/unused-suppression`).
 INTERNAL_FIXER_KINDS: frozenset[str] = frozenset({"remove_unused_suppression"})
 
+# `fix.kind` of the unsafe fixer that removes unused JCCS directives (plan 25, section 9.4).
+UNUSED_SUPPRESSION_FIXER: str = "remove_unused_suppression"
+
 # Languages of each vanilla fixer (plan 21, REG-11), kept here free of imports like the names: the text fixers work on
 # the lines of any file, the layout and comment template fixers read the C syntax tree. JT_FIXERS_JCCS_Registry checks
 # that it equals the `languages` of `sources/fixers/registry.py:FIXERS`.
@@ -1078,6 +1141,41 @@ FIX_CONTEXT_LINES: int = 3
 
 # How a tab is shown in a hunk, so that a fix changing tabs into spaces is visible (`check -i`, fix session).
 TAB_MARK: str = "→   "
+
+# Name of the default proof of a safe fix, which every verifier checks: it needs no per-fix check.
+WHITESPACE_PROOF: str = "whitespace_only"
+
+# Name of the proof of the fixers that declare `proves_comments_only` without naming their proofs.
+COMMENTS_ONLY_PROOF: str = "comments_only"
+
+# Name recorded on a fallback fix that passed `Fixer.fallback_proof` (plan 28, C4).
+FALLBACK_PROOF: str = "fallback_proof"
+
+# Name of the stream proof of joined continuation lines (plan 28, V-10): line splices are dropped, and the space
+# before a directive token is read through them (`#define A 1 + \` then `    2` states a space before `2`, like the
+# joined `#define A 1 + 2`; `#define F\` then `(x)` states none, like `#define F(x)`).
+SPLICE_PROOF: str = "splice_only"
+
+# Token kinds of the gap between two significant tokens that `splice_only` reads through.
+SPLICE_GAP_KINDS: frozenset[TokenKind] = frozenset({TokenKind.WHITESPACE, TokenKind.LINE_SPLICE})
+
+# Nodes whose body may be a block of one statement that `same_tree_modulo_braces` flattens, by the field of the body.
+BRACE_BODY_FIELDS: dict[NodeKind, tuple[str, ...]] = {
+    NodeKind.IF_STATEMENT: ("consequence", "alternative"),
+    NodeKind.WHILE_STATEMENT: ("body",),
+    NodeKind.FOR_STATEMENT: ("body",),
+    NodeKind.DO_STATEMENT: ("body",),
+}
+
+# Nodes that `same_declarations` compares declarator by declarator.
+DECLARATION_NODE_KINDS: frozenset[NodeKind] = frozenset({NodeKind.DECLARATION, NodeKind.FIELD_DECLARATION})
+
+# Tokens `do_while_body` adds before a macro body.
+DO_WHILE_OPENING: tuple[str, ...] = ("do", "{")
+
+# Tokens `do_while_body` adds after a macro body (a `;` is added first when the body does not end with one).
+DO_WHILE_CLOSING: tuple[str, ...] = ("}", "while", "(", "0", ")")
+
 
 # ============================================================
 # ENGINE
@@ -1160,6 +1258,9 @@ LEVEL_EXTREME_SILENT: int = 3
 # ============================================================
 # INSIGHTS (status, history)
 # ============================================================
+
+# Environment variable naming the global directory (tests, CI, read-only homes); it MUST be absolute (plan 13, 2.1).
+GLOBAL_DIRECTORY_VARIABLE: str = "JCCS_GLOBAL_DIR"
 
 # Global config file, in the global directory (plan 05, section 2).
 GLOBAL_CONFIG_FILE_NAME: str = "config.ini"
@@ -1377,6 +1478,15 @@ HOOK_OWNED: str = "owned"
 HOOK_SAME: str = "same"
 HOOK_FOREIGN: str = "foreign"
 
+# Version of the git hook script; written after HOOK_MARKER (`# jccs-hook: 1`).
+HOOK_VERSION: int = 1
+
+# Line of a pre-commit configuration that already holds the JCCS hook.
+ENTRY_PATTERN: re.Pattern[str] = re.compile(r"^\s*(-\s*)?id:\s*jccs-check\s*(#.*)?$")
+
+# `rev:` line of a repository entry of a pre-commit configuration.
+REV_PATTERN: re.Pattern[str] = re.compile(r"^\s*(-\s*)?rev:\s*['\"]?([^'\"#\s]+)")
+
 # Version of the `info --json` / `--plain` output contract (plan 02, section 6).
 INFO_SCHEMA_VERSION: int = 2
 
@@ -1425,6 +1535,9 @@ DOCS_LINE_WIDTH: int = 120
 
 # First line of every generated page (invisible once rendered); also how stale generated pages are recognised.
 GENERATED_MARKER: str = "<!-- Generated by scripts/generate_docs.py from the code. Do not edit: run `make docs`. -->"
+
+# Version written in the "Since" column of a flag or a rule that does not record the version that introduced it.
+FIRST_VERSION: str = "2.0.0"
 
 
 # ============================================================
@@ -2265,12 +2378,16 @@ NOTIFY_EXPIRE_MS: int = 5000
 # Consecutive notification failures after which notifications are turned off for the session.
 NOTIFY_MAX_FAILURES: int = 3
 
+# Release that added `watch`: a flag `watch` shares with `check` is in `watch` since that release at the earliest.
+WATCH_FIRST_VERSION: str = "2.2.0"
+
 # Flags of the `watch` subcommand (plan 14, section 4; plan 02, section 10).
 WATCH_FLAGS: tuple[FlagSpec, ...] = (
-    *(replace(flag, conflicts=tuple(name for name in flag.conflicts if name in WATCH_SHARED_FLAGS), since=flag.since or "2.2.0")
+    *(replace(flag, conflicts=tuple(name for name in flag.conflicts if name in WATCH_SHARED_FLAGS),
+              since=max(flag.since or WATCH_FIRST_VERSION, WATCH_FIRST_VERSION, key=parse_version))
       if flag.name != "format" else
       replace(flag, description="Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH.",
-              values=(ValueSpec("format", watch_format, WATCH_FORMATS),), since="2.2.0")
+              values=(ValueSpec("format", watch_format, WATCH_FORMATS),), since=WATCH_FIRST_VERSION)
       for flag in CHECK_FLAGS if flag.name in WATCH_SHARED_FLAGS),
     # Poll interval.
     FlagSpec(
@@ -2405,7 +2522,7 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="category",
         long="--category",
-        description="Scope --list/--show to one category.",
+        description="Scope --list/--search to one category.",
         values=(ValueSpec("name", non_empty_str),),
     ),
     # JSON output.

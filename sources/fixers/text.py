@@ -3,10 +3,10 @@ from sources.analysis.lexer import tokenize
 from sources.analysis.source import Line, visual_width
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import SPLICE_GAP_KINDS, SPLICE_PROOF, STATEMENT_BOUNDARIES
 from sources.enums import CodeContext, TokenKind
 from sources.fixers.base import Fixer, delete_line, leading_whitespace
 from sources.fixers.model import Edit, FixContext
-from sources.fixers.verify import SPLICE_GAP_KINDS, SPLICE_PROOF
 from sources.rules.primitives.indentation import _Layout
 from sources.rules.primitives.layout import first_code_of_line
 from sources.rules.primitives.tabs import _label_lines, _TabLayout
@@ -20,9 +20,6 @@ UNIX_EOL: str = "\n"
 
 # Check of CGNU-G2 that wants a form feed alone on its line (`place_form_feed` removes the other check's form feeds).
 FORM_FEED_OUTSIDE: str = "alone_on_line"
-
-# Tokens that end the statement a continuation line belongs to, when looking back for its open parenthesis.
-STATEMENT_ENDS: frozenset[str] = frozenset({";", "{", "}"})
 
 
 def expand_tabs(whitespace: str, width: int) -> str:
@@ -339,7 +336,7 @@ def _aligned_on_parenthesis(unit: CUnit, token: Token, width: int, tab_width: in
                 line: Line = unit.source.line(previous.line)
                 return visual_width(line.text[:previous.column], tab_width) == width
             depth -= 1
-        elif depth == 0 and previous.text in STATEMENT_ENDS:
+        elif depth == 0 and previous.text in STATEMENT_BOUNDARIES:
             return False
     return False
 

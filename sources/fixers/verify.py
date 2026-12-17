@@ -7,7 +7,18 @@ from sources.analysis.source import SourceFile, build_source_file
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, build_unit
-from sources.constants import UTF8_BOM
+from sources.constants import (
+    BRACE_BODY_FIELDS,
+    DECLARATION_NODE_KINDS,
+    DO_WHILE_CLOSING,
+    DO_WHILE_OPENING,
+    HEX_DIGITS,
+    LITERAL_START,
+    MAKE_CONTINUATION,
+    SPLICE_GAP_KINDS,
+    SPLICE_PROOF,
+    UTF8_BOM,
+)
 from sources.enums import NodeKind, TokenKind
 
 
@@ -23,17 +34,6 @@ COMMENT_LINE_LAYOUT: re.Pattern[str] = re.compile(r"[ \t]*(\r\n|\r|\n)[ \t]*")
 
 # One item of a significant token stream: (kind, text, space before inside a directive).
 StreamItem = tuple[str, str, bool]
-
-# Odd number of backslashes at the end of a Makefile line: the line continues on the next one (a comment too).
-MAKE_CONTINUATION: re.Pattern[str] = re.compile(r"(?<!\\)(?:\\\\)*\\$")
-
-# Name of the stream proof of joined continuation lines (plan 28, V-10): line splices are dropped, and the space
-# before a directive token is read through them (`#define A 1 + \` then `    2` states a space before `2`, like the
-# joined `#define A 1 + 2`; `#define F\` then `(x)` states none, like `#define F(x)`).
-SPLICE_PROOF: str = "splice_only"
-
-# Token kinds of the gap between two significant tokens that `splice_only` reads through.
-SPLICE_GAP_KINDS: frozenset[TokenKind] = frozenset({TokenKind.WHITESPACE, TokenKind.LINE_SPLICE})
 
 
 def encode_text(source: SourceFile, text: str) -> bytes:
@@ -204,9 +204,6 @@ def _no_comment(item: StreamItem) -> StreamItem | None:
     return None if item[0] == TokenKind.COMMENT.value else item
 
 
-# Encoding prefix and opening quote of a string literal or a character constant (`L"`, `u8'`).
-LITERAL_START: re.Pattern[str] = re.compile(r"(u8|u|U|L)?(['\"])")
-
 # Value of each simple escape sequence of C, with `\e`, the GNU escape of the escape character (27).
 SIMPLE_ESCAPES: dict[str, int] = {
     "'": 39, '"': 34, "?": 63, "\\": 92, "a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, "e": 27,
@@ -214,9 +211,6 @@ SIMPLE_ESCAPES: dict[str, int] = {
 
 # Digits of an octal escape (at most 3 of them).
 OCTAL_DIGITS: str = "01234567"
-
-# Digits of a hexadecimal escape (any number of them) and of a universal character name.
-HEX_DIGITS: str = "0123456789abcdefABCDEF"
 
 
 def literal_values(text: str) -> tuple[str, tuple[int | str, ...]] | None:
@@ -457,18 +451,6 @@ def syntax_health(before: CUnit, after: CUnit) -> str | None:
     if len(after.functions) != len(before.functions):
         return f"function count went from {len(before.functions)} to {len(after.functions)}"
     return None
-
-
-# Nodes whose body may be a block of one statement that `same_tree_modulo_braces` flattens, by the field of the body.
-BRACE_BODY_FIELDS: dict[NodeKind, tuple[str, ...]] = {
-    NodeKind.IF_STATEMENT: ("consequence", "alternative"),
-    NodeKind.WHILE_STATEMENT: ("body",),
-    NodeKind.FOR_STATEMENT: ("body",),
-    NodeKind.DO_STATEMENT: ("body",),
-}
-
-# Nodes that `same_declarations` compares declarator by declarator.
-DECLARATION_NODE_KINDS: frozenset[NodeKind] = frozenset({NodeKind.DECLARATION, NodeKind.FIELD_DECLARATION})
 
 
 def code_items(tokens: tuple[Token, ...]) -> tuple[tuple[str, str], ...]:
@@ -1111,13 +1093,6 @@ def parenthesized_parameters(before: str, after: str, name: str, parameter: str)
         return position == len(fixed)
 
     return _rewritten_macro(before, after, name, wrapped)
-
-
-# Tokens `do_while_body` adds before a macro body.
-DO_WHILE_OPENING: tuple[str, ...] = ("do", "{")
-
-# Tokens `do_while_body` adds after a macro body (a `;` is added first when the body does not end with one).
-DO_WHILE_CLOSING: tuple[str, ...] = ("}", "while", "(", "0", ")")
 
 
 def do_while_body(before: str, after: str, name: str) -> bool:

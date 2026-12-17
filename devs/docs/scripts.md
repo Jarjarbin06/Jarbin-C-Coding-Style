@@ -4,9 +4,9 @@ Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/gener
          sources/docs/, scripts/bench_check.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
          devs/plans/26-check-speed.md
-Checked: 2026-12-13
+Checked: 2026-12-17
 
-Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
+Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
 
 ## 1. Responsibility
 
@@ -33,7 +33,8 @@ Maintenance scripts run by maintainers or by the release pipeline, never by `jcc
 2. else `sources/build_info.json` is valid: source and data read from it.
 3. else source `unknown`.
 
-PyPI and GitHub release installs have no `.git`, so the release pipeline writes the file before packaging.
+PyPI and GitHub release installs have no `.git`, so the release procedure runs the script from the tag before
+`uv build` (step J14), then deletes the file.
 
 ### 2.2 Usage
 
@@ -77,7 +78,7 @@ Written by `sources/utils/build_info.py:write_build_info` (indented JSON, final 
 ## 3. Data flow
 
 ```text
-release pipeline
+release procedure
   -> scripts/write_build_info.py --source <s> --commit <sha>
   -> sources/utils/build_info.py:write_build_info      sources/build_info.json
   -> packaging (wheel or binary)
@@ -118,7 +119,7 @@ message on stderr).
 
 The script holds the command and flag pages. The Markdown helpers (`page`, `table`, `wrap`, `code`, `fenced`,
 `Page`) and the rule pages (`rules_index`, `ruleset_index`,
-`category_page_content`, `set_categories`, `FIRST_VERSION`) live in `sources/docs/` and are imported from there
+`category_page_content`, `set_categories`) live in `sources/docs/` and are imported from there
 (`devs/docs/sources/docs.md`), so that `jccs_api.docs.generate_rule_pages` builds the rule pages of an addon with the
 same code.
 
@@ -138,7 +139,7 @@ same code.
   crumb is dropped when the line would pass `DOCS_LINE_WIDTH` (120), so that the page keeps the width of
   `docs/STYLE.md`.
 
-- Flag tables: syntax, default, and "Since" from `FlagSpec.since`, or `FIRST_VERSION` (`2.0.0`) when it is empty.
+- Flag tables: syntax, default, and "Since" from `FlagSpec.since`, or `sources/constants.py:FIRST_VERSION` (`2.0.0`) when it is empty.
   Rule pages use `RuleDefinition.since` the same way.
 - Flag paragraphs: the `FlagSpec` description, choices, `variadic`, `repeat`, `inherited`, `requires`, `conflicts`
   (declared on either side), exclusive groups, then `FLAG_NOTES` for rules enforced by the handlers only.
@@ -179,36 +180,6 @@ when a category is added or renamed.
 A missing sample value, flag, rule or detection text, or a public `jccs_api` name without docstring nor comment,
 raises `GenerationError` instead of writing a wrong page.
 
-## 5. Adding a script
-
-1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
-2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
-3. Keep the logic in `sources/` when `jccs` or the tests need it; the script only parses arguments and calls it.
-4. Add a row to the table of section 1 and a section to this page.
-5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
-
-## 6. Invariants and limits
-
-INVARIANT: `--source` only accepts `pypi` and `github-release` (`argparse` choices and
-`sources/utils/build_info.py:write_build_info`).
-INVARIANT: a checkout never uses the file: `.git` is checked first (`sources/utils/build_info.py:collect_build_info`).
-LIMIT:     `--version`, `--date` and `--commit` are not validated; any text is written as given.
-LIMIT:     a write error (missing directory, permissions) ends with a Python traceback and exit `1`.
-LIMIT:     `.gitignore` has `!sources/build_info.json`, so a file written in a checkout shows as untracked and can be
-committed; plan 12 §5.5 still describes it as git-ignored.
-TODO:      no release pipeline calls the script yet (plan 12).
-INVARIANT: generated pages start with `GENERATED_MARKER`; only such files are removed as stale, and only inside
-`docs/reference/cli/`, `docs/reference/rules/` and `docs/reference/api/` (`GENERATED_DIRECTORIES`; the 2.x pages `docs/reference/rules/<category>.md` were removed
-that way).
-INVARIANT: the output does not depend on the hash seed (sets are sorted before rendering); a second run writes nothing
-(`JT_APPLICATION_JCCS_Docs`).
-LIMIT:     a flag added after `2.0.0` without `since` is shown as `2.0.0`; nothing checks the value.
-LIMIT:     only the first good and the first bad example of a rule are shown.
-LIMIT:     links from generated pages to hand-written pages (`docs/README.md`) are not checked by
-`JT_docs_style_and_links`; `JT_docs_handwritten_pages` checks them in `docs/`.
-LIMIT:     an API page documents the names of `__all__` only; a method inherited from a base class is listed on the
-page of the class that defines it, not on its subclasses.
-
 ## 5. bench_check.py
 
 The benchmark of plan 26 (`devs/plans/26-check-speed.md`, step 1): an optimisation of the check MUST keep the report
@@ -232,5 +203,35 @@ phases of `CheckReport.timing`, the analysed files, the diagnostics, and `digest
 a SHA-256 over every diagnostic (rule, check, location, message, severity, detection, fingerprint) in report order.
 Two runs with the same digest give the same report.
 
-LIMIT:     timings depend on the machine and its load; compare runs made on the same machine, one at a time.
+## 6. Adding a script
 
+1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
+2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
+3. Keep the logic in `sources/` when `jccs` or the tests need it; the script only parses arguments and calls it.
+4. Add a row to the table of section 1 and a section to this page.
+5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
+
+## 7. Invariants and limits
+
+INVARIANT: `--source` only accepts `pypi` and `github-release` (`argparse` choices and
+`sources/utils/build_info.py:write_build_info`).
+INVARIANT: a checkout never uses the file: `.git` is checked first (`sources/utils/build_info.py:collect_build_info`).
+LIMIT:     `--version`, `--date` and `--commit` are not validated; any text is written as given.
+LIMIT:     a write error (missing directory, permissions) ends with a Python traceback and exit `1`.
+LIMIT:     `.gitignore` force-includes `sources/build_info.json` (`!sources/build_info.json`), so a file written in a
+checkout shows as untracked and can be committed; the release procedure deletes it after `uv build`.
+
+INVARIANT: generated pages start with `GENERATED_MARKER`; only such files are removed as stale, and only inside
+`docs/reference/cli/`, `docs/reference/rules/` and `docs/reference/api/` (`GENERATED_DIRECTORIES`; the 2.x pages
+`docs/reference/rules/<category>.md` were removed that way).
+INVARIANT: the output does not depend on the hash seed (sets are sorted before rendering); a second run writes nothing
+(`JT_APPLICATION_JCCS_Docs`).
+LIMIT:     a flag added after `2.0.0` without `since` is shown as `2.0.0`; nothing checks the value.
+LIMIT:     only the first good and the first bad example of a rule are shown.
+LIMIT:     links from generated pages to hand-written pages (`docs/README.md`) are not checked by
+`JT_docs_style_and_links`; `JT_docs_handwritten_pages` checks them in `docs/`.
+LIMIT:     an API page documents the names of `__all__` only; a method inherited from a base class is listed on the
+page of the class that defines it, not on its subclasses.
+
+LIMIT:     `bench_check.py` timings depend on the machine and its load; compare runs made on the same machine, one at a
+time.

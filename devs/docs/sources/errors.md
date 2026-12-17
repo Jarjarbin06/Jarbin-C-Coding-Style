@@ -3,7 +3,7 @@
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -106,12 +106,12 @@ BaseException
 `addons.py` holds the errors of the addon system (plan 18 §9). `jccs_api.errors` re-exports `AddonError`,
 `AddonLoadError` and the base classes (`devs/docs/jccs_api.md` §3.3). Who raises them:
 
-| Class                | Exit | Raised by                                                                                              |
-|----------------------|------|--------------------------------------------------------------------------------------------------------|
+| Class                | Exit | Raised by                                                                                                                                            |
+|----------------------|------|------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `AddonLoadError`     | `3`  | `jccs_api` manifest objects; `sources/addons/`: refused candidate, import failure, manifest, lazy reference, `requires` cycle, malformed requirement |
-| `AddonApiError`      | `3`  | `jccs_api.require`; `sources/addons/manifest.py:check_api` (another API major, or a newer revision)   |
-| `AddonConflictError` | `3`  | `sources/addons/addon_set.py:AddonSet.kinds`: one language or one file pattern claimed by two packages |
-| `AddonMissingError`  | `4`  | `sources/addons/loader.py:load_addons`: enabled or required addon not installed, or out of range      |
+| `AddonApiError`      | `3`  | `jccs_api.require`; `sources/addons/manifest.py:check_api` (another API major, or a newer revision)                                                  |
+| `AddonConflictError` | `3`  | `sources/addons/addon_set.py:AddonSet.kinds`: one language or one file pattern claimed by two packages                                               |
+| `AddonMissingError`  | `4`  | `sources/addons/loader.py:load_addons`: enabled or required addon not installed, or out of range                                                     |
 
 A malformed `[addons] enable` entry becomes a `ProjectConfigError` with the file line
 (`configs/project.py:_read_addon_requirements`). "No language to check" (ADD-23) is a `ProjectEnvironmentError`

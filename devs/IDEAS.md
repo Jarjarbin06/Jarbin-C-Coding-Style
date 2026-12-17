@@ -23,7 +23,7 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 2.5  | `checkstyle` XML format                          | Team / CI  | S    | 1 day      |
 | 3.1  | Language server: `jccs lsp`                      | Editors    | L    | 10 days    |
 | 3.2  | Daemon and incremental check                     | Editors    | L    | 7 days     |
-| 3.3  | Interactive fix review in `jccs ui`              | Editors    | M    | 4 days     |
+| 3.3  | Unsafe fixes in the `jccs ui` fix review         | Editors    | M    | 2 days     |
 | 3.4  | `.editorconfig` support                          | Editors    | S    | 1.5 days   |
 | 4.1  | `jccs-shell` addon                               | Languages  | L    | 10 days    |
 | 4.2  | `jccs-php` addon (PSR-12, Laravel)               | Languages  | L    | 15 days    |
@@ -46,9 +46,9 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 7.3  | Declarative AST pattern rules                    | Addons     | L    | 8 days     |
 | 8.1  | Benchmark harness (PERF-01)                      | Quality    | S    | 2 days     |
 
-Total: about 183 working days (open ideas only; done ideas are listed at the end).
+Total: 179.5 working days (open ideas only; done ideas are listed at the end).
 
-- Quick wins (short and useful, about 5 days together): 2.2, 1.2, 3.4, 2.4.
+- Quick wins (short and useful, about 4 days together): 2.2, 3.4, 2.4.
 - Suggested order: 2.2, 1.1, 2.1, 8.1, 1.3, 5.3, 3.2, 3.1, 4.2; the rest on demand.
 - For Epitech students, the language order is 4.6 (Haskell), 4.7 (ASM), 4.9 (JavaScript), 4.3 (Rust), 4.1 (shell),
   4.8 (web), with 4.4 (`epitech` rulesets) when the official guides are at hand.
@@ -191,14 +191,18 @@ come from them and may change per intake year.
   socket for the CLI (`jccs check --daemon`); the same result digest as a cold run (tested).
 - Open points: memory budget; daemon lifecycle (idle shutdown); Linux-only is fine (platform decision).
 
-### 3.3 Interactive fix review in `jccs ui` (M, 4 days)
+### 3.3 Unsafe fixes in the `jccs ui` fix review (M, 2 days)
 
-- What: a fix review screen: list of proposed fixes with their diff, accept or reject one by one, unsafe fixes
-  marked, apply with the fix journal, rollback from the UI.
-- Why: `--fix -i` works in a plain terminal; the UI already shows findings and can do better (side-by-side diff,
-  filtering by rule).
-- How: a new overlay reusing the session and journal APIs of `sources/fixers/`; visual snapshots per state (targeted
-  UI tests only).
+- What: the Fixes tab of `jccs ui` also lists the unsafe fixes (`--unsafe-fixes`), marked as such and off by default,
+  so they are accepted or skipped one by one like the safe ones.
+- Why: the review itself exists: Fixes > Session accepts or skips each fix, the fixes of a file or all of them
+  (`y`, `n`, `a`, `A`; `sources/ui/tabs/fixes/session_view.py:SessionView`), shows the diff of each hunk and a
+  full-screen diff (`diff_view.py:DiffScreen`), applies with the fix journal and rolls back from Fixes > Journals.
+  It applies safe fixes only (`unsafe_fixes` is console-only in `sources/ui/tabs/fixes/controls.py`), though the
+  unsafe fixes are the ones that most need a look before they are written.
+- How: build the session with the unsafe fixes of the report (proved and verified by the engine, plan 28), an
+  `unsafe` mark and a filter in the list, a check box to include them; visual snapshots per state (targeted UI tests
+  only).
 
 ### 3.4 `.editorconfig` support (S, 1.5 days)
 
@@ -428,8 +432,9 @@ come from them and may change per intake year.
 
 - What: `make bench` runs fixed workloads (small project, 1000 files serial and parallel, each addon) and compares
   with committed baselines and a tolerance.
-- Why: plan 26 TODO; speed regressions are found by chance today.
-- How: reuse the plan 26 measurement scripts; median of several runs; JSON results.
+- Why: plan 26 TODO; speed regressions are found by chance today. `scripts/bench_check.py` (plan 26 step 1) times
+  one project and prints a digest of its diagnostics, but runs by hand on local corpora, with no baseline.
+- How: build on `scripts/bench_check.py` (`--repeat`, `--json`); median of several runs; JSON results.
 
 ## Done
 
@@ -445,8 +450,8 @@ come from them and may change per intake year.
 
 - 1.4: `remove_unused_suppression` (`sources/fixers/suppression.py`), applied by `--fix --unsafe-fixes`: it removes
   the unused selectors, the directive when none is left, and the comment when it holds nothing else. It is never
-  offered for a block comment with other text nor for the comments of other tools. Implemented with plan 25, not
-  released yet (JCCS 3.5.0).
+  offered for a block comment with other text nor for the comments of other tools. Implemented with plan 25,
+  released with JCCS 3.5.0.
 - 1.9: `NativeSuppression.examples` holds `NativeExample(comment, codes)`; `jccs addons --test` runs each one as
   `addons/<name>/native/<language>/<tool>/<n>`: the form must read the comment first and its names must resolve to
   the codes. The three official addons ship 25 examples. The warning of plan 25 section 5.2 stays out.

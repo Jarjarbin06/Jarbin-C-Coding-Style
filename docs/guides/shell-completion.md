@@ -256,7 +256,7 @@ only completion that uses the network:
 - **Cache:** the list is kept for 10 minutes in `${XDG_CACHE_HOME:-~/.cache}/jccs/`, so the next <kbd>Tab</kbd> answers
   at once.
 - **Offline:** when the list cannot be fetched (no network, no `curl` or `wget`, timeout), only `latest` is offered
-  and **Zsh** shows `-- version, e.g. 3.6.0 (failed to fetch versions: offline?) --`. A failure is remembered for one
+  and **Zsh** shows `-- version, e.g. 3.6.1 (failed to fetch versions: offline?) --`. A failure is remembered for one
   minute.
 
 The other values are free: numbers (`--max-errors`, `--top`, `--max-annotations`, `history --limit`,
@@ -295,7 +295,7 @@ tab_width    integer >= 1
 ```
 
 `jccs check --changed-only ` then <kbd>Tab</kbd> in **Bash**, in a repository with a `feature/parser` branch and a
-`v3.6.0` tag:
+`v3.6.1` tag:
 
 ```text
 :staged         the staged changes (index)
@@ -303,7 +303,7 @@ HEAD            the last commit
 HEAD~1          the commit before it
 feature/parser  branch
 main            branch
-v3.6.0          tag
+v3.6.1          tag
 ```
 
 ## Addons

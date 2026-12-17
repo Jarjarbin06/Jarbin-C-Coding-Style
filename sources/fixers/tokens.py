@@ -7,18 +7,29 @@ from sources.analysis.source import Line
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, FunctionInfo, ParameterInfo
-from sources.constants import INDENT_WIDTH
+from sources.constants import (
+    ASM_INSTRUCTION_END,
+    BRACE_BODY_FIELDS,
+    CONDITIONAL_OPENERS,
+    DECLARATION_NODE_KINDS,
+    DO_WHILE_CLOSING,
+    DO_WHILE_OPENING,
+    HEX_DIGITS,
+    INDENT_WIDTH,
+    LITERAL_START,
+    MEMBER_OPERATORS,
+    RECORD_SPECIFIERS,
+    SAFE_AFTER_PARAMETER,
+    SAFE_BEFORE_PARAMETER,
+    SIMPLE_STATEMENT_KINDS,
+    STATEMENT_BOUNDARIES,
+    TAG_KEYWORDS,
+)
 from sources.enums import NodeKind, TokenKind
 from sources.fixers.base import Fixer, delete_line, leading_whitespace, only_layout_between, token_at
 from sources.fixers.model import Edit, FixContext
 from sources.fixers.case import is_reserved_name
 from sources.fixers.verify import (
-    BRACE_BODY_FIELDS,
-    DECLARATION_NODE_KINDS,
-    DO_WHILE_CLOSING,
-    DO_WHILE_OPENING,
-    HEX_DIGITS,
-    LITERAL_START,
     added_directives_only,
     alias_tokens,
     code_items,
@@ -36,16 +47,10 @@ from sources.fixers.verify import (
     type_names_of,
     wrapped_macro_body,
 )
-from sources.rules.primitives.constructs import ASM_INSTRUCTION_END, _asm_templates as asm_templates
+from sources.rules.primitives.constructs import _asm_templates as asm_templates
 from sources.rules.primitives.directives import IncludeGuard
-from sources.rules.primitives.preprocessor import MEMBER_OPERATORS, SAFE_AFTER_PARAMETER, SAFE_BEFORE_PARAMETER
 from sources.rules.primitives.layout import ends_line, next_code, previous_code, starts_line
 
-
-# Statements that a block may lose its braces around (`fix_braces`, the simple statements of CLINUX-C2).
-SIMPLE_STATEMENTS: frozenset[NodeKind] = frozenset({
-    NodeKind.EXPRESSION_STATEMENT, NodeKind.RETURN_STATEMENT, NodeKind.BREAK_STATEMENT, NodeKind.CONTINUE_STATEMENT, NodeKind.GOTO_STATEMENT,
-})
 
 # Tokens that open the body of a control statement (`fix_braces`): the `)` of a condition, `else` and `do`.
 BODY_HEADERS: frozenset[str] = frozenset({")", "else", "do"})
@@ -132,9 +137,6 @@ SIZED_ALLOCATOR: re.Pattern[str] = re.compile(r"(?:kv?|v)[mz]alloc")
 # `array`, V-19): the allocators its message names.
 ARRAY_ALLOCATORS: dict[str, str] = {"kmalloc": "kmalloc_objs", "kzalloc": "kzalloc_objs"}
 
-# Record specifiers whose size `kernel_alloc` takes from the pointer, by their node kind.
-RECORD_SPECIFIERS: frozenset[NodeKind] = frozenset({NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER})
-
 # Keywords that start a declaration (`macro_body` refuses a do-while block around one: it would scope the name).
 DECLARATION_KEYWORDS: frozenset[str] = frozenset({
     "auto", "char", "const", "double", "enum", "extern", "float", "inline", "int", "long", "register", "restrict",
@@ -148,14 +150,8 @@ LOOP_CONTROL_KEYWORDS: frozenset[str] = frozenset({"break", "continue", "case", 
 # Tokens a macro body wrapped in a do-while block may end with (V-46): the end of an expression or of a statement.
 STATEMENT_ENDS: frozenset[str] = frozenset({";", ")", "]", "}", "++", "--"})
 
-# Tokens after which a parameter use starts a statement (`macro_body`, V-45: `x *p;` is then a declaration).
-STATEMENT_STARTS: frozenset[str] = frozenset({";", "{", "}"})
-
 # Qualifiers that may follow the stars of a type (`macro_body`, V-45: `x * const)` is a type).
 POINTER_QUALIFIERS: frozenset[str] = frozenset({"*", "const", "volatile", "restrict"})
-
-# Keywords before a tag name.
-TAG_KEYWORDS: frozenset[str] = frozenset({"struct", "union", "enum"})
 
 # Aspect of CLINUX-H1 whose object-like macro body `macro_body` wraps in parentheses (V-44; the default).
 CONSTANT_PARENTHESES: str = "constant_parentheses"
@@ -166,9 +162,6 @@ PARAMETER_PARENTHESES: str = "parameter_parentheses"
 # Aspect of CLINUX-H1 whose statements `macro_body` wraps in a do-while block (V-46).
 MULTIPLE_STATEMENTS: str = "multiple_statements"
 
-
-# Directives that open a conditional block (`define_to_enum`, `include_instead_of_declaration`).
-CONDITIONAL_OPENERS: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
 
 # Standard keyword `standard_keyword` writes for each GNU spelling (`language_extensions` `keyword`, V-33).
 KEYWORD_ALIASES: dict[str, str] = {
@@ -960,7 +953,7 @@ class FixBraces(Fixer):
         if opening is None or closing is None or len(block.children) != 1:
             return None
         statement: Node = block.children[0]
-        if statement.kind not in SIMPLE_STATEMENTS or statement.line != statement.end_line or self._macro_call(context, statement):
+        if statement.kind not in SIMPLE_STATEMENT_KINDS or statement.line != statement.end_line or self._macro_call(context, statement):
             return None
         if has_trivia_between(unit, opening, closing) or unit.in_error(opening.offset) or statement.line in (opening.line, closing.line):
             return None
@@ -1651,7 +1644,7 @@ class MacroBody(Fixer):
         if back < position - 1 and back >= 0:
             owner: Token = tokens[back]
             start: str | None = tokens[back - 1].text if back > 0 else None
-            if owner.text in DECLARATION_KEYWORDS or (owner.kind is TokenKind.IDENTIFIER and (start is None or start in STATEMENT_STARTS)):
+            if owner.text in DECLARATION_KEYWORDS or (owner.kind is TokenKind.IDENTIFIER and (start is None or start in STATEMENT_BOUNDARIES)):
                 return True
         index: int = position + 1
         while index < len(tokens) and tokens[index].text in POINTER_QUALIFIERS:
@@ -1661,7 +1654,7 @@ class MacroBody(Fixer):
         following: Token | None = tokens[index] if index < len(tokens) else None
         if following is None or following.text in (")", ","):
             return True
-        return (before is None or before in STATEMENT_STARTS) and following.kind is TokenKind.IDENTIFIER
+        return (before is None or before in STATEMENT_BOUNDARIES) and following.kind is TokenKind.IDENTIFIER
 
     def _parameter_edits(self, unit: CUnit, context: FixContext) -> tuple[MacroDefinition, str, tuple[Edit, ...]] | None:
         """

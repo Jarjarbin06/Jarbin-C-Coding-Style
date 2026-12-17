@@ -801,7 +801,7 @@ repository, `make tests-addons` runs this suite and `make docs` regenerates the 
   with the offset of the virtual semicolon, where `TSGOOGLE-X8` reports and `insert_semicolons` writes.
 - **Scopes:** `scopes.py` builds the bindings of each scope and their references (read, write, call, type position)
   in one walk, so rules tell shadowed built-ins, reassigned and unused bindings apart without types. Unbound names are
-  globals; `globals.py` lists the built-ins rules treat as known.
+  globals; `constants.py` lists the built-ins rules treat as known.
 - **JSDoc:** `jsdoc.py` parses each `/** */` block (description, tags, types, parameter names) and attaches it to the
   declaration it precedes, skipping decorators and `export`.
 - **Module index:** `facts.py` stores per-file facts (imports, exports, classes, ambient names, references) without

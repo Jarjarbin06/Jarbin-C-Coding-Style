@@ -8,7 +8,7 @@ from sources.analysis.directives import Directive
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
-from sources.constants import CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS
+from sources.constants import COMMENT_DELIMITERS, CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS, DEFINED_PATTERN, LAYOUT_TOKEN_KINDS
 from sources.enums import ArgumentType, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
@@ -29,15 +29,6 @@ HEADER_MODES: tuple[str, ...] = ("present", "file_name")
 
 # What `conditional_comments` checks: the comment of `#endif`, the comment of `#else`, or the sense they state.
 CONDITIONAL_MODES: tuple[str, ...] = ("endif", "else", "sense")
-
-# Tokens skipped when looking for the token before or after an item.
-LAYOUT_KINDS: frozenset[TokenKind] = frozenset({TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
-
-# Comment delimiters removed before reading the text of a comment.
-COMMENT_DELIMITERS: re.Pattern[str] = re.compile(r"^\s*(/\*+|//)|\*+/\s*$")
-
-# `defined X` and `defined (X)`, reduced to `X` when a condition is compared with its comment.
-DEFINED_PATTERN: re.Pattern[str] = re.compile(r"defined\s*\(?\s*(\w+)\s*\)?")
 
 # Prefixes that state a negated condition in a comment (spaces removed).
 NEGATION_PREFIXES: tuple[str, ...] = ("not", "!")
@@ -112,7 +103,7 @@ def _neighbour(unit: CUnit, index: int, step: int) -> Token | None:
     """
     index += step
     while 0 <= index < len(unit.tokens):
-        if unit.tokens[index].kind not in LAYOUT_KINDS:
+        if unit.tokens[index].kind not in LAYOUT_TOKEN_KINDS:
             return unit.tokens[index]
         index += step
     return None

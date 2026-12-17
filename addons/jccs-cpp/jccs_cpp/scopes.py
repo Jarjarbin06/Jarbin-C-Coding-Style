@@ -20,9 +20,10 @@
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
+from jccs_cpp.constants import SCOPE_TARGETS, SCOPED_STATEMENTS
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
-from jccs_cpp.primitives.declarations import SCOPED_STATEMENTS, Entity, collect_entities
+from jccs_cpp.primitives.declarations import Entity, collect_entities
 from jccs_cpp.primitives.layout import syntax_before
 from jccs_cpp.unit import CppUnit
 
@@ -50,9 +51,6 @@ LOCAL_TARGETS: frozenset[str] = frozenset({"variable", "constant", "parameter", 
 
 # Entity kinds that are members of a class (reached through `.` and `->`).
 MEMBER_TARGETS: frozenset[str] = frozenset({"data_member", "method"})
-
-# Kinds of entities that name a scope a qualified name can use (`A::x`).
-SCOPE_TARGETS: frozenset[str] = frozenset({"type", "namespace"})
 
 # Entity kinds a file binding covers.
 FILE_TARGETS: frozenset[str] = frozenset({

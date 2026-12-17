@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sources.cli.completion import NO_ADDONS, CompletionAddons, generate_completion
-from sources.constants import DIRECTORY_PRIVATE_MODE, EXECUTABLE_MODE, ROOT_COMMAND, UTC_STAMP_FORMAT
+from sources.constants import DIRECTORY_PRIVATE_MODE, ENTRY_PATTERN, EXECUTABLE_MODE, REV_PATTERN, ROOT_COMMAND, UTC_STAMP_FORMAT
 from sources.enums import Shell
 
 
@@ -230,8 +230,6 @@ def set_precommit_rev(path: Path, rev: str) -> None:
         OSError
             No `rev:` line comes before the entry, or the file cannot be copied or written.
     """
-    from sources.setup.precommit import ENTRY_PATTERN, REV_PATTERN
-
     lines: list[str] = path.read_text(encoding="utf-8").splitlines(keepends=True)
     entry: int = next((index for index, line in enumerate(lines) if ENTRY_PATTERN.match(line)), -1)
     revs: list[int] = [index for index in range(max(entry, 0)) if REV_PATTERN.match(lines[index])]

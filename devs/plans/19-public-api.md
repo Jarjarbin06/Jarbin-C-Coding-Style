@@ -3,8 +3,9 @@
 Code:    jccs_api/, sources/addons/, pyproject.toml
 Plans:   01-core-architecture.md, 12-distribution-and-maintenance.md, 18-addon-system.md, 20-language-frontends.md,
          21-extension-registries.md
-Checked: 2026-12-10
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial (shipped in 3.0.0; left: the `addon-dev` extra of API-09, the deprecation policy API-10 until a
+         name is deprecated, and the TODO lines of section 11)
 Version: 3.0.0
 Prefix:  API-
 
@@ -30,17 +31,25 @@ only fixes their public shape.
 ```text
 jccs_api/
 ├── __init__.py          API_VERSION, API_REVISION, require, the common names (Addon, Language, ref, ExitCode, ...)
-├── addon.py             Addon, Language, ConfigKey, ref, LazyRef
-├── analysis.py          SourceFile, Line, Token, Node, Unit, Facts, Position, CommonNodeKind, CommonTokenKind
-├── frontend.py          LanguageFrontend, FileKindSpec, ProjectHints, LanguageIndex, Vocabulary, Verifier, Health
-├── primitives.py        Primitive, CheckRun, ProjectView, Finding, node_finding, token_finding, Layer, ArgumentSpec,
-│                        ArgumentType
-├── fixers.py            Fixer, FixContext, Edit, FixApplicability
-├── errors.py            JccsError, ConfigError, UsageError, ProjectEnvironmentError, AddonError, ExitCode
-├── testing.py           test kit (section 8)
+├── addon.py             Addon, Language, ConfigKey, ref, LazyRef, RESERVED_NAMES; NativeSuppression, NativeExample,
+│                        NativeScope, NextLine, NativePosition (plan 25)
+├── analysis.py          SourceFile, Line, build_source_file, Token, Node, Unit, Facts, Position, CommonNodeKind,
+│                        CommonTokenKind
+├── frontend.py          LanguageFrontend, FileKindSpec, ProjectHints, LanguageIndex, Vocabulary, Verifier,
+│                        TokenVerifier, Health, TextUnit
+├── primitives.py        Primitive, CheckRun, ProjectView, project_view, Finding, node_finding, token_finding, Layer,
+│                        ArgumentSpec, ArgumentType
+├── fixers.py            Fixer, FixContext, Edit, FixApplicability, IndentStyle, FixProject, NameUse (plan 28)
+├── naming.py            name-case converter of plan 28: split_name, split_words, convert_case, NameParts, ...
+├── errors.py            JccsError, ConfigError, UsageError, ProjectEnvironmentError, AddonError, AddonLoadError,
+│                        InvalidErrorDefinition, ExitCode, suggestion_hint
+├── testing.py           test kit (section 8): check_*, run_check, run_fix, CheckResult, FixResult, SelfTestCase
 ├── docs.py              generate_rule_pages (plan 18, section 13)
+├── _rulesets.py         private helpers of the test kit and of docs.py
 └── py.typed             type information for addon authors
 ```
+
+The exact names of each module are its `__all__` and `tests/JT/API/surface.json` (`devs/docs/jccs_api.md` §2).
 
 - `jccs_api` is shipped in the same wheel and sdist as `sources` (`[tool.hatch.build.targets.wheel] packages =
   ["sources", "jccs_api"]`); there is no separate `jccs-api` distribution (API-02). An addon depends on
@@ -78,13 +87,13 @@ or, for a removal, `API_VERSION` (API-04).
 
 ## 4. Addon declaration (`jccs_api.addon`)
 
-| Name                                                                                          | Kind      | Content                                                          |
-|-----------------------------------------------------------------------------------------------|-----------|------------------------------------------------------------------|
-| `Addon(...)`                                                                                  | dataclass | The manifest (plan 18, section 4.1), `rulesets` field (plan 22)  |
-| `Language(name, kinds, frontend, shebangs=(), vocabulary=None, comment_syntax=None)`          | dataclass | A language (plan 20, section 3)                                  |
-| `ConfigKey(name, type, default=None, minimum=None, maximum=None, choices=(), description="")` | dataclass | One key of `[addon:<name>]`                                      |
-| `ref("module:attribute") -> LazyRef`                                                          | function  | Lazy reference resolved on first use                             |
-| `LazyRef.resolve() -> object`                                                                 | method    | Imports and caches; raises `AddonLoadError` naming the reference |
+| Name                                                                                                                           | Kind      | Content                                                          |
+|--------------------------------------------------------------------------------------------------------------------------------|-----------|------------------------------------------------------------------|
+| `Addon(...)`                                                                                                                   | dataclass | The manifest (plan 18, section 4.1), `rulesets` field (plan 22)  |
+| `Language(name, kinds, frontend, shebangs=(), vocabulary=None, comment_syntax=None, project_files=(), native_suppressions=())` | dataclass | A language (plan 20, section 3; plan 25)                         |
+| `ConfigKey(name, type, default=None, minimum=None, maximum=None, choices=(), description="")`                                  | dataclass | One key of `[addon:<name>]`                                      |
+| `ref("module:attribute") -> LazyRef`                                                                                           | function  | Lazy reference resolved on first use                             |
+| `LazyRef.resolve() -> object`                                                                                                  | method    | Imports and caches; raises `AddonLoadError` naming the reference |
 
 `Addon` validates its own static fields at construction (names, patterns, types) so that the addon's test suite
 catches mistakes with a plain `import`.
@@ -95,15 +104,15 @@ catches mistakes with a plain `import`.
 
 The generic analysis model of plan 20 (section 5) is public:
 
-| Name                                | Shape                                                                                                                |
-|-------------------------------------|----------------------------------------------------------------------------------------------------------------------|
-| `SourceFile`                        | path, raw bytes, text, lines, language, kind (`<language>:<kind>`), decode state; `position(offset)`, `line(n)`      |
-| `Line`                              | number, start, text, eol, `end`, `is_blank`                                                                          |
-| `Token`                             | kind (`str`), text, index, offset, line, column, end positions, `trivia: bool`, `flags: frozenset[str]`              |
-| `Node`                              | kind (`str`), first and last token, children, fields; `walk`, `descendants`, `nearest`, positions                    |
-| `Unit`                              | protocol: `source`, `tokens`, `tree`, `errors`, `comments`, `nodes(*kinds)`, `contexts(offset)`, `tokens_on_line(n)` |
-| `Facts`                             | protocol: `to_dict()`, `from_dict()`, `names_defined()`, `names_used()`                                              |
-| `CommonNodeKind`, `CommonTokenKind` | string constants of the common vocabulary (plan 20, section 5.3)                                                     |
+| Name                                | Shape                                                                                                           |
+|-------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `SourceFile`                        | path, raw bytes, text, lines, language, kind (`<language>:<kind>`), decode state; `position(offset)`, `line(n)` |
+| `Line`                              | number, start, text, eol, `end`, `is_blank`                                                                     |
+| `Token`                             | kind (`str`), text, index, offset, line, column, end positions, `trivia: bool`, `flags: frozenset[str]`         |
+| `Node`                              | kind (`str`), first and last token, children, fields; `walk`, `descendants`, `nearest`, positions               |
+| `Unit`                              | protocol: `source`, `tokens`, `tree` (`sources/languages/frontend.py:Unit`)                                     |
+| `Facts`                             | protocol: `to_dict()`, `from_dict()`, `names_defined()`, `names_used()`                                         |
+| `CommonNodeKind`, `CommonTokenKind` | string constants of the common vocabulary (plan 20, section 5.3)                                                |
 
 Token and node kinds are plain strings (`"identifier"`, `"function_definition"`), not enums, so that every language
 brings its own; the C enums `TokenKind` and `NodeKind` stay internal and are `StrEnum`s whose values are those
@@ -112,8 +121,8 @@ strings (API-05).
 ### 5.2 Frontend interface
 
 `LanguageFrontend` (plan 20, section 4) with its data types `FileKindSpec`, `ProjectHints`, `LanguageIndex`,
-`Vocabulary`, `Verifier` and `Health`. An addon subclasses `LanguageFrontend`; the base class implements the optional hooks with neutral
-defaults (API-S5).
+`Vocabulary`, `Verifier`, `TokenVerifier`, `Health` and `TextUnit`. An addon subclasses `LanguageFrontend`; the base
+class implements the optional hooks with neutral defaults (API-S5).
 
 ### 5.3 Read-only project view
 
@@ -132,15 +141,17 @@ are not part of the API (C stays vanilla, addons have their own index).
 
 ## 6. Errors (`jccs_api.errors`)
 
-| Name                       | Re-export of / new                          | Exit code               |
-|----------------------------|---------------------------------------------|-------------------------|
-| `JccsError`                | `sources.errors.base.JccsError`             | 1 (class default)       |
-| `ConfigError`              | `sources.errors.config.ConfigError`         | 3, with `path`/`line`   |
-| `UsageError`               | `sources.errors.usage.UsageError`           | 2                       |
-| `ProjectEnvironmentError`  | `sources.errors.environment.ProjectEnvironmentError` | 4              |
-| `AddonError`               | new, `sources/errors/addons.py`             | 4 (class default)       |
-| `ExitCode`                 | `sources.enums.ExitCode`                    | -                       |
-| `suggestion_hint`          | `sources.errors.base.suggestion_hint`       | -                       |
+| Name                      | Re-export of / new                                   | Exit code             |
+|---------------------------|------------------------------------------------------|-----------------------|
+| `JccsError`               | `sources.errors.base.JccsError`                      | 1 (class default)     |
+| `ConfigError`             | `sources.errors.config.ConfigError`                  | 3, with `path`/`line` |
+| `UsageError`              | `sources.errors.usage.UsageError`                    | 2                     |
+| `ProjectEnvironmentError` | `sources.errors.environment.ProjectEnvironmentError` | 4                     |
+| `AddonError`              | new, `sources/errors/addons.py`                      | 4 (class default)     |
+| `AddonLoadError`          | new, `sources/errors/addons.py` (a `ConfigError`)    | 3                     |
+| `InvalidErrorDefinition`  | `sources.errors.base.InvalidErrorDefinition`         | - (a `TypeError`)     |
+| `ExitCode`                | `sources.enums.ExitCode`                             | -                     |
+| `suggestion_hint`         | `sources.errors.base.suggestion_hint`                | -                     |
 
 - Subclasses defined by addons gain the class attributes `code: str | None`, `advice: str | None` and are
   registered by name when their module is loaded (`Addon.errors`), for `jccs explain <code>` (plan 18, section 9).
@@ -173,45 +184,50 @@ are not part of the API (C stays vanilla, addons have their own index).
 | `addon_contract_suite(addon) -> JarTest`                    | A JarTest group of every `check_*` above, for the addon's own suite                |
 
 - The kit uses JarTest only (`jarbin_toolkit_jartest`), never pytest (QA rules of plan 11); `jarbin-toolkit-jartest`
-  becomes an optional dependency `jarbin-c-coding-style[addon-dev]` (API-09).
+  becomes an optional dependency `jarbin-c-coding-style[addon-dev]` (API-09; the extra is not built, section 11).
 - Every helper builds an isolated `AddonSet` (plan 18, ADD-15) and a temporary project; none reads the user's
   global directory or entry points.
 
 ## 9. Tests of the API itself
 
-| Test                    | Checks                                                                                 |
-|-------------------------|----------------------------------------------------------------------------------------|
-| `JT_API_JCCS_Surface`   | Snapshot of the public surface (section 3)                                             |
-| `JT_API_JCCS_Isolation` | Importing `jccs_api` does not import the engine, parser or primitives (startup)        |
-| `JT_API_JCCS_Errors`    | Re-exports are the same classes; forbidden exit codes refused; addon prefix in reports |
-| `JT_API_JCCS_Testing`   | The test kit on the sample addon (plan 18, ADD-12)                                     |
-| `JT_API_JCCS_Docs`      | `docs/reference/api/` is up to date (part of `make docs --check`)                      |
+| Test                       | Checks                                                                                                                                                                                           |
+|----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `JT_API_JCCS_Surface`      | Snapshot of the public surface (section 3); re-exports are the same classes (`JT_reexports_are_the_jccs_objects`); `import jccs_api` loads no engine, parser or primitive (`JT_import_is_light`) |
+| `JT_API_JCCS_Addon`        | Manifest objects and their refusals; forbidden exit codes refused (`JT_addon_error_definitions`); `check_manifest`; rule pages of addons                                                         |
+| `JT_API_JCCS_Testing`      | The test kit on the sample addon (plan 18, ADD-12)                                                                                                                                               |
+| `JT_APPLICATION_JCCS_Docs` | `docs/reference/api/` is up to date, with the other generated pages (`make docs`)                                                                                                                |
 
 ## 10. Decisions
 
-| ID       | Topic                | Decision                                                                                          | Status   |
-|----------|----------------------|---------------------------------------------------------------------------------------------------|----------|
-| `API-01` | Public package       | `jccs_api`, a second top-level package; `sources` stays private and is never renamed              | accepted |
-| `API-02` | Distribution         | Shipped in the `jarbin-c-coding-style` wheel and sdist; no separate distribution                  | accepted |
-| `API-03` | Direction of imports | `jccs_api` imports `sources`; `sources` imports `jccs_api` only in `sources/addons/`              | accepted |
-| `API-04` | Surface guard        | JarTest snapshot of names, signatures and fields; changes go with `API_REVISION` or `API_VERSION` | accepted |
-| `API-05` | Kinds                | Token and node kinds are strings in the API; C enums stay internal with the same values           | accepted |
-| `API-06` | Exit codes of addons | Outcome exit codes are refused for error classes outside `sources`                                | accepted |
-| `API-07` | API documentation    | Generated from docstrings into `docs/reference/api/`, checked by `make docs --check`              | accepted |
-| `API-08` | Editable installs    | `tool.uv.package = true` so addon authors can depend on a checkout                                | accepted |
-| `API-09` | Test kit dependency  | `jarbin-c-coding-style[addon-dev]` pulls `jarbin-toolkit-jartest`; the kit uses JarTest only      | accepted |
-| `API-10` | Deprecation          | Deprecated names live until the end of the major version (3.x) and are removed by the next (4.0.0) | accepted |
-| `API-11` | No stub distribution | `jccs_api` is never published alone; addons depend on `jarbin-c-coding-style`                      | accepted |
+| ID       | Topic                | Decision                                                                                           | Status      |
+|----------|----------------------|----------------------------------------------------------------------------------------------------|-------------|
+| `API-01` | Public package       | `jccs_api`, a second top-level package; `sources` stays private and is never renamed               | implemented |
+| `API-02` | Distribution         | Shipped in the `jarbin-c-coding-style` wheel and sdist; no separate distribution                   | implemented |
+| `API-03` | Direction of imports | `jccs_api` imports `sources`; `sources` imports `jccs_api` only in `sources/addons/`               | implemented |
+| `API-04` | Surface guard        | JarTest snapshot of names, signatures and fields; changes go with `API_REVISION` or `API_VERSION`  | implemented |
+| `API-05` | Kinds                | Token and node kinds are strings in the API; C enums stay internal with the same values            | implemented |
+| `API-06` | Exit codes of addons | Outcome exit codes are refused for error classes outside `sources`                                 | implemented |
+| `API-07` | API documentation    | Generated from docstrings into `docs/reference/api/`, checked by `make docs --check`               | implemented |
+| `API-08` | Editable installs    | `tool.uv.package = true` so addon authors can depend on a checkout                                 | implemented |
+| `API-09` | Test kit dependency  | `jarbin-c-coding-style[addon-dev]` pulls `jarbin-toolkit-jartest`; the kit uses JarTest only       | partial     |
+| `API-10` | Deprecation          | Deprecated names live until the end of the major version (3.x) and are removed by the next (4.0.0) | accepted    |
+| `API-11` | No stub distribution | `jccs_api` is never published alone; addons depend on `jarbin-c-coding-style`                      | implemented |
 
 ## 11. Invariants and limits
 
 INVARIANT: an addon that imports only `jccs_api` keeps working across every JCCS 3.x release with API 1
            (`JT_API_JCCS_Surface`).
-INVARIANT: `import jccs_api` loads no analysis or engine module (`JT_API_JCCS_Isolation`).
+INVARIANT: `import jccs_api` loads no analysis or engine module (`JT_API_JCCS_Surface:JT_import_is_light`).
 INVARIANT: errors raised by addons are instances of `sources.errors` classes and are reported by
-           `sources/application.py` without special cases beyond the `[<addon>]` prefix.
-LIMIT:     Python cannot forbid an addon from importing `sources`; `check_manifest` detects it in the addon's tests and
-           `jccs addons --check` reports it as a warning.
+           `sources/application.py` without special cases (the `[<addon>]` prefix of plan 18 ADD-10 is not built).
+LIMIT:     Python cannot forbid an addon from importing `sources`; `check_manifest` detects it in the addon's tests.
+LIMIT:     3.4.0 raised `API_REVISION` to 1 without a `### API` section in `CHANGELOG.md` (its header says
+           `Addon API: 1.1`); 3.5.0 has one for revision 2.
+LIMIT:     no public name is deprecated yet: API-10 and API-S4 (one `DeprecationWarning`) have no code until the first
+           deprecation.
+TODO:      `jccs addons --check` does not warn when an addon imports `sources`
+           (`sources/addons/inspection.py:check_candidate`).
+TODO:      the `addon-dev` extra of `pyproject.toml` that pulls `jarbin-toolkit-jartest` (API-09): only `ui` exists.
 
 ## 12. Open questions
 

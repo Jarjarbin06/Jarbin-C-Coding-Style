@@ -10,12 +10,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES
+from jccs_typescript.constants import BINDING_KINDS, CLASS_KINDS, LANGUAGES, NAMED_MEMBER_KINDS
 from jccs_typescript.fixers.exports import project_rename
-from jccs_typescript.fixers.rename import (BINDING_KINDS, MEMBER_NODE_KINDS, binding_rename, class_of, enum_member_rename, file_refusal, member_rename, member_token,
-                                           name_refusal, proven_rename, subclass_refusal)
+from jccs_typescript.fixers.rename import (
+    binding_rename, class_of, enum_member_rename, file_refusal, member_rename, member_token, name_refusal, proven_rename, subclass_refusal,
+)
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.primitives.classes import CLASS_KINDS, class_members, is_exported_class
+from jccs_typescript.primitives.classes import class_members, is_exported_class
 from jccs_typescript.primitives.naming import _Overrides
 from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
@@ -144,7 +145,7 @@ class Rename(Fixer):
         parent: TsNode = node.parent
         edits: tuple[Edit, ...] | str
         members: bool = False
-        if parent.kind in MEMBER_NODE_KINDS or (parent.kind == "parameter" and parent.fields.get("property_modifiers")):
+        if parent.kind in NAMED_MEMBER_KINDS or (parent.kind == "parameter" and parent.fields.get("property_modifiers")):
             owner: TsNode | None = class_of(parent)
             if owner is None:
                 return ()
@@ -250,7 +251,7 @@ class PrivateModifier(Fixer):
         unit: TypeScriptUnit = analyse_source(context.source)
         line, column = _position(context)
         target: TsNode | None = None
-        for node in unit.nodes(*MEMBER_NODE_KINDS):
+        for node in unit.nodes(*NAMED_MEMBER_KINDS):
             if node.fields.get("private_name") and node.first is not None and (node.line, node.column) == (line, column):
                 target = node
                 break
@@ -267,7 +268,7 @@ class PrivateModifier(Fixer):
         plain: str = name[1:]
         if name_refusal(plain, member=True) is not None:
             return ()
-        declarations: list[TsNode] = [member for member in class_members(owner) if member.kind in MEMBER_NODE_KINDS and member.fields.get("name") == name]
+        declarations: list[TsNode] = [member for member in class_members(owner) if member.kind in NAMED_MEMBER_KINDS and member.fields.get("name") == name]
         if any(member.fields.get("static") or member.fields.get("decorators") or any(child.kind == "decorator" for child in member.children) for member in declarations):
             return ()
         if plain in {member.fields.get("name") for member in class_members(owner)} or _brand_check(owner, name) \

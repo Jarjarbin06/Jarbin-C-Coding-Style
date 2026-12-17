@@ -21,11 +21,11 @@ from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.naming import convert_case
-from jccs_python.constants import LANGUAGE
+from jccs_python.constants import BINDING_ROLES, DUNDER_PATTERN, LANGUAGE, TYPE_VAR_PATTERN
 from jccs_python.fixers.code import char_offset, node_span, text_layout
 from jccs_python.fixers.layout import file_layout
 from jccs_python.fixers.proofs import parse
-from jccs_python.primitives.code import DUNDER_PATTERN, TYPE_VAR_PATTERN, _style_ok
+from jccs_python.primitives.code import _style_ok
 from jccs_python.primitives.layout import FileLayout
 
 
@@ -50,9 +50,6 @@ ALPHA_PROOF: str = "alpha"
 
 # Names whose use reads or writes the variables of a scope by name: a rename is refused in a scope that uses one.
 DYNAMIC_NAMES: frozenset[str] = frozenset({"locals", "vars", "eval", "exec", "globals"})
-
-# Roles of the occurrences that bind a name (the others are uses, declarations and keyword arguments).
-BINDING_ROLES: frozenset[str] = frozenset({"store", "arg", "def", "except", "alias", "import", "match"})
 
 # Builtin names: a rename never writes one (it would shadow the builtin).
 BUILTIN_NAMES: frozenset[str] = frozenset(dir(builtins))

@@ -22,7 +22,7 @@ The Markdown helpers and the rule page builders shared by `scripts/generate_docs
 | File          | Holds                                                                                                                                                                                       |
 |---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `markdown.py` | `BOLD_NAMES`, `Page`, `code`, `names`, `wrap`, `cell`, `table`, `fenced`, `page`                                                                                                            |
-| `rules.py`    | `FIRST_VERSION`, `DETECTION_TEXTS`, `MAX_LISTED_ITEMS`, `C_SUFFIXES`, `rule_section`, `rules_in`, `set_categories`, `category_page_content`, `legend_lines`, `ruleset_index`, `rules_index` |
+| `rules.py`    | `DETECTION_TEXTS`, `MAX_LISTED_ITEMS`, `C_SUFFIXES`, `rule_section`, `rules_in`, `set_categories`, `category_page_content`, `legend_lines`, `ruleset_index`, `rules_index`                  |
 
 ## 3. Markdown helpers
 
@@ -62,5 +62,3 @@ sources/rules/catalog.py:RuleCatalog
 INVARIANT: the pages of `make docs` and of `jccs_api.docs.generate_rule_pages` come from the same functions; only the
 first line and the links out of the ruleset folder differ (`JT_API_JCCS_Addon:JT_addon_rule_pages`).
 INVARIANT: `scripts/generate_docs.py --check` finds no difference on a clean checkout (`JT_APPLICATION_JCCS_Docs`).
-LIMIT:     `FIRST_VERSION` lives in `rules.py` but is also the "Since" default of the flag pages of
-`scripts/generate_docs.py`, which imports it.

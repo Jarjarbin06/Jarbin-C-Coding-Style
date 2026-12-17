@@ -12,8 +12,8 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_cpp.constants import (ASSIGNMENT_OPERATORS, CV_QUALIFIERS, INCLUDE_DIRECTIVES, LANGUAGE, LAYOUT_KINDS, LOOP_AND_IF_KINDS,
-                                NOT_SYNTAX_KINDS)
+from jccs_cpp.constants import (ASSIGNMENT_OPERATORS, COMMENT_TARGETS, CV_QUALIFIERS, INCLUDE_DIRECTIVES, LANGUAGE, LAYOUT_KINDS,
+                                LOOP_AND_IF_KINDS, NOT_SYNTAX_KINDS, POINTER_OPERATORS, TARGET_LABELS)
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.settings import standard_of
@@ -74,9 +74,6 @@ PAREN_KEYWORDS: frozenset[str] = frozenset({"if", "for", "while", "switch", "cat
 # Binary operators the spacing primitive leaves alone (member access, subscripts, scope, comma).
 UNSPACED_OPERATORS: frozenset[str] = frozenset({".", "->", ".*", "->*", "[]", ",", "::"})
 
-# Pointer and reference operators of a declarator.
-POINTER_OPERATORS: frozenset[str] = frozenset({"*", "&", "&&"})
-
 # Choices of the brace placement of one construct.
 PLACEMENTS: tuple[str, ...] = ("same_line", "next_line", "any")
 
@@ -106,14 +103,6 @@ NAME_PLACEHOLDER: str = "{name}"
 
 # Integer and floating literal suffix letters (`u`, `l`, `f`, `z`), stripped before counting digits.
 LITERAL_SUFFIX: re.Pattern[str] = re.compile(r"(?:[uUlLfFzZ]+|_\w*|[A-Za-z_]\w*)$")
-
-# Targets of `cpp:preceding_comment`.
-COMMENT_TARGETS: tuple[str, ...] = ("function_declaration", "class_definition", "variable_declaration")
-
-# Descriptions of the targets of `cpp:preceding_comment`, for messages.
-TARGET_LABELS: Mapping[str, str] = MappingProxyType({
-    "function_declaration": "function", "class_definition": "class", "variable_declaration": "global variable",
-})
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,6 +14,7 @@ from sources.configs.project import (
     resolve_config_argument,
 )
 from sources.constants import (
+    DUMB_TERMINALS,
     GIT_MARKER,
     INSTALL_ROOT,
     PROGRAM_NAME,
@@ -27,9 +28,6 @@ from sources.errors.environment import ProjectEnvironmentError, UiUnavailableErr
 from sources.errors.usage import UsageError
 from sources.services import Services
 
-
-# Terminal types that cannot draw a full-screen application (ui/10 E2, UIE-05).
-DUMB_TERMINALS: frozenset[str] = frozenset({"", "dumb"})
 
 
 

@@ -1,11 +1,11 @@
 # 09: System
 
-Code:    sources/ui/screens/system/, sources/ui/childjob.py, sources/ui/widgets/log_view.py
+Code:    sources/ui/tabs/system/, sources/ui/backend/system.py, sources/ui/children.py
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 03-visual-design.md,
          08-project-and-setup.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
          14-watch-and-shell.md, 16-project-setup.md, 18-addon-system.md
-Checked: 2026-12-09
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial
 Version: 2.2.0
 Prefix:  UIS-
 
@@ -26,24 +26,24 @@ look of widgets (plan `03-visual-design.md`; widget names here are indicative), 
 
 ### 2.1 Sub-tabs
 
-| Sub-tab   | Command                                   | Needs a project                 | Default focus          |
-|-----------|-------------------------------------------|---------------------------------|------------------------|
-| Doctor    | `doctor`                                  | No (project group skipped)      | Results tree           |
-| Update    | `update`                                  | No                              | Action buttons         |
-| Self-test | `test`                                    | No                              | Test tree              |
-| Info      | `info`, `--version`                       | No (project values empty)       | Info list              |
-| Shell     | `--completion`, `prompt`                  | No (status preview empty)       | Shell selector         |
-| Logs      | `.JCCS/logs`, `<global>/logs`             | No (global logs only)           | Log list               |
+| Sub-tab   | Command                       | Needs a project            | Default focus  |
+|-----------|-------------------------------|----------------------------|----------------|
+| Doctor    | `doctor`                      | No (project group skipped) | Results tree   |
+| Update    | `update`                      | No                         | Action buttons |
+| Self-test | `test`                        | No                         | Test tree      |
+| Info      | `info`, `--version`           | No (project values empty)  | Info list      |
+| Shell     | `--completion`, `prompt`      | No (status preview empty)  | Shell selector |
+| Logs      | `.JCCS/logs`, `<global>/logs` | No (global logs only)      | Log list       |
 
 - `[` and `]` switch sub-tabs (plan 01). The System tab is enabled with or without a project.
 - The tab and the sub-tab show the attention mark `•` of plan 01 section 2 in these cases (UIS-01):
 
-| Mark on                | When                                                                                         | Cleared                  |
-|------------------------|----------------------------------------------------------------------------------------------|--------------------------|
-| System, Doctor         | The last doctor run of the session has at least one `error`                                  | A run without `error`    |
-| System, Update         | The last update check of the session found a newer release, or an update needs a restart     | Restart, or a check up to date |
-| System, Self-test      | The last self-test of the session has a failure or an error                                  | A passing run            |
-| System, Logs           | A crash log `ui-*.log` newer than the previous session start exists (section 8.5)            | The log is opened        |
+| Mark on           | When                                                                                     | Cleared                        |
+|-------------------|------------------------------------------------------------------------------------------|--------------------------------|
+| System, Doctor    | The last doctor run of the session has at least one `error`                              | A run without `error`          |
+| System, Update    | The last update check of the session found a newer release, or an update needs a restart | Restart, or a check up to date |
+| System, Self-test | The last self-test of the session has a failure or an error                              | A passing run                  |
+| System, Logs      | A crash log `ui-*.log` newer than the previous session start exists (section 8.5)        | The log is opened              |
 
 ### 2.2 Start-up doctor
 
@@ -57,17 +57,18 @@ action (UIS-03).
 
 ### 2.3 Child jobs
 
-`test` and `update` run in a child interpreter (UIJ-02). `sources/ui/childjob.py:ChildJob` (UIS-04):
+`test` and `update` run in a child interpreter (UIJ-02): `sources/ui/children.py:run_child` starts it through a
+`ChildLauncher` (UIS-04):
 
-- argv: `sys.executable -I -c 'from sources.application import run; run()' <jccs argv>`, with `JCCS_HOME` set as
-  `bin/jccs` sets it; never a shell.
+- argv: `sys.executable -I -c '<install root put first on sys.path>; from sources.application import run; run()'
+  <jccs argv>` (`child_command`), the command `bin/jccs` builds; never a shell.
 - Environment: a copy of the UI environment; for dedicated controls `FORCE_COLOR` is unset and `NO_COLOR=1` is set, so
   that parsed output carries no ANSI; console jobs keep the colours of plan 02 section 5. `COLUMNS` is the width of
   the output view.
 - stdout and stderr are read by one thread each, line by line, and posted to the job output at most every 50 ms
   (plan 02 section 5).
 - stdin: `/dev/null`, since the UI passes `-y` after its own confirmation (UIJ-06).
-- Cancel: `SIGINT`, then `SIGTERM` after 5 s, then `SIGKILL` after 5 more seconds; the job ends `cancelled` with the
+- Cancel: `SIGINT`, then `SIGTERM`, then `SIGKILL`, 3 s apart (`CANCEL_GRACE`); the job ends `cancelled` with the
   exit code the child returned (130 for an interrupted command).
 - Exit codes follow UIJ-01: 0, 10 and 84 are `done`; 1 to 5 are `failed`; 130 after a cancel is `cancelled`, 130
   without one is `failed` (`interrupted by a signal`).
@@ -149,15 +150,15 @@ The support text of plan 12 §11 (`jccs doctor --offline --json`) is offered as 
 
 ### 3.5 States
 
-| State                                    | Display                                                                                   |
-|------------------------------------------|-------------------------------------------------------------------------------------------|
-| No run yet (start-up doctor pending)     | `Doctor has not run yet. c runs it.` with a spinner when the start-up run is queued      |
-| Outside a project                        | `project` group shows `skipped  not inside a project`                                      |
-| No global directory                      | `global.directory ok  not created yet` (plan 16 §4.3); repairs on it disabled             |
-| Online check fails or times out          | `install.update warning  could not check for updates: <reason>` (never an error)          |
-| A check raises (bug)                     | Job `failed`; `ErrorModal` with `Copy` and the job log; previous results kept and dimmed  |
-| Repair fails (permission)                | `failed` line in `Repairs` with the system error; the result stays `error`                |
-| 3.0.0 addons group                       | Group `addons` after `project` (plan 16 §4.10); `--no-addons` marks it `skipped`          |
+| State                                | Display                                                                                  |
+|--------------------------------------|------------------------------------------------------------------------------------------|
+| No run yet (start-up doctor pending) | `Doctor has not run yet. c runs it.` with a spinner when the start-up run is queued      |
+| Outside a project                    | `project` group shows `skipped  not inside a project`                                    |
+| No global directory                  | `global.directory ok  not created yet` (plan 16 §4.3); repairs on it disabled            |
+| Online check fails or times out      | `install.update warning  could not check for updates: <reason>` (never an error)         |
+| A check raises (bug)                 | Job `failed`; `ErrorModal` with `Copy` and the job log; previous results kept and dimmed |
+| Repair fails (permission)            | `failed` line in `Repairs` with the system error; the result stays `error`               |
+| 3.0.0 addons group                   | Group `addons` after `project` (plan 16 §4.10); `--no-addons` marks it `skipped`         |
 
 ## 4. Update
 
@@ -199,15 +200,15 @@ The support text of plan 12 §11 (`jccs doctor --offline --json`) is offered as 
 
 Every action is the command line in a child job (UIJ-02), with `--json` so that the result is structured:
 
-| Action                       | Command line                                         | Group     | Confirmation                                                  |
-|------------------------------|------------------------------------------------------|-----------|---------------------------------------------------------------|
-| `c` Check                    | `jccs update --check --json [--channel beta]`        | `free`    | none                                                          |
-| `n` Notes                    | `jccs update --notes --json [--pin <version>]`       | `free`    | none                                                          |
-| `u` Update                   | `jccs update -y --json [--channel <c>]`              | `install` | `ConfirmModal` (section 4.3)                                  |
-| `p` Pin a version            | `jccs update --pin <version> -y --json [--channel <c>]` | `install` | version picker, then `ConfirmModal`                        |
-| `p` then `latest`            | `jccs update --pin latest -y --json [--channel <c>]` | `install` | `ConfirmModal` `Remove the pin and install the latest ...`    |
-| `b` Roll back                | `jccs update --rollback -y --json`                   | `install` | `ConfirmModal` naming the previous version; removes the pin    |
-| `C` Channel                  | Next update, pin or check uses it                    | -         | none; the channel is remembered by `update` once an install runs with it (plan 12 §8) |
+| Action            | Command line                                            | Group     | Confirmation                                                                          |
+|-------------------|---------------------------------------------------------|-----------|---------------------------------------------------------------------------------------|
+| `c` Check         | `jccs update --check --json [--channel beta]`           | `free`    | none                                                                                  |
+| `n` Notes         | `jccs update --notes --json [--pin <version>]`          | `free`    | none                                                                                  |
+| `u` Update        | `jccs update -y --json [--channel <c>]`                 | `install` | `ConfirmModal` (section 4.3)                                                          |
+| `p` Pin a version | `jccs update --pin <version> -y --json [--channel <c>]` | `install` | version picker, then `ConfirmModal`                                                   |
+| `p` then `latest` | `jccs update --pin latest -y --json [--channel <c>]`    | `install` | `ConfirmModal` `Remove the pin and install the latest ...`                            |
+| `b` Roll back     | `jccs update --rollback -y --json`                      | `install` | `ConfirmModal` naming the previous version; removes the pin                           |
+| `C` Channel       | Next update, pin or check uses it                       | -         | none; the channel is remembered by `update` once an install runs with it (plan 12 §8) |
 
 - Check and notes install nothing: they run in the `free` group, in parallel with other work (UIS-17); every other
   action is `install`.
@@ -232,8 +233,8 @@ Every action is the command line in a child job (UIJ-02), with `--json` so that 
 
 ### 4.4 After an update
 
-- `result` `updated`: `ConfirmModal` `JCCS 3.0.0 is installed. Restart jccs ui now?` with `Restart now` (default) and
-  `Later` (UIS-06).
+- `result` `updated`: `ConfirmModal` `Restart jccs ui?` (`JCCS was updated. The UI still runs the old code until it
+  restarts.`) with `Restart now` (default) and `Later` (UIS-06).
 - `Restart now`: the app waits for running write jobs, saves the session state (UIN-08), exits, and runs `os.execv`
   of the same `jccs ui` argv (UIJ-05). Live mode and its hook stop first.
 - `Later`: the System and Update marks stay; a header part `restart needed` is shown; jobs keep running in the old
@@ -253,19 +254,19 @@ Every action is the command line in a child job (UIJ-02), with `--json` so that 
 
 ### 4.6 States
 
-| State                                  | Display                                                                                     |
-|----------------------------------------|---------------------------------------------------------------------------------------------|
-| Method `unknown`                       | Actions disabled except Check; `Install method unknown: update JCCS by hand` with the reinstall hint of doctor `install.method` |
-| Not updatable (`problem` set)          | Update, Pin, Roll back disabled with the problem (`system Python`, `git checkout has local changes`) and the manual command (`Copy`) |
-| Network down, DNS, TLS, timeout        | Child exits 4; the result line shows `Could not reach <service>: <reason>` and `Retry`; proxy hint `HTTPS_PROXY` |
-| No release on the channel              | `no release on the beta channel` (exit 0)                                                   |
-| Unknown version in the picker          | Cannot happen from the picker; from the console, exit 2 with `Recent releases: ...`         |
-| Nothing to roll back                   | Roll back disabled with `No previous install recorded`                                      |
-| Permission denied during install       | Child exits 4; `ErrorModal` with the message; nothing to restart                            |
-| Checksum mismatch (binary)             | Child exits 4; `ErrorModal` `The download does not match its .sha256`                       |
-| Standalone binary                      | `jccs ui` exits 4 there (plan 12 §6): the screen never runs from a binary                   |
-| Child fails to start or crashes        | Job `failed`; `ErrorModal` with the stderr tail and `Show log`                              |
-| Pinned                                 | Header `Pin 2.2.0`; Check says `pinned to 2.2.0 (latest stable: 3.0.0)`; Update replaced by `Pin latest` |
+| State                            | Display                                                                                                                              |
+|----------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| Method `unknown`                 | Actions disabled except Check; `Install method unknown: update JCCS by hand` with the reinstall hint of doctor `install.method`      |
+| Not updatable (`problem` set)    | Update, Pin, Roll back disabled with the problem (`system Python`, `git checkout has local changes`) and the manual command (`Copy`) |
+| Network down, DNS, TLS, timeout  | Child exits 4; the result line shows `Could not reach <service>: <reason>` and `Retry`; proxy hint `HTTPS_PROXY`                     |
+| No release on the channel        | `no release on the beta channel` (exit 0)                                                                                            |
+| Unknown version in the picker    | Cannot happen from the picker; from the console, exit 2 with `Recent releases: ...`                                                  |
+| Nothing to roll back             | Roll back disabled with `No previous install recorded`                                                                               |
+| Permission denied during install | Child exits 4; `ErrorModal` with the message; nothing to restart                                                                     |
+| Checksum mismatch (binary)       | Child exits 4; `ErrorModal` `The download does not match its .sha256`                                                                |
+| Standalone binary                | `jccs ui` exits 4 there (plan 12 §6): the screen never runs from a binary                                                            |
+| Child fails to start or crashes  | Job `failed`; `ErrorModal` with the stderr tail and `Show log`                                                                       |
+| Pinned                           | Header `Pin 2.2.0`; Check says `pinned to 2.2.0 (latest stable: 3.0.0)`; Update replaced by `Pin latest`                             |
 
 ## 5. Self-test
 
@@ -354,22 +355,22 @@ root or `~`) (UIS-11):
 
 - `json` copies the report file of the run.
 - `text` and `junit` are rendered from that report by `render_text` and `render_junit` of
-  `sources/subcommands/test/render.py`, reachable from a report document through the backend (UIJ-07: a loader that
-  turns the JSON `tests` back into `TestResult` values, without behaviour change). The text export is the text the
-  command prints with `-o`, colours off.
+  `sources/subcommands/test/render.py`, reachable from a report document through the backend (UIJ-07: the loader
+  `sources/ui/backend/system.py:report_results` turns the JSON `tests` back into `TestResult` values, without
+  behaviour change). The text export is the text the command prints with `-o`, colours off.
 - An interrupted run has no report: export is disabled with `The run was interrupted; no report was written`.
 - The written file follows `write_atomically` (plan 08 of the root plans); an error shows `ErrorModal`.
 
 ### 5.6 States
 
-| State                                       | Display                                                                                   |
-|---------------------------------------------|-------------------------------------------------------------------------------------------|
-| Listing running                             | Tree skeleton; Run enabled with the default filter only after the list arrives            |
-| JarTest suite unavailable (installed package) | Banner with the notice; tree has `selftest` only                                        |
-| A self-test already running                 | Run replaced by `Running (c cancels)`; a second run is refused                            |
-| Update in progress                          | Run refused with `Update in progress` (plan 02 `install` group)                           |
-| Child crash (exit 1)                        | Job `failed`; `ErrorModal` with the stderr tail; partial rows kept                        |
-| 3.0.0 addons                                | Tree gains `addons/<name>/...`; `--no-addons` removes them (plan 18 §12.3)                |
+| State                                         | Display                                                                        |
+|-----------------------------------------------|--------------------------------------------------------------------------------|
+| Listing running                               | Tree skeleton; Run enabled with the default filter only after the list arrives |
+| JarTest suite unavailable (installed package) | Banner with the notice; tree has `selftest` only                               |
+| A self-test already running                   | Run replaced by `Running (c cancels)`; a second run is refused                 |
+| Update in progress                            | Run refused with `Update in progress` (plan 02 `install` group)                |
+| Child crash (exit 1)                          | Job `failed`; `ErrorModal` with the stderr tail; partial rows kept             |
+| 3.0.0 addons                                  | Tree gains `addons/<name>/...`; `--no-addons` removes them (plan 18 §12.3)     |
 
 ## 6. Info
 
@@ -402,24 +403,24 @@ root or `~`) (UIS-11):
   `--build`, `--rules-count`, `--config-path`, `--check-env`, `--schema`, `--license`; then two UI rows: `ui`
   (Textual version and its pin, the session state file of plan 01 UIN-08) and `terminal` (size, colour depth, mouse,
   encoding), useful in bug reports. The `version` row also shows the line of the global `-v`.
-- Values come from the building blocks of `sources/subcommands/info/handler.py` (`_value`, `_summary`,
-  `environment_checks`), reached through the backend after the move of UIJ-07; one `read` job fills the list.
+- Values come from the functions of `jccs info` in `sources/setup/info.py` (`info_value`, `info_summary`,
+  `environment_checks`), through `SystemBackend.info_body` (UIJ-07); one `read` job fills the list.
 - `Enter` opens the detail of a row:
 
-| Row            | Detail                                                                                              |
-|----------------|-----------------------------------------------------------------------------------------------------|
-| `build`        | Every key of the build object (source, version, commit, date, Python, platform)                     |
-| `rules count`  | categories, rules, builtin, custom, checks, fixable_checks; `Open Rules`                            |
-| `config path`  | The `--paths` entries; `Open Paths` (plan `08-project-and-setup.md` section 8)                       |
-| `check env`    | One row per check with `ok`, `warn`, `fail` and the text; `Run doctor` (Doctor is the superset)     |
-| `schema`       | The JSON schema of `check --format json`, in a JSON viewer: collapsible tree, raw view, search, `Copy`, `Save as...` |
-| `license`      | SPDX id, URL (`Copy`), and the local `LICENSE` file text in a read-only viewer when it exists        |
+| Row           | Detail                                                                                                               |
+|---------------|----------------------------------------------------------------------------------------------------------------------|
+| `build`       | Every key of the build object (source, version, commit, date, Python, platform)                                      |
+| `rules count` | categories, rules, builtin, custom, checks, fixable_checks; `Open Rules`                                             |
+| `config path` | The `--paths` entries; `Open Paths` (plan `08-project-and-setup.md` section 8)                                       |
+| `check env`   | One row per check with `ok`, `warn`, `fail` and the text; `Run doctor` (Doctor is the superset)                      |
+| `schema`      | The JSON schema of `check --format json`, in a JSON viewer: collapsible tree, raw view, search, `Copy`, `Save as...` |
+| `license`     | SPDX id, URL (`Copy`), and the local `LICENSE` file text in a read-only viewer when it exists                        |
 
 - `y` copies the value of the row; `p` copies the whole `info --plain` text (`key=value` lines, nested keys joined
-  with dots); `o` copies the `info --json` object. Both are produced by the functions of the command (`render_plain`,
-  the `_summary` object), so the text equals the command output.
+  with dots); `o` copies the `info --json` object. Both are produced by the functions of the command
+  (`sources/setup/info.py:render_plain`, the `info_summary` object), so the text equals the command output.
 - Invalid project configuration: `rules count` and `config path` show `unavailable: <loader message>` (the summary
-  keeps working, as `_summary` sets them to null); `Open in Configuration`.
+  keeps working, as `info_summary` sets them to null); `Open in Configuration`.
 - Outside a project: values of the current directory, as `jccs info` there.
 - 3.0.0: an `addons` row (`info --addons`), and `rules count` per package.
 
@@ -503,11 +504,11 @@ root or `~`) (UIS-11):
 
 ### 8.1 Sources
 
-| Source                              | Files                                                      | Written by                              |
-|-------------------------------------|------------------------------------------------------------|-----------------------------------------|
-| Project run logs                    | `<root>/.JCCS/logs/`: JAR-LOG files, `jccs_<time>.json` (`--json-log`) | `check`, `watch` (`sources/utils/logging.py:RunLog`) |
-| Doctor repair logs                  | `<global>/logs/doctor-<UTC timestamp>.log`                 | `doctor --fix` (SETUP-18)               |
-| UI crash logs                       | `<global>/logs/ui-<UTC timestamp>.log`                     | `jccs ui` on an internal error (plan 17 section 10) |
+| Source             | Files                                                                  | Written by                                           |
+|--------------------|------------------------------------------------------------------------|------------------------------------------------------|
+| Project run logs   | `<root>/.JCCS/logs/`: JAR-LOG files, `jccs_<time>.json` (`--json-log`) | `check`, `watch` (`sources/utils/logging.py:RunLog`) |
+| Doctor repair logs | `<global>/logs/doctor-<UTC timestamp>.log`                             | `doctor --fix` (SETUP-18)                            |
+| UI crash logs      | `<global>/logs/ui-<UTC timestamp>.log`                                 | `jccs ui` on an internal error (plan 17 section 10)  |
 
 The job logs of the session are in the jobs panel (plan 02 section 11), not files, and are not listed here.
 
@@ -568,34 +569,34 @@ The job logs of the session are in the jobs panel (plan 02 section 11), not file
 
 ### 8.6 States
 
-| State                                    | Display                                                                         |
-|------------------------------------------|---------------------------------------------------------------------------------|
-| No project                               | Global logs only                                                                |
-| No `.JCCS/logs`                          | `No run log. check writes one per run unless --no-log; jccs ui runs write none unless the Run panel enables it (plan 04).` |
-| No global directory or no `logs/`        | `No global log.`                                                                |
-| Permission denied on a folder or file    | Row `unreadable: permission denied`                                             |
-| File removed while open                  | Viewer keeps the text with the banner `The file was removed`                    |
+| State                                 | Display                                                                                                                    |
+|---------------------------------------|----------------------------------------------------------------------------------------------------------------------------|
+| No project                            | Global logs only                                                                                                           |
+| No `.JCCS/logs`                       | `No run log. check writes one per run unless --no-log; jccs ui runs write none unless the Run panel enables it (plan 04).` |
+| No global directory or no `logs/`     | `No global log.`                                                                                                           |
+| Permission denied on a folder or file | Row `unreadable: permission denied`                                                                                        |
+| File removed while open               | Viewer keeps the text with the banner `The file was removed`                                                               |
 
 ## 9. Jobs, locks and reload
 
-| Action                                  | Kind (plan 02) | Execution | Group     | Backend or command line                                      | Reload after                       |
-|-----------------------------------------|----------------|-----------|-----------|--------------------------------------------------------------|------------------------------------|
-| Start-up doctor, Doctor run             | `doctor`       | thread    | `free`    | `run_checks` (`--offline` at start-up)                       | Doctor, marks                      |
-| Doctor repair                           | `doctor`       | thread    | `write`   | `Repair.apply`, then `run_checks`                            | Doctor, Shell, Paths, project when repaired |
-| Doctor export                           | `export`       | thread    | `free`    | doctor JSON renderer, `write_atomically`                     | -                                  |
-| Update state                            | `read`         | thread    | `free`    | `detect_install`, `load_state`                               | -                                  |
-| Release list for the pin picker         | `read`         | thread    | `free`    | `available_releases` (network)                               | -                                  |
-| Check, notes                            | `update`       | child     | `free`    | `jccs update --check --json`, `--notes --json`               | Update                             |
-| Update, pin, rollback                   | `update`       | child     | `install` | `jccs update ... -y --json`                                  | restart flow (section 4.4)         |
-| Test list                               | `selftest`     | child     | `free`    | `jccs test --list -f json`                                   | Self-test tree                     |
-| Test run, rerun                         | `selftest`     | child     | `free`    | `jccs test ... -f json -o <file>`, stderr on a pseudo-terminal | Self-test table, marks            |
-| Test export                             | `export`       | thread    | `free`    | report renderers (UIJ-07), `write_atomically`                | -                                  |
-| Info                                    | `read`         | thread    | `free`    | `info` building blocks                                       | -                                  |
-| Completion status, script               | `read`         | thread    | `free`    | `run_checks` (shell group), `generate_completion`            | -                                  |
-| Completion install                      | `config-write` | thread    | `write`   | completion step of `init` (UIJ-07)                           | Shell, Doctor shell rows           |
-| Script and snippet save                 | `export`       | thread    | `free`    | `write_atomically`                                           | -                                  |
-| Prompt snippet, segment                 | `read`         | thread    | `free`    | `render_snippet`, `render_segment`, `read_segment`           | -                                  |
-| Log list, log read                      | `read`         | thread    | `free`    | directory listing, file read                                 | -                                  |
+| Action                          | Kind (plan 02) | Execution | Group     | Backend or command line                                        | Reload after                                |
+|---------------------------------|----------------|-----------|-----------|----------------------------------------------------------------|---------------------------------------------|
+| Start-up doctor, Doctor run     | `doctor`       | thread    | `free`    | `run_checks` (`--offline` at start-up)                         | Doctor, marks                               |
+| Doctor repair                   | `doctor`       | thread    | `write`   | `Repair.apply`, then `run_checks`                              | Doctor, Shell, Paths, project when repaired |
+| Doctor export                   | `export`       | thread    | `free`    | doctor JSON renderer, `write_atomically`                       | -                                           |
+| Update state                    | `read`         | thread    | `free`    | `detect_install`, `load_state`                                 | -                                           |
+| Release list for the pin picker | `read`         | thread    | `free`    | `available_releases` (network)                                 | -                                           |
+| Check, notes                    | `update`       | child     | `free`    | `jccs update --check --json`, `--notes --json`                 | Update                                      |
+| Update, pin, rollback           | `update`       | child     | `install` | `jccs update ... -y --json`                                    | restart flow (section 4.4)                  |
+| Test list                       | `selftest`     | child     | `free`    | `jccs test --list -f json`                                     | Self-test tree                              |
+| Test run, rerun                 | `selftest`     | child     | `free`    | `jccs test ... -f json -o <file>`, stderr on a pseudo-terminal | Self-test table, marks                      |
+| Test export                     | `export`       | thread    | `free`    | report renderers (UIJ-07), `write_atomically`                  | -                                           |
+| Info                            | `read`         | thread    | `free`    | `info` building blocks                                         | -                                           |
+| Completion status, script       | `read`         | thread    | `free`    | `run_checks` (shell group), `generate_completion`              | -                                           |
+| Completion install              | `config-write` | thread    | `write`   | completion step of `init` (UIJ-07)                             | Shell, Doctor shell rows                    |
+| Script and snippet save         | `export`       | thread    | `free`    | `write_atomically`                                             | -                                           |
+| Prompt snippet, segment         | `read`         | thread    | `free`    | `render_snippet`, `render_segment`, `read_segment`             | -                                           |
+| Log list, log read              | `read`         | thread    | `free`    | directory listing, file read                                   | -                                           |
 
 - At most 4 `free` jobs run at once (UIJ-08); the start-up doctor yields: it is queued last.
 - A console command (`:doctor --fix -y`, `:update --check`, `:test --filter ...`) runs with the same execution and
@@ -604,45 +605,46 @@ The job logs of the session are in the jobs panel (plan 02 section 11), not file
 
 ## 10. Common states
 
-| Case                                         | Behaviour                                                                                 |
-|----------------------------------------------|-------------------------------------------------------------------------------------------|
-| Offline (no network)                         | Nothing breaks: start-up doctor is offline; Update actions fail with exit 4 and `Retry`; online doctor gives a `warning` |
-| No global directory                          | Doctor `global` rows `ok not created yet`; Logs without global source; prompt `Save as default` disabled; crash logs not written (plan 17 writes them to the global `logs/`) |
-| `JCCS_GLOBAL_DIR` relative                   | Doctor `global.directory` error with the message; same disabled controls                  |
-| Permission errors                            | Every write shows `ErrorModal` with the system error and the path; reads show `unreadable` rows |
-| Child job fails (1, 4, crash, cannot start)  | Job `failed`; `ErrorModal` with the stderr tail, `Show log` (jobs panel), `Copy`; previous results kept and dimmed |
-| Update in progress                           | Every new job is refused with `Update in progress` (plan 02 `install` group)              |
-| Write job running                            | Doctor repair, completion install and update wait, with `Waiting for <job>` in the button |
-| Small terminal (80x24)                       | Split panes stack (plan 17 section 6.1): list on top, detail below, `Tab` switches        |
-| `--no-color`, `NO_COLOR`                     | Status words carry the meaning; progress bars use `#` and `.`                             |
+| Case                                        | Behaviour                                                                                                                                                                    |
+|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Offline (no network)                        | Nothing breaks: start-up doctor is offline; Update actions fail with exit 4 and `Retry`; online doctor gives a `warning`                                                     |
+| No global directory                         | Doctor `global` rows `ok not created yet`; Logs without global source; prompt `Save as default` disabled; crash logs not written (plan 17 writes them to the global `logs/`) |
+| `JCCS_GLOBAL_DIR` relative                  | Doctor `global.directory` error with the message; same disabled controls                                                                                                     |
+| Permission errors                           | Every write shows `ErrorModal` with the system error and the path; reads show `unreadable` rows                                                                              |
+| Child job fails (1, 4, crash, cannot start) | Job `failed`; `ErrorModal` with the stderr tail, `Show log` (jobs panel), `Copy`; previous results kept and dimmed                                                           |
+| Update in progress                          | Every new job is refused with `Update in progress` (plan 02 `install` group)                                                                                                 |
+| Write job running                           | Doctor repair, completion install and update wait, with `Waiting for <job>` in the button                                                                                    |
+| Small terminal (80x24)                      | Split panes stack (plan 17 section 6.1): list on top, detail below, `Tab` switches                                                                                           |
+| `--no-color`, `NO_COLOR`                    | Status words carry the meaning; progress bars use `#` and `.`                                                                                                                |
 
 ## 11. Decisions
 
-| ID       | Topic                  | Decision                                                                                                       | Status   |
-|----------|------------------------|----------------------------------------------------------------------------------------------------------------|----------|
-| `UIS-01` | Attention marks        | System and its sub-tabs show `•` for doctor errors, a known update or pending restart, a failed self-test, a new crash log | accepted |
-| `UIS-02` | Start-up doctor        | One `doctor --offline` job per session after the first check; no toast unless an error                        | accepted |
-| `UIS-03` | No silent network      | The UI never uses the network on its own; update checks, release lists and online doctor runs are user actions; doctor's offline switch is on by default | accepted |
-| `UIS-04` | Child job runner       | `ChildJob`: same argv as `bin/jccs`, no shell, stdin `/dev/null`, `SIGINT` then `SIGTERM` then `SIGKILL` on cancel | accepted |
-| `UIS-05` | Update state reads     | Install target and update state are read in a thread; every `update` command line runs in a child (UIJ-02)     | accepted |
-| `UIS-06` | Restart after update   | `Restart now` (default) execs the same `jccs ui` argv after saving state; `Later` keeps a `restart needed` mark | accepted |
-| `UIS-07` | Pin picker             | Release list from `available_releases` in a read job, filtered by channel; notes shown before the confirmation | accepted |
-| `UIS-08` | One filter per run     | A self-test run has one `--filter`; rerunning failures queues one run per id (at most 20)                     | accepted |
-| `UIS-09` | Self-test progress     | Child runs `-f json -o <file>` with stderr on a pseudo-terminal; progress parsed from the stderr lines, results from the JSON; refines plan 02 section 6 (stdout) | accepted |
-| `UIS-10` | Interrupted self-test  | Cancel keeps the parsed rows; no report, no export; plan 02 section 9 "reports" does not hold for `test`       | accepted |
-| `UIS-11` | Self-test export       | Export renders text and JUnit from the JSON report with the command's renderers                              | accepted |
-| `UIS-12` | Info rows              | One row per `info` query flag in spec order, plus `ui` and `terminal`; copy as plain and JSON from the command's renderers | accepted |
-| `UIS-13` | Completion status      | Completion rows are the doctor `shell.completion.*` results                                                   | accepted |
-| `UIS-14` | Completion install     | Install for bash, zsh or fish with the completion step of `init`; never writes rc files                      | accepted |
-| `UIS-15` | Log viewer             | Read-only viewer with search, follow, table view for JSON lines, last 5 MiB of large files                   | accepted |
-| `UIS-16` | Log deletion           | Project logs only through `--clean`; global logs are never deleted by the UI                                 | accepted |
-| `UIS-17` | Read-only update runs  | `update --check` and `update --notes` run in the `free` group, since they install nothing; supersedes the `install` group of plan 02 section 4 for these two | accepted |
+| ID       | Topic                 | Decision                                                                                                                                                          | Status      |
+|----------|-----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `UIS-01` | Attention marks       | System and its sub-tabs show `•` for doctor errors, a known update or pending restart, a failed self-test, a new crash log                                        | implemented |
+| `UIS-02` | Start-up doctor       | One `doctor --offline` job per session after the first check; no toast unless an error                                                                            | implemented |
+| `UIS-03` | No silent network     | The UI never uses the network on its own; update checks, release lists and online doctor runs are user actions; doctor's offline switch is on by default          | implemented |
+| `UIS-04` | Child job runner      | `run_child`: same argv as `bin/jccs`, no shell, stdin `/dev/null`, `SIGINT` then `SIGTERM` then `SIGKILL` on cancel                                               | implemented |
+| `UIS-05` | Update state reads    | Install target and update state are read in a thread; every `update` command line runs in a child (UIJ-02)                                                        | partial     |
+| `UIS-06` | Restart after update  | `Restart now` (default) execs the same `jccs ui` argv after saving state; `Later` keeps a `restart needed` mark                                                   | implemented |
+| `UIS-07` | Pin picker            | Release list from `available_releases` in a read job, filtered by channel; notes shown before the confirmation                                                    | implemented |
+| `UIS-08` | One filter per run    | A self-test run has one `--filter`; rerunning failures queues one run per id (at most 20)                                                                         | implemented |
+| `UIS-09` | Self-test progress    | Child runs `-f json -o <file>` with stderr on a pseudo-terminal; progress parsed from the stderr lines, results from the JSON; refines plan 02 section 6 (stdout) | implemented |
+| `UIS-10` | Interrupted self-test | Cancel keeps the parsed rows; no report, no export; plan 02 section 9 "reports" does not hold for `test`                                                          | implemented |
+| `UIS-11` | Self-test export      | Export renders text and JUnit from the JSON report with the command's renderers                                                                                   | implemented |
+| `UIS-12` | Info rows             | One row per `info` query flag in spec order, plus `ui` and `terminal`; copy as plain and JSON from the command's renderers                                        | implemented |
+| `UIS-13` | Completion status     | Completion rows are the doctor `shell.completion.*` results                                                                                                       | implemented |
+| `UIS-14` | Completion install    | Install for bash, zsh or fish with the completion step of `init`; never writes rc files                                                                           | implemented |
+| `UIS-15` | Log viewer            | Read-only viewer with search, follow, table view for JSON lines, last 5 MiB of large files                                                                        | implemented |
+| `UIS-16` | Log deletion          | Project logs only through `--clean`; global logs are never deleted by the UI                                                                                      | implemented |
+| `UIS-17` | Read-only update runs | `update --check` and `update --notes` run in the `free` group, since they install nothing; supersedes the `install` group of plan 02 section 4 for these two      | implemented |
 
 ## 12. Invariants and limits
 
 INVARIANT: no network access happens without a user action (`JT_UI_JCCS_System`, fake fetcher that fails the test
            when called at start-up).
-INVARIANT: `test` and `update` never run in the UI process (UIJ-02; `JT_UI_JCCS_System` asserts the child argv).
+INVARIANT: `test` and the installing `update` runs (update, pin, rollback) never run in the UI process (UIJ-02;
+           `JT_UI_JCCS_System:JT_system_update_install_child_and_restart` asserts the child argv).
 INVARIANT: an action of this tab and the command line shown in its job write the same files and return the same exit
            code (`JT_UI_JCCS_Parity`).
 INVARIANT: doctor repairs, completion installs and the prompt section never write a shell rc file (SETUP-17,
@@ -653,9 +655,18 @@ LIMIT:     an interrupted self-test has no messages or outputs, only statuses an
 LIMIT:     rerunning failures starts one child per id (about 150 ms each, plus the suite load).
 LIMIT:     the update progress is indeterminate: installers print no machine-readable progress.
 LIMIT:     nerd-font glyphs in the prompt preview render only with a Nerd Font, which the UI cannot detect.
-TODO:      move the doctor JSON renderer, the info renderers, the completion step of `init`, the `test` matcher and a
-           JSON-to-results loader of the test report to reusable functions (UIJ-07).
-TODO:      `integrations.notify` doctor check (SETUP-28); Doctor shows it when it exists.
+LIMIT:     `SystemBackend` imports `summary`, `doctor_context`, `apply_repairs`, `write_repair_log`, `render_text` and
+           `render_json` of `sources/subcommands/doctor/handler.py`, `matches`, `TestCase` and `TestResult` of
+           `sources/subcommands/test/runner.py`, the renderers of `sources/subcommands/test/render.py` and
+           `run_update` (`devs/docs/sources/ui.md` §16).
+TODO:      UIS-05: `update --check` and `update --notes` of the Update sub-tab run in the UI process, as `read` jobs
+           (`SystemBackend.update_read_body` calls `run_update` with the backend fetcher); only update, pin and
+           rollback run in a child (`update_child_body`).
+TODO:      move the doctor functions and renderers and the `test` matcher and renderers above out of
+           `sources/subcommands/` (UIJ-07); the info renderers (`sources/setup/info.py`), the completion step of
+           `init` (`sources/setup/project_init.py:completion_actions`) and the report loader
+           (`sources/ui/backend/system.py:report_results`) are done.
+TODO:      `COLUMNS` is not set in the environment of the children of section 2.3.
 
 ## 13. Open questions
 

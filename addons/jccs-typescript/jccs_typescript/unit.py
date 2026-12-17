@@ -14,9 +14,11 @@ from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from jccs_api.analysis import SourceFile
-from jccs_typescript.constants import CONFIDENCE_FULL, CONFIDENCE_PARTIAL, DECLARATION_KIND, SOURCE_KIND, TSX_KIND
+from jccs_typescript.constants import (
+    CONFIDENCE_FULL, CONFIDENCE_PARTIAL, DECLARATION_KIND, EXPRESSION_KINDS, JSX_KINDS, NODES_KEY, SOURCE_KIND, TSX_KIND, TYPE_KINDS,
+)
 from jccs_typescript.lexer import TsToken, tokenize
-from jccs_typescript.nodes import EXPRESSION_KINDS, JSX_KINDS, TYPE_KINDS, TsNode
+from jccs_typescript.nodes import TsNode
 from jccs_typescript.parser import parse
 
 
@@ -41,9 +43,6 @@ BODY_CONTEXTS: dict[str, str] = {
     "function_declaration": "function_body", "function_expression": "function_body", "method_declaration": "function_body",
     "constructor": "function_body", "accessor": "function_body", "arrow_function": "arrow_body", "property_assignment": "function_body",
 }
-
-# Memo key of every node of the tree, in walk order.
-NODES_KEY: str = "nodes:"
 
 # Memo key of the context spans of the tree.
 SPANS_KEY: str = "typescript:context_spans"

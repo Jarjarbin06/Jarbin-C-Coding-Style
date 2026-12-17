@@ -4,14 +4,16 @@
     through the scope model: a name bound in the file (a parameter `Array`, `import {Error}`, a local `parseInt`) is never
     reported; ambient declarations (`declare const window`) describe the global and do not shadow it.
 """
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, ProjectView, project_view
-from jccs_typescript.constants import LANGUAGE, LANGUAGES
-from jccs_typescript.globals import BUILTIN_GLOBALS, BUILTIN_OBJECTS, ERROR_CLASSES
+from jccs_typescript.constants import (
+    BUILTIN_GLOBALS, BUILTIN_OBJECTS, CONDITION_STATEMENTS, DETAIL, DETAIL_MESSAGE, ERROR_CLASSES, GLOBAL_OBJECT_NAMES, LANGUAGE, LANGUAGES, NO_OPTIONS,
+    OPTIONS_INDEX, PARSE_INT_NAMES,
+)
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.primitives.functions import DETAIL, DETAIL_MESSAGE, detail_finding, dotted_name, global_root, is_global_name, typescript_units, unwrap
+from jccs_typescript.primitives.functions import detail_finding, dotted_name, global_root, is_global_name, typescript_units, unwrap
 from jccs_typescript.scopes import Binding, Reference, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, project_memo
 
@@ -33,14 +35,8 @@ RADIX_CHOICES: tuple[str, ...] = ("ignore", "required")
 # Choices of `modify` of `typescript:builtins`.
 MODIFY_CHOICES: tuple[str, ...] = ("ignore", "forbid")
 
-# Global names of `parseInt` (Google `#coercing-to-numbers`).
-PARSE_INT_NAMES: frozenset[str] = frozenset({"parseInt", "Number.parseInt"})
-
 # The radix `parseInt` must not be called with: base 10 is what `Number()` parses.
 DECIMAL_RADIX: int = 10
-
-# Global objects whose properties are the global scope (assigning them is `TSGOOGLE-X15`, not a built-in change).
-GLOBAL_SCOPE_OBJECTS: frozenset[str] = frozenset({"globalThis", "window", "self", "global"})
 
 # `Object` functions that change the object given as their first argument.
 OBJECT_MUTATORS: frozenset[str] = frozenset({"Object.defineProperty", "Object.defineProperties", "Object.assign", "Object.setPrototypeOf"})
@@ -50,9 +46,6 @@ TARGET_KINDS: frozenset[str] = frozenset({"member_access", "element_access"})
 
 # What `typescript:coercion` can check, in the order of the plan.
 COERCION_CHECKS: tuple[str, ...] = ("concatenation_cast", "unary_plus", "condition_double_negation", "enum_to_boolean", "template_preference")
-
-# Statements whose `condition` is implicitly coerced to a boolean (Google `#implicit-coercion`).
-CONDITION_STATEMENTS: frozenset[str] = frozenset({"if", "while_statement", "do_statement", "for_statement"})
 
 # Logical operators whose operands are coerced to booleans.
 BOOLEAN_LOGICAL: frozenset[str] = frozenset({"&&", "||"})
@@ -70,12 +63,6 @@ ERROR_CHECKS: tuple[str, ...] = ("throw_non_error", "reject_non_error", "cause_n
 NON_ERROR_KINDS: frozenset[str] = frozenset({
     "string", "number", "bigint", "boolean", "regex", "template_literal", "object_literal", "array_literal", "null",
 })
-
-# Position of the `options` argument of the built-in error constructors (1 when absent).
-OPTIONS_INDEX: Mapping[str, int] = {"AggregateError": 2}
-
-# Built-in error classes whose constructor takes no `ErrorOptions`.
-NO_OPTIONS: frozenset[str] = frozenset({"DOMException", "SuppressedError"})
 
 # Memo key of the enum names of the project (`project_memo`).
 ENUM_NAMES_KEY: str = "typescript:enum_names"
@@ -433,7 +420,7 @@ class Builtins(Primitive):
                 arguments: list[TsNode] = _arguments(node)
                 target: Any = unwrap(arguments[0]) if arguments else None
                 root, _ = dotted_name(target)
-                if root is not None and root.name in BUILTIN_OBJECTS and root.name not in GLOBAL_SCOPE_OBJECTS and is_global_name(model, root):
+                if root is not None and root.name in BUILTIN_OBJECTS and root.name not in GLOBAL_OBJECT_NAMES and is_global_name(model, root):
                     yield detail_finding(path, node, f"modifies the built-in object {root.name}", name=str(root.name))
                 continue
             target = unwrap(node.fields.get("left") if node.kind == "assignment" else node.fields.get("argument"))
@@ -443,7 +430,7 @@ class Builtins(Primitive):
             while isinstance(current, TsNode) and current.kind in TARGET_KINDS:
                 current = unwrap(current.fields.get("object"))
             if (isinstance(current, TsNode) and current.kind == "identifier" and current.name in BUILTIN_OBJECTS
-                    and current.name not in GLOBAL_SCOPE_OBJECTS and is_global_name(model, current)):
+                    and current.name not in GLOBAL_OBJECT_NAMES and is_global_name(model, current)):
                 yield detail_finding(path, node, f"modifies the built-in object {current.name}", name=str(current.name))
 
     @staticmethod

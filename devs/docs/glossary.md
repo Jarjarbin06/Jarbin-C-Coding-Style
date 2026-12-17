@@ -6,42 +6,44 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-15
+         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md
+Checked: 2026-12-17
 
 One line per term used in the code, with the symbol that defines it.
 
 ## 1. Project and analysis
 
-| Term               | Meaning                                                                                           | Defined by                                                         |
-|--------------------|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
-| project root       | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory                     | `sources/configs/project.py:find_project_root`                     |
-| project directory  | `.JCCS/` at the project root: config, custom rules, logs, fix journal, cache                      | `sources/constants.py:PROJECT_DIRECTORY_NAME`                      |
-| project config     | Resolved `.JCCS/jccs.ini` (or defaults)                                                           | `sources/configs/project.py:ProjectConfig`                         |
-| path override      | `[override:<glob>]` section enabling or disabling rules for some files                            | `sources/configs/project.py:PathOverride`                          |
-| source file        | One decoded file with its physical lines                                                          | `sources/analysis/source.py:SourceFile`                            |
-| line               | One physical line: text, start offset, end of line                                                | `sources/analysis/source.py:Line`                                  |
-| file kind          | `c`, `h`, `make` or `other`; qualified `c:source`, `c:header`, `make:makefile`                    | `sources/languages/kinds.py:KindSpec`                              |
-| language           | Name of what a file is written in (`c`, `make`); `""` for `other` files                           | `SourceFile.language`, `LanguageRegistry`                          |
-| frontend           | Analysis of one language behind one interface: hints, units, facts, verifier                      | `sources/languages/frontend.py:LanguageFrontend`                   |
-| claim              | How a file kind recognises its files: file name, glob or shebang, with a strength                 | `sources/languages/kinds.py:Claim`                                 |
-| verifier           | Safe-fix check of a language: same program, same structure                                        | `sources/languages/frontend.py:Verifier`                           |
-| text unit          | Unit of a text-only language: the file, no token, no tree                                         | `sources/languages/frontend.py:TextUnit`                           |
-| project file       | Small text file at the project root a language reads (`pyproject.toml`), declared in its manifest | `jccs_api.Language.project_files`, `scanner.py:read_project_files` |
-| settings validator | Addon function checking its `[addon:<name>]` values when the configuration loads                  | `jccs_api.Addon.validate_settings`                                 |
-| token              | Lossless lexer token with offset, line and column                                                 | `sources/analysis/tokens.py:Token`                                 |
-| node               | Syntax tree node of the hand-written parser                                                       | `sources/analysis/syntax.py:Node`                                  |
-| unit               | Analysis of one file by its frontend; for C, `CUnit`: tokens, tree, functions                     | `sources/languages/frontend.py:Unit`                               |
-| project context    | Every file of the project in memory, with cross-file indexes                                      | `sources/analysis/project.py:ProjectContext`                       |
-| facts              | Plain-data summary of one C/H file (functions, calls, typedefs...), no path or line               | `sources/analysis/facts.py:FileFacts`                              |
-| lexical names      | Typedef names a file declares, found from its tokens only                                         | `sources/analysis/facts.py:lexical_typedef_names`                  |
-| lazy unit          | Unit parsed on first `unit(path)`, not when the context is built                                  | `sources/analysis/project.py:LazyUnits`                            |
-| located fact       | A fact with the path of its file, entry of a cross-file index                                     | `sources/analysis/project.py:Located`                              |
-| dependency digest  | Hash of every cross-file fact a check on a file may read                                          | `ProjectContext.dependency_digest`                                 |
-| layer              | Analysis depth a check needs: repository, text, tokens, syntax, project                           | `sources/enums.py:Layer`                                           |
-| code context       | Where a token or node sits (file scope, function body, condition...)                              | `sources/enums.py:CodeContext`                                     |
-| run forecast       | Files a check is about to analyse, cached count and new bytes, for the long-run warning           | `sources/engine/forecast.py:RunForecast`                           |
-| check progress     | Step of a running check (reading, parsing, checking) and its files done out of the files to do    | `sources/engine/progress.py:CheckProgress`                         |
+| Term               | Meaning                                                                                                                                                                   | Defined by                                                         |
+|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
+| project root       | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory                                                                                             | `sources/configs/project.py:find_project_root`                     |
+| project directory  | `.JCCS/` at the project root: config, custom rules, logs, fix journal, cache                                                                                              | `sources/constants.py:PROJECT_DIRECTORY_NAME`                      |
+| project config     | Resolved `.JCCS/jccs.ini` (or defaults)                                                                                                                                   | `sources/configs/project.py:ProjectConfig`                         |
+| path override      | `[override:<glob>]` section enabling or disabling rules for some files                                                                                                    | `sources/configs/project.py:PathOverride`                          |
+| source file        | One decoded file with its physical lines                                                                                                                                  | `sources/analysis/source.py:SourceFile`                            |
+| line               | One physical line: text, start offset, end of line                                                                                                                        | `sources/analysis/source.py:Line`                                  |
+| file kind          | `c`, `h`, `make` or `other`; qualified `c:source`, `c:header`, `make:makefile`                                                                                            | `sources/languages/kinds.py:KindSpec`                              |
+| language           | Name of what a file is written in (`c`, `make`); `""` for `other` files                                                                                                   | `SourceFile.language`, `LanguageRegistry`                          |
+| frontend           | Analysis of one language behind one interface: hints, units, facts, verifier                                                                                              | `sources/languages/frontend.py:LanguageFrontend`                   |
+| claim              | How a file kind recognises its files: file name, glob or shebang, with a strength                                                                                         | `sources/languages/kinds.py:Claim`                                 |
+| verifier           | Safe-fix check of a language: same program, same structure                                                                                                                | `sources/languages/frontend.py:Verifier`                           |
+| text unit          | Unit of a text-only language: the file, no token, no tree                                                                                                                 | `sources/languages/frontend.py:TextUnit`                           |
+| project file       | Small text file at the project root a language reads (`pyproject.toml`), declared in its manifest                                                                         | `jccs_api.Language.project_files`, `scanner.py:read_project_files` |
+| settings validator | Addon function checking its `[addon:<name>]` values when the configuration loads                                                                                          | `jccs_api.Addon.validate_settings`                                 |
+| token              | Lossless lexer token with offset, line and column                                                                                                                         | `sources/analysis/tokens.py:Token`                                 |
+| node               | Syntax tree node of the hand-written parser                                                                                                                               | `sources/analysis/syntax.py:Node`                                  |
+| unit               | Analysis of one file by its frontend; for C, `CUnit`: tokens, tree, functions                                                                                             | `sources/languages/frontend.py:Unit`                               |
+| project context    | Every file of the project in memory, with cross-file indexes                                                                                                              | `sources/analysis/project.py:ProjectContext`                       |
+| facts              | Plain-data summary of one C/H file (functions, calls, typedefs...), no path or line                                                                                       | `sources/analysis/facts.py:FileFacts`                              |
+| lexical names      | Typedef names a file declares, found from its tokens only                                                                                                                 | `sources/analysis/facts.py:lexical_typedef_names`                  |
+| lazy unit          | Unit parsed on first `unit(path)`, not when the context is built                                                                                                          | `sources/analysis/project.py:LazyUnits`                            |
+| located fact       | A fact with the path of its file, entry of a cross-file index                                                                                                             | `sources/analysis/project.py:Located`                              |
+| dependency digest  | Hash of every cross-file fact a check on a file may read                                                                                                                  | `ProjectContext.dependency_digest`                                 |
+| layer              | Analysis depth a check needs: repository, text, tokens, syntax, project                                                                                                   | `sources/enums.py:Layer`                                           |
+| code context       | Where a token or node sits (file scope, function body, condition...)                                                                                                      | `sources/enums.py:CodeContext`                                     |
+| run forecast       | Files a check is about to analyse, cached count and new bytes, for the long-run warning                                                                                   | `sources/engine/forecast.py:RunForecast`                           |
+| check progress     | Step of a running check (reading, parsing, checking) and its files done out of the files to do                                                                            | `sources/engine/progress.py:CheckProgress`                         |
+| time budget        | Seconds `check --timeout` gives a run; once spent, each file left gets a `jccs/timeout` diagnostic and the run exits `5`                                                  | `sources/engine/budget.py:RunBudget`                               |
+| process pool       | Worker processes that check batches of files (`check --parallel`; auto: one per usable CPU, serial for a small run); `fork` workers, `forkserver` workers under `jccs ui` | `sources/engine/pool.py:run_pool`, `PoolStart`                     |
 
 ## 2. Rules
 
@@ -222,15 +224,16 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 10. Doctor
 
-| Term             | Meaning                                                                                 | Defined by                                    |
-|------------------|-----------------------------------------------------------------------------------------|-----------------------------------------------|
-| doctor check     | One health check of `jccs doctor`, ID `<group>.<name>` (`shell.completion.zsh`)         | `sources/setup/doctor.py:CheckResult`         |
-| check group      | `install`, `shell`, `project`, `global` or `integrations`; the run order of the checks  | `sources/enums.py:DoctorGroup`                |
-| doctor status    | `ok`, `warning`, `error` or `skipped`; only `error` gives exit `4`                      | `sources/enums.py:DoctorStatus`               |
-| repair           | Local change `doctor --fix` applies to a fixable result, after a confirmation or `-y`   | `sources/setup/doctor.py:Repair`              |
-| fixable          | A result with a repair and a `warning` or `error` status                                | `sources/setup/doctor.py:CheckResult.fixable` |
-| moved aside      | Corrupt file renamed `<name>.corrupt-<UTC time>` in its folder instead of being deleted | `sources/setup/repairs.py:move_aside`         |
-| stale completion | Completion file with the JCCS header whose bytes differ from the running version script | `sources/setup/doctor.py:_completion_check`   |
+| Term             | Meaning                                                                                                                                                                                        | Defined by                                    |
+|------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------|
+| doctor check     | One health check of `jccs doctor`, ID `<group>.<name>` (`shell.completion.zsh`)                                                                                                                | `sources/setup/doctor.py:CheckResult`         |
+| check group      | `install`, `environment`, `shell`, `project`, `global`, `integrations` or `addons`; the run order of the checks                                                                                | `sources/enums.py:DoctorGroup`                |
+| doctor status    | `ok`, `warning`, `error` or `skipped`; only `error` gives exit `4`                                                                                                                             | `sources/enums.py:DoctorStatus`               |
+| repair           | Local change `doctor --fix` applies to a fixable result, after a confirmation or `-y`                                                                                                          | `sources/setup/doctor.py:Repair`              |
+| doctor level     | Repair level of a `warning` or `error` result: `auto` (`--fix` repairs it, `-y` answers), `confirm` (`--fix` asks first, never `-y`: an installer, a committed file) or `hint` (the user acts) | `sources/setup/doctor.py:CheckResult.level`   |
+| fixable          | A result with an `auto` repair and a `warning` or `error` status                                                                                                                               | `sources/setup/doctor.py:CheckResult.fixable` |
+| moved aside      | Corrupt file renamed `<name>.corrupt-<UTC time>` in its folder instead of being deleted                                                                                                        | `sources/setup/repairs.py:move_aside`         |
+| stale completion | Completion file with the JCCS header whose bytes differ from the running version script                                                                                                        | `sources/setup/doctor.py:_completion_check`   |
 
 ## 11. Init
 

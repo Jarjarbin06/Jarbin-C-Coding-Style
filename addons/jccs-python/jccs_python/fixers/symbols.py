@@ -33,13 +33,13 @@ from pathlib import Path
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
-from jccs_python.constants import LANGUAGE
+from jccs_python.constants import BINDING_ROLES, LANGUAGE, SYMBOL_INDEX_KEY
 from jccs_python.fixers.code import char_offset, node_span, parent_map
 from jccs_python.fixers.project import fix_hints
 from jccs_python.fixers.proofs import parse
-from jccs_python.fixers.rename import (BINDING_ROLES, Scope, Scopes, _affected, _dump, _dynamic, _identifiers, _map_back, _module_private,
+from jccs_python.fixers.rename import (Scope, Scopes, _affected, _dump, _dynamic, _identifiers, _map_back, _module_private,
                                        _reference_count, _type_var_strings, _usable, resolve, scopes_of)
-from jccs_python.frontend import SYMBOL_INDEX_KEY, ImportFacts, PythonFrontend, SymbolIndex, relative_package
+from jccs_python.frontend import ImportFacts, PythonFrontend, SymbolIndex, relative_package
 from jccs_python.primitives.layout import FileLayout
 
 

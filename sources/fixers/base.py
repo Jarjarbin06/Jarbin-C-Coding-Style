@@ -3,20 +3,10 @@ from abc import ABC, abstractmethod
 from sources.analysis.source import Line
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
-from sources.constants import BREAK_KINDS
+from sources.constants import BREAK_KINDS, COMMENTS_ONLY_PROOF, WHITESPACE_PROOF
 from sources.enums import TokenKind
 from sources.fixers.model import Edit, FixContext
 from sources.fixers.verify import stream_proof
-
-
-# Name of the proof of the fixers that declare `proves_comments_only` without naming their proofs.
-COMMENTS_ONLY_PROOF: str = "comments_only"
-
-# Name recorded on a fallback fix that passed `Fixer.fallback_proof` (plan 28, C4).
-FALLBACK_PROOF: str = "fallback_proof"
-
-# Name of the default proof of a safe fix, which every verifier checks: it needs no per-fix check.
-WHITESPACE_PROOF: str = "whitespace_only"
 
 
 class Fixer(ABC):

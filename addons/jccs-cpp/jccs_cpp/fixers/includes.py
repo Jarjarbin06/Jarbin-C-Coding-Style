@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
+from jccs_cpp.constants import CONDITIONAL_OPEN_DIRECTIVES
 from jccs_cpp.fixers.common import ProvenFixer, analysed, diagnostic_position, innermost, is_header, project_paths, resolved_include
 from jccs_cpp.fixers.tokens import include_edits, token_permutation
 from jccs_cpp.lexer import CppToken
@@ -25,9 +26,6 @@ __all__ = ["AddUndef", "IncludeForm", "IncludeOwnHeader", "MoveInclude", "condit
 
 # Header path in the detail of a `cpp:own_header` diagnostic.
 OWN_HEADER: re.Pattern[str] = re.compile(r"does not include its interface (?P<path>\S+)")
-
-# Directive names that open a conditional block.
-CONDITIONALS: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
 
 # Directive names that close a conditional block.
 CONDITIONAL_END: str = "endif"
@@ -560,7 +558,7 @@ def conditional_depth(unit: CppUnit, token: CppToken) -> int:
         if item.kind != "directive":
             continue
         name: str = item.text.lstrip("#%: \t")
-        if name in CONDITIONALS:
+        if name in CONDITIONAL_OPEN_DIRECTIVES:
             depth += 1
         elif name == CONDITIONAL_END:
             depth -= 1

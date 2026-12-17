@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
-from jccs_typescript.constants import NEWLINE_NAMES, NOT_SYNTAX_KINDS, RESERVED_WORDS, TRIVIA_KINDS
+from jccs_typescript.constants import ESCAPE_PATTERN, NEWLINE_NAMES, NOT_SYNTAX_KINDS, REGEX_AFTER_KEYWORDS, RESERVED_WORDS, TRIVIA_KINDS
 
 
 __all__ = [
@@ -106,12 +106,6 @@ LINE_TERMINATOR_PATTERN: re.Pattern[str] = re.compile(r"[\n\r  ]")
 # Line ends that start a new line of the file model (U+2028 and U+2029 end no line of the file).
 EOL_PATTERN: re.Pattern[str] = re.compile(r"\r\n|\n|\r")
 
-# Escape sequences of a string or template.
-ESCAPE_PATTERN: re.Pattern[str] = re.compile(
-    r"\\(?:(?P<line>\r\n|[\n\r\u2028\u2029])|u\{(?P<code>[0-9A-Fa-f]+)\}|u(?P<u4>[0-9A-Fa-f]{4})|x(?P<x2>[0-9A-Fa-f]{2})"
-    r"|(?P<octal>[0-7]{1,3}|[89])|(?P<char>[\s\S]))"
-)
-
 # Escapes of one character that are not identity escapes.
 SPECIAL_ESCAPES: Mapping[str, str] = MappingProxyType({
     "n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "'": "'", '"': '"', "\\": "\\", "`": "`",
@@ -127,11 +121,6 @@ MULTILINE_KINDS: frozenset[str] = frozenset({
 TEMPLATE_KIND_OF: Mapping[tuple[bool, bool], str] = MappingProxyType({
     (True, True): "template_head", (True, False): "template_string", (False, True): "template_middle",
     (False, False): "template_tail",
-})
-
-# Keywords after which a `/` starts a regular expression (heuristic of `tokenize` and of the error-region skip).
-REGEX_AFTER_KEYWORDS: frozenset[str] = frozenset({
-    "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "instanceof", "yield", "await",
 })
 
 

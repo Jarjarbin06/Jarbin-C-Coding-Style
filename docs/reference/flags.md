@@ -152,7 +152,7 @@ Manage and inspect rules. Details: [`jccs rule`](cli/rule.md).
 | [`--delete`](cli/rule.md#--delete) | `<rule>` | - | Remove a custom rule definition |
 | [`--validate`](cli/rule.md#--validate) | `<path>` | - | Check everything about a rule file: syntax, schema, file name and folder, code prefix, clashes with the other rules, references, rulesets, the project settings of the rule, and its examples; notes say what is legal but probably wrong |
 | [`--language`](cli/rule.md#--language) | `<language>` | - | Language of the rule --create writes (c, make, or a language of an enabled addon): sets [rule] language and file kinds |
-| [`--category`](cli/rule.md#--category) | `<name>` | - | Scope --list/--show to one category |
+| [`--category`](cli/rule.md#--category) | `<name>` | - | Scope --list/--search to one category |
 | [`--json`](cli/rule.md#--json) | - | off | Emit rule listing/details as JSON |
 | [`--reset`](cli/rule.md#--reset) | `<rule>` | - | Restore a rule's .ini to its default template values |
 | [`--duplicate`](cli/rule.md#--duplicate) | `<rule>` | - | Copy a rule of any ruleset into the project as a custom rule (project:<category>/<name>, code PRJ-..., the original code as alias) |

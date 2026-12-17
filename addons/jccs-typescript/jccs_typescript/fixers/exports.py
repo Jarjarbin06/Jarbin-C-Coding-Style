@@ -25,14 +25,14 @@ from typing import Any
 
 from jccs_api.analysis import build_source_file
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import ALL_NAMES, ASSIGNMENT_NAME, DEFAULT_NAME, LANGUAGE, LANGUAGES
+from jccs_typescript.constants import ALL_NAMES, ASSIGNMENT_NAME, DEFAULT_NAME, JSX_ELEMENT_KINDS, LANGUAGE, LANGUAGES, PROJECT_KINDS, VALUE
 from jccs_typescript.facts import ModuleIndex, TsFacts, build_facts, build_index, glob_pattern
 from jccs_typescript.fixers.proofs import apply_edits, line_indent, removal_proven, span_proven
-from jccs_typescript.fixers.rename import PROJECT_KINDS, binding_rename, file_refusal, member_token, name_refusal, proven_rename
+from jccs_typescript.fixers.rename import binding_rename, file_refusal, member_token, name_refusal, proven_rename
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.primitives.modules import _binds, exported_items
-from jccs_typescript.scopes import VALUE, Binding, ScopeModel, scopes
+from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 from jccs_typescript.verifier import TypeScriptVerifier
 
@@ -56,9 +56,6 @@ ADDED_NAME: str = ""
 
 # Declaration kinds of a default export that `named_export` turns into a named export (they have a name).
 NAMED_DEFAULT_KINDS: frozenset[str] = frozenset({"function_declaration", "class_declaration", "interface_declaration"})
-
-# JSX node kinds whose tag is a name.
-JSX_KINDS: frozenset[str] = frozenset({"jsx_element", "jsx_self_closing"})
 
 # Texts of the tokens the removal proof of `named_export` lets the fix remove, by form.
 REMOVED_DEFAULT: frozenset[str] = frozenset({"default"})
@@ -637,7 +634,7 @@ def _lower_tag(unit: TypeScriptUnit, name: str) -> bool:
     """
     if not name[:1].islower():
         return False
-    for node in unit.nodes(*JSX_KINDS):
+    for node in unit.nodes(*JSX_ELEMENT_KINDS):
         tag: TsToken | None = _significant_after(unit, node.first) if node.first is not None else None
         if tag is not None and tag.text == name:
             return True

@@ -3,10 +3,10 @@
 # ============================================================
 # Usage:
 #   make install                         (venv + official addons + jccs launcher in ~/.local/bin)
-#   make install-addons                  (official addons only, editable, into .venv)
+#   make install-addons                  (official addons but the sample, editable, into .venv)
 #   make install PREFIX=/usr/local/bin   (launcher elsewhere; may need sudo)
 #   make install-bin / uninstall-bin     (launcher only)
-#   make tests                           (JCCS suite, then every official addon suite)
+#   make tests                           (JCCS suite only; the addon suites run with tests-addons)
 #   make tests-addons                    (official addon suites only)
 #   make tests-doctor-install            (opt-in: jccs doctor on each install method, offline)
 # ============================================================

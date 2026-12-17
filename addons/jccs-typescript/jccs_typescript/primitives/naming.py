@@ -17,10 +17,10 @@ from typing import Any
 
 from jccs_api.naming import convert_case
 from jccs_api.primitives import ArgumentSpec, ArgumentType, Finding, Layer
-from jccs_typescript.constants import TSX_KIND
+from jccs_typescript.constants import FUNCTION_LIKE_KINDS, TRISTATE, TSX_KIND
 from jccs_typescript.facts import heritage_names
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS, TsNode
-from jccs_typescript.primitives.comments import TRISTATE, ScanContext, UnitPrimitive
+from jccs_typescript.nodes import TsNode
+from jccs_typescript.primitives.comments import ScanContext, UnitPrimitive
 from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, unit_memo
 

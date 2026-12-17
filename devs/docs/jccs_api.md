@@ -4,7 +4,7 @@ Code:    jccs_api/, sources/errors/addons.py, sources/languages/model.py, source
          sources/fixers/project.py, sources/fixers/case.py, tests/JT/API/
 Plans:   devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md
-Checked: 2026-12-15
+Checked: 2026-12-17
 
 The public Python API of JCCS for addons: the `jccs_api` package, its modules, its stability rule and the snapshot
 that guards its surface.
@@ -77,9 +77,9 @@ manifest in the addon's own tests catches it.
   `pattern` (compiled at load, with a named group `names`), `scope` (`NativeScope`), `next_line` (`NextLine`),
   `separator` (a regular expression that never matches an empty string), `names` (native name -> one code or a tuple
   of codes), `case_sensitive`, `position` (`NativePosition`: `ANY`, `HEADER`, `TRAILING`), `header_file`, `examples`
-  (`NativeExample(comment, codes)`, run by `sources/addons/selftest.py:_native_cases`). Forms need `comment_syntax`. The enums live in `sources/enums.py`
-  and are re-exported; `sources/diagnostics/directives.py:_native` reads the forms, `suppression.py:_resolve_native`
-  their names.
+  (`NativeExample(comment, codes)`, run by `sources/addons/selftest.py:_native_cases`). Forms need `comment_syntax`. The
+  enums live in `sources/enums.py` and are re-exported; `sources/diagnostics/directives.py:_native` reads the forms,
+  `suppression.py:_resolve_native` their names.
 - `Language.kind_specs(package)` gives the `sources/languages/kinds.py:KindSpec` of each kind: an exact file name is
   a claim of strength 3, a glob of strength 2, a shebang word of strength 1 (`devs/docs/sources/languages.md` §3).
 

@@ -5,8 +5,9 @@ Code:    sources/fixers/, sources/languages/c/frontend.py, sources/languages/mak
          addons/jccs-typescript/jccs_typescript/fixers/, addons/jccs-typescript/jccs_typescript/verifier.py
 Plans:   07-automatic-fixing.md, 18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md
-Checked: 2026-12-13
-Status:  implemented
+Checked: 2026-12-17
+Status:  partial (left: V-27, the `sizeof(type)` form of V-19 and the callers in other files of P-45, TODO lines of
+         section 13)
 Version: 3.4.0 (core), jccs-python 1.2.0, jccs-cpp 1.1.0, jccs-typescript 1.0.0
 Prefix:  FIXES-
 
@@ -35,7 +36,7 @@ ran `bin/jccs check --fix [--unsafe-fixes] --diff` on scratch projects. The coun
 | Total                                       | 740   | 934    | 207           | 52            | 333             | 342         |
 
 The table copies the audits. This plan then removes two of their proposals as out of scope: C-O4 `rename_path` (vanilla,
-unsafe) and `cpp:wrap_line` for CPPGOOGLE-L1 code lines (C++, safe; open question 4).
+unsafe) and `cpp:wrap_line` for CPPGOOGLE-L1 code lines (C++, safe; FIXES-17).
 
 Each fix gets one ID (`V-`, `P-`, `C-`, `T-`). One ID can cover several checks, and a check whose parts have different
 priorities gets one ID per part.
@@ -451,7 +452,7 @@ Declarations, statements and tokens:
 - V-34: moves the function or extern declaration before the first function definition, at file scope; skips types
   declared later than the target spot, a name collision at file scope, and comments attached to the declaration.
 - V-35: `#define N 10` becomes `enum { N = 10 };`; skips when `N` is used in `#if`, `#ifdef` or `#undef` anywhere in the
-  project (C5), `L` and `U` suffixes and values outside `int`, and headers used by assembly (open question 2).
+  project (C5), `L` and `U` suffixes and values outside `int`, and headers used by assembly (FIXES-15).
 - V-36: writes `int ` before the declarator; skips K&R definitions with parameter declarations.
 - V-37: `struct s {..} x;` becomes `struct s {..};` then `struct s x;`, and the typedef form becomes
   `typedef struct s s_t;`; skips anonymous records (no tag to reuse).
@@ -672,7 +673,7 @@ Code:
 | `P-37` | PYGOOGLE-M1 `guard`                         | `wrap_main_guard`              | unsafe              | tree equal but the new `If` | PY7           | M      | 3        |
 
 - P-21: `except:` becomes `except BaseException:`, same semantics; pep8 only (in google, E1 `broad` would report the new
-  handler); authors usually want `Exception`, so it stays to review (open question 1).
+  handler); authors usually want `Exception`, so it stays to review (FIXES-14).
 - P-22: `x is True` becomes `x`; `x is False` and `x is not True` become `not x`; it changes meaning for truthy non-bool
   values, as the E712 fix does.
 - P-23: `type(a) == type(b)` becomes `type(a) is type(b)` and `!=` becomes `is not`; never `isinstance` (subclass
@@ -759,7 +760,7 @@ Renames:
   only; class-scope names cover only `self.`, `cls.` and `ClassName.` uses in the file (attribute access cannot be
   resolved without types).
 - P-47: the same rename in every project file that imports the name (C6); public API names (re-exports, `__all__`,
-  string references, `getattr`, external users) stay unknowable (open question 3).
+  string references, `getattr`, external users) stay unknowable (FIXES-16).
 
 ### 7.3 Gaps in existing fixers
 
@@ -1473,7 +1474,7 @@ their proofs. M5 is implemented: C6 (`Edit.path`, multi-file fixes verified per 
 back whole with fix journal manifest version 2), up to 20 passes while multi-file fixes apply, the summary counting
 every changed file, PY4, and V-54, V-21 (prototypes in other files), P-47, C-40, C-31 (taken from M6), T-11, T-42;
 renames rewrite the backticked mentions of the old name in comments. Left: the keyword arguments of public functions
-in other files (P-45, N803); T-42 got its two left forms in M6. M6 is implemented (the whole plan is): every M6 fix
+in other files (P-45, N803); T-42 got its two left forms in M6. M6 is implemented: every M6 fix
 ID, C-49 across conditional blocks of predefined macros, and PYGOOGLE-I1 declared of project scope (P-42), except
 V-27 and the `sizeof(type)` form of V-19 (the C parser reads no type name as a call argument) and the partial rows
 listed in the reports (C-25, C-28, T-25, T-33, T-36, T-55, T-59, T-60, T-64, T-65): they refuse more cases than
@@ -1538,7 +1539,7 @@ LIMIT:     PYPEP8-E714 reports `not x is y` only when `x` is one word, as pycode
 LIMIT:     `python:sort_imports` (P-40) keeps the comments above the first import at the head of the block: a licence
            header and a comment about that import cannot be told apart.
 LIMIT:     `bindings_proof` aligns tokens kept, renamed or inserted (`align_tokens`); other token changes fail it (TS2).
-LIMIT:     a rename of a public API name cannot see users outside the project (open question 3).
+LIMIT:     a rename of a public API name cannot see users outside the project (FIXES-16).
 LIMIT:     file and directory renames stay outside the fix model (FIXES-10).
 LIMIT:     the counts of section 1 are the audits' of 2026-12-13; rule changes after that date are not counted.
 

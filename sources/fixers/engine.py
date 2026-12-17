@@ -12,7 +12,7 @@ from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, BoundCheck
 from sources.engine.runner import RunResult, run_plan
 from sources.enums import FixApplicability, SuppressionScope
-from sources.fixers.base import FALLBACK_PROOF, WHITESPACE_PROOF, Fixer
+from sources.fixers.base import Fixer
 from sources.fixers.conflicts import Resolution, apply_edits, priority, resolve_conflicts
 from sources.fixers.model import Edit, Fix, FixContext, IndentStyle, split_edits
 from sources.fixers.project import FixProject
@@ -21,8 +21,8 @@ from sources.fixers.scope import ScopedCounter, restricted_plan
 from sources.fixers.verify import encode_text, fixable_file
 from sources.diagnostics.directives import Directive, has_candidate
 from sources.diagnostics.fingerprint import strip_directive_comments
-from sources.diagnostics.suppression import UNUSED_SUPPRESSION_FIXER, file_directives
-from sources.constants import SUPPRESSION_HYGIENE_CODES
+from sources.diagnostics.suppression import file_directives
+from sources.constants import FALLBACK_PROOF, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
 from sources.languages.frontend import Health, Verifier
 
 

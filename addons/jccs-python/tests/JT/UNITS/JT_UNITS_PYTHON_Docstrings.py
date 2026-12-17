@@ -4,8 +4,8 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 
 from jccs_api.testing import CheckResult, run_check
 from jccs_python.addon import ADDON
-from jccs_python.primitives.docstrings import (MOOD_DESCRIPTIVE, MOOD_IMPERATIVE, PRIMITIVES, Docstrings, definitions, docstring_body,
-                                               is_test_file, mood_of, parse_sections)
+from jccs_python.constants import MOOD_DESCRIPTIVE, MOOD_IMPERATIVE
+from jccs_python.primitives.docstrings import PRIMITIVES, Docstrings, definitions, docstring_body, is_test_file, mood_of, parse_sections
 
 from ..helpers import analyse, suite_exit_code
 

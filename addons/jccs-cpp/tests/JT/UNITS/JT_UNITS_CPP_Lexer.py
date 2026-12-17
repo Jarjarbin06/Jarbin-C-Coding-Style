@@ -1,6 +1,7 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from jccs_cpp.lexer import ALTERNATIVE_TOKENS, CppToken, keywords_of, tokenize
+from jccs_cpp.constants import ALTERNATIVE_TOKENS
+from jccs_cpp.lexer import CppToken, keywords_of, tokenize
 
 from ..helpers import suite_exit_code
 

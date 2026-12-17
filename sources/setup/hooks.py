@@ -2,12 +2,9 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from sources.constants import HOOK_FOREIGN, HOOK_MARKER, HOOK_OWNED, HOOK_SAME, PROGRAM_VERSION
+from sources.constants import HOOK_FOREIGN, HOOK_MARKER, HOOK_OWNED, HOOK_SAME, HOOK_VERSION, PROGRAM_VERSION
 from sources.errors.environment import ProjectEnvironmentError
 
-
-# Version of the git hook script; written after HOOK_MARKER (`# jccs-hook: 1`).
-HOOK_VERSION: int = 1
 
 # Seconds before a git call of `jccs init` is stopped.
 GIT_SETUP_TIMEOUT: float = 5.0

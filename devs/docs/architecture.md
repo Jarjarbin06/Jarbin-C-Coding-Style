@@ -6,7 +6,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/
          devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-17
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
 the outside world.
@@ -99,8 +99,8 @@ done
 Rules followed by the code:
 
 - `cli` MUST NOT import `subcommands`, `engine` or `rules`: the parser and the generated help and completion only
-  read `sources/constants.py`. `sources/cli/completion.py:builtin_rule_names` lists rule files from
-  `sources/constants.py:BUILTIN_RULES_DIRECTORY` instead of loading the catalog.
+  read `sources/constants.py`. `sources/cli/completion.py:builtin_rule_details` reads the rule files of the built-in
+  sets under `sources/constants.py:BUILTIN_RULESETS_DIRECTORY` instead of loading the catalog.
 - `analysis` imports nothing but `constants`, `enums`, `errors` (`sources/errors/control.py:ParseError`) and
   `languages` (`sources/languages/kinds.py` at module level, `sources/languages/registry.py` inside
   `build_project_context`); `diagnostics` imports nothing but `enums`.

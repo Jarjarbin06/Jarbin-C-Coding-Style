@@ -9,11 +9,11 @@ import posixpath
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import LANGUAGES
+from jccs_typescript.constants import LANGUAGES, PLAIN_COMMENT_KINDS, TYPE
 from jccs_typescript.fixers.proofs import fixed_unit, span_proven
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.scopes import TYPE, Binding, ScopeModel, scopes
+from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit, analyse_source
 from jccs_typescript.verifier import TypeScriptVerifier
 
@@ -23,9 +23,6 @@ __all__ = [
     "relative_specifier",
 ]
 
-
-# Token kinds of comments: a comment inside an edited import declaration refuses the fix.
-COMMENT_TOKEN_KINDS: frozenset[str] = frozenset({"comment", "jsdoc"})
 
 # Binding kinds of the local types `export_declaration` exports (`TSGOOGLE-S14`; plan 28, T-40).
 EXPORTABLE_KINDS: frozenset[str] = frozenset({"interface", "type", "class", "enum"})
@@ -96,7 +93,7 @@ def _drop_keyword(unit: TypeScriptUnit, keyword: TsToken) -> Edit | None:
             The edit, or None when a comment follows the keyword.
     """
     following: TsToken | None = _token_after(unit, keyword)
-    if following is None or following.kind in COMMENT_TOKEN_KINDS:
+    if following is None or following.kind in PLAIN_COMMENT_KINDS:
         return None
     return Edit(keyword.offset, following.offset, "")
 
@@ -157,7 +154,7 @@ def _split_edits(unit: TypeScriptUnit, statement: TsNode, specifier: TsNode, eol
             continue
         closing: TsToken | None = next((token for token in unit.tokens[named[-1].last.index + 1:other.last.index + 1] if token.text == "}"), None) \
             if named[-1].last is not None else None
-        if closing is None or any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[other.first.index:other.last.index + 1]):
+        if closing is None or any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[other.first.index:other.last.index + 1]):
             return ()
         return removal, Edit(named[-1].end_offset, named[-1].end_offset, ", " + written)
     source: Any = next((child for child in statement.children if child.kind == "string"), None)
@@ -247,7 +244,7 @@ class ValueImport(Fixer):
         statement: TsNode | None = declaration if declaration.kind == "import_declaration" else declaration.parent
         if statement is None or statement.kind != "import_declaration" or statement.first is None or statement.last is None:
             return ()
-        if any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[statement.first.index:statement.last.index + 1]):
+        if any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[statement.first.index:statement.last.index + 1]):
             return ()
         if declaration.kind == "import_specifier" and declaration.fields.get("type_only"):
             keyword: TsToken | None = declaration.first
@@ -315,7 +312,7 @@ def _statements(unit: TypeScriptUnit) -> list[TsNode]:
         list[TsNode]
             The statements, in order.
     """
-    return [child for child in unit.tree.children if child.kind not in COMMENT_TOKEN_KINDS] if unit.tree is not None else []
+    return [child for child in unit.tree.children if child.kind not in PLAIN_COMMENT_KINDS] if unit.tree is not None else []
 
 
 def _has_comment(unit: TypeScriptUnit, node: TsNode) -> bool:
@@ -336,7 +333,7 @@ def _has_comment(unit: TypeScriptUnit, node: TsNode) -> bool:
     """
     if node.first is None or node.last is None:
         return False
-    return any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[node.first.index:node.last.index + 1])
+    return any(token.kind in PLAIN_COMMENT_KINDS for token in unit.tokens[node.first.index:node.last.index + 1])
 
 
 def _line_end(text: str, offset: int) -> int:

@@ -1,9 +1,10 @@
 # 07: Insights
 
-Code:    sources/ui/screens/insights/, sources/ui/widgets/run_chart.py, sources/ui/widgets/score_gauge.py
+Code:    sources/ui/tabs/insights/, sources/ui/backend/insights.py, sources/ui/widgets/run_chart.py,
+         sources/ui/widgets/score_gauge.py, sources/insights/
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 13-insights.md
-Checked: 2026-12-09
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial
 Version: 2.2.0
 Prefix:  UII-
 
@@ -29,7 +30,7 @@ screen that the click-throughs open (plan `04-check-findings-fixes.md`), colours
 
 ### 2.1 What each sub-tab reads
 
-| Sub-tab | Source                                                        | Functions (through `sources/ui/backend.py`)                                        |
+| Sub-tab | Source                                                        | Functions (through `sources/ui/backend/insights.py:InsightsBackend`)               |
 |---------|---------------------------------------------------------------|------------------------------------------------------------------------------------|
 | History | `history.sqlite`, opened read-only                            | `HistoryStore.open_reader`, `runs`, `project`                                      |
 | History | Snapshot: marks its run, finding-level compare                | `snapshot.py:read_snapshot`                                                        |
@@ -63,8 +64,9 @@ older than the report on screen. Every sub-tab says it (UII-03):
 - argv `jccs check`, plus `-c <path>` when the session uses one; no PATH, no `--only`, no `--include`, so the run is
   `full` (plan 13 section 4.2) and writes the snapshot. The Run panel scope, rule selector and overrides of the
   session are not used; the configuration decides `fail_on` and `strict`, like a plain `jccs check`.
-- It records through the same function as `jccs check` (`sources/insights/recorder.py:record_run`, section 12), writes
-  `.JCCS/status`, and its report becomes the session report (plan 04).
+- It records through the same code as `jccs check` (`sources/subcommands/check/handler.py:run_check`, which builds
+  the run with `sources/insights/recorder.py:build_run`, section 12), writes `.JCCS/status`, and its report becomes
+  the session report (plan 04).
 - The button is disabled, with the reason as tooltip, when recording cannot happen (plan 13 section 4.1): no global
   directory, `[jccs] history = false` in the project or global configuration (the tooltip names the file and offers
   `Open configuration`, plan 08), or a store known to be unusable (section 7).
@@ -677,6 +679,8 @@ Screen keys never reuse global keys (plan 01 UIN-02).
 | History | `m`                            | Mark a row for a two-run compare          | `Ctrl` click                          |
 | History | `F`                            | Forget this project                       | context menu                          |
 | History | `y`, `Y`                       | Copy commit, copy row                     | middle-click the commit               |
+| History | `s`, `S`                       | Sort on the column, descending            | click a column header                 |
+| History | `.`                            | Run menu (section 4.4)                    | right-click a row                     |
 | Stats   | `b`                            | By checklist                              | click a checkbox                      |
 | Stats   | `v`                            | Table or bars                             | click View                            |
 | Stats   | `+`, `-`                       | Top up, down                              | click the field                       |
@@ -688,6 +692,7 @@ Screen keys never reuse global keys (plan 01 UIN-02).
 | Score   | `t`                            | Strict                                    | click the checkbox                    |
 | Score   | `u`                            | Fail under                                | click the field or the gauge          |
 | Score   | `b`, `B`                       | Save badge, copy shields JSON             | buttons                               |
+| Score   | `o`                            | Open the saved badge (badge dialog)       | -                                     |
 | Score   | `Enter`                        | On the sparkline: History at that run     | click a sparkline cell                |
 
 Help and palette entries come from `sources/ui/keymap.py` (plan 01 UIN-06); the palette adds `Insights: Forget all
@@ -732,19 +737,23 @@ projects`, `Insights: Save shields JSON`, `Insights: Record a full check`.
 
 ## 12. Code moves
 
-Plan 17 forbids `sources/ui/` to import `sources/subcommands/`; plan 02 UIJ-07 moves the logic first (UII-18):
+Plan 17 keeps `sources/ui/` away from `sources/subcommands/`; plan 02 UIJ-07 moves the logic first (UII-18). The
+Insights tab and `InsightsBackend` import no handler; `Record a full check` reaches the check handler through
+`CheckBackend`, like every check of the UI (LIMIT of section 15):
 
-| Today (under `sources/subcommands/`)                                                     | Moves to                                    |
-|------------------------------------------------------------------------------------------|---------------------------------------------|
-| `history/handler.py:parse_since`, `run_payload`, `_deltas`, the payload of `run_history` | `sources/insights/history_view.py`          |
-| `history/handler.py:_forget` (without the prompt)                                        | `sources/insights/store.py:forget_projects` |
-| `score/handler.py:trend_reference`, `score_payload`                                      | `sources/insights/score.py`                 |
-| `stats/render.py:stats_payload`                                                          | `sources/insights/stats.py`                 |
-| `check/handler.py:_record_history`                                                       | `sources/insights/recorder.py:record_run`   |
+| Logic of the handlers                                          | Lives in                                                                                   |
+|----------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| `jccs history`: `--since`, run payload, deltas, JSON payload   | `sources/insights/history_view.py:parse_since`, `run_payload`, `deltas`, `history_payload` |
+| `jccs history --forget` (without the prompt)                   | `sources/insights/store.py:forget_projects`                                                |
+| `jccs score`: trend reference, JSON payload                    | `sources/insights/score.py:trend_reference`, `score_payload`                               |
+| `jccs stats --json` payload                                    | `sources/insights/stats.py:stats_payload`                                                  |
+| Recording of `jccs check` (`check/handler.py:_record_history`) | `sources/insights/recorder.py:record_run`                                                  |
 
-`run_history`, `run_score`, `run_stats` and `run_check` then call them; the `history`, `stats`, `score` and history
-recording JarTests guard the move. Plan 02 section 10 names `sources/subcommands/score/` as a UI backend; after this
-move the UI calls `sources/insights/` only.
+`run_history`, `run_score`, `run_stats` and `run_check` call them; the `history`, `stats`, `score` and history
+recording JarTests guard the move. Plan 02 section 10 names `sources/subcommands/score/` as a UI backend; the UI calls
+`sources/insights/` only. The last row is not done (TODO of section 15): `_record_history` stays in
+`sources/subcommands/check/handler.py` and builds the run with `sources/insights/recorder.py:build_run`;
+`record_run` does not exist.
 
 ## 13. Coverage
 
@@ -770,43 +779,53 @@ Rows of plan `00-coverage.md` section 4.6 and their control:
 
 ## 14. Decisions
 
-| ID       | Topic            | Decision                                                                                                   | Status   |
-|----------|------------------|------------------------------------------------------------------------------------------------------------|----------|
-| `UII-01` | Layout           | Insights holds History, Stats, Score; `--screen history` opens Insights on History                         | accepted |
-| `UII-02` | Sources          | Store (read-only) and snapshot only, through the CLI functions; Insights never analyses                    | accepted |
-| `UII-03` | Freshness        | Every sub-tab names the recorded check it shows; `Record a full check` runs a plain recording `jccs check` | accepted |
-| `UII-04` | Range            | Limit and since presets with custom values checked like the CLI; chart and table share the rows            | accepted |
-| `UII-05` | Metric keys      | `M` cycles the metric, the legend is clickable; supersedes the `c`, `s`, `v` keys of plan 17 section 5.6   | accepted |
-| `UII-06` | Chart            | Bars 1 to 4 cells wide, newest runs that fit, `p` marks partial runs, cursor synced with the table         | accepted |
-| `UII-07` | Compare          | Summary compare of a run (or two marked runs) with the current report; findings only for the snapshot run  | accepted |
-| `UII-08` | Forget           | Forget this project with a count confirmation, forget all with a typed `all`; `maintenance` jobs with `-y` | accepted |
-| `UII-09` | Run menu         | Plan 01 `Forget runs before` dropped (no backend); `Recorded findings of this run` reads the snapshot      | accepted |
-| `UII-10` | Stats toolbar    | Every `stats` flag is a toolbar control, recomputed from the cached snapshot in a read job                 | accepted |
-| `UII-11` | Click-through    | Stats rows open Findings filters on the current report, with a banner naming the recorded check            | accepted |
-| `UII-12` | Score breakdown  | Gauge, values, formula and trend show `compute_score` results; the current report score is never exported  | accepted |
-| `UII-13` | Fail under       | Informational value per project in `state.json`, drawn on the gauge and the History score chart            | accepted |
-| `UII-14` | Badge            | Preview, path picker, folders created, existing file confirmed (the CLI overwrites silently)               | accepted |
-| `UII-15` | Exports          | Copies and files equal the `--json`, `--badge` and `--shields` outputs of the same flags                   | accepted |
-| `UII-16` | Reload           | After recording and forget jobs, on show, and every 5 s while shown when the store or snapshot changed     | accepted |
-| `UII-17` | Store errors     | Busy: three retries, then an error state; corrupt, newer or no global directory: error state with doctor   | accepted |
-| `UII-18` | Code moves       | History, stats, score and recording logic moves from `sources/subcommands/` to `sources/insights/`         | accepted |
-| `UII-19` | Language section | The 3.0.0 Language section appears only for multi-language snapshots (INS-26)                              | accepted |
-| `UII-20` | Next block       | The Next lines of `stats` are UI actions that keep their command copyable                                  | accepted |
+| ID       | Topic            | Decision                                                                                                   | Status      |
+|----------|------------------|------------------------------------------------------------------------------------------------------------|-------------|
+| `UII-01` | Layout           | Insights holds History, Stats, Score; `--screen history` opens Insights on History                         | implemented |
+| `UII-02` | Sources          | Store (read-only) and snapshot only, through the CLI functions; Insights never analyses                    | implemented |
+| `UII-03` | Freshness        | Every sub-tab names the recorded check it shows; `Record a full check` runs a plain recording `jccs check` | implemented |
+| `UII-04` | Range            | Limit and since presets with custom values checked like the CLI; chart and table share the rows            | implemented |
+| `UII-05` | Metric keys      | `M` cycles the metric, the legend is clickable; supersedes the `c`, `s`, `v` keys of plan 17 section 5.6   | implemented |
+| `UII-06` | Chart            | Bars 1 to 4 cells wide, newest runs that fit, `p` marks partial runs, cursor synced with the table         | implemented |
+| `UII-07` | Compare          | Summary compare of a run (or two marked runs) with the current report; findings only for the snapshot run  | implemented |
+| `UII-08` | Forget           | Forget this project with a count confirmation, forget all with a typed `all`; `maintenance` jobs with `-y` | implemented |
+| `UII-09` | Run menu         | Plan 01 `Forget runs before` dropped (no backend); `Recorded findings of this run` reads the snapshot      | implemented |
+| `UII-10` | Stats toolbar    | Every `stats` flag is a toolbar control, recomputed from the cached snapshot in a read job                 | implemented |
+| `UII-11` | Click-through    | Stats rows open Findings filters on the current report, with a banner naming the recorded check            | implemented |
+| `UII-12` | Score breakdown  | Gauge, values, formula and trend show `compute_score` results; the current report score is never exported  | implemented |
+| `UII-13` | Fail under       | Informational value per project in `state.json`, drawn on the gauge and the History score chart            | implemented |
+| `UII-14` | Badge            | Preview, path picker, folders created, existing file confirmed (the CLI overwrites silently)               | implemented |
+| `UII-15` | Exports          | Copies and files equal the `--json`, `--badge` and `--shields` outputs of the same flags                   | implemented |
+| `UII-16` | Reload           | After recording and forget jobs, on show, and every 5 s while shown when the store or snapshot changed     | implemented |
+| `UII-17` | Store errors     | Busy: three retries, then an error state; corrupt, newer or no global directory: error state with doctor   | implemented |
+| `UII-18` | Code moves       | History, stats, score and recording logic moves from `sources/subcommands/` to `sources/insights/`         | partial     |
+| `UII-19` | Language section | The 3.0.0 Language section appears only for multi-language snapshots (INS-26)                              | implemented |
+| `UII-20` | Next block       | The Next lines of `stats` are UI actions that keep their command copyable                                  | implemented |
 
 ## 15. Invariants and limits
 
 INVARIANT: Insights never calls `check_project` except through the explicit `Record a full check` job
-           (`JT_UI_JCCS_Insights`, with a backend that fails on any analysis call).
-INVARIANT: Insights never creates the global directory, the store, a snapshot or `.JCCS/` (`JT_UI_JCCS_Insights`).
-INVARIANT: every copied or saved payload equals the output of the command with the same flags (`JT_UI_JCCS_Parity`).
-INVARIANT: the score, grade and counts shown equal `jccs score` with the same strict setting (`JT_UI_JCCS_Parity`).
-INVARIANT: forget actions run only after their confirmation (`JT_UI_JCCS_Insights`).
+           (`JT_UI_JCCS_Insights:JT_insights_no_analysis`, which makes every analysis call fail).
+INVARIANT: Insights never creates the global directory, the store, a snapshot or `.JCCS/`
+           (`JT_UI_JCCS_Insights:JT_insights_never_creates`).
+INVARIANT: every copied or saved payload equals the output of the command with the same flags
+           (`JT_UI_JCCS_Insights:JT_insights_history_payload_parity`, `JT_insights_stats_payload_parity`,
+           `JT_insights_score_payload_parity`).
+INVARIANT: the score, grade and counts shown equal `jccs score` with the same strict setting
+           (`JT_UI_JCCS_Insights:JT_insights_score_payload_parity`).
+INVARIANT: forget actions run only after their confirmation (`JT_UI_JCCS_Insights:JT_insights_forget_confirmation`).
 LIMIT:     what Insights shows lags behind the session report until a recorded full check runs (plan 17 UI-06).
 LIMIT:     finding-level comparison exists only for the last recorded full run, the only one with a snapshot.
 LIMIT:     the strict trend compares with a recorded score that was not strict (plan 13 section 7.4).
 LIMIT:     the badge preview is a text drawing; the SVG itself is not rendered in the terminal.
-TODO:      `sources/subcommands/score/handler.py:trend_reference` says the trend is not used with `--strict`; plan 13
-           section 7.4 says the delta also compares under `--strict`; settle it with the code move of section 12.
+LIMIT:     `Record a full check` runs through `CheckBackend`, which imports `sources/subcommands/check/handler.py`
+           (`devs/docs/sources/ui.md` §16).
+TODO:      UII-18: move the recording step of `jccs check` (`sources/subcommands/check/handler.py:_record_history`)
+           to `sources/insights/recorder.py:record_run` (plan 04 has the same TODO).
+TODO:      plan 13 section 7.4 says the delta also compares under `--strict`, but `jccs score --strict` prints no trend
+           (`sources/subcommands/score/handler.py:run_score` passes no reference); the Score sub-tab shows the trend
+           with `(recorded, not strict)` and leaves it out of the copied JSON (`InsightsBackend.build_score`), so the
+           copy equals the command: settle plan 13 section 7.4 and the screen line together.
 
 ## 16. Open questions
 

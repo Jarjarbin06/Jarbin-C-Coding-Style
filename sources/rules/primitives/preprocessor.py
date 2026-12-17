@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from sources.analysis.directives import Directive, MacroDefinition
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
-from sources.constants import CONDITIONAL_OPENERS
+from sources.constants import CONDITIONAL_OPENERS, MEMBER_OPERATORS, SAFE_AFTER_PARAMETER, SAFE_BEFORE_PARAMETER
 from sources.enums import ArgumentType, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive
@@ -21,15 +21,6 @@ CONTROL_FLOW_KEYWORDS: frozenset[str] = frozenset({"return", "goto"})
 EXPRESSION_OPERATORS: frozenset[str] = frozenset({
     "+", "-", "*", "/", "%", "|", "&", "^", "~", "!", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&&", "||", "?", ":",
 })
-
-# Tokens after which a macro parameter needs no parentheses.
-SAFE_BEFORE_PARAMETER: frozenset[str] = frozenset({"(", ",", "[", "{", ";", "=", "#", "##", "return"})
-
-# Tokens before which a macro parameter needs no parentheses.
-SAFE_AFTER_PARAMETER: frozenset[str] = frozenset({")", ",", "]", "}", ";", "##"})
-
-# Tokens after which a parameter name is a member name, not a parameter use.
-MEMBER_OPERATORS: frozenset[str] = frozenset({".", "->"})
 
 # Every conditional directive.
 CONDITIONAL_DIRECTIVES: frozenset[str] = frozenset({"if", "ifdef", "ifndef", "elif", "elifdef", "elifndef", "else", "endif"})

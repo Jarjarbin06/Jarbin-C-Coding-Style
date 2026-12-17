@@ -4,7 +4,7 @@ Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
          devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
          devs/plans/25-inline-suppression.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -31,19 +31,19 @@ list. It also holds the documentation links shared with `scripts/generate_docs.p
 
 ## 2. Files
 
-| File          | Holds                                                                                                    |
-|---------------|----------------------------------------------------------------------------------------------------------|
-| `__init__.py` | Empty                                                                                                    |
-| `model.py`    | `Explanation`, `ArgumentValue`, `CheckExplanation`, `ExampleExcerpt`, `ExampleFileExcerpt`, `TurnOff`    |
-| `model.py`    | `ShortExplanation` (`check --explain`), `InternalCode` (entry of `INTERNAL_CODES`)                       |
-| `resolve.py`  | `EPITECH_CODE_PATTERN`, `LIST_HINT`, `Resolution`, `resolve_identifier`, `explain_candidates`, `ordered` |
-| `build.py`    | `ExplainContext`, `explain_context`, `ProjectView`, `project_view`                                       |
-| `build.py`    | `explain_rule`, `explain_internal`, `build_explanations`                                                 |
-| `build.py`    | `short_explanations`, `one_line`, `lead_sentence`, `TROUBLESHOOTING_PAGE`                                |
-| `internal.py` | `INTERNAL_CODES`: title, rationale and advice of each `jccs/` code                                       |
-| `addon_errors.py` | `explain_addon_error`: error codes of addons (`sample:E0001`), used when no rule matches         |
-| `links.py`    | `heading_anchor`, `category_page`, `rule_heading`, `rule_order`, `repository_link`, `reference_link`     |
-| `render.py`   | `render_text`, `render_json`, `explanation_payload`, `list_entries`, `render_list`, `truncate`           |
+| File              | Holds                                                                                                    |
+|-------------------|----------------------------------------------------------------------------------------------------------|
+| `__init__.py`     | Empty                                                                                                    |
+| `model.py`        | `Explanation`, `ArgumentValue`, `CheckExplanation`, `ExampleExcerpt`, `ExampleFileExcerpt`, `TurnOff`    |
+| `model.py`        | `ShortExplanation` (`check --explain`), `InternalCode` (entry of `INTERNAL_CODES`)                       |
+| `resolve.py`      | `EPITECH_CODE_PATTERN`, `LIST_HINT`, `Resolution`, `resolve_identifier`, `explain_candidates`, `ordered` |
+| `build.py`        | `ExplainContext`, `explain_context`, `ProjectView`, `project_view`                                       |
+| `build.py`        | `explain_rule`, `explain_internal`, `build_explanations`                                                 |
+| `build.py`        | `short_explanations`, `one_line`, `lead_sentence`, `TROUBLESHOOTING_PAGE`                                |
+| `internal.py`     | `INTERNAL_CODES`: title, rationale and advice of each `jccs/` code                                       |
+| `addon_errors.py` | `explain_addon_error`: error codes of addons (`sample:E0001`), used when no rule matches                 |
+| `links.py`        | `heading_anchor`, `category_page`, `rule_heading`, `rule_order`, `repository_link`, `reference_link`     |
+| `render.py`       | `render_text`, `render_json`, `explanation_payload`, `list_entries`, `render_list`, `truncate`           |
 
 Every model class is a frozen, slotted dataclass; the model never depends on an output format.
 
@@ -150,10 +150,11 @@ covers (empty without a view). The rules of `rule_suppressibility` and the direc
 `doc` is `repository_link(TROUBLESHOOTING_PAGE)`.
 
 `INTERNAL_CODES` has one entry per `jccs/` code: `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`,
-`jccs/timeout` (a file the `--timeout` budget left), `jccs/fix-rejected`, `jccs/internal-error` (a check crashed), `jccs/analysis-error` (a frontend raised on a file,
-plan 20 §6.3; these two name the addon to report to), and the directive codes of plan 25 §9:
-`jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression`. The advice of each directive
-code holds a valid directive and the `[suppressions]` key that applies (`policy`, `unused`, `native`).
+`jccs/timeout` (a file the `--timeout` budget left), `jccs/fix-rejected`, `jccs/internal-error` (a check crashed),
+`jccs/analysis-error` (a frontend raised on a file, plan 20 §6.3; these two name the addon to report to), and the
+directive codes of plan 25 §9: `jccs/invalid-suppression`, `jccs/unused-suppression` and `jccs/ignored-suppression`. The
+advice of each directive code holds a valid directive and the `[suppressions]` key that applies (`policy`, `unused`,
+`native`).
 
 `short_explanations(catalog, rule_ids)` returns, for each distinct rule ID,
 `ShortExplanation(lead, rationale, advice, doc)`: the rationale (else the summary) on one line, its lead

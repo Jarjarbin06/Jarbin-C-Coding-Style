@@ -11,11 +11,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from jccs_cpp.constants import DEFAULT_STANDARD, INCLUDE_DIRECTIVES, NOT_SYNTAX_KINDS, STANDARDS, TRIVIA_KINDS
+from jccs_cpp.constants import ALTERNATIVE_TOKENS, DEFAULT_STANDARD, INCLUDE_DIRECTIVES, NOT_SYNTAX_KINDS, STANDARDS, TRIVIA_KINDS
 
 
 __all__ = [
-    "ALTERNATIVE_TOKENS",
     "CppToken",
     "DIGRAPHS",
     "keywords_of",
@@ -37,12 +36,6 @@ KEYWORDS_11: frozenset[str] = frozenset({
 # Keywords added by C++20 (identifiers below it).
 KEYWORDS_20: frozenset[str] = frozenset({
     "char8_t", "concept", "consteval", "constinit", "co_await", "co_return", "co_yield", "requires",
-})
-
-# Alternative tokens ([lex.digraph]): keyword tokens whose `operator` field is the operator they spell.
-ALTERNATIVE_TOKENS: Mapping[str, str] = MappingProxyType({
-    "and": "&&", "and_eq": "&=", "bitand": "&", "bitor": "|", "compl": "~", "not": "!", "not_eq": "!=", "or": "||",
-    "or_eq": "|=", "xor": "^", "xor_eq": "^=",
 })
 
 # Digraphs: punctuator tokens whose `operator` field is the punctuator they spell.

@@ -7,17 +7,16 @@ from collections.abc import Iterator
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive
-from jccs_typescript.constants import LANGUAGES
+from jccs_typescript.constants import COMMENT_KINDS, COMMENT_TOKEN_KINDS, CONDITION_STATEMENTS, CONTROL_BLOCK_PARENTS, DETAIL, DETAIL_MESSAGE, LANGUAGES
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
-from jccs_typescript.primitives.functions import DETAIL, DETAIL_MESSAGE, detail_finding, global_root, typescript_units, unwrap
+from jccs_typescript.primitives.functions import detail_finding, global_root, typescript_units, unwrap
 from jccs_typescript.scopes import Binding, ScopeModel, scopes
 from jccs_typescript.unit import TypeScriptUnit
 
 
 __all__ = [
     "BODY_FIELDS",
-    "CONTROL_BLOCK_PARENTS",
     "ControlFlow",
     "PRIMITIVES",
     "control_bodies",
@@ -53,20 +52,6 @@ BODY_FIELDS: dict[str, tuple[str, ...]] = {
     "if": ("consequent",), "else": ("body",), "for_statement": ("body",), "for_in_statement": ("body",), "for_of_statement": ("body",),
     "while_statement": ("body",), "do_statement": ("body",),
 }
-
-# Kinds of the statements whose blocks are control-statement blocks (Google `#control-flow-statements-and-blocks`).
-CONTROL_BLOCK_PARENTS: frozenset[str] = frozenset({
-    "if", "else", "for_statement", "for_in_statement", "for_of_statement", "while_statement", "do_statement", "try", "catch", "finally",
-})
-
-# Statements whose `condition` an assignment may be written in.
-CONDITION_HOLDERS: frozenset[str] = frozenset({"if", "while_statement", "do_statement", "for_statement"})
-
-# Comment-like nodes placed in the tree.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
-
-# Token kinds of comments.
-COMMENT_TOKENS: frozenset[str] = frozenset({"comment", "jsdoc", "directive"})
 
 # Statements that end a case without falling through.
 JUMP_KINDS: frozenset[str] = frozenset({"break", "continue", "return", "throw"})
@@ -414,7 +399,7 @@ class ControlFlow(Primitive):
             if empty_catch:
                 found.extend(self._empty_catches(path, unit))
             if assignment:
-                for node in unit.nodes(*CONDITION_HOLDERS):
+                for node in unit.nodes(*CONDITION_STATEMENTS):
                     condition: Any = node.fields.get("condition")
                     if isinstance(condition, TsNode) and condition.kind == "assignment":
                         found.append(detail_finding(path, condition, "assignment used as a condition: wrap it in a second pair of parentheses",
@@ -568,7 +553,7 @@ class ControlFlow(Primitive):
             opening: Any = body.fields.get("open")
             closing: Any = body.fields.get("close")
             if isinstance(opening, TsToken) and isinstance(closing, TsToken):
-                if any(token.kind in COMMENT_TOKENS for token in unit.tokens[opening.index + 1:closing.index]):
+                if any(token.kind in COMMENT_TOKEN_KINDS for token in unit.tokens[opening.index + 1:closing.index]):
                     continue
             elif any(child.kind in COMMENT_KINDS for child in body.children):
                 continue

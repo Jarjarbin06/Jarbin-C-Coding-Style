@@ -12,13 +12,14 @@ from collections.abc import Iterator
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
+from jccs_cpp.constants import ALTERNATIVE_TOKENS, ALTERNATIVE_TOKENS_PROOF, SAME_LITERAL_VALUES_PROOF
 from jccs_cpp.fixers.common import ProvenFixer, analysed, diagnostic_position, is_header, line_tokens
 from jccs_cpp.fixers.declarations import clean_range, closing
-from jccs_cpp.lexer import ALTERNATIVE_TOKENS, CppToken
+from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.primitives.layout import longest_digit_run, syntax_after, syntax_before
 from jccs_cpp.unit import CppUnit
-from jccs_cpp.verifier import ALTERNATIVE_TOKENS_PROOF, SAME_LITERAL_VALUES_PROOF, CppVerifier, literal_value, token_changes
+from jccs_cpp.verifier import CppVerifier, literal_value, token_changes
 
 
 __all__ = ["DigitSeparators", "FloatLiteral", "NamedCast", "PunctuationOperator", "ReturnParentheses", "SimplifyCondition", "grouped_literal"]

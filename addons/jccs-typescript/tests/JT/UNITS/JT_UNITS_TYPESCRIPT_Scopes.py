@@ -1,6 +1,7 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from jccs_typescript.globals import BUILTIN_GLOBALS, BUILTIN_OBJECTS, ERROR_CLASSES, is_builtin, is_error_class
+from jccs_typescript.constants import BUILTIN_GLOBALS, BUILTIN_OBJECTS, ERROR_CLASSES
+from jccs_typescript.globals import is_builtin, is_error_class
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.scopes import (
     CALL, READ, READ_WRITE, SCOPES_KEY, TYPE_REFERENCE, WRITE, Binding, ScopeModel, is_type_position, is_value_position, scopes,
@@ -438,7 +439,8 @@ def JT_name_nodes() -> None:
 
 def JT_globals_tables() -> None:
     """
-        The built-in tables of `globals.py`: error classes, built-in objects, known globals.
+        The built-in tables of `constants.py` and the tests of `globals.py`: error classes, built-in objects, known
+        globals.
 
         Returns
         ----------

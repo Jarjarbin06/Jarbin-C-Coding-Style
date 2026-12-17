@@ -3,7 +3,7 @@
 Code:    sources/addons/, sources/subcommands/addons/, sources/errors/addons.py, sources/services.py
 Plans:   devs/plans/18-addon-system.md, devs/plans/19-public-api.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/22-rulesets.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-15
+Checked: 2026-12-17
 
 The addon loader: discovery of the installed and path addons, validation of their manifests, the `AddonSet` that
 extends the registries of a run, the two-phase loading of a project, and `jccs addons`.
@@ -190,12 +190,12 @@ Without addons, `run_addon_example` is `run_example`.
 
 `selftest.py:addon_test_cases(candidate, candidates)` builds the tests of one addon (plan 18 §12.3), in order:
 
-| ID                                                     | Runs                                                                                      |
-|--------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| `addons/<name>/manifest`                               | `inspection.py:check_candidate`, then `jccs_api.testing.check_manifest`                   |
-| `addons/<name>/rules/<set>/<category>/<rule>/<example>` | `run_addon_example`, the addon and its `requires` loaded by `load_addons`                 |
-| `addons/<name>/native/<language>/<tool>/<n>`           | `_native_test`: one `NativeExample` of a native suppression form, numbered from 1 per tool |
-| `addons/<name>/selftest/<case id>`                     | `SelfTestCase.run` of the manifest `selftest` function, through `runner.py:plain_call`    |
+| ID                                                      | Runs                                                                                       |
+|---------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| `addons/<name>/manifest`                                | `inspection.py:check_candidate`, then `jccs_api.testing.check_manifest`                    |
+| `addons/<name>/rules/<set>/<category>/<rule>/<example>` | `run_addon_example`, the addon and its `requires` loaded by `load_addons`                  |
+| `addons/<name>/native/<language>/<tool>/<n>`            | `_native_test`: one `NativeExample` of a native suppression form, numbered from 1 per tool |
+| `addons/<name>/selftest/<case id>`                      | `SelfTestCase.run` of the manifest `selftest` function, through `runner.py:plain_call`     |
 
 - A manifest that cannot be imported gives the failing `manifest` test only.
 - A native example passes when `diagnostics/directives.py:read_native_comment` gives its own form (not an earlier

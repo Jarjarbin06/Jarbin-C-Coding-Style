@@ -21,13 +21,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from jccs_typescript.constants import AFTER_DECORATORS, COMMENT_KINDS, NOT_SYNTAX_KINDS
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.unit import unit_memo
 
 
 __all__ = [
-    "AFTER_DECORATORS",
     "ATTACHED",
     "DETACHED",
     "InlineTag",
@@ -51,9 +51,6 @@ JSDOC_KEY: str = "typescript:jsdoc"
 # Position of a JSDoc directly before its declaration (or before the decorators that start it).
 ATTACHED: str = "attached"
 
-# Position of a JSDoc between the decorators of a declaration and the declaration.
-AFTER_DECORATORS: str = "after_decorators"
-
 # Position of a JSDoc that documents nothing.
 DETACHED: str = "detached"
 
@@ -68,9 +65,6 @@ INLINE_TAG_PATTERN: re.Pattern[str] = re.compile(r"\{@([A-Za-z][\w-]*)([^}]*)\}"
 
 # Block tags whose first word after the type is a name (`@param {T} name text`, `@template T`).
 PARAMETER_TAGS: frozenset[str] = frozenset({"param", "arg", "argument", "property", "prop", "template"})
-
-# Trivia between a JSDoc and the node it documents (comments included: they do not break the attachment).
-SKIPPED_KINDS: frozenset[str] = frozenset({"whitespace", "newline", "comment", "jsdoc", "directive", "hashbang"})
 
 # Node kinds a JSDoc can document: statements, declarations, members, signatures, enum members, object-literal
 # properties, parameters, type parameters, function, class and parenthesised expressions (TypeScript's JSDoc
@@ -95,9 +89,6 @@ DECORATED_KINDS: frozenset[str] = frozenset({
 # Block tags that make a JSDoc a file-level comment (Google `#fileoverview-jsdoc`, `#copyright-information`): it
 # keeps the attachment TypeScript gives it, but `docs_of` leaves it out by default.
 FILE_LEVEL_TAGS: frozenset[str] = frozenset({"fileoverview", "file", "overview", "license", "preserve"})
-
-# Comment-like nodes, ignored when looking for the first part of a declaration after its decorators.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -744,13 +735,13 @@ def _attach(unit: Any, blocks: list[JsdocBlock]) -> None:
                 if node is not None:
                     block.target = node
                     block.position = ATTACHED
-        if token.kind not in SKIPPED_KINDS:
+        if token.kind not in NOT_SYNTAX_KINDS:
             following = token
     for block in blocks:
         index: int = block.token.index - 1
         while index >= 0 and tokens[index].kind == "whitespace":
             index -= 1
-        block.trailing = index >= 0 and tokens[index].kind not in SKIPPED_KINDS and tokens[index].end_line == block.token.line
+        block.trailing = index >= 0 and tokens[index].kind not in NOT_SYNTAX_KINDS and tokens[index].end_line == block.token.line
 
 
 def _build(unit: Any) -> JsdocModel:

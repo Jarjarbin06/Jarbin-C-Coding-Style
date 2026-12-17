@@ -7,8 +7,9 @@ Plans:   03-rule-system.md, 05-configuration-system.md, 06-diagnostic-system.md,
          08-output-and-reporting.md, 09-performance.md, 13-insights.md, 14-watch-and-shell.md, 15-explanations.md,
          16-project-setup.md, 17-terminal-ui.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 26-check-speed.md, 27-typescript-addon.md, 28-fix-coverage.md
-Checked: 2026-12-15
-Status:  implemented (released with JCCS 3.5.0 on 2026-12-15; TODO lines of section 18 left)
+Checked: 2026-12-17
+Status:  partial (released with JCCS 3.5.0 on 2026-12-15; left: the `jccs addons --test` warning of SUP-07 and the
+         TODO lines of section 18)
 Version: 3.5.0 (core), jccs-python 1.3.0, jccs-cpp 1.2.0, jccs-typescript 1.1.0
 Prefix:  SUP-
 
@@ -725,31 +726,31 @@ Updated on 2026-12-11 with this plan, and on 2026-12-15 for the 3.5.0 re-targeti
 
 ## 17. Decisions
 
-| ID       | Topic                      | Decision                                                                                                                                                                                                | Status   |
-|----------|----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| `SUP-01` | Coverage                   | Inline suppression for every language, vanilla and addon, through one engine path                                                                                                                       | accepted |
-| `SUP-02` | Scopes                     | Line, next code line, block, file; never project-wide                                                                                                                                                   | accepted |
-| `SUP-03` | Blocks                     | `ignore-end` repeats the selectors; unpaired blocks are invalid and cover nothing                                                                                                                       | accepted |
-| `SUP-04` | No blanket                 | Selectors are mandatory; no `*`, no globs, no categories                                                                                                                                                | accepted |
-| `SUP-05` | Grammar                    | `jccs: <verb>[<selectors>] -- <reason>`; case-insensitive keyword and verbs; malformed is invalid, never wider                                                                                          | accepted |
-| `SUP-06` | Detection                  | Comment tokens only, directive at the start of the comment body; text fallback with `comment_syntax`                                                                                                    | accepted |
-| `SUP-07` | Languages without comments | No inline suppression; `addons --test` warns                                                                                                                                                            | accepted |
-| `SUP-08` | Native forms               | Accepted; declared by addons with `NativeSuppression`; names resolved through the form's `names` table then the language's codes and aliases; chosen per tool in `[suppressions] native`, default `all` | accepted |
-| `SUP-09` | Bare native forms          | Recognised, never honoured, reported as `jccs/ignored-suppression`                                                                                                                                      | accepted |
-| `SUP-10` | pylint scoping             | Own-line `disable` honoured only in the module header (file scope)                                                                                                                                      | accepted |
-| `SUP-11` | Targets                    | Automatic, heuristic and manual findings (manual: "reviewed and accepted"); never `fatal`, `suppressible = false`, project-scope or `jccs/*`                                                            | accepted |
-| `SUP-12` | Unused                     | `jccs/unused-suppression` per selector of JCCS directives with an active rule; never for native forms                                                                                                   | accepted |
-| `SUP-13` | Counting                   | Suppressed findings never count (outcome, limits, score, review); summary always shows the count                                                                                                        | accepted |
-| `SUP-14` | Visibility                 | `--show-suppressed`; JSON omits them by default; HTML always shows them collapsed                                                                                                                       | accepted |
-| `SUP-15` | SARIF                      | `suppressions` on every result; `inSource`, `accepted`, reason as `justification`                                                                                                                       | accepted |
-| `SUP-16` | Audit                      | `--no-suppressions` honours none, emits no hygiene, is not recorded                                                                                                                                     | accepted |
-| `SUP-17` | Fixes                      | Never on suppressed findings; a safe fix that changes a directive is rejected                                                                                                                           | accepted |
-| `SUP-18` | Fingerprints               | Comments holding a JCCS directive are removed from the line text before hashing                                                                                                                         | accepted |
-| `SUP-19` | Configuration              | `[suppressions]` section (`policy`, `native`, `unused`), project-only; `[rule:<id>] suppressible = false` tightens                                                                                      | accepted |
-| `SUP-20` | Default policy             | `allow` when unset                                                                                                                                                                                      | accepted |
-| `SUP-21` | Epitech preset             | `forbid`, `native = none`, directives reported as ignored                                                                                                                                               | accepted |
-| `SUP-22` | Release                    | JCCS 3.5.0 (re-targeted from 3.1.0), formats bumped once against 3.4.0 (section 12.1); addons released together                                                                                         | accepted |
-| `SUP-23` | Unused-directive fixer     | Unsafe fixer `jccs:remove_unused_suppression` on `jccs/unused-suppression`, shipped in 3.5.0 (section 9.4)                                                  | accepted |
+| ID       | Topic                      | Decision                                                                                                                                                                                                | Status      |
+|----------|----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `SUP-01` | Coverage                   | Inline suppression for every language, vanilla and addon, through one engine path                                                                                                                       | implemented |
+| `SUP-02` | Scopes                     | Line, next code line, block, file; never project-wide                                                                                                                                                   | implemented |
+| `SUP-03` | Blocks                     | `ignore-end` repeats the selectors; unpaired blocks are invalid and cover nothing                                                                                                                       | implemented |
+| `SUP-04` | No blanket                 | Selectors are mandatory; no `*`, no globs, no categories                                                                                                                                                | implemented |
+| `SUP-05` | Grammar                    | `jccs: <verb>[<selectors>] -- <reason>`; case-insensitive keyword and verbs; malformed is invalid, never wider                                                                                          | implemented |
+| `SUP-06` | Detection                  | Comment tokens only, directive at the start of the comment body; text fallback with `comment_syntax`                                                                                                    | implemented |
+| `SUP-07` | Languages without comments | No inline suppression; `addons --test` warns                                                                                                                                                            | partial     |
+| `SUP-08` | Native forms               | Accepted; declared by addons with `NativeSuppression`; names resolved through the form's `names` table then the language's codes and aliases; chosen per tool in `[suppressions] native`, default `all` | implemented |
+| `SUP-09` | Bare native forms          | Recognised, never honoured, reported as `jccs/ignored-suppression`                                                                                                                                      | implemented |
+| `SUP-10` | pylint scoping             | Own-line `disable` honoured only in the module header (file scope)                                                                                                                                      | implemented |
+| `SUP-11` | Targets                    | Automatic, heuristic and manual findings (manual: "reviewed and accepted"); never `fatal`, `suppressible = false`, project-scope or `jccs/*`                                                            | implemented |
+| `SUP-12` | Unused                     | `jccs/unused-suppression` per selector of JCCS directives with an active rule; never for native forms                                                                                                   | implemented |
+| `SUP-13` | Counting                   | Suppressed findings never count (outcome, limits, score, review); summary always shows the count                                                                                                        | implemented |
+| `SUP-14` | Visibility                 | `--show-suppressed`; JSON omits them by default; HTML always shows them collapsed                                                                                                                       | implemented |
+| `SUP-15` | SARIF                      | `suppressions` on every result; `inSource`, `accepted`, reason as `justification`                                                                                                                       | implemented |
+| `SUP-16` | Audit                      | `--no-suppressions` honours none, emits no hygiene, is not recorded                                                                                                                                     | implemented |
+| `SUP-17` | Fixes                      | Never on suppressed findings; a safe fix that changes a directive is rejected                                                                                                                           | implemented |
+| `SUP-18` | Fingerprints               | Comments holding a JCCS directive are removed from the line text before hashing                                                                                                                         | implemented |
+| `SUP-19` | Configuration              | `[suppressions]` section (`policy`, `native`, `unused`), project-only; `[rule:<id>] suppressible = false` tightens                                                                                      | implemented |
+| `SUP-20` | Default policy             | `allow` when unset                                                                                                                                                                                      | implemented |
+| `SUP-21` | Epitech preset             | `forbid`, `native = none`, directives reported as ignored                                                                                                                                               | implemented |
+| `SUP-22` | Release                    | JCCS 3.5.0 (re-targeted from 3.1.0), formats bumped once against 3.4.0 (section 12.1); addons released together                                                                                         | implemented |
+| `SUP-23` | Unused-directive fixer     | Unsafe fixer `jccs:remove_unused_suppression` on `jccs/unused-suppression`, shipped in 3.5.0 (section 9.4)                                                                                              | implemented |
 
 ## 18. Invariants and limits
 
@@ -778,8 +779,9 @@ LIMIT:     the hygiene diagnostics are left out of the regression check of the f
            are verified by `_directives_kept` instead, so a fix that leaves a directive unused is accepted.
 LIMIT:     without the cache, a file that may hold a directive is analysed twice, once by the checks and once for
            its comments (section 7.7 covers cached runs, 3.5.1).
-TODO:      the warning of section 5.2 is not given by `jccs addons --test` (a pattern that does not compile is already
-           refused when the manifest loads); the examples of each form (`NativeExample`, IDEAS 1.9) are its test cases.
+TODO:      `jccs addons --test` does not warn when an enabled addon language has neither tokens nor `comment_syntax`
+           (section 5.2, SUP-07); a native pattern that does not compile is already refused when the manifest loads,
+           and the examples of each form (`NativeExample`, IDEAS 1.9) are its test cases.
 
 ## 19. Open questions
 

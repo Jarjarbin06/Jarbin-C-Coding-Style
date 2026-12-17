@@ -75,7 +75,7 @@ Turn off
 Suppressible: yes
   // jccs: ignore[C-F4] -- <reason>
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.1/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
@@ -172,7 +172,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.6.1/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -272,7 +272,7 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 ```json
 {
   "schema_version": 3,
-  "jccs_version": "3.6.0",
+  "jccs_version": "3.6.1",
   "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {

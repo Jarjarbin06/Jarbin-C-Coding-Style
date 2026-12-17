@@ -4,10 +4,10 @@ Code:    addons/jccs-typescript/
 Plans:   03-rule-system.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 25-inline-suppression.md, 26-check-speed.md, 28-fix-coverage.md
-Checked: 2026-12-15
-Status:  partial (1.0.0 implemented, M0 to M6; M7, the native ESLint forms of 1.1.0, done 2026-12-15; left: the
-         real-world corpus gate TS-28, `scripts/corpus.py` not written)
-Version: jccs-typescript 1.0.0 (after JCCS 3.4.0)
+Checked: 2026-12-17
+Status:  partial (left: the real-world corpus gate TS-28, `scripts/corpus.py` not written; the ESLint parity suite of
+         section 13.1)
+Version: jccs-typescript 1.1.0 (M0 to M6 in 1.0.0 after JCCS 3.4.0; M7, the ESLint forms, in 1.1.0 with JCCS 3.5.0)
 Prefix:  TS-
 
 How the official addon `jccs-typescript` checks TypeScript sources: a hand-written lossless lexer and error-tolerant
@@ -130,7 +130,7 @@ addons/jccs-typescript/
   jccs_typescript/
     __init__.py
     addon.py                   manifest (ADDON); imports only jccs_api (ADD-07: cheap)
-    constants.py               setting names, defaults, token and node kind names
+    constants.py               shared constants: settings, kinds, aliases, built-in global tables, patterns
     frontend.py                TypeScriptFrontend: hooks of plan 20 §4.1
     lexer.py                   lossless scanner, rescanning entry points (slash, template, greater-than, JSX)
     parser.py                  error-tolerant recursive-descent parser, ASI, statements, expressions
@@ -143,7 +143,7 @@ addons/jccs-typescript/
     jsdoc.py                   JSDoc blocks, tags and attachment to declarations
     facts.py                   per-file facts (JSON) and ModuleIndex (link)
     verifier.py                TypeScriptVerifier: whitespace and normalised-tree proofs
-    globals.py                 built-in global names (ECMAScript and DOM) treated as unshadowed globals
+    globals.py                 lookups in the built-in global tables of constants.py (is_builtin, is_error_class)
     primitives/                one module per family (naming, layout, classes, functions, types, ...); PRIMITIVES
     fixers/                    safe and unsafe fixers; FIXERS
     errors.py                  addon errors (section 12.1)
@@ -385,7 +385,7 @@ parameter list) with their kind (`var`, `let`, `const`, `parameter`, `function`,
 `enum`, `namespace`) and their references (read, write, call, type position). It answers what the rules need
 without types: is a name shadowed, is a binding reassigned, is it read, is it used in a value or a type position,
 is `this` or `arguments` used in a function and not in a nested non-arrow function. Names not bound in the file
-are globals: `globals.py` lists the ECMAScript and DOM built-ins that rules treat as known (`Array`, `Object`,
+are globals: `constants.py` lists the ECMAScript and DOM built-ins that rules treat as known (`Array`, `Object`,
 `Error` and its subclasses, `Promise`, `Symbol`, `parseInt`, `window`, `globalThis`). Declaration merging,
 `declare global` and ambient modules of the project are visible through the module index (section 5.8).
 
@@ -1390,7 +1390,7 @@ Each milestone leaves the addon suite and `make tests` green.
 | `TS-12` | Severities             | `major` defects and security hazards, `minor` decidable rules, `info` heuristics, "prefer" statements and review items                                                                                                                                                                                                            | implemented |
 | `TS-13` | Default set            | `google` is the default; `core` is opt-in, because the TypeScript team's wiki says it is not prescriptive for the community (user decision, 2026-12-12)                                                                                                                                                                           | implemented |
 | `TS-14` | Addon keys and presets | `[addon:typescript]` holds `tsconfig`, `entry_points`, `test_files`; presets set the ruleset, `exclude`, `fail_on` only, never `languages` (user decision, 2026-12-12)                                                                                                                                                            | implemented |
-| `TS-15` | Inline suppression     | Designed by plan 25; 1.0.0 declares `comment_syntax` only; 1.1.0 declares the ESLint forms                                                                                                                                                                                                                                        | accepted    |
+| `TS-15` | Inline suppression     | Designed by plan 25; 1.0.0 declares `comment_syntax` only; 1.1.0 declares the ESLint forms                                                                                                                                                                                                                                        | implemented |
 | `TS-16` | JSDoc                  | JSDoc blocks are parsed and attached to declarations by the frontend; comment rules read that model                                                                                                                                                                                                                               | implemented |
 | `TS-17` | Fixers                 | Safe fixers are proven by the whitespace proof or the normalised-tree proof of section 5.9; every other token change is `unsafe`                                                                                                                                                                                                  | implemented |
 | `TS-18` | JCCS prerequisites     | Multi-dot glob claims and specific claims within a language ship in JCCS 3.4.0 (a minor release: kind assignment changes), before the addon (user decision, 2026-12-12)                                                                                                                                                           | implemented |

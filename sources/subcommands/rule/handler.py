@@ -626,7 +626,7 @@ def _selected_action(flags: CommandArguments) -> str:
             raise UsageError("--language only applies to --create.")
         custom_rules.check_language(_one(flags["language"].value))
     if flags["json"].is_called and action not in JSON_ACTIONS:
-        raise UsageError("--json only applies to --list, --show, --search and --validate.")
+        raise UsageError("--json only applies to --list, --show, --search, --validate and --list-rulesets.")
     return action
 
 

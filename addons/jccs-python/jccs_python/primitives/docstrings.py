@@ -17,7 +17,9 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_python.constants import ADDON_NAME, DEFAULT_TEST_FILES, PACKAGE_STEM, TEST_FILES_KEY
+from jccs_python.constants import (ADDON_NAME, CATEGORY_WORDS, CLASS_SCOPES, DEFAULT_TEST_FILES, FILE_SCOPES, FUNCTION_SCOPES, MOOD_DESCRIPTIVE,
+                                   MOOD_IMPERATIVE, NAMED_ITEM_PATTERN, OVERLOAD_DECORATORS, PACKAGE_STEM, PREFIX_PATTERN, PROPERTY_DECORATORS,
+                                   SUMMARY_ENDINGS, TEST_FILES_KEY)
 from jccs_python.frontend import PythonUnit, unit_memo
 from jccs_python.tree import PythonNode
 
@@ -52,15 +54,6 @@ STYLES: tuple[str, ...] = ("pep8", "pep257", "google")
 # class or a function, a module-level function, a function inside a function, a method, `__init__`, a magic method.
 SCOPES: tuple[str, ...] = ("module", "package", "class", "nested_class", "function", "nested_function", "method", "init", "magic")
 
-# Categories of function definitions.
-FUNCTION_SCOPES: frozenset[str] = frozenset({"function", "nested_function", "method", "init", "magic"})
-
-# Categories of class definitions.
-CLASS_SCOPES: frozenset[str] = frozenset({"class", "nested_class"})
-
-# Categories of files.
-FILE_SCOPES: frozenset[str] = frozenset({"module", "package"})
-
 # Key of the documentable items of a unit in its memo (`unit_memo`).
 DEFINITIONS_MEMO: str = "docstrings.definitions"
 
@@ -70,32 +63,17 @@ DEFAULT_SECTION_INDENT: tuple[int, ...] = (2, 4)
 # Values of `direction`, for the `indentation` aspect: under-indented lines, over-indented lines, or both.
 DIRECTIONS: tuple[str, ...] = ("both", "under", "over")
 
-# Words describing a category in messages (`{category}`).
-CATEGORY_WORDS: Mapping[str, str] = MappingProxyType({
-    "module": "module", "package": "package", "class": "class", "nested_class": "nested class", "function": "function",
-    "nested_function": "nested function", "method": "method", "init": "__init__", "magic": "magic method",
-})
-
 # Name of the constructor.
 INIT_NAME: str = "__init__"
 
 # Dunder methods pydocstyle does not count as magic (they take variable arguments and are checked as methods).
 VARIADIC_MAGIC: frozenset[str] = frozenset({"__init__", "__call__", "__new__"})
 
-# Decorators of an `@overload` signature (no body to document).
-OVERLOAD_DECORATORS: frozenset[str] = frozenset({"overload", "typing.overload", "typing_extensions.overload"})
-
 # Decorators of an explicit override (Google 3.8.3.1: no docstring needed).
 OVERRIDE_DECORATORS: frozenset[str] = frozenset({"override", "typing.override", "typing_extensions.override"})
 
-# Decorators of a property (documented like an attribute, Google 3.8.3; not in the imperative mood, pydocstyle D401).
-PROPERTY_DECORATORS: frozenset[str] = frozenset({"property", "functools.cached_property", "cached_property", "abc.abstractproperty"})
-
 # Decorators of a static method (no `self` or `cls` to skip in `Args:`).
 STATIC_DECORATORS: frozenset[str] = frozenset({"staticmethod"})
-
-# String prefix letters before the opening quotes of a docstring.
-PREFIX_PATTERN: re.Pattern[str] = re.compile(r"[rRuUbBfFtT]*")
 
 # Accepted opening of a docstring for pydocstyle D300: triple double quotes and a character that is not a quote.
 TRIPLE_DOUBLE_PATTERN: re.Pattern[str] = re.compile(r'[uU]?[rR]?"""[^"]')
@@ -115,9 +93,6 @@ INNER_DEFINITION_PATTERN: re.Pattern[str] = re.compile(r"\s+(?:(?:class|def|asyn
 # Characters stripped around the first word of a summary.
 WORD_STRIP: str = "\"'`*_([{<>}]).,:;!?"
 
-# Endings of a Google summary line.
-SUMMARY_ENDINGS: tuple[str, ...] = (".", "?", "!")
-
 # Headers of the Google sections (plan 23, section 5.2).
 SECTION_NAMES: tuple[str, ...] = ("Args", "Returns", "Yields", "Raises", "Attributes")
 
@@ -129,9 +104,6 @@ INLINE_SECTIONS: frozenset[str] = frozenset({"Returns", "Yields"})
 
 # A section header: its name, its colon, and the text after it.
 SECTION_PATTERN: re.Pattern[str] = re.compile(r"(Args|Returns|Yields|Raises|Attributes)[ \t]*(:?)[ \t]*(.*)")
-
-# An item of `Args:` or `Attributes:`: `name: text`, `*args: text`, `name (type): text`, `name:` alone.
-NAMED_ITEM_PATTERN: re.Pattern[str] = re.compile(r"(\*{0,2}[^\W\d]\w*)[ \t]*(\([^)]*\)(?:\))*)?[ \t]*:(?:[ \t]+\S.*)?")
 
 # An item of `Raises:`: an exception name, possibly dotted, then a colon.
 RAISES_ITEM_PATTERN: re.Pattern[str] = re.compile(r"([^\W\d][\w.]*)[ \t]*:(?:[ \t]+\S.*)?")
@@ -178,12 +150,6 @@ IMPERATIVE_VERBS: frozenset[str] = frozenset({
 # First words that are never the verb of a summary (`This function ...`), so the mood is not judged on them.
 NON_VERB_WORDS: frozenset[str] = frozenset({"a", "an", "the", "this", "these", "that", "it", "function", "method", "helper", "wrapper",
                                             "constructor"})
-
-# Mood of a summary in the imperative (`Return the path.`).
-MOOD_IMPERATIVE: str = "imperative"
-
-# Mood of a summary in the descriptive third person (`Returns the path.`).
-MOOD_DESCRIPTIVE: str = "descriptive"
 
 # Endings of verbs whose third person takes `es` (`fix` -> `fixes`, `push` -> `pushes`, `do` -> `does`).
 ES_ENDINGS: tuple[str, ...] = ("s", "sh", "ch", "x", "z", "o")

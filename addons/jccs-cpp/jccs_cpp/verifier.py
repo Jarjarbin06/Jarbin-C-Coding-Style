@@ -22,21 +22,14 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from jccs_api.frontend import Health, Verifier
-from jccs_cpp.constants import LAYOUT_KINDS
-from jccs_cpp.lexer import ALTERNATIVE_TOKENS
+from jccs_cpp.constants import ALTERNATIVE_TOKENS, ALTERNATIVE_TOKENS_PROOF, LAYOUT_KINDS, SAME_LITERAL_VALUES_PROOF
 
 
 __all__ = [
-    "ALTERNATIVE_TOKENS_PROOF", "CppVerifier", "SAME_LITERAL_VALUES_PROOF", "STREAM_PROOFS", "code_tokens", "layout_tokens", "literal_value",
+    "CppVerifier", "STREAM_PROOFS", "code_tokens", "layout_tokens", "literal_value",
     "normalised_tokens", "renamed_only", "same_code", "same_tree_except", "string_value", "token_changes",
 ]
 
-
-# Proof of a fix that writes an alternative token (`and`) as the punctuator it spells (`&&`).
-ALTERNATIVE_TOKENS_PROOF: str = "alternative_tokens"
-
-# Proof of a fix that rewrites a number literal without changing its value or its type (`1.` to `1.0`).
-SAME_LITERAL_VALUES_PROOF: str = "same_literal_values"
 
 # Named stream proofs `CppVerifier.same_program` accepts besides the whitespace-only default.
 STREAM_PROOFS: frozenset[str] = frozenset({ALTERNATIVE_TOKENS_PROOF, SAME_LITERAL_VALUES_PROOF})

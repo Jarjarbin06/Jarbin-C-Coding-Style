@@ -3,9 +3,9 @@
 Code:    addons/jccs-python/
 Plans:   18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          25-inline-suppression.md, 28-fix-coverage.md
-Checked: 2026-12-15
-Status:  implemented (1.0.0; step 7, native suppression forms of 1.3.0, done 2026-12-15, released with JCCS 3.5.0)
-Version: jccs-python 1.0.0
+Checked: 2026-12-17
+Status:  implemented
+Version: jccs-python 1.3.0 (steps 1 to 6 in 1.0.0; step 7, the native suppression forms, in 1.3.0 with JCCS 3.5.0)
 Prefix:  PYTHON-
 
 What the official addon `jccs-python` is: the language `python` on the standard `tokenize` and `ast` modules, three
@@ -25,11 +25,11 @@ In scope for `jccs-python` 1.0.0:
 - the primitives and fixers, shared by every ruleset and parameterised per guide (sections 5 and 6);
 - three rulesets, every rule citing its section of its own guide (section 7):
 
-  | Set      | Guide                                                         | Default | Prefix |
-  |----------|---------------------------------------------------------------|---------|--------|
-  | `pep8`   | PEP 8, Style Guide for Python Code                             | yes     | `PYPEP8-`  |
-  | `google` | Google Python Style Guide (`google.github.io/styleguide/pyguide.html`) | no | `PYGOOGLE-` |
-  | `pep257` | PEP 257, Docstring Conventions                                | no      | `PYPEP257-` |
+  | Set      | Guide                                                                  | Default | Prefix      |
+  |----------|------------------------------------------------------------------------|---------|-------------|
+  | `pep8`   | PEP 8, Style Guide for Python Code                                     | yes     | `PYPEP8-`   |
+  | `google` | Google Python Style Guide (`google.github.io/styleguide/pyguide.html`) | no      | `PYGOOGLE-` |
+  | `pep257` | PEP 257, Docstring Conventions                                         | no      | `PYPEP257-` |
 
 - presets, the `[addon:python]` settings, errors, self-test cases, tests, performance targets and documentation
   (sections 8 to 11).
@@ -142,8 +142,8 @@ ADDON: Addon = Addon(
 )
 ```
 
-The `line_length` key of the plan 18 example and the code `PYPEP8-N1` of the plan 21 example are illustrations; this plan
-replaces them (line lengths are rule arguments, PYTHON-11; codes follow PYTHON-09).
+The `line_length` key of the plan 18 example and the code `PYPEP8-N1` of the plan 21 example are illustrations; this
+plan replaces them (line lengths are rule arguments, PYTHON-11; codes follow PYTHON-09).
 
 ## 3. Language and file kinds
 
@@ -176,8 +176,8 @@ replaces them (line lengths are rule arguments, PYTHON-11; codes follow PYTHON-0
 ### 4.2 Tokens
 
 `analyse` reads `source.text` (decoded by JCCS; a non UTF-8 file already gets `jccs/encoding`) and runs
-`tokenize.generate_tokens` on it (PYTHON-04). The standard tokenizer is not lossless, so the frontend rebuilds a lossless
-stream (PYTHON-05):
+`tokenize.generate_tokens` on it (PYTHON-04). The standard tokenizer is not lossless, so the frontend rebuilds a
+lossless stream (PYTHON-05):
 
 | `tokenize` output                                  | Python token kind (`kind`)                              | Trivia | Common kind  |
 |----------------------------------------------------|---------------------------------------------------------|--------|--------------|
@@ -423,8 +423,8 @@ file maps to one guide statement.
   language (plan 21 §5.4): each bare tool code belongs to the one set whose guide states it (PYTHON-09).
 - A tool code is an alias only when the rule checks exactly what the tool checks (PYTHON-09). The parity test
   (section 10.3) enforces it: a difference is either a bug of the rule or removes the alias, and the rule then takes
-  a `P` code. `PYPEP8-E203` keeps its alias only if the parity test shows that pycodestyle exempts slice colons as PEP 8
-  does; otherwise it becomes `PYPEP8-P306`.
+  a `P` code. pycodestyle flags slice colons that PEP 8 allows, so `PYPEP8-E203` became `PYPEP8-P306` without alias
+  (PYTHON-23).
 - No pylint message name is an alias of any rule.
 
 Legend of the tables below: Sev is the severity (`info`, `minor`, `major`); Det is the detection (A automatic,
@@ -490,7 +490,7 @@ whitespace
 |---------------|-------|---------------------------------------|----------------------------------------------------------------------|-------|-----|--------------------------------------------------|-----|
 | `PYPEP8-E201` | E201  | `whitespace/after_open_bracket`       | Whitespace in Expressions and Statements > Pet Peeves                | minor | A   | `spacing` `inside_brackets`                      | S   |
 | `PYPEP8-E202` | E202  | `whitespace/before_close_bracket`     | Pet Peeves                                                           | minor | A   | `spacing` `inside_brackets`                      | S   |
-| `PYPEP8-E203` | E203  | `whitespace/before_punctuation`       | Pet Peeves                                                           | minor | A   | `spacing` `before_punctuation` (slice exception) | S   |
+| `PYPEP8-P306` | -     | `whitespace/before_punctuation`       | Pet Peeves                                                           | minor | A   | `spacing` `before_punctuation` (slice exception) | S   |
 | `PYPEP8-P301` | -     | `whitespace/slice_colon`              | Pet Peeves                                                           | minor | A   | `spacing` `slice_colon`                          | S   |
 | `PYPEP8-E211` | E211  | `whitespace/before_call_paren`        | Pet Peeves                                                           | minor | A   | `spacing` `before_call_paren`                    | S   |
 | `PYPEP8-E221` | E221  | `whitespace/multiple_before_operator` | Pet Peeves                                                           | minor | A   | `spacing` `multiple_around_operator`             | S   |
@@ -783,8 +783,8 @@ D210, D211, D212, D213, D403 and later, every section check) are not shipped.
 | `test_files`        | list | `test_*.py`, `*_test.py`, `tests/**` | `python:docstrings`, `python:constructs` | Google 3.8.2.1 exemptions, assert in tests (`PYGOOGLE-E2`)                                                |
 
 - Line lengths, indent sizes and thresholds are rule arguments (`[argument:max_line_length]`), tuned with
-  `[rule:PYPEP8-E501] max_line_length = 99` like every JCCS rule (PYTHON-11): each guide has its own default (79, 80), and
-  `[addon:python]` holds only what the frontend and several sets share.
+  `[rule:PYPEP8-E501] max_line_length = 99` like every JCCS rule (PYTHON-11): each guide has its own default (79,
+  80), and `[addon:python]` holds only what the frontend and several sets share.
 - A target version newer than the interpreter is refused (`python:E0001`): the standard parser cannot read syntax
   newer than itself.
 
@@ -915,7 +915,7 @@ the target (`JT_RUNS_PYTHON_Performance`), loose enough to avoid timing flakines
 | `PYTHON-11` | Settings             | Limits are rule arguments; `[addon:python]` holds `target_version`, `known_first_party`, `known_third_party`, `test_files`                                                                                                                                                         | implemented |
 | `PYTHON-12` | Presets              | `python:pep8`, `python:google`, `python:pep257`, `python:relaxed`; no `python:strict`; `[jccs] languages = python` (changed 2026-12-11)                                                                                                                                            | implemented |
 | `PYTHON-13` | Manual items         | Vanilla `manual_review`, which accepts every language in JCCS 3.0.0; no addon workaround                                                                                                                                                                                           | implemented |
-| `PYTHON-14` | Suppression          | JCCS core (plan 25, 3.5.0); 1.0.0 (`>=3.0`) has no native form; 1.3.0 (`>=3.5,<4`) declares `# noqa`, `# pylint: disable=`, enabled per project                                                                                                                                    | accepted    |
+| `PYTHON-14` | Suppression          | JCCS core (plan 25, 3.5.0); 1.0.0 (`>=3.0`) has no native form; 1.3.0 (`>=3.5,<4`) declares `# noqa`, `# pylint: disable=`, enabled per project                                                                                                                                    | implemented |
 | `PYTHON-15` | Not shipped          | Tool checks a guide does not state are not shipped (section 7.6); syntax errors stay `jccs/syntax-error`                                                                                                                                                                           | implemented |
 | `PYTHON-16` | Self-test            | Six cases shipped with the distribution (section 9)                                                                                                                                                                                                                                | implemented |
 | `PYTHON-17` | Interpreter          | Frontend `version` carries the interpreter minor; results depend on it                                                                                                                                                                                                             | implemented |
@@ -932,7 +932,7 @@ the target (`JT_RUNS_PYTHON_Performance`), loose enough to avoid timing flakines
 | `PYTHON-28` | Google readings      | `PYGOOGLE-C2` accepts the current Google TODO form; `PYGOOGLE-L12`, `PYGOOGLE-N2`, `PYGOOGLE-N6` follow the readings recorded in their rule files                                                                                                                                  | implemented |
 | `PYTHON-29` | PEP 257 aliases      | `PYPEP257-D401` (imperative mood) has no alias: the heuristic differs from pydocstyle; `D201`, `D202`, `D204` are fixed by `fix_docstring_blank_lines`                                                                                                                             | implemented |
 | `PYTHON-30` | Docs URL             | `docs_url` is `docs/rules/{set}/README.md#{code}` (changed 2026-12-11): the generator adds an `id` anchor named after the code to each row of a set page; `{category}` names the rule folder (`blank_lines`), not the page (`blank-lines.md`), and heading anchors carry the title | implemented |
-| `PYTHON-31` | Code names           | Rule codes are `<LANGUAGE><RULESET>-<rule>` (changed 2026-12-11): the short prefixes of the three sets became `PYPEP8-`, `PYGOOGLE-`, `PYPEP257-`; tool aliases unchanged; plan IDs became `PYTHON-`                                                                                                | implemented |
+| `PYTHON-31` | Code names           | Rule codes are `<LANGUAGE><RULESET>-<rule>` (changed 2026-12-11): the short prefixes of the three sets became `PYPEP8-`, `PYGOOGLE-`, `PYPEP257-`; tool aliases unchanged; plan IDs became `PYTHON-`                                                                               | implemented |
 
 ## 13. Invariants and limits
 
@@ -960,14 +960,13 @@ LIMIT:     `docs_url` reaches the row of the rule in the page of its set, not it
            name or the heading anchor (PYTHON-30).
 LIMIT:     `primitives/code.py` keeps a module-level `lru_cache` of parsed code per text; it lives as long as the
            process (bounded by `CACHE_SIZE`).
-TODO:      native suppression forms in `jccs-python` 1.3.0, with JCCS 3.5.0 (section 4.7, plan 25).
 
 ## 14. Open questions
 
 None. Plan 25 maps tool names to rule codes; the native forms ship in 1.3.0 (section 4.7).
 
-Decided on 2026-12-11: JCCS 3.0.0 core gaps closed before the addons (PYTHON-01, PYTHON-13), `pep257` in 1.0.0 (PYTHON-08),
-exact-match aliases only (PYTHON-09), suppression in plan 25 (JCCS 3.5.0) with the tool forms `# noqa` and
-`# pylint: disable` declared in 1.3.0 and switched on or off by each project's `.JCCS/.jccs.ini` (PYTHON-14), W505
-active (PYTHON-21), line length defaults (PYTHON-22), no notebooks in 1.x (PYTHON-03), `target_version` from `requires-python`
-(PYTHON-20), Google test-file patterns (section 8.2), no `python:strict` preset (PYTHON-12).
+Decided on 2026-12-11: JCCS 3.0.0 core gaps closed before the addons (PYTHON-01, PYTHON-13), `pep257` in 1.0.0
+(PYTHON-08), exact-match aliases only (PYTHON-09), suppression in plan 25 (JCCS 3.5.0) with the tool forms `# noqa`
+and `# pylint: disable` declared in 1.3.0 and switched on or off by each project's `.JCCS/.jccs.ini` (PYTHON-14), W505
+active (PYTHON-21), line length defaults (PYTHON-22), no notebooks in 1.x (PYTHON-03), `target_version` from
+`requires-python` (PYTHON-20), Google test-file patterns (section 8.2), no `python:strict` preset (PYTHON-12).

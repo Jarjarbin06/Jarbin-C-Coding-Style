@@ -3,7 +3,7 @@
 Code:    sources/fixers/, sources/fixers/names.py, sources/rules/sets/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/21-extension-registries.md,
          devs/plans/28-fix-coverage.md
-Checked: 2026-12-13
+Checked: 2026-12-17
 
 Recipe for a new fix primitive: code that turns one diagnostic of a check into edits, used by `jccs check --fix`.
 
@@ -60,16 +60,16 @@ normalisation, as `InsertEpitechHeader` does for Make, or the token fixers of `t
 `token_permutation`, `wrapped_macro_body`, `parenthesized_parameters`, `do_while_body`, `added_directives_only`,
 `consistent_rename`, `alias_tokens` and `same_concatenated_literals`, or `tokens.py:healthy` for the `health` proof;
 a tree proof parses both texts alike with `tokens.py:proof_units`). A proof that is not a normalisation is one function
-in `verify.py`, named in `devs/docs/sources/fixers.md` section 4.1. A fix that fails its proof is never proposed. A fixer of a
-`fix = safe` check may override `fallback` and `fallback_proof` to give an unsafe fix where no safe edit exists; it is
-applied only with `--unsafe-fixes`. Every fix also passes the regression check: no rule of the ruleset may get a new
-finding that no fix of the run clears, so a fix that makes a line or a function too long needs no check of its own
-(`split_statements` and C-F4). A fix on a heuristic check is applied like a fix on a finding (a review item fix, such
-as `reindent_line` on the `level` checks). A fixer that moves a statement uses the statement mover `statements.py:move_lines` (C9),
-with `indent` when the lines change level and `removal_drop` for the blank line that goes with them; one that rewrites
-an expression statement as other statements subclasses `statements.py:StatementRewrite` and returns the pieces of the
-new text, which its proof checks token by token; one that edits a `#define` body reads its parts from
-`MacroDefinition.code` and `parameter_uses` (C10).
+in `verify.py`, named in `devs/docs/sources/fixers.md` section 4.1. A fix that fails its proof is never proposed. A
+fixer of a `fix = safe` check may override `fallback` and `fallback_proof` to give an unsafe fix where no safe edit
+exists; it is applied only with `--unsafe-fixes`. Every fix also passes the regression check: no rule of the ruleset may
+get a new finding that no fix of the run clears, so a fix that makes a line or a function too long needs no check of its
+own (`split_statements` and C-F4). A fix on a heuristic check is applied like a fix on a finding (a review item fix,
+such as `reindent_line` on the `level` checks). A fixer that moves a statement uses the statement mover
+`statements.py:move_lines` (C9), with `indent` when the lines change level and `removal_drop` for the blank line that
+goes with them; one that rewrites an expression statement as other statements subclasses
+`statements.py:StatementRewrite` and returns the pieces of the new text, which its proof checks token by token; one that
+edits a `#define` body reads its parts from `MacroDefinition.code` and `parameter_uses` (C10).
 
 A new error class goes in the `sources/errors/` file of its kind (`devs/docs/sources/errors.md` §2). A module-level
 constant used by more than one file goes in `sources/constants.py`, in the section of its domain; a constant used by
@@ -90,9 +90,9 @@ one file stays in that file.
 
 - `tests/JT/FIXERS/JT_FIXERS_JCCS_Fixers.py` (`JT_FIXERS_JCCS_Tokens.py` for a fixer of `tokens.py`,
   `JT_FIXERS_JCCS_Rename.py` for a rename, `JT_FIXERS_JCCS_Comments.py` for a comment fixer; `fixed_files` of the
-  Tokens module fixes a project of several files, for a refusal that depends on another file): before/after text for the new fixer, the cases it must leave
-  alone, idempotence (a second pass changes nothing), and its proof when it declares one.
-  `JT_fixers_registry` fails until `VANILLA_FIXER_NAMES`, `FIXERS` and the rules agree.
+  Tokens module fixes a project of several files, for a refusal that depends on another file): before/after text for the
+  new fixer, the cases it must leave alone, idempotence (a second pass changes nothing), and its proof when it declares
+  one. `JT_fixers_registry` fails until `VANILLA_FIXER_NAMES`, `FIXERS` and the rules agree.
 - `tests/JT/FIXERS/JT_FIXERS_JCCS_Registry.py`: `JT_fixer_names_registry` fails until the registry holds the new
   name, and `JT_fixer_languages_declared` until `VANILLA_FIXER_LANGUAGES` holds its languages.
 - `tests/JT/ENGINE/JT_ENGINE_JCCS_Examples.py`: the rule examples reach a fixpoint with no rejected fix and fixing

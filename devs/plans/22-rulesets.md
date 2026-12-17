@@ -1,11 +1,12 @@
 # 22: Rulesets
 
-Code:    sources/rules/sets/, sources/rules/catalog.py, sources/rules/selectors.py, sources/configs/project.py,
+Code:    sources/rules/sets/, sources/rules/catalog.py, sources/rules/rulesets.py, sources/configs/project.py,
          sources/configs/presets/, sources/cli/
 Plans:   03-rule-system.md, 05-configuration-system.md, 13-insights.md, 16-project-setup.md, 18-addon-system.md,
          20-language-frontends.md, 21-extension-registries.md, ui/06-rules-and-explain.md
-Checked: 2026-12-10
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial (shipped in 3.0.0; left: a preset named after the `sample` set of the sample addon, SET-10, and the
+         TODO lines of section 13)
 Version: 3.0.0
 Prefix:  SET-
 
@@ -82,14 +83,14 @@ folder `sources/rules/categories/` of 2.2.0 becomes `sources/rules/sets/epitech/
 
 ### 3.3 Languages without a choice
 
-A language with one ruleset needs no selection; Make has the implicit set `jccs:make` (the G1 and F3 rules of the
+A language with one ruleset needs no selection; Make has the implicit set `jccs:make` (the G1, G6 and F3 rules of the
 Epitech style that apply to Makefiles move there, with their codes). A language with no ruleset at all checks only
 custom rules and selected single rules.
 
 `jccs:make` declares `follows = c=epitech` in its `ruleset.ini` (SET-16): it is selected only while C uses
 `epitech`. With `c=linux` or `c=gnu`, Makefiles get no rule, since neither guide speaks about them; `--ruleset
-make=make` or `[rulesets] make = make` selects it anyway. Its codes stay `C-G1` and `C-F3`: codes are unique per
-language, so a code may select one rule of C and one of Make.
+make=make` or `[rulesets] make = make` selects it anyway. Its codes stay `C-G1`, `C-G6` and `C-F3`: codes are unique
+per language, so a code may select one rule of C and one of Make.
 
 ## 4. Rule identity
 
@@ -119,11 +120,11 @@ language, so a code may select one rule of C and one of Make.
 
 ### 4.3 Bare names that stay
 
-| Name                       | Meaning in 3.0.0                                                                |
-|----------------------------|---------------------------------------------------------------------------------|
-| `epitech`, `linux`, `gnu`  | Ruleset names (`--ruleset linux`) and preset names (`--preset linux`)           |
-| `*`                        | Every rule of the selected sets of the checked languages, and custom rules      |
-| category names             | Refused alone (`functions/*` is ambiguous): `jccs:epitech/functions/*` or `C-F*` |
+| Name                      | Meaning in 3.0.0                                                                 |
+|---------------------------|----------------------------------------------------------------------------------|
+| `epitech`, `linux`, `gnu` | Ruleset names (`--ruleset linux`) and preset names (`--preset linux`)            |
+| `*`                       | Every rule of the selected sets of the checked languages, and custom rules       |
+| category names            | Refused alone (`functions/*` is ambiguous): `jccs:epitech/functions/*` or `C-F*` |
 
 ## 5. Selection
 
@@ -178,15 +179,16 @@ MAY restrict itself with `[rule] rulesets = linux, gnu` (schema 4): it then runs
 
 A ruleset says what is checked; a preset is a ready configuration (SET-10):
 
-| Preset    | Sets                    | Content                                                                  |
-|-----------|-------------------------|--------------------------------------------------------------------------|
-| `epitech` | `[rulesets] c = epitech` | The 2.2.0 `epitech` preset: rule settings, `[limits]` of the TA         |
-| `strict`  | `c = epitech`            | As 2.2.0                                                                 |
-| `relaxed` | `c = epitech`            | As 2.2.0                                                                 |
-| `linux`   | `c = linux`              | The kernel style as published, no `[limits]`, `fail_on = minor`          |
-| `gnu`     | `c = gnu`                | The GNU style as published, no `[limits]`, `fail_on = minor`             |
+| Preset    | Sets                     | Content                                                         |
+|-----------|--------------------------|-----------------------------------------------------------------|
+| `epitech` | `[rulesets] c = epitech` | The 2.2.0 `epitech` preset: rule settings, `[limits]` of the TA |
+| `linux`   | `c = linux`              | The kernel style as published, no `[limits]`, `fail_on = minor` |
+| `gnu`     | `c = gnu`                | The GNU style as published, no `[limits]`, `fail_on = minor`    |
 
-- Every ruleset ships a default preset of the same name; an addon set too (`python:pep8`, plan 21).
+- The 2.2.0 presets `strict` and `relaxed` were removed in 3.0.0 (`CHANGELOG.md`): a project writes its own in
+  `~/.JCCS-global/presets/`.
+- Every ruleset ships a default preset of the same name; an addon set too (`python:pep8`, plan 21). The implicit set
+  `jccs:make` has none: it follows the C set (section 3.3).
 - `[limits]` stay a preset matter: the TA verdict belongs to the `epitech` preset, not to the `epitech` set.
 - `jccs init` asks for a preset, as in 2.2.0; the wizard groups presets by language and set.
 
@@ -205,28 +207,28 @@ A ruleset says what is checked; a preset is a ready configuration (SET-10):
 
 ### 7.1 Reports
 
-| Format | Change                                                                                       |
-|--------|----------------------------------------------------------------------------------------------|
-| text   | Header line `Rulesets: c=linux` when a language uses a non-default set                       |
-| JSON   | `run.rulesets: {language: qualified set}`; `diagnostics[].rule` is the qualified ID; `schema_version` 2 |
-| SARIF  | `rules[].id` qualified; `properties.ruleset`                                                 |
-| JUnit  | Test case names use the code (unchanged); `properties` gain `ruleset.<language>`             |
-| HTML   | Set shown in the header; filter by set                                                       |
+| Format | Change                                                                                                                           |
+|--------|----------------------------------------------------------------------------------------------------------------------------------|
+| text   | Header line `Rulesets: c=linux` when a language uses a non-default set                                                           |
+| JSON   | `run.rulesets: {language: qualified set}`; `diagnostics[].rule` is the qualified ID; `schema_version` 2 (3 since 3.5.0, plan 25) |
+| SARIF  | `rules[].id` qualified; `properties.ruleset`                                                                                     |
+| JUnit  | Test case names use the code (unchanged); `properties` gain `ruleset.<language>`                                                 |
+| HTML   | Set shown in the header; filter by set                                                                                           |
 
 ## 8. Breaking changes and migration
 
 3.0.0 refuses what 2.x wrote with bare IDs; it never rewrites a file (SET-11):
 
-| What                                   | 3.0.0 behaviour                                                                                          |
-|----------------------------------------|----------------------------------------------------------------------------------------------------------|
-| `.jccs.ini` schema 1 or 2              | Exit 3: `.JCCS/.jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 needs schema 3. See the migration guide: <docs link>` |
-| Bare ID in a 3.0.0 file or a flag      | Exit 3 or 2 with the qualified suggestion (section 4.1)                                                  |
-| `[rule:<category>/<name>]` section     | Exit 3, suggestion `[rule:jccs:epitech/<category>/<name>]`                                               |
-| Custom rule files (schemas 2 to 4)     | Still read; their ID becomes `project:<category>/<name>`                                                  |
-| Rule codes in selectors                | Unchanged                                                                                                |
-| Global presets (`~/.JCCS-global/presets/`) | Same rule as `.jccs.ini`: schema 1-2 refused with the migration message                              |
-| History and snapshots                  | Reset (section 9)                                                                                        |
-| JSON report `schema_version`           | 2 (qualified rule IDs, `run.rulesets`)                                                                   |
+| What                                       | 3.0.0 behaviour                                                                                                                     |
+|--------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
+| `.jccs.ini` schema 1 or 2                  | Exit 3: `.JCCS/.jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 needs schema 3. See the migration guide: <docs link>` |
+| Bare ID in a 3.0.0 file or a flag          | Exit 3 or 2 with the qualified suggestion (section 4.1)                                                                             |
+| `[rule:<category>/<name>]` section         | Exit 3, suggestion `[rule:jccs:epitech/<category>/<name>]`                                                                          |
+| Custom rule files (schemas 2 to 4)         | Still read; their ID becomes `project:<category>/<name>`                                                                            |
+| Rule codes in selectors                    | Unchanged                                                                                                                           |
+| Global presets (`~/.JCCS-global/presets/`) | `[preset] schema = 1` (2.x) refused with the migration message; 3.0.0 reads preset schema 2 (3 since 3.5.0)                         |
+| History and snapshots                      | Reset (section 9)                                                                                                                   |
+| JSON report `schema_version`               | 2 (qualified rule IDs, `run.rulesets`); 3 since 3.5.0 (plan 25)                                                                     |
 
 The migration guide (`docs/guides/migrating-to-3.md`) gives, for each 2.x item, its 3.0.0 form, and a table of every
 Epitech rule with its old and new ID.
@@ -282,34 +284,34 @@ State on 2026-12-10: the three sets are complete.
 
 ## 11. Tests
 
-| Test                          | Checks                                                                                         |
-|-------------------------------|------------------------------------------------------------------------------------------------|
-| `JT_RULES_JCCS_Rulesets`      | Set files, prefixes enforced, codes unique per language, default set, one set per language     |
-| `JT_RULES_JCCS_Selection`     | `--ruleset` forms and errors, `[rulesets]`, single rules of other sets, custom rules always on |
-| `JT_RULES_JCCS_Linux`, `_Gnu` | Every rule's examples; a sample project per guide gives the expected findings                  |
-| `JT_APPLICATION_JCCS_Migration` | Schema 1-2 configuration refused with the message; bare IDs refused with suggestions          |
-| Existing Epitech tests        | Unchanged expectations, with qualified IDs where tests name rules by ID                        |
+| Test                            | Checks                                                                                         |
+|---------------------------------|------------------------------------------------------------------------------------------------|
+| `JT_RULES_JCCS_Rulesets`        | Set files, prefixes enforced, codes unique per language, default set, one set per language     |
+| `JT_RULES_JCCS_Selection`       | `--ruleset` forms and errors, `[rulesets]`, single rules of other sets, custom rules always on |
+| `JT_RULES_JCCS_Linux`, `_Gnu`   | Every rule's examples; a sample project per guide gives the expected findings                  |
+| `JT_APPLICATION_JCCS_Migration` | Schema 1-2 configuration refused with the message; bare IDs refused with suggestions           |
+| Existing Epitech tests          | Unchanged expectations, with qualified IDs where tests name rules by ID                        |
 
 ## 12. Decisions
 
-| ID       | Topic                 | Decision                                                                                              | Status   |
-|----------|-----------------------|-------------------------------------------------------------------------------------------------------|----------|
-| `SET-01` | Rulesets              | A language has rulesets (conventions); addons bring languages and may bring rulesets                  | accepted |
-| `SET-02` | Vanilla C sets        | `epitech` (default), `linux`, `gnu`                                                                   | accepted |
-| `SET-03` | Selection             | Exactly one set per checked language per run                                                         | accepted |
-| `SET-04` | Rule IDs              | `<package>:<set>/<category>/<name>`; the bare 2.x form is removed; JCCS becomes 3.0.0                | accepted |
-| `SET-05` | Layout                | `sources/rules/sets/<set>/` with `ruleset.ini`; addons ship `rulesets/<set>/`                         | accepted |
-| `SET-06` | Custom rules          | `project:<category>/<name>`, always active, optional `rulesets =` restriction                         | accepted |
-| `SET-07` | Code prefixes         | Each set declares its prefix; every code of the set uses it; codes unique per language                | accepted |
-| `SET-08` | Code selectors        | Codes stay selectors and do not change                                                                | accepted |
-| `SET-09` | Single rules          | `[rules] enable` / `--only` may add single rules of unselected sets                                   | accepted |
-| `SET-10` | Presets               | A preset selects sets and settings; each set ships a default preset of its name                       | accepted |
-| `SET-11` | Migration             | 2.x configurations and bare IDs are refused with a message and the migration guide; no automatic rewrite | accepted |
-| `SET-12` | History               | 3.0.0 starts a new history; 2.x rows are kept on disk, not read                                       | accepted |
-| `SET-13` | Selection sources     | `--ruleset`, then `[rulesets]`, then the language default                                             | accepted |
-| `SET-14` | Duplicated rules      | `rule --duplicate` of a rule of any set gives a `project:` rule with a `PRJ-` code; the original code becomes its alias | accepted |
-| `SET-15` | Set coverage          | `linux` and `gnu` cover every Epitech category, syntax and naming topic their guide speaks about; silent categories are listed | accepted |
-| `SET-16` | Make set              | `jccs:make` follows `c=epitech` (`follows` key of `ruleset.ini`): no Makefile rule with `linux` or `gnu` unless selected | accepted |
+| ID       | Topic             | Decision                                                                                                                       | Status      |
+|----------|-------------------|--------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `SET-01` | Rulesets          | A language has rulesets (conventions); addons bring languages and may bring rulesets                                           | implemented |
+| `SET-02` | Vanilla C sets    | `epitech` (default), `linux`, `gnu`                                                                                            | implemented |
+| `SET-03` | Selection         | Exactly one set per checked language per run                                                                                   | implemented |
+| `SET-04` | Rule IDs          | `<package>:<set>/<category>/<name>`; the bare 2.x form is removed; JCCS becomes 3.0.0                                          | implemented |
+| `SET-05` | Layout            | `sources/rules/sets/<set>/` with `ruleset.ini`; addons ship `rulesets/<set>/`                                                  | implemented |
+| `SET-06` | Custom rules      | `project:<category>/<name>`, always active, optional `rulesets =` restriction                                                  | implemented |
+| `SET-07` | Code prefixes     | Each set declares its prefix; every code of the set uses it; codes unique per language                                         | implemented |
+| `SET-08` | Code selectors    | Codes stay selectors and do not change                                                                                         | implemented |
+| `SET-09` | Single rules      | `[rules] enable` / `--only` may add single rules of unselected sets                                                            | implemented |
+| `SET-10` | Presets           | A preset selects sets and settings; each set ships a default preset of its name                                                | partial     |
+| `SET-11` | Migration         | 2.x configurations and bare IDs are refused with a message and the migration guide; no automatic rewrite                       | implemented |
+| `SET-12` | History           | 3.0.0 starts a new history; 2.x rows are kept on disk, not read                                                                | implemented |
+| `SET-13` | Selection sources | `--ruleset`, then `[rulesets]`, then the language default                                                                      | implemented |
+| `SET-14` | Duplicated rules  | `rule --duplicate` of a rule of any set gives a `project:` rule with a `PRJ-` code; the original code becomes its alias        | implemented |
+| `SET-15` | Set coverage      | `linux` and `gnu` cover every Epitech category, syntax and naming topic their guide speaks about; silent categories are listed | implemented |
+| `SET-16` | Make set          | `jccs:make` follows `c=epitech` (`follows` key of `ruleset.ini`): no Makefile rule with `linux` or `gnu` unless selected       | implemented |
 
 ## 13. Invariants and limits
 
@@ -320,6 +322,7 @@ INVARIANT: one run uses one set per language; single rules of other sets run onl
 LIMIT:     JCCS does not detect contradictory rules added from several sets.
 LIMIT:     2.x history is not compared with 3.0.0 runs.
 TODO:      per-set `[limits]` if a guide publishes thresholds (none of the three does).
+TODO:      a preset named after the `sample` set of `addons/jccs-sample/` (SET-10): it ships `relaxed` and `strict`.
 
 ## 14. Open questions
 

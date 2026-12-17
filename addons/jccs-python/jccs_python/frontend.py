@@ -24,7 +24,8 @@ from typing import Any, TypeVar
 from jccs_api.analysis import SourceFile
 from jccs_api.frontend import LanguageFrontend, LanguageIndex, Verifier, Vocabulary
 from jccs_api.primitives import Layer
-from jccs_python.constants import ERROR_KIND, FLAG_DOCSTRING, LANGUAGE, PACKAGE_STEM, PYPROJECT_FILE, TOKEN_KINDS, TRIVIA_KINDS
+from jccs_python.constants import (ERROR_KIND, FIRST_PARTY_HINT, FLAG_DOCSTRING, LANGUAGE, PACKAGE_STEM, PYPROJECT_FILE, SYMBOL_INDEX_KEY, TARGET_HINT,
+                                   THIRD_PARTY_HINT, TOKEN_KINDS, TRIVIA_KINDS)
 from jccs_python.parsing import quiet_parse
 from jccs_python.settings import read_settings, resolve_target_version, running_version
 from jccs_python.tokens import PythonToken, build_tokens, fallback_lex, lex, line_starts, row_starts
@@ -33,7 +34,6 @@ from jccs_python.verifier import PythonVerifier
 
 
 __all__ = [
-    "SYMBOL_INDEX_KEY",
     "ImportFacts",
     "ModuleIndex",
     "PythonFrontend",
@@ -69,15 +69,6 @@ ALIASES: Mapping[str, frozenset[str]] = MappingProxyType({
     "newline": frozenset({"nl"}),
 })
 
-# Hint key: the target version of the parser, (3, N).
-TARGET_HINT: str = "target_version"
-
-# Hint key: top-level names of the first-party modules (module index and `known_first_party`).
-FIRST_PARTY_HINT: str = "first_party"
-
-# Hint key: top-level names forced into the third-party group (`known_third_party`).
-THIRD_PARTY_HINT: str = "third_party"
-
 # Suffixes of importable Python files.
 MODULE_SUFFIXES: frozenset[str] = frozenset({".py", ".pyw", ".pyi"})
 
@@ -98,9 +89,6 @@ NAME_GAP_PATTERN: re.Pattern[str] = re.compile(r"[\s\\]+")
 
 # Module indexes kept in memory (one per distinct list of indexed paths; a run has one).
 INDEX_CACHE_SIZE: int = 4
-
-# Key of the project symbol index in the `LanguageIndex` data of the language (`PythonFrontend.link`, plan 28 PY4).
-SYMBOL_INDEX_KEY: str = "symbols"
 
 
 class UnitMemo(dict[str, Any]):

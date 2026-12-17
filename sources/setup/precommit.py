@@ -1,21 +1,15 @@
 import re
 from dataclasses import dataclass
 
-from sources.constants import PROGRAM_URL
+from sources.constants import ENTRY_PATTERN, PROGRAM_URL, REV_PATTERN
 from sources.enums import InitAction
 
-
-# Line of a pre-commit configuration that already holds the JCCS hook.
-ENTRY_PATTERN: re.Pattern[str] = re.compile(r"^\s*(-\s*)?id:\s*jccs-check\s*(#.*)?$")
 
 # Top-level `repos:` key in block style (nothing after the colon but blanks or a comment).
 REPOS_PATTERN: re.Pattern[str] = re.compile(r"^repos:\s*(#.*)?$")
 
 # Top-level `repos:` key in flow style (`repos: [...]`).
 FLOW_PATTERN: re.Pattern[str] = re.compile(r"^repos:\s*[\[{]")
-
-# `rev:` line of a repository entry.
-REV_PATTERN: re.Pattern[str] = re.compile(r"^\s*(-\s*)?rev:\s*['\"]?([^'\"#\s]+)")
 
 # First item of a sequence, with its indentation.
 ITEM_PATTERN: re.Pattern[str] = re.compile(r"^(\s*)- ")

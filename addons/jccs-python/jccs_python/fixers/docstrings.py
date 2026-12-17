@@ -22,15 +22,16 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_python.constants import LANGUAGE
+from jccs_python.constants import (CATEGORY_WORDS, CLASS_SCOPES, CODE_DUMP_PROOF, FILE_SCOPES, FUNCTION_SCOPES, INLINE_TRIVIA_KINDS, LANGUAGE,
+                                   MOOD_DESCRIPTIVE, MOOD_IMPERATIVE, NAMED_ITEM_PATTERN, OVERLOAD_DECORATORS, PREFIX_PATTERN, PROPERTY_DECORATORS,
+                                   SUMMARY_ENDINGS)
 from jccs_python.fixers.code import node_span, split_statements
-from jccs_python.fixers.proofs import CODE_DUMP_PROOF, code_dump, parse, same_code
+from jccs_python.fixers.proofs import code_dump, parse, same_code
 from jccs_python.parsing import quiet_parse
 from jccs_python.frontend import PythonFrontend, PythonUnit
-from jccs_python.primitives.docstrings import (CATEGORY_WORDS, CLASS_SCOPES, FILE_SCOPES, FUNCTION_SCOPES, MOOD_DESCRIPTIVE, MOOD_IMPERATIVE,
-                                               NAMED_ITEM_PATTERN, OVERLOAD_DECORATORS, PREFIX_PATTERN, PROPERTY_DECORATORS, Definition, Docstrings, Section, _blank, _indent,
-                                               _is_generator, _item_indent, _public_attributes, _raised_names, _returns_value, _value_lines,
-                                               _verb_base, definitions, documented_parameters, mood_of, parse_sections, third_person)
+from jccs_python.primitives.docstrings import (Definition, Docstrings, Section, _blank, _indent, _is_generator, _item_indent, _public_attributes,
+                                               _raised_names, _returns_value, _value_lines, _verb_base, definitions, documented_parameters, mood_of,
+                                               parse_sections, third_person)
 from jccs_python.primitives.layout import FileLayout, with_defaults
 from jccs_python.tokens import PythonToken
 from jccs_python.tree import PythonNode
@@ -87,9 +88,6 @@ TRIPLE_QUOTES: tuple[str, ...] = ('"""', "'''")
 
 # Token kinds that are not code, skipped when looking for the body of a definition.
 NON_CODE_KINDS: frozenset[str] = frozenset({"whitespace", "nl", "comment", "continuation", "newline", "indent", "dedent"})
-
-# Token kinds allowed between the colon of a definition header and the end of its line.
-HEADER_TAIL_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "continuation"})
 
 # First tokens of a top-level definition, separated from a module docstring inserted above it by blank lines.
 DEFINITION_STARTS: frozenset[str] = frozenset({"def", "class", "async", "@"})
@@ -417,7 +415,7 @@ def _header_end(unit: PythonUnit, definition: Definition) -> PythonToken | None:
     for token in tokens[index + 1:]:
         if token.kind == "newline":
             return token
-        if token.kind not in HEADER_TAIL_KINDS:
+        if token.kind not in INLINE_TRIVIA_KINDS:
             return None
     return None
 
@@ -1045,9 +1043,6 @@ PERIOD_SKIP_ENDINGS: tuple[str, ...] = (":", ",", ";", "?", "!", ".", "\\")
 # Start of a doctest line, never ended with a period.
 DOCTEST_PROMPT: str = ">>>"
 
-# Endings of a summary line after which a blank line is inserted (a summary that ends elsewhere wraps).
-SUMMARY_END_CHARACTERS: tuple[str, ...] = (".", "?", "!")
-
 # First word of a summary, letters only, not followed by a letter, digit, underscore, quote or hyphen.
 FIRST_WORD_PATTERN: re.Pattern[str] = re.compile(r"([A-Za-z]+)(?![\w'-])")
 
@@ -1573,7 +1568,7 @@ class DocstringSummaryBlank(DocstringEdit):
                     The new lines.
             """
             index: int | None = _first_text(lines)
-            if index is None or not lines[index].rstrip().endswith(SUMMARY_END_CHARACTERS):
+            if index is None or not lines[index].rstrip().endswith(SUMMARY_ENDINGS):
                 return None
             following: int = index + 1
             while following < len(lines) and _blank(lines[following]):

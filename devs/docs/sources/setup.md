@@ -5,7 +5,7 @@ Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-16
+Checked: 2026-12-17
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
 the domain side of `jccs doctor`; the planning and file operations of `jccs init`: steps, backups, atomic writes,
@@ -269,7 +269,7 @@ Details of the checks:
 | `doctor._ignore_state`  | Appends the missing lines of `PROJECT_GITIGNORE` to `.JCCS/.gitignore` (writes it if empty) |
 | `make_private`          | `os.chmod(directory, DIRECTORY_PRIVATE_MODE)`                                               |
 | `make_writable`         | `chmod u+w` on a file the user owns (`global.history`, its `-wal` and `-shm` files)         |
-| `compact_database`      | `sources/cache/store.py`: prunes `CACHE_ROW_SIZES`, then `VACUUM` (`project.cache`)        |
+| `compact_database`      | `sources/cache/store.py`: prunes `CACHE_ROW_SIZES`, then `VACUUM` (`project.cache`)         |
 | `back_up`               | Copies a file to `<name>.bak-<UTC stamp>` before an edit; returns the copy                  |
 | `rewrite_hook`          | `back_up`, then writes the JCCS git hook of today, mode `0755`                              |
 | `set_config_schema`     | `back_up`, then sets or inserts `[jccs] version = <n>` in `jccs.ini` (confirm)              |
@@ -358,11 +358,12 @@ and before `Invalid`; `render_presets` widens the source column (`SOURCE_WIDTH`)
 `build_actions(choices, state, context)` renders the configuration of an `InitChoices`, validates it with
 `validated_config` (`load_config_text`, the custom rules, `build_plan`; a `PresetError` for an unknown rule, selector
 or argument; a configuration with `[addons] enable` is bound to `addons.project.project_addons`, which loads the
-addons fully, and the catalogue includes their rules), then calls `plan_init`, which returns the steps in order: `config_actions` (`.JCCS/`, the configuration
-with a backup when it is replaced, `rules/`, `.JCCS/.gitignore`), `gitignore_action`, `git_hook_actions` or
-`pre_commit_actions`, `completion_actions` (the shell of `$SHELL`, or another shell given by the UI) and
-`prompt_actions` (instructions only). Every refusal is raised there, before anything is written. `apply_init` runs
-the steps with `apply_actions`; an `OSError` becomes the exit `4` of the command (plan 16 I16).
+addons fully, and the catalogue includes their rules), then calls `plan_init`, which returns the steps in order:
+`config_actions` (`.JCCS/`, the configuration with a backup when it is replaced, `rules/`, `.JCCS/.gitignore`),
+`gitignore_action`, `git_hook_actions` or `pre_commit_actions`, `completion_actions` (the shell of `$SHELL`, or another
+shell given by the UI) and `prompt_actions` (instructions only). Every refusal is raised there, before anything is
+written. `apply_init` runs the steps with `apply_actions`; an `OSError` becomes the exit `4` of the command
+(plan 16 I16).
 
 UI side (ui/08 §5, UIJ-07): the Project tab of `jccs ui` asks the questions itself and plans them as `jccs init` with
 every flag explicit and `-y` would. To apply, `sources/ui/backend/project.py:ProjectBackend.apply_init` plans again,

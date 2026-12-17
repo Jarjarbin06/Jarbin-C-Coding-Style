@@ -14,11 +14,15 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_typescript.constants import ADDON_NAME, LANGUAGE, LANGUAGES
+from jccs_typescript.constants import (
+    ADDON_NAME, AFTER_DECORATORS, BOX_CHARACTERS, BOX_MIN_LENGTH, CALL_COMMENT_PATTERN, CALL_KINDS, CLOSING_BRACKETS, CODE_SPAN_PATTERN, FREE_LAYOUT_TAGS,
+    FUNCTION_LIKE_KINDS, IMPERATIVE_VERBS, INNER_TAG_PATTERN, KNOWN_BLOCK_TAGS, LANGUAGE, LANGUAGES, LAYOUT_KINDS, LICENSE_PATTERN, NOT_SYNTAX_KINDS,
+    PARAMETER_TAG_NAMES, PRAGMA_PATTERN, TRISTATE,
+)
 from jccs_typescript.facts import glob_pattern
-from jccs_typescript.jsdoc import AFTER_DECORATORS, JsdocBlock, JsdocLine, JsdocModel, JsdocTag, jsdoc_model
+from jccs_typescript.jsdoc import JsdocBlock, JsdocLine, JsdocModel, JsdocTag, jsdoc_model
 from jccs_typescript.lexer import TsToken
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS, TsNode
+from jccs_typescript.nodes import TsNode
 from jccs_typescript.settings import test_files_of
 from jccs_typescript.unit import TypeScriptUnit
 
@@ -44,21 +48,6 @@ __all__ = [
 ]
 
 
-# Token kinds that are only layout.
-LAYOUT_KINDS: frozenset[str] = frozenset({"whitespace", "newline"})
-
-# Token kinds skipped when looking for the code next to a comment.
-NOT_CODE_KINDS: frozenset[str] = frozenset({"whitespace", "newline", "comment", "jsdoc", "directive", "hashbang"})
-
-# Characters a comment box or a separator line is drawn with (Google `#multi-line-comments`).
-BOX_CHARACTERS: frozenset[str] = frozenset("*-=#_~+/\\|")
-
-# Fewest drawing characters on one comment line for it to be a box line (`---` stays a Markdown rule).
-BOX_MIN_LENGTH: int = 4
-
-# Tokens that close a bracket: the code they start is not the code a comment before them documents.
-CLOSING_TEXTS: frozenset[str] = frozenset({"}", ")", "]"})
-
 # Keywords whose line a comment of the previous branch may precede at another indentation.
 BRANCH_KEYWORDS: frozenset[str] = frozenset({"case", "default"})
 
@@ -67,9 +56,6 @@ COMMENT_FORM_CHECKS: tuple[str, ...] = ("block_comments", "boxes", "indent", "js
 
 # Tags whose wrapped text is not indented (Google `#line-wrapping`: `@desc` and `@fileoverview`).
 UNINDENTED_TAGS: frozenset[str] = frozenset({"fileoverview", "file", "overview", "desc", "description"})
-
-# Tags whose continuation lines are code or free text, never checked for their wrap indentation.
-FREE_LAYOUT_TAGS: frozenset[str] = frozenset({"example"})
 
 # Opening and closing line of a Markdown code fence.
 FENCE_PATTERN: re.Pattern[str] = re.compile(r"^\s*(```|~~~)")
@@ -89,23 +75,6 @@ DEFAULT_REDUNDANT: tuple[str, ...] = ("implements", "enum", "private", "override
 # Tags whose `{type}` repeats the TypeScript type (Google `#jsdoc-type-annotations`).
 TYPED_TAGS: frozenset[str] = frozenset({"param", "arg", "argument", "return", "returns"})
 
-# Tags that name a parameter.
-PARAMETER_TAG_NAMES: frozenset[str] = frozenset({"param", "arg", "argument"})
-
-# Block tags recognised in the middle of a line (`@param left @param right` combines two tags).
-KNOWN_BLOCK_TAGS: frozenset[str] = frozenset({
-    "param", "arg", "argument", "return", "returns", "throws", "exception", "deprecated", "see", "template", "example",
-    "fileoverview", "license", "override", "implements", "enum", "private", "protected", "public", "const", "define",
-    "export", "extends", "nocollapse", "suppress", "type", "typedef", "desc", "author", "since", "todo", "abstract",
-    "readonly", "internal", "remarks", "defaultValue", "default", "yields", "property", "prop",
-})
-
-# A block tag written after other text on its line.
-INNER_TAG_PATTERN: re.Pattern[str] = re.compile(r"(?<=\s)@([A-Za-z][\w-]*)\b")
-
-# Inline code spans, removed before looking for tags in a line.
-CODE_SPAN_PATTERN: re.Pattern[str] = re.compile(r"`[^`]*`")
-
 # A plain-text list item of a JSDoc line.
 LIST_ITEM_PATTERN: re.Pattern[str] = re.compile(r"^(?:[-*+]|\d+[.)])\s")
 
@@ -124,24 +93,11 @@ DOCUMENTED_KINDS: frozenset[str] = frozenset({
 # `#method-and-function-comments`).
 VERB_PHRASE_KINDS: frozenset[str] = frozenset({"function_declaration", "method_declaration", "method_signature"})
 
-# Base forms of verbs that a description in the imperative starts with ("Return the sum" instead of "Returns the sum").
-IMPERATIVE_VERBS: frozenset[str] = frozenset({
-    "add", "append", "apply", "build", "calculate", "call", "check", "clear", "close", "compare", "compute", "convert",
-    "copy", "create", "delete", "determine", "dispatch", "emit", "ensure", "fetch", "filter", "find", "format",
-    "generate", "get", "handle", "hide", "initialize", "initialise", "insert", "load", "log", "make", "merge", "move",
-    "open", "parse", "print", "process", "push", "read", "register", "remove", "render", "reset", "resolve", "retrieve",
-    "return", "run", "save", "select", "send", "set", "show", "sort", "start", "stop", "store", "toggle", "update",
-    "validate", "write",
-})
-
 # Words of a `@deprecated` text that give directions to the callers.
 DIRECTION_WORDS: frozenset[str] = frozenset({
     "use", "instead", "replace", "replaced", "replacement", "migrate", "see", "call", "switch", "prefer", "pass",
     "import", "removed", "remove", "superseded", "favor", "favour",
 })
-
-# Words of a comment that hold license or copyright information.
-LICENSE_PATTERN: re.Pattern[str] = re.compile(r"\b(?:copyright|licen[cs]ed?|spdx-license-identifier)\b|\(c\)|©", re.IGNORECASE)
 
 # Choices of `require` of `typescript:preceding_comment`.
 REQUIRE_CHOICES: tuple[str, ...] = ("jsdoc", "any", "none")
@@ -152,9 +108,6 @@ STYLE_CHOICES: tuple[str, ...] = ("line", "block")
 # Choices of `skip`.
 SKIP_CHOICES: tuple[str, ...] = ("reexports", "framework_decorated")
 
-# Choices of `exported` and of the other three-valued filters.
-TRISTATE: tuple[str, ...] = ("any", "true", "false")
-
 # Choices of `scope` of `typescript:preceding_comment`.
 DECLARATION_SCOPES: tuple[str, ...] = ("top_level", "any")
 
@@ -163,15 +116,6 @@ DEFAULT_DECLARATION_KINDS: tuple[str, ...] = (
     "class_declaration", "interface_declaration", "enum_declaration", "function_declaration", "type_alias",
     "variable_statement", "namespace_declaration",
 )
-
-# Comments read by tools, never documentation (`// eslint-disable-next-line`, `// prettier-ignore`...).
-PRAGMA_PATTERN: re.Pattern[str] = re.compile(r"^(?://|/\*)\s*(?:eslint|tslint:|prettier-ignore|istanbul|c8\b|jccs:|@ts-|global\b|jshint)", re.IGNORECASE)
-
-# A parameter-name comment (`/* name= */` or the legacy `/* name */`).
-CALL_COMMENT_PATTERN: re.Pattern[str] = re.compile(r"^/\*\s*([A-Za-z_$][\w$]*)\s*(=?)\s*\*/$")
-
-# Node kinds whose argument lists take parameter-name comments.
-CALL_KINDS: tuple[str, ...] = ("call", "new_expression")
 
 # Comment directives `typescript:comment_directives` knows.
 DIRECTIVE_CHOICES: tuple[str, ...] = ("ts-ignore", "ts-expect-error", "ts-nocheck", "ts-check")
@@ -418,7 +362,7 @@ def node_report(path: str, node: TsNode, name: str | None = None, **data: Any) -
                    node_key=id(node), data=MappingProxyType(dict(data)))
 
 
-def previous_significant(tokens: Sequence[TsToken], index: int, skipped: frozenset[str] = NOT_CODE_KINDS) -> TsToken | None:
+def previous_significant(tokens: Sequence[TsToken], index: int, skipped: frozenset[str] = NOT_SYNTAX_KINDS) -> TsToken | None:
     """
         The closest token before a position whose kind is not skipped.
 
@@ -444,7 +388,7 @@ def previous_significant(tokens: Sequence[TsToken], index: int, skipped: frozens
     return None
 
 
-def next_significant(tokens: Sequence[TsToken], index: int, skipped: frozenset[str] = NOT_CODE_KINDS) -> TsToken | None:
+def next_significant(tokens: Sequence[TsToken], index: int, skipped: frozenset[str] = NOT_SYNTAX_KINDS) -> TsToken | None:
     """
         The closest token after a position whose kind is not skipped.
 
@@ -722,7 +666,7 @@ class TsCommentForm(UnitPrimitive):
         if not own_line(tokens, token):
             return None
         following: TsToken | None = next_significant(tokens, token.index)
-        if following is None or following.line == token.end_line or following.text in CLOSING_TEXTS or following.text in BRANCH_KEYWORDS:
+        if following is None or following.line == token.end_line or following.text in CLOSING_BRACKETS or following.text in BRANCH_KEYWORDS:
             return None
         return following.column if following.column != token.column else None
 

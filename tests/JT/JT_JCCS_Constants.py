@@ -7,7 +7,7 @@ from .helpers import suite_exit_code
 from sources.cli.arguments import CommandSpec, FlagSpec
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
-from sources.constants import PROGRAM_NAME, ROOT_COMMAND
+from sources.constants import CHECK_FLAGS, PROGRAM_NAME, ROOT_COMMAND, WATCH_FIRST_VERSION, WATCH_FLAGS
 from sources.enums import OutputFormat, SelfTestFormat, SeverityLevel, UpdateChannel
 from sources.errors.usage import (
     ConflictingFlagsError,
@@ -16,6 +16,7 @@ from sources.errors.usage import (
     UnexpectedArgumentError,
     UnknownFlagError,
 )
+from sources.utils.versions import parse_version
 from tests.JT.helpers import expect_error
 
 
@@ -169,6 +170,25 @@ def JT_global_version_not_inherited() -> None:
     error: UnknownFlagError | None = expect_error(UnknownFlagError, _parse, "check", "-v")
 
     Assertion(error is not None and error.hint is not None and "'-V'" in error.hint, "-V not suggested")
+
+
+def JT_watch_flags_since() -> None:
+    """
+        A flag `watch` shares with `check` is in `watch` since 2.2.0 at the earliest (the release that added `watch`),
+        and since its own release when `check` got it later; the flags of `watch` alone are 2.2.0 or later.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    check: dict[str, str] = {flag.name: flag.since for flag in CHECK_FLAGS}
+    for flag in WATCH_FLAGS:
+        Assertion(parse_version(flag.since) >= parse_version(WATCH_FIRST_VERSION), f"watch {flag.long} since {flag.since}")
+        if check.get(flag.name) and parse_version(check[flag.name]) > parse_version(WATCH_FIRST_VERSION):
+            Assertion.eq(flag.since, check[flag.name], f"watch {flag.long} since")
+    watch: dict[str, str] = {flag.name: flag.since for flag in WATCH_FLAGS}
+    Assertion.eq((watch["min_severity"], watch["cache"], watch["parallel"]), ("2.2.0", "2.2.0", "3.3.0"), "watch since values")
 
 
 def JT_version_flags_per_command() -> None:

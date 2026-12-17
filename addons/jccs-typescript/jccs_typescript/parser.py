@@ -14,14 +14,14 @@
 from typing import Any
 
 from jccs_typescript.constants import (
-    ASSIGNMENT_OPERATORS, BINARY_PRECEDENCE, LOGICAL_OPERATORS, MAX_DEPTH, MEMBER_MODIFIERS, PARAMETER_MODIFIERS, RECOVER_MEMBER,
-    RECOVER_STATEMENT, STATEMENT_KEYWORDS, TERMINATOR_ASI_BRACE, TERMINATOR_ASI_DO_WHILE, TERMINATOR_ASI_EOF, TERMINATOR_ASI_NEWLINE,
+    ASSIGNMENT_OPERATORS, BINARY_PRECEDENCE, EMPTY_FIELDS, LOGICAL_OPERATORS, MAX_DEPTH, MEMBER_MODIFIERS, PARAMETER_MODIFIERS, RECOVER_MEMBER,
+    RECOVER_STATEMENT, REGEX_AFTER_KEYWORDS, STATEMENT_KEYWORDS, TERMINATOR_ASI_BRACE, TERMINATOR_ASI_DO_WHILE, TERMINATOR_ASI_EOF, TERMINATOR_ASI_NEWLINE,
     TERMINATOR_COMMA, TERMINATOR_EXPLICIT, TERMINATOR_NONE, VISIBILITIES,
 )
 from jccs_typescript.errors import ParseFailure, TooDeep
 from jccs_typescript.jsx import JsxParser
-from jccs_typescript.lexer import REGEX_AFTER_KEYWORDS, TokenStream, TsToken
-from jccs_typescript.nodes import EMPTY_FIELDS, TsNode
+from jccs_typescript.lexer import TokenStream, TsToken
+from jccs_typescript.nodes import TsNode
 from jccs_typescript.type_syntax import TypeParser
 
 
@@ -48,7 +48,7 @@ EXPRESSION_PUNCTUATORS: frozenset[str] = frozenset({
 })
 
 # Token kinds that start an expression whatever their text.
-EXPRESSION_KINDS: frozenset[str] = frozenset({
+EXPRESSION_START_KINDS: frozenset[str] = frozenset({
     "identifier", "number", "bigint", "string", "template_string", "template_head", "regex", "private_name",
 })
 
@@ -79,7 +79,7 @@ def is_expression_start(token: TsToken) -> bool:
             True when an expression may start with it.
     """
     kind: str = token.kind
-    if kind in EXPRESSION_KINDS:
+    if kind in EXPRESSION_START_KINDS:
         return True
     if kind == "keyword":
         return token.text in EXPRESSION_KEYWORDS

@@ -4,7 +4,13 @@ All notable changes to `jccs-cpp` are documented in this file. The format follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.2.1] - 2026-12-17
+
+### Changed
+
+- Internal: every constant that several modules of the addon use is defined once, in `jccs_cpp/constants.py`,
+  including the standard library type and template names, so `jccs_cpp/std_names.py` is gone; six constants that
+  several modules defined with the same value are merged. No change of behaviour, rules or settings.
 
 ## [1.2.0] - 2026-12-15
 

@@ -8,7 +8,7 @@ from sources.analysis.project import ProjectContext
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
-from sources.constants import C_LANGUAGE
+from sources.constants import CONTROL_KINDS, C_LANGUAGE
 from sources.enums import ArgumentType, Layer, NodeKind
 from sources.languages.frontend import Vocabulary
 from sources.rules.arguments import ArgumentSpec
@@ -20,11 +20,6 @@ from sources.rules.primitives import node_fields
 
 # One `pattern.fields` condition: `<field><operator><value>`.
 FIELD_CONDITION_PATTERN: re.Pattern[str] = re.compile(r"([a-z_]+)\s*(>=|<=|!=|=|>|<)\s*(.+)")
-
-# Control statements whose header is followed by a body.
-CONTROL_KINDS: frozenset[NodeKind] = frozenset({
-    NodeKind.IF_STATEMENT, NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT, NodeKind.SWITCH_STATEMENT,
-})
 
 # Node kinds through which an expression value is passed unchanged to the parent.
 TRANSPARENT_KINDS: frozenset[NodeKind] = frozenset({NodeKind.PARENTHESIZED_EXPRESSION})

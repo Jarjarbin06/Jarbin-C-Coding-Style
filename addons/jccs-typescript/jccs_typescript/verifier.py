@@ -55,17 +55,16 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from jccs_api.frontend import Health, Verifier
-from jccs_typescript.constants import LAYOUT_KINDS, PROOF_WHITESPACE, PROOFS, TEMPLATE_KINDS, TERMINATOR_COMMA, TERMINATOR_EXPLICIT, TRIVIA_KINDS
-from jccs_typescript.nodes import FUNCTION_LIKE_KINDS
-from jccs_typescript.scopes import VALUE, ScopeModel, scopes
+from jccs_typescript.constants import (
+    COMMENT_KINDS, FUNCTION_LIKE_KINDS, LAYOUT_KINDS, NAMED_MEMBER_KINDS, PROOFS, PROOF_WHITESPACE, STRICT_OPERATORS, TEMPLATE_KINDS, TERMINATOR_COMMA,
+    TERMINATOR_EXPLICIT, TRIVIA_KINDS, VALUE,
+)
+from jccs_typescript.scopes import ScopeModel, scopes
 
 
 __all__ = ["TypeScriptVerifier", "align_tokens", "code_points", "dead_zone_reads", "duplicate_declarations", "empty_trailing_default", "jsdoc_content",
            "module_keyword", "operand_type", "proof_of", "property_key", "resolutions", "same_type_equality", "tree_signature", "whitespace_signature"]
 
-
-# Node kinds of comments placed in the tree; they are compared as a sequence, not by their place in the tree.
-COMMENT_KINDS: frozenset[str] = frozenset({"comment", "jsdoc", "directive", "triple_slash_directive"})
 
 # Node kinds that are not top-level items for `health`.
 NOT_ITEMS: frozenset[str] = COMMENT_KINDS | {"empty_statement"}
@@ -95,9 +94,6 @@ OPERAND_TYPES: dict[str, str] = {
 
 # Unary operators that keep a number literal a number (`-1`).
 NUMBER_SIGNS: frozenset[str] = frozenset({"-", "+"})
-
-# Strict forms of the loose equality operators, which the tree proof writes for a comparison of one primitive type.
-STRICT_FORMS: dict[str, str] = {"==": "===", "!=": "!=="}
 
 # Opening and closing parentheses.
 PARENS: frozenset[str] = frozenset({"(", ")"})
@@ -134,10 +130,6 @@ NAMESPACE_KEYWORD: str = "namespace"
 # the same member, property, signature, enum member or destructured property.
 KEYED_KINDS: frozenset[str] = frozenset({"method_declaration", "property_declaration", "accessor", "method_signature", "property_signature",
                                          "property_assignment", "binding_element", "enum_member"})
-
-# Class element kinds where a computed name is not the same as a plain one for `constructor` (`['constructor']()` is a
-# method, `'constructor'()` the constructor).
-CLASS_MEMBER_KINDS: frozenset[str] = frozenset({"method_declaration", "property_declaration", "accessor"})
 
 # Category of a property name compared by value in the tree proof.
 PROPERTY_NAME_CATEGORY: str = "property_name"
@@ -497,7 +489,7 @@ def same_type_equality(node: Any) -> bool:
         bool
             True when the loose operator can be written strict.
     """
-    if node.kind != "binary" or node.fields.get("operator") not in STRICT_FORMS:
+    if node.kind != "binary" or node.fields.get("operator") not in STRICT_OPERATORS:
         return False
     left: str | None = operand_type(node.fields.get("left"))
     return left is not None and left == operand_type(node.fields.get("right"))
@@ -578,7 +570,7 @@ def property_key(node: Any) -> tuple[Any, str, bool] | None:
         value = token.name
     else:
         return None
-    if computed and ((value == "constructor" and node.kind in CLASS_MEMBER_KINDS) or (value == "__proto__" and node.kind == "property_assignment")):
+    if computed and ((value == "constructor" and node.kind in NAMED_MEMBER_KINDS) or (value == "__proto__" and node.kind == "property_assignment")):
         return None
     return key, value, computed
 
@@ -797,8 +789,8 @@ class _TreeWriter:
                         continue
                     if token.is_significant and token.offset not in self.terminators and not (own_skip and token.text in own_skip):
                         value: tuple[str, Any] = _token_value(token, raw)
-                        if strict and token.text in STRICT_FORMS:
-                            value = (value[0], STRICT_FORMS[token.text])
+                        if strict and token.text in STRICT_OPERATORS:
+                            value = (value[0], STRICT_OPERATORS[token.text])
                         elif renamed_keyword and token.text == MODULE_KEYWORD:
                             value = (value[0], NAMESPACE_KEYWORD)
                         sequence.append(("token", value))

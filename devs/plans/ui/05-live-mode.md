@@ -1,11 +1,11 @@
 # 05: Live mode
 
-Code:    sources/ui/live.py, sources/ui/screens/live.py, sources/watch/loop.py, sources/watch/session.py,
+Code:    sources/ui/tabs/live/, sources/ui/backend/live.py, sources/watch/loop.py, sources/watch/session.py,
          sources/integrations/notify/notifier.py
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 03-visual-design.md,
          04-check-findings-fixes.md, 14-watch-and-shell.md, 02-cli-specification.md, 05-configuration-system.md
-Checked: 2026-12-09
-Status:  accepted
+Checked: 2026-12-17
+Status:  partial
 Version: 2.2.0
 Prefix:  UIL-
 
@@ -32,14 +32,16 @@ widgets (plan 03, named generically).
 
 ### 2.1 Model
 
-`sources/ui/live.py:LiveSession` runs one `live` job (plan 02 section 3) per session (UIL-01):
+The live session runs one `live` job (plan 02 section 3) per session (UIL-01):
+`sources/ui/tabs/live/session.py:LiveController` in the UI thread (states, runs, bookkeeping, toasts) and
+`sources/ui/backend/live.py:LiveEngine` in the job thread (polling, effects of each run):
 
 ```text
-LiveSession (live job, worker thread)
+LiveEngine (live job, worker thread)
    |  Poller.snapshot() every effective interval        sources/watch/poller.py:Poller
-   |  debounce, cap debounce + 2 s                       sources/watch/loop.py (stepper, plan 14 section 2.4)
+   |  debounce, cap debounce + 2 s                       sources/watch/loop.py:WatchStepper (plan 14 section 2.4)
    v
- check job (analysis group) with RunSettings           sources/engine/api.py:check_project
+ check job (analysis group) with RunSettings           sources/ui/app.py:JccsApp.run_check
    |  report -> app (same path as a manual run, UIJ-05)
    v
  bookkeeping: shown and counted sets, new, fixed       sources/watch/session.py
@@ -49,12 +51,13 @@ LiveSession (live job, worker thread)
 ```
 
 - The states, the debounce and its cap are those of plan 14 sections 2.1 and 2.4, from the same code:
-  `sources/watch/loop.py:watch_loop` is split first into a stepper that takes the clock, the poller and a run
-  callback, without behaviour change (UIJ-07); `jccs watch` and the UI both drive it.
-- The per-run bookkeeping of `sources/watch/session.py:WatchSession` (reference sets of plan 14 section 2.6, the
-  notification decision and text of section 3.3, the hook of section 2.9, the report rewrite of section 2.11, the JSON
-  line of section 2.10) moves to functions that take a report and return what to do, without a `Screen` (UIJ-07).
-  `WatchSession.run` calls them; the live session calls them after each check job.
+  `sources/watch/loop.py:WatchStepper` takes the clock, the poller and a run callback (UIJ-07); `jccs watch`
+  (`watch_loop`) and the UI both drive it.
+- The per-run bookkeeping of `sources/watch/session.py` (reference sets of plan 14 section 2.6, the notification
+  decision and text of section 3.3, the hook of section 2.9, the report rewrite of section 2.11, the JSON line of
+  section 2.10) is a set of functions that take a report and return what to do, without a `Screen` (`new_and_fixed`,
+  `notification`, `hook_environment`, `run_json_line`, `write_report_targets`; UIJ-07). `WatchSession.run` calls
+  them; the live session calls them after each check job.
 - Each run is a `check` job of the analysis group (plan 02 section 4) with the current run settings; the live job
   only polls, waits and posts. A run never starts while another run of the session is running (plan 14 section 2.4).
 
@@ -497,7 +500,7 @@ opens its context menu (`Copy JSON line`, `Open changed files`, `Show hook outpu
 
 | Action                    | Kind                        | Group                           | Equivalent command line                  |
 |---------------------------|-----------------------------|---------------------------------|------------------------------------------|
-| Live session              | `live`                      | none (it takes no lock)         | `jccs watch ...` (section 2.3)           |
+| Live session              | `live`                      | `free` (no file lock)           | `jccs watch ...` (section 2.3)           |
 | Each run                  | `check`                     | `analysis`, shared `write_lock` | `jccs check --no-history <run settings>` |
 | Hook                      | inside the run's `live` job | -                               | `--on-change`                            |
 | Test notification         | `read`                      | `free`                          | -                                        |
@@ -506,7 +509,7 @@ opens its context menu (`Copy JSON line`, `Open changed files`, `Show hook outpu
 
 - The Jobs panel shows the live job with its state and run count; `Cancel` on it stops the session.
 - Each run is also listed in the Jobs panel as a `check` job titled `Live run #8`; finished live runs are folded into
-  the live job row to keep the panel readable.
+  the live job row to keep the panel readable (TODO, section 17).
 
 ## 15. Coverage
 
@@ -521,25 +524,25 @@ opens its context menu (`Copy JSON line`, `Open changed files`, `Show hook outpu
 
 ## 16. Decisions
 
-| ID       | Topic          | Decision                                                                                                                                       | Status   |
-|----------|----------------|------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| `UIL-01` | Live session   | One `live` job drives `Poller` with the plan 14 loop rules; each run is a `check` job; the watch loop and bookkeeping are shared code (UIJ-07) | accepted |
-| `UIL-02` | Run settings   | Live runs use every run setting, `-S` included; they are never recorded; since-last stays a display filter                                     | accepted |
-| `UIL-03` | Command line   | The Live tab shows the equivalent `jccs watch` line and lists what `watch` cannot express                                                      | accepted |
-| `UIL-04` | Start          | `w`, the header or `--watch`; an invalid configuration starts the session with an error run (W14 differs); not restored across sessions        | accepted |
-| `UIL-05` | Session fields | Interval and debounce per session with the W1 and W2 ranges; saved to the project `[watch]` only, never to the global file                     | accepted |
-| `UIL-06` | Auto back-off  | Effective interval doubles when polls are slow, up to 10 s, and returns; on by default                                                         | accepted |
-| `UIL-07` | Pause          | `p` pauses polling and keeps references; automatic during suspend and tree-changing jobs                                                       | accepted |
-| `UIL-08` | Notifications  | Toggle, trigger select, backend detection on enable, test, failures shown, off after 3 failures                                                | accepted |
-| `UIL-09` | Hook           | Session-only command, confirmed per text, run with `/bin/sh -c` in its own process group, Kill, output pane                                    | accepted |
-| `UIL-10` | Exports        | JSON lines file truncated at start; report targets rewritten each run; watched paths refused                                                   | accepted |
-| `UIL-11` | Run log        | In memory, 1 000 rows, session separators, details with new and fixed findings                                                                 | accepted |
-| `UIL-12` | Propagation    | Place kept by fingerprint; `Live` column and 5 s highlight; removed rows; marks and folds kept                                                 | accepted |
-| `UIL-13` | Manual runs    | `r` runs now or queues one run; an analysis settings change runs at once                                                                       | accepted |
-| `UIL-14` | Writes         | The check after a write is the live run, then a new snapshot; supersedes the "no special case" bullet of plan 17 section 7.1                   | accepted |
-| `UIL-15` | Error runs     | No modal by itself; banner, one toast per streak, last good report kept; supersedes plan 17 section 7.1 on `ErrorModal`                        | accepted |
-| `UIL-16` | Toasts         | Table of section 12, rate limit 2 s, `live new` filter on click; supersedes the click target of plan 17 section 7.2                            | accepted |
-| `UIL-17` | Project switch | Live mode follows the open project                                                                                                             | accepted |
+| ID       | Topic          | Decision                                                                                                                                       | Status      |
+|----------|----------------|------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `UIL-01` | Live session   | One `live` job drives `Poller` with the plan 14 loop rules; each run is a `check` job; the watch loop and bookkeeping are shared code (UIJ-07) | implemented |
+| `UIL-02` | Run settings   | Live runs use every run setting, `-S` included; they are never recorded; since-last stays a display filter                                     | implemented |
+| `UIL-03` | Command line   | The Live tab shows the equivalent `jccs watch` line and lists what `watch` cannot express                                                      | implemented |
+| `UIL-04` | Start          | `w`, the header or `--watch`; an invalid configuration starts the session with an error run (W14 differs); not restored across sessions        | implemented |
+| `UIL-05` | Session fields | Interval and debounce per session with the W1 and W2 ranges; saved to the project `[watch]` only, never to the global file                     | implemented |
+| `UIL-06` | Auto back-off  | Effective interval doubles when polls are slow, up to 10 s, and returns; on by default                                                         | implemented |
+| `UIL-07` | Pause          | `p` pauses polling and keeps references; automatic during suspend and tree-changing jobs                                                       | implemented |
+| `UIL-08` | Notifications  | Toggle, trigger select, backend detection on enable, test, failures shown, off after 3 failures                                                | implemented |
+| `UIL-09` | Hook           | Session-only command, confirmed per text, run with `/bin/sh -c` in its own process group, Kill, output pane                                    | implemented |
+| `UIL-10` | Exports        | JSON lines file truncated at start; report targets rewritten each run; watched paths refused                                                   | implemented |
+| `UIL-11` | Run log        | In memory, 1 000 rows, session separators, details with new and fixed findings                                                                 | implemented |
+| `UIL-12` | Propagation    | Place kept by fingerprint; `Live` column and 5 s highlight; removed rows; marks and folds kept                                                 | partial     |
+| `UIL-13` | Manual runs    | `r` runs now or queues one run; an analysis settings change runs at once                                                                       | implemented |
+| `UIL-14` | Writes         | The check after a write is the live run, then a new snapshot; supersedes the "no special case" bullet of plan 17 section 7.1                   | implemented |
+| `UIL-15` | Error runs     | No modal by itself; banner, one toast per streak, last good report kept; supersedes plan 17 section 7.1 on `ErrorModal`                        | implemented |
+| `UIL-16` | Toasts         | Table of section 12, rate limit 2 s, `live new` filter on click; supersedes the click target of plan 17 section 7.2                            | implemented |
+| `UIL-17` | Project switch | Live mode follows the open project                                                                                                             | implemented |
 
 ## 17. Invariants and limits
 
@@ -553,8 +556,10 @@ LIMIT:     auto back-off delays the detection of changes on slow trees by up to 
 LIMIT:     battery and power state are not read; the interval does not follow them.
 LIMIT:     a running hook delays the next poll until it exits, as in `jccs watch`.
 LIMIT:     a `watch` started from the console polls on its own, beside the live session.
-TODO:      split `sources/watch/loop.py:watch_loop` into a stepper and move the per-run bookkeeping of
-           `sources/watch/session.py:WatchSession` to functions (UIJ-07) before the live session.
+TODO:      the 5 s highlight of the rows a live run adds, and the footer line `The selected finding is gone.` when
+           the selected row is gone (section 10, UIL-12): the `Live` column and the kept selection exist.
+TODO:      fold the finished live runs into the live job row of the Jobs panel (section 14): each run is its own
+           `check` row (`sources/ui/overlays/jobs_panel.py:JobsTable`).
 
 ## 18. Open questions
 
