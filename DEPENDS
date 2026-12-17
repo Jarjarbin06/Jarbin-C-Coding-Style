@@ -1,0 +1,7 @@
+jarbin-toolkit:Error
+jarbin-toolkit:Config
+jarbin-toolkit:Time
+jarbin-toolkit:Log
+jarbin-toolkit:Console
+# tests
+jarbin-toolkit:JarTest
