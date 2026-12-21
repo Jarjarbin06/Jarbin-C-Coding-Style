@@ -723,9 +723,10 @@ def JT_check_progress_line() -> None:
 
 def JT_check_fix_progress_line() -> None:
     """
-        With `--fix`, the progress line of a terminal stderr goes on with the fix passes: `Fixing <done>/<total> files`
-        over the files with fixes, then `Checking` over the fixed contents, and is erased before the summary; stdout
-        never gets it. Not printed when stderr is not a terminal.
+        With `--fix`, the progress line of a terminal stderr goes on with the fix passes: `Collecting fixes` over the
+        files with fixable diagnostics, `Fixing <done>/<total> files` over the files with fixes, then `Checking` over the
+        fixed contents, and is erased before the summary; stdout never gets it. Not printed when stderr is not a
+        terminal.
 
         Returns
         ----------
@@ -736,7 +737,9 @@ def JT_check_fix_progress_line() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE, "src/other.c": DIRTY_SOURCE})
         code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", "--fix", "--diff"], root)
-        fixing: list[str] = ["Fixing 0/1 file (0%)", "Fixing 1/1 file (100%)", "Checking 1/2 files (50%)", "Checking 2/2 files (100%)"]
+        fixing: list[str] = ["Collecting fixes 0/1 file (0%)", "Collecting fixes 1/1 file (100%)", "Fixing 0/1 file (0%)", "Fixing 1/1 file (100%)",
+                             "Checking 1/2 files (50%)", "Checking 2/2 files (100%)",
+                             "Collecting fixes (pass 2) 0/1 file (0%)", "Collecting fixes (pass 2) 1/1 file (100%)"]
         Assertion(("".join(erase + step for step in fixing) + erase + "jccs: 1 file(s) would change") in err, f"stderr: {err!r}")
         Assertion(code == 84 and "Fixing" not in out, f"stdout: {out!r}")
         Assertion("Fixing" not in run_main(["check", "--no-log", "--no-cache", "--no-history", "--fix", "--diff"], root)[2], "not a terminal")

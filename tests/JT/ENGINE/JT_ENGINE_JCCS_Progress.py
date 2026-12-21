@@ -5,7 +5,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.configs.project import ProjectConfig
-from sources.constants import PROGRESS_CHECKING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PARSING, PROGRESS_READING
+from sources.constants import PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PARSING, PROGRESS_READING
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.engine.forecast import RunForecast
 from sources.engine.plan import build_plan
@@ -141,9 +141,10 @@ def JT_progress_check_project_cache() -> None:
 
 def JT_progress_fix_project_steps() -> None:
     """
-        `fix_project(progress=)` reports each pass: `Fixing` over the files with fixes of one file (from 0), the groups
-        of multi-file fixes (unit `fix group`), then `Checking` over the files checked again; from the second pass on
-        the steps name their pass. The outcome is the same as without the callback.
+        `fix_project(progress=)` reports each pass: `Collecting fixes` over the files with fixable diagnostics, `Fixing`
+        over the files with fixes of one file (both from 0), the groups of multi-file fixes (unit `fix group`), then
+        `Checking` over the files checked again; from the second pass on the steps name their pass. The outcome is the
+        same as without the callback.
 
         Returns
         ----------
@@ -159,11 +160,13 @@ def JT_progress_fix_project_steps() -> None:
     seen: list[CheckProgress] = []
     outcome: FixOutcome = fix_project(plan, files, options=options, progress=seen.append)
     steps: list[tuple[str, int, int, str]] = [(item.step, item.done, item.total, item.unit) for item in seen]
-    Assertion.eq(steps[:4], [(PROGRESS_FIXING, done, 3, "file") for done in range(4)], "files of the first pass, from 0")
-    Assertion.eq(steps[4:7], [(PROGRESS_CHECKING, done, 3, "file") for done in (1, 2, 3)], "checked again")
+    Assertion.eq(steps[:4], [(PROGRESS_COLLECTING, done, 3, "file") for done in range(4)], "collection of the first pass, from 0")
+    Assertion.eq(steps[4:8], [(PROGRESS_FIXING, done, 3, "file") for done in range(4)], "files of the first pass, from 0")
+    Assertion.eq(steps[8:11], [(PROGRESS_CHECKING, done, 3, "file") for done in (1, 2, 3)], "checked again")
+    Assertion.eq(steps[11:14], [("Collecting fixes (pass 2)", done, 2, "file") for done in range(3)], "collection of the second pass: files left with fixes")
     Assertion.eq([item for item in steps if item[3] == PROGRESS_FIX_GROUP], [("Fixing (pass 2)", 0, 1, PROGRESS_FIX_GROUP), ("Fixing (pass 2)", 1, 1, PROGRESS_FIX_GROUP)],
                  "groups of the second pass")
-    Assertion.eq(steps[-1], ("Checking (pass 2)", 3, 3, "file"), "last step")
+    Assertion("Checking (pass 2)" in [item[0] for item in steps], "second pass checked again")
     Assertion.eq(dict(fix_project(plan, files, options=options).contents), dict(outcome.contents), "same outcome")
 
 

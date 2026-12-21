@@ -165,7 +165,9 @@ miss after it is checked; the fresh checks run after the last report. `CheckProg
 pluralised).
 
 `fix_project(progress=)` (`devs/docs/sources/fixers.md` §6.4) reports the fix passes with the same class:
-`PROGRESS_FIXING` over the files with fixes of one file (from 0), then over the groups of multi-file fixes (unit
+`PROGRESS_COLLECTING` over the files with fixable diagnostics (`_collect`: proposals and proofs, from 0, also for the
+collection that finds no fix left), `PROGRESS_FIXING` over the files with fixes of one file (from 0), then over the
+groups of multi-file fixes (unit
 `PROGRESS_FIX_GROUP`), then `PROGRESS_CHECKING` over the files checked again; from the second pass on, the step is
 `PROGRESS_PASS` (`Fixing (pass 2)`). `run_check` passes its progress line to `_run_fix`, which gives `line.update` to
 `run_fixes(progress=)` (not with `--interactive`) and erases the line before the fix summary.

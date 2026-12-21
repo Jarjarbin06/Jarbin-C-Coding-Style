@@ -1191,10 +1191,14 @@ PROGRESS_READING: str = "Reading"
 PROGRESS_PARSING: str = "Parsing"
 PROGRESS_CHECKING: str = "Checking"
 
-# Step of the progress of `check --fix` (`fix_project`): the files with fixes of one file are fixed, then the groups of
-# multi-file fixes, then the fixed contents are checked again (PROGRESS_CHECKING); from the second pass on, the step
-# names its pass (PROGRESS_PASS).
+# Step of the progress of `check --fix` (`fix_project`): after PROGRESS_COLLECTING, the files with fixes of one file are
+# fixed, then the groups of multi-file fixes, then the fixed contents are checked again (PROGRESS_CHECKING); from the
+# second pass on, the step names its pass (PROGRESS_PASS).
 PROGRESS_FIXING: str = "Fixing"
+
+# Step of the progress of `check --fix` before PROGRESS_FIXING: the fixes of the diagnostics are proposed and proved,
+# counted by file with fixable diagnostics.
+PROGRESS_COLLECTING: str = "Collecting fixes"
 PROGRESS_PASS: str = "{step} (pass {number})"
 
 # Unit counted by the progress of the groups of multi-file fixes of a pass (`CheckProgress.unit`).

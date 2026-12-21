@@ -32,7 +32,7 @@ from sources.fixers.verify import encode_text, fixable_file
 from sources.diagnostics.directives import Directive, has_candidate
 from sources.diagnostics.fingerprint import strip_directive_comments
 from sources.diagnostics.suppression import file_directives
-from sources.constants import FALLBACK_PROOF, KEPT_UNITS_MEMO_KEY, PROGRESS_CHECKING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PASS, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
+from sources.constants import FALLBACK_PROOF, KEPT_UNITS_MEMO_KEY, PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PASS, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
 from sources.languages.frontend import Health, Verifier
 
 
@@ -459,7 +459,7 @@ def _diagnostic_key(diagnostic: Diagnostic, kind: str) -> tuple[str, str, str, s
 
 
 def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Diagnostic], options: FixOptions, deferred: dict[Fix, _Deferred] | None,
-             eager: frozenset[tuple[str, str, str, str, str]]) -> list[Fix]:
+             eager: frozenset[tuple[str, str, str, str, str]], on_file: Callable[[int, int], None] | None = None) -> list[Fix]:
     """
         `collect_fixes`, with the proofs of the other files of some multi-file fixes left for later (plan 30,
         FIXSPEED-03): when `deferred` is a mapping, a multi-file fix of a fixer of `BATCH_PROOF_KINDS` is proved in
@@ -481,6 +481,9 @@ def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Di
             Receives the fixes whose other files are still to prove, or None to prove every file here.
         eager : frozenset[tuple[str, str, str, str, str]]
             Diagnostics (`_diagnostic_key`) always proved in full.
+        on_file : Callable[[int, int], None] | None
+            Called with the files done and the files with fixable diagnostics: once with 0 before the first, then after
+            the diagnostics of each file.
 
         Returns
         ----------
@@ -490,13 +493,22 @@ def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Di
     bounds: dict[tuple[str, str], BoundCheck] = _bound_checks(plan)
     styles: dict[str, IndentStyle] = indent_styles(plan)
     fixes: list[Fix] = []
+    candidates: list[tuple[Diagnostic, Fixer, SourceFile]] = []
     for diagnostic in diagnostics:
         if diagnostic.fix not in options.applicability:
             continue
-        fixer: Fixer | None = get_fixer(diagnostic.fix_kind, plan.fixers)
-        source = project.files.get(diagnostic.location.path)
-        if fixer is None or source is None or not fixable_file(source):
-            continue
+        found: Fixer | None = get_fixer(diagnostic.fix_kind, plan.fixers)
+        known: SourceFile | None = project.files.get(diagnostic.location.path)
+        if found is not None and known is not None and fixable_file(known):
+            candidates.append((diagnostic, found, known))
+    total: int = len({known.path for _, _, known in candidates})
+    done: set[str] = set()
+    if on_file is not None and total:
+        on_file(0, total)
+    for position, (diagnostic, fixer, source) in enumerate(candidates):
+        if on_file is not None and position and candidates[position - 1][2].path != source.path:
+            done.add(candidates[position - 1][2].path)
+            on_file(len(done), total)
         bound: BoundCheck | None = bounds.get((diagnostic.rule_id, diagnostic.check_id or ""))
         parameters: Mapping[str, Any] = bound.parameters if bound is not None else MappingProxyType({})
         context: FixContext = _context(project, diagnostic, source.path, styles, parameters)
@@ -529,6 +541,8 @@ def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Di
         if held and extra and deferred is not None:
             deferred[fix] = _Deferred(fixer, fallback, diagnostic, parameters)
         fixes.append(fix)
+    if on_file is not None and total:
+        on_file(total, total)
     return fixes
 
 
@@ -1702,9 +1716,10 @@ def fix_project(
             The project and the run of the check of these contents and targets (`check --fix` gives those of its
             report, plan 30), so that the first pass does not analyse the project again; None: analysed here.
         progress : Callable[[CheckProgress], None] | None
-            Called after each item of each step of a pass: PROGRESS_FIXING over the files with fixes of one file, then
-            over the groups of multi-file fixes (unit PROGRESS_FIX_GROUP), then PROGRESS_CHECKING over the files checked
-            again; from the second pass on, the step names its pass (PROGRESS_PASS). None: no progress.
+            Called after each item of each step of a pass: PROGRESS_COLLECTING over the files with fixable diagnostics,
+            PROGRESS_FIXING over the files with fixes of one file, then over the groups of multi-file fixes (unit
+            PROGRESS_FIX_GROUP), then PROGRESS_CHECKING over the files checked again; from the second pass on, the step
+            names its pass (PROGRESS_PASS). The collection that finds no fix left is reported too. None: no progress.
 
         Returns
         ----------
@@ -1730,7 +1745,9 @@ def fix_project(
     multi_applied: bool = False
     while passes < options.max_passes or (multi_applied and passes < options.max_multi_file_passes):
         deferred: dict[Fix, _Deferred] = {}
-        fixes: list[Fix] = [fix for fix in _collect(plan, project, result.diagnostics, options, deferred, frozenset(eager))
+        collecting: str = _step(PROGRESS_COLLECTING, passes + 1)
+        on_collect: Callable[[int, int], None] | None = (lambda done, total: progress(CheckProgress(collecting, done, total))) if progress is not None else None
+        fixes: list[Fix] = [fix for fix in _collect(plan, project, result.diagnostics, options, deferred, frozenset(eager), on_collect)
                             if not fix.multi_file or fix not in refused]
         if not fixes:
             converged = True

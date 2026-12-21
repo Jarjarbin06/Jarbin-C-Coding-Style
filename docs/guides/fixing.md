@@ -94,9 +94,10 @@ Since 3.7.0, `--fix` fixes the files in the worker processes of `--parallel`, as
 CPU, and one process for a small project. `-p 1` fixes in one process; `jccs ui` always fixes in one process.
 
 Since 3.7.0, the progress line of the check goes on while the fixes run, with the same rules (a terminal stderr only,
-not with `-s`, `--ci` or `--interactive`): `Fixing` counts the files with fixes, then the groups of fixes that edit
-several files, and `Checking` counts the files checked again after the pass. From the second pass on, each step names
-its pass:
+not with `-s`, `--ci` or `--interactive`): `Collecting fixes` counts the files whose findings can be fixed while their
+fixes are prepared and proved, `Fixing` counts the files with fixes, then the groups of fixes that edit several files,
+and `Checking` counts the files checked again after the pass. From the second pass on, each step names its pass; the
+last `Collecting fixes` is the one that finds nothing left to fix:
 
 ```text
 Fixing (pass 2) 12/40 files (30%)

@@ -7,9 +7,9 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Added
 
-- `jccs check --fix` shows its progress on the progress line of the check: `Fixing` over the files and the groups of
-  fixes of each pass, then `Checking` over the files checked again, with the pass number from the second pass on
-  (`Fixing (pass 2) 12/40 files (30%)`).
+- `jccs check --fix` shows its progress on the progress line of the check: `Collecting fixes` while the fixes are
+  prepared and proved, `Fixing` over the files and the groups of fixes of each pass, then `Checking` over the files
+  checked again, with the pass number from the second pass on (`Fixing (pass 2) 12/40 files (30%)`).
 
 ### Changed
 

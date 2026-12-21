@@ -807,8 +807,8 @@ now (40 s with the former one-by-one retry and the whole plan).
 `fix_project` analyses the contents again after each pass (`_Passes.analyse`, below) and stops when no
 fix is collected, when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5), raised to
 `MAX_MULTI_FILE_PASSES` (20, `FixOptions.max_multi_file_passes`) while the previous pass applied a multi-file fix.
-`fix_project(..., progress=)` reports each step of each pass (`CheckProgress`, `engine.md` §3.1.2: `Fixing` over the
-files and the fix groups, `Checking` after the pass). `fix_project(..., start=(project, result))` takes the project and
+`fix_project(..., progress=)` reports each step of each pass (`CheckProgress`, `engine.md` §3.1.2: `Collecting fixes`
+over the files with fixable diagnostics, `Fixing` over the files and the fix groups, `Checking` after the pass). `fix_project(..., start=(project, result))` takes the project and
 the run of the check instead of analysing the contents again (`run_fixes` gives those of its report, plan 30). A pass
 (plan 30, FIXSPEED-02, 03 and 06):
 
