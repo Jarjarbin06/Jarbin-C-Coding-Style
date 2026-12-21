@@ -3,6 +3,7 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from sources.analysis.directives import MacroDefinition
 from sources.analysis.syntax import Node
@@ -18,6 +19,16 @@ from sources.fixers.tokens import macro_names, mentioned_elsewhere
 from sources.fixers.verify import consistent_rename, reparse, type_names_of
 from sources.rules.primitives.layout import next_code, previous_code
 from sources.rules.primitives.naming import NamedItem, declared_names
+
+
+# Keys of the memo of a project (`ProjectContext._memo`) that keep, once per pass, what every rename of the pass reads
+# again (plan 30): the C files that mention each word, and per file its declared names and identifier tokens by name.
+WORDS_MEMO_KEY: str = "fix:rename-words"
+DECLARED_MEMO_KEY: str = "fix:rename-declared"
+IDENTIFIERS_MEMO_KEY: str = "fix:rename-identifiers"
+
+# A run of the characters of a C word (`_word` matches a name between two characters outside this set).
+WORD_RUN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_$]+")
 
 
 # Scope groups of a declared name (plan 28, C12): a rename keeps every declaration of the name in the file in one group.
@@ -180,7 +191,7 @@ def _declared(unit: CUnit, item: NamedItem) -> Declared | None:
     return Declared(token, item.name_class, FILE_GROUP, whole)
 
 
-def declarations(unit: CUnit, name: str) -> tuple[Declared, ...] | None:
+def declarations(unit: CUnit, name: str, items: Iterable[NamedItem] | None = None) -> tuple[Declared, ...] | None:
     """
         Every declaration of a name in a C file, with its scope group and region.
 
@@ -190,6 +201,8 @@ def declarations(unit: CUnit, name: str) -> tuple[Declared, ...] | None:
             The file.
         name : str
             The name.
+        items : Iterable[NamedItem] | None
+            The declared names of the file that are this name (`_declared_in`), or None to read them from the unit.
 
         Returns
         ----------
@@ -198,7 +211,7 @@ def declarations(unit: CUnit, name: str) -> tuple[Declared, ...] | None:
     """
     found: list[Declared] = []
     seen: set[int] = set()
-    for item in declared_names(unit):
+    for item in (declared_names(unit) if items is None else items):
         if item.name != name:
             continue
         declared: Declared | None = _declared(unit, item)
@@ -502,6 +515,150 @@ def _hazard_free(unit: CUnit, name: str, uses: Iterable[Token], group: str, haza
     return True
 
 
+def _project_memo(context: FixContext) -> dict[str, Any] | None:
+    """
+        Memo of the project of a fix context (`ProjectContext._memo`), shared by every fix of a pass.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+
+        Returns
+        ----------
+        dict[str, Any] | None
+            The memo, or None without a project.
+    """
+    memo: Any = getattr(getattr(context.project, "_context", None), "_memo", None)
+    return memo if isinstance(memo, dict) else None
+
+
+def _per_unit(context: FixContext, key: str, path: str, unit: CUnit, build: Any) -> Any:
+    """
+        A table derived from the unit of a file, built once per project (the unit is kept with it, so a file analysed
+        again gets a new table).
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+        key : str
+            Memo key of the table kind.
+        path : str
+            The file.
+        unit : CUnit
+            Its unit.
+        build : Any
+            Builds the table from the unit.
+
+        Returns
+        ----------
+        Any
+            The table.
+    """
+    memo: dict[str, Any] | None = _project_memo(context)
+    if memo is None:
+        return build(unit)
+    tables: dict[str, tuple[CUnit, Any]] = memo.setdefault(key, {})
+    entry: tuple[CUnit, Any] | None = tables.get(path)
+    if entry is None or entry[0] is not unit:
+        entry = (unit, build(unit))
+        tables[path] = entry
+    return entry[1]
+
+
+def _declared_in(context: FixContext, path: str, unit: CUnit, name: str) -> tuple[NamedItem, ...]:
+    """
+        Declared names of a file that are one name (`declared_names`, grouped once per file and project).
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+        path : str
+            The file.
+        unit : CUnit
+            Its unit.
+        name : str
+            The name.
+
+        Returns
+        ----------
+        tuple[NamedItem, ...]
+            The items, in the order of `declared_names`.
+    """
+    def build(source: CUnit) -> dict[str, tuple[NamedItem, ...]]:
+        grouped: dict[str, list[NamedItem]] = {}
+        for item in declared_names(source):
+            grouped.setdefault(item.name, []).append(item)
+        return {key: tuple(items) for key, items in grouped.items()}
+
+    return _per_unit(context, DECLARED_MEMO_KEY, path, unit, build).get(name, ())
+
+
+def _uses_in(context: FixContext, path: str, unit: CUnit, name: str) -> tuple[Token, ...]:
+    """
+        `_identifier_uses`, from identifier tokens grouped by text once per file and project.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+        path : str
+            The file.
+        unit : CUnit
+            Its unit.
+        name : str
+            The name.
+
+        Returns
+        ----------
+        tuple[Token, ...]
+            The tokens, in order.
+    """
+    def build(source: CUnit) -> dict[str, tuple[Token, ...]]:
+        grouped: dict[str, list[Token]] = {}
+        for item in source.tokens:
+            if item.kind is TokenKind.IDENTIFIER:
+                grouped.setdefault(item.text, []).append(item)
+        return {key: tuple(items) for key, items in grouped.items()}
+
+    return _per_unit(context, IDENTIFIERS_MEMO_KEY, path, unit, build).get(name, ())
+
+
+def _mentioning(context: FixContext, name: str) -> tuple[Any, ...]:
+    """
+        The C files of the project whose text holds a name as a whole word (`_word`), in the order of
+        `FixProject.files`; the words of every file are read once per project.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+        name : str
+            The name.
+
+        Returns
+        ----------
+        tuple[Any, ...]
+            The files (`SourceFile`).
+    """
+    sources: tuple[Any, ...] = context.project.files(C_LANGUAGE)
+    memo: dict[str, Any] | None = _project_memo(context)
+    if memo is None:
+        word: re.Pattern[str] = _word(name)
+        return tuple(source for source in sources if word.search(source.text) is not None)
+    index: dict[str, tuple[Any, ...]] | None = memo.get(WORDS_MEMO_KEY)
+    if index is None:
+        grouped: dict[str, list[Any]] = {}
+        for source in sources:
+            for run in set(WORD_RUN.findall(source.text)):
+                grouped.setdefault(run, []).append(source)
+        index = {key: tuple(items) for key, items in grouped.items()}
+        memo[WORDS_MEMO_KEY] = index
+    return index.get(name, ())
+
+
 def _identifier_uses(unit: CUnit, name: str) -> tuple[Token, ...]:
     """
         Identifier tokens of a name in a file (directives included).
@@ -553,13 +710,13 @@ def rename_targets(context: FixContext, token: Token, name_class: str) -> tuple[
     name: str = token.text
     if unit is None or name in FIXED_NAMES:
         return None
-    declared: tuple[Declared, ...] | None = declarations(unit, name)
+    declared: tuple[Declared, ...] | None = declarations(unit, name, _declared_in(context, context.source.path, unit, name))
     target: Declared | None = next((item for item in declared or () if item.token is token), None)
     if declared is None or target is None or target.name_class != name_class:
         return None
     if any(item.group != target.group for item in declared):
         return None
-    uses: tuple[Token, ...] = _identifier_uses(unit, name)
+    uses: tuple[Token, ...] = _uses_in(context, context.source.path, unit, name)
     if any(unit.in_error(item.offset) for item in uses):
         return None
     own: frozenset[int] = frozenset(item.token.offset for item in declared)
@@ -660,9 +817,8 @@ def project_rename_targets(context: FixContext, token: Token, name_class: str) -
         return None
     own: str = context.project.path or context.source.path
     units: dict[str, CUnit] = {own: unit}
-    word: re.Pattern[str] = _word(name)
-    for source in context.project.files(C_LANGUAGE):
-        if source.path == own or word.search(source.text) is None:
+    for source in _mentioning(context, name):
+        if source.path == own:
             continue
         other: object = context.project.unit(source.path)
         if source.skipped is not None or not isinstance(other, CUnit):
@@ -674,13 +830,13 @@ def project_rename_targets(context: FixContext, token: Token, name_class: str) -
     targets: dict[str, tuple[Token, ...]] = {}
     count: int = 0
     for path, file_unit in units.items():
-        declared: tuple[Declared, ...] | None = declarations(file_unit, name)
+        declared: tuple[Declared, ...] | None = declarations(file_unit, name, _declared_in(context, path, file_unit, name))
         if declared is None or any(item.group != group or item.name_class not in accepted for item in declared):
             return None
         if path == own and not any(item.token is token for item in declared):
             return None
         count += len(declared)
-        uses: tuple[Token, ...] = _identifier_uses(file_unit, name)
+        uses: tuple[Token, ...] = _uses_in(context, path, file_unit, name)
         if any(file_unit.in_error(item.offset) for item in uses):
             return None
         if not _file_scope_uses(file_unit, uses, frozenset(item.token.offset for item in declared), group, name_class):
@@ -882,7 +1038,7 @@ class RenameIdentifier(Fixer):
         if names is None:
             return None
         token, name_class, new = names
-        declared: tuple[Declared, ...] | None = declarations(context.unit, token.text)
+        declared: tuple[Declared, ...] | None = declarations(context.unit, token.text, _declared_in(context, context.source.path, context.unit, token.text))
         group: str = next((item.group for item in declared or () if item.token is token), FILE_GROUP)
         tokens: tuple[Token, ...] | None = rename_targets(context, token, name_class)
         targets: dict[str, tuple[Token, ...]] | None = {"": tokens} if tokens is not None else None

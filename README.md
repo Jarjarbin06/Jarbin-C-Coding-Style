@@ -1,6 +1,6 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-3.6.1-1f6feb)
+![Version](https://img.shields.io/badge/version-3.7.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
@@ -234,6 +234,17 @@ Contributions go through your own fork and a pull request; nobody pushes to this
 
    ```bash
    make tests-doctor-install
+   ```
+
+   When you change a fixer or the fix engine, also fuzz the fixers (a failing variant is saved as a test) and compare
+   the benchmark workloads with the committed baseline:
+
+   ```bash
+   make fuzz
+   ```
+
+   ```bash
+   make bench
    ```
 
 6. Push the branch to your fork (`git push -u origin <branch>`), then open a pull request from `<you>:<branch>` to

@@ -111,8 +111,9 @@ refused. A refused fix becomes a `jccs/fix-rejected` item with the reason; it ne
 ## Passes and conflicts
 
 One fix can make another possible, or reveal a finding that the first state hid. **JCCS** re-runs
-the analysis of the whole project after each pass and fixes again, until nothing changes or a fixed pass limit is
-reached.
+the analysis after each pass and fixes again, until nothing changes or a fixed pass limit is reached. Since 3.7.0, a
+pass analyses again only the files that changed and the files that depend on them, as a
+[cached run](../guides/caching.md#what-makes-a-file-analysed-again) does; the result is the same as a full analysis.
 
 Two fixes can touch the same characters, or insert text at the same place. **JCCS** keeps one in a fixed priority
 order and drops the other whole, never half of it. If its finding is still there, the dropped fix comes back in the

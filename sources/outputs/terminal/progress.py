@@ -11,16 +11,16 @@ from jarbin_toolkit_console.ansi.screen import ScreenErase  # noqa: E402
 
 class ProgressLine:
     """
-        Adapter over jarbin-toolkit-console (plan 01, ARCH-04) for the progress of `jccs check` on stderr: one line,
-        rewritten in place (carriage return and `ScreenErase.erase_line`), and erased before anything else is
-        printed. It writes only when the step or the percentage changes.
+        Adapter over jarbin-toolkit-console (plan 01, ARCH-04) for the progress of `jccs check` and of its fixes on
+        stderr: one line, rewritten in place (carriage return and `ScreenErase.erase_line`), and erased before anything
+        else is printed. It writes only when the step, the unit or the percentage changes.
 
         Attributes
         ----------
         stream : TextIO
             Terminal stream (stderr).
-        shown : tuple[str, int] | None
-            Step and percentage on the line, None when the line is empty.
+        shown : tuple[str, str, int] | None
+            Step, unit and percentage on the line, None when the line is empty.
     """
 
     def __init__(self, stream: TextIO) -> None:
@@ -38,7 +38,7 @@ class ProgressLine:
                 Nothing.
         """
         self.stream: TextIO = stream
-        self.shown: tuple[str, int] | None = None
+        self.shown: tuple[str, str, int] | None = None
 
     def update(self, progress: CheckProgress) -> None:
         """
@@ -54,7 +54,7 @@ class ProgressLine:
             None
                 Nothing.
         """
-        state: tuple[str, int] = (progress.step, progress.percent)
+        state: tuple[str, str, int] = (progress.step, progress.unit, progress.percent)
         if state == self.shown:
             return
         self.shown = state

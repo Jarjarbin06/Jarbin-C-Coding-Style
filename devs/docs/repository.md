@@ -4,7 +4,7 @@ Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGE
          VERSION, STATUS, BADGES, DEPENDS, resources/, .github/workflows/, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-17
+Checked: 2026-12-21
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -48,7 +48,7 @@ No test job is a required check of `main` (ruleset `Main protection`), so a canc
 | Key                                | Value                                                     | Kept in sync with                                        |
 |------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `3.6.1`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `3.7.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -99,6 +99,9 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `tests`                | `uv run python -m tests` (`devs/docs/tests.md`)                                                                                                         |
 | `tests-addons`         | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                                              |
 | `tests-doctor-install` | Warms the uv cache online, then `jccs doctor` on each install method, offline (`devs/docs/tests.md` §5.12); not run by `tests`, run by its own workflow |
+| `bench`                | `uv run python scripts/bench.py`: the benchmark workloads against `tests/bench/baseline.json` (`devs/docs/scripts.md` §7)                               |
+| `bench-update`         | `scripts/bench.py --update`: writes the baseline                                                                                                        |
+| `fuzz`                 | `scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save` (`devs/docs/scripts.md` §8); fails on a failing variant                           |
 | `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                                                    |
 | `clean`                | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                                                         |
 
@@ -111,6 +114,8 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `SCRIPT_NAME`        | `Jarbin-C-Coding-Style`                              | Name shown in the target messages    |
 | `ADDON_DIRS`         | `addons/jccs-*/` folders with a `pyproject.toml`     | Suites run by `tests-addons`         |
 | `INSTALL_ADDON_DIRS` | `ADDON_DIRS` without `addons/jccs-sample`            | Addons installed by `install-addons` |
+| `SEED`               | `1`                                                  | First seed of `make fuzz`            |
+| `VARIANTS`           | `5`                                                  | Variants per example of `make fuzz`  |
 
 Every target prints a coloured start and end line (`YELLOW`, `GREEN`). All targets are `.PHONY`.
 
@@ -141,7 +146,7 @@ without it, the API major follows the JCCS major and the revision is unknown. Wr
 
 ## 6. VERSION and profile files
 
-`VERSION` holds one line, the version as a tag name (`v3.6.1`). `STATUS`, `BADGES` and `DEPENDS` describe the project
+`VERSION` holds one line, the version as a tag name (`v3.7.0`). `STATUS`, `BADGES` and `DEPENDS` describe the project
 for the profile README of the owner (`Jarjarbin06/Jarjarbin06`), which reads the four files on the default branch;
 the `Notify profile` workflow (section 1) asks it to sync when one of them changes. No code, script or test of JCCS
 reads them.
@@ -152,11 +157,12 @@ reads them.
 |---------------|---------------------------------------------------------------------------------------------------------------------------------------|
 | Folders       | `perso/`, `dist/`, `dist_done/`, `htmlcov/`, `__pycache__/`, `.idea/`, `.obsidian/`, `.run/`, `.venv/`, `.claude/`, `.tmp/`, `.JCCS/` |
 | Files         | `devs/RELEASING.md`, `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`, `.directory`               |
-| Force include | `!sources/outputs/json/report.schema.json`, `!sources/build_info.json`, `!tests/JT/API/surface.json`                                  |
+| Force include | `!sources/**/*.json`, `!tests/**/*.json`                                                                                              |
 | Dotfiles      | `.bash_profile`, `.bashrc`, `.gitconfig`, `.gitmodules`, `.profile`, `.ripgreprc`, `.vscode`, `.zprofile`, `.zshrc`                   |
 
 - `*.json` ignores every JSON file (reports, logs, journals written while testing), and the force-include section
-  re-allows the JSON files that belong to the repository. A `!` line makes git see the file again; it does not add
+  re-allows every JSON file under `sources/` and `tests/` (the report schema, the build record of a release, the API
+  surface, the benchmark baseline, the saved fuzz cases). A `!` line makes git see the file again; it does not add
   it.
 - `.JCCS/` ignores the JCCS state of this repository when `jccs check` runs on it.
 - `devs/RELEASING.md` is the maintainer's private release checklist (GitHub and PyPI); it is never committed.

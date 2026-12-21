@@ -1710,7 +1710,10 @@ def _iter_continuation_errors(layout: FileLayout, size: int) -> Iterator[Continu
 
 def _continuation_edits(layout: FileLayout, error: ContinuationError) -> tuple[Edit, ...]:
     """
-        Fix of a continuation line error: the line re-indented to the expected column.
+        Fix of a continuation line error: the line re-indented to the expected column. A comment line also takes along
+        the next lines of its logical line that start at its column, up to the first line that starts elsewhere:
+        pycodestyle lets a comment open a visual indent at its column, so those lines were aligned on the comment and
+        would be over-indented once it moves (fuzz case of plan 31, FIXQ-02).
 
         Parameters
         ----------
@@ -1731,7 +1734,16 @@ def _continuation_edits(layout: FileLayout, error: ContinuationError) -> tuple[E
     if old == replacement:
         return ()
     row_start: int = layout.row_start(error.line)
-    return (Edit(row_start, row_start + len(old), replacement),)
+    edits: list[Edit] = [Edit(row_start, row_start + len(old), replacement)]
+    if layout.line_full(error.line).lstrip(" \t").startswith("#"):
+        last: int = next((line.tokens[-1].line for line in layout.logical if line.tokens and line.tokens[0].line <= error.line <= line.tokens[-1].line), error.line)
+        for row in range(error.line + 1, last + 1):
+            indentation: str = layout.indentation(row)
+            if layout.in_string(row) or indentation != old or not layout.line_full(row).strip():
+                break
+            start: int = layout.row_start(row)
+            edits.append(Edit(start, start + len(indentation), replacement))
+    return tuple(edits)
 
 
 # ---------------------------------------------------------------------------

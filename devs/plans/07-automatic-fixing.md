@@ -3,8 +3,8 @@
 Code:    sources/fixers/, sources/subcommands/check/fixing.py, sources/subcommands/check/interactive.py
 Plans:   03-rule-system.md, 04-c-source-analysis.md, 06-diagnostic-system.md, 13-insights.md, 17-terminal-ui.md,
          18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md, 25-inline-suppression.md,
-         28-fix-coverage.md
-Checked: 2026-12-17
+         28-fix-coverage.md, 30-fix-speed.md
+Checked: 2026-12-21
 Status:  partial
 Version: 2.0.0 (interactive fixing: 2.2.0; unsafe fixes: 3.0.0; proofs, renames, multi-file fixes: 3.4.0)
 Prefix:  FIX-

@@ -19,6 +19,9 @@ FIXED_SOURCE: str = HEADER + "int add(int a, int b)\n{\n    return a + b;\n}\n"
 # A second file with one safe fix (C-G7).
 OTHER_SOURCE: str = HEADER + "int sub(int a, int b)\n{\n    return a - b; \n}\n"
 
+# A file with one safe fix (C-G7) and unsafe fixes (C-A4 static, C-A1 const), for "Include unsafe fixes" (plan 31).
+UNSAFE_SOURCE: str = HEADER + "int sum(int *data)\n{\n    return data[0]; \n}\n"
+
 # Reason given by the fake verification.
 FAKE_REASON: str = "verification: function count changed"
 

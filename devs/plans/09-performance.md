@@ -5,8 +5,8 @@ Code:    sources/cache/, sources/engine/incremental.py, sources/engine/api.py, s
          scripts/bench_check.py
 Plans:   01-core-architecture.md, 04-c-source-analysis.md, 05-configuration-system.md, 06-diagnostic-system.md,
          10-integrations.md, 11-testing-and-quality-assurance.md, 14-watch-and-shell.md, 18-addon-system.md,
-         20-language-frontends.md, 26-check-speed.md
-Checked: 2026-12-17
+         20-language-frontends.md, 26-check-speed.md, 30-fix-speed.md
+Checked: 2026-12-21
 Status:  partial
 Version: 2.1.0
 Prefix:  PERF-

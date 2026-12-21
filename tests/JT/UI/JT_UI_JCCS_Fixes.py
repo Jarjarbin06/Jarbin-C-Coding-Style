@@ -18,7 +18,7 @@ from sources.ui.tabs.fixes.controls import CONTROLS
 from sources.ui.tabs.fixes.diff_view import DiffScreen, file_starts, hunk_at
 from sources.ui.tabs.fixes.keys import KEYS
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
-from tests.JT.UI.fakes_fixes import FAKE_REASON, FIX_SOURCE, FIXED_SOURCE, OTHER_SOURCE, notice_texts, refusing, report_of
+from tests.JT.UI.fakes_fixes import FAKE_REASON, FIX_SOURCE, FIXED_SOURCE, OTHER_SOURCE, UNSAFE_SOURCE, notice_texts, refusing, report_of
 from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, make_services, run_pilot, screen_text, show_tab, temporary_global, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
@@ -147,6 +147,35 @@ def JT_fixes_session_build_pending() -> None:
         Assertion(all(item.state is FixItemState.PENDING and item.pass_number == 1 for item in items), "pending pass 1")
         Assertion(all(item.hunk[0].startswith("@@") and any(line.startswith("+") for line in item.hunk) for item in items), "hunks")
         Assertion(not session.has_decisions and session.accepted_files() == [], "no decision, nothing changes")
+
+
+def JT_fixes_session_unsafe_skipped() -> None:
+    """
+        With the unsafe fixes (Include unsafe fixes, plan 31 FIXQ-03), the unsafe items are listed, marked and skipped;
+        `A` accepts the safe ones only and never gives `accept_everything`; `y` on an unsafe item accepts it and its
+        fix is applied. Without them, only the safe items are listed.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": UNSAFE_SOURCE})
+        report: Any = report_of(root)
+        Assertion.eq([item.code for item in FixSession.build(report).items()], ["C-G7"], "safe session")
+        session: FixSession = FixSession.build(report, unsafe=True)
+        Assertion.eq([(item.code, item.state, item.unsafe) for item in session.items()],
+                     [("C-A4", FixItemState.SKIPPED, True), ("C-A1", FixItemState.SKIPPED, True), ("C-G7", FixItemState.PENDING, False)], "unsafe items skipped")
+        paths: list[str] = session.decide_all(FixDecision.ACCEPTED)
+        session.update(session.compute(paths, session.decisions()), paths)
+        Assertion.eq([item.state for item in session.items() if item.unsafe], [FixItemState.SKIPPED, FixItemState.SKIPPED], "A leaves the unsafe items")
+        Assertion(not session.decisions().accept_everything and session.decisions().unsafe, "accept_everything never with unsafe fixes")
+        static: Any = next(item for item in session.items() if item.code == "C-A4")
+        paths = [session.decide(static.key, FixDecision.ACCEPTED)]
+        session.update(session.compute(paths, session.decisions()), paths)
+        Assertion("static int sum(int *data)" in session.files["src/main.c"].fixed.decode(), "accepted unsafe fix applied")
+        Assertion.eq(actions.item_message(static) != "", True, "message")
 
 
 def JT_fixes_session_accept_all_equals_fix() -> None:
@@ -303,12 +332,13 @@ def JT_fixes_argv() -> None:
     Assertion.eq(actions.fix_argv(app, partial=True), ("check", "--fix", "-i", "-r", "/p", "--no-history"), "partial")
     Assertion.eq(actions.fix_argv(app, backup=False), ("check", "--fix", "--no-backup", "-r", "/p", "--no-history"), "no backup")
     Assertion.eq(actions.fix_argv(app, diff=True), ("check", "--fix", "--diff", "-r", "/p", "--no-history"), "diff")
+    Assertion.eq(actions.fix_argv(app, partial=True, unsafe=True), ("check", "--fix", "--unsafe-fixes", "-i", "-r", "/p", "--no-history"), "unsafe")
 
 
 def JT_fixes_controls_and_keys() -> None:
     """
-        The tab covers `--fix`, '--unsafe_fixes', `--diff`, `--no-backup`, `-i` and `--rollback`; its keys never reuse a global key
-        (UIN-02).
+        The tab covers `--fix`, `--unsafe-fixes` (Include unsafe fixes, plan 31), `--diff`, `--no-backup`, `-i` and
+        `--rollback`; its keys never reuse a global key (UIN-02).
 
         Returns
         ----------
@@ -630,6 +660,40 @@ def JT_fixes_journal_off() -> None:
         Assertion("--no-backup" in seen["argv"], f"argv: {seen['argv']}")
         Assertion.eq((root / "src/main.c").read_text(), FIXED_SOURCE, "written")
         Assertion.eq(list_journals(root / ".JCCS"), [], "no journal")
+
+
+def JT_fixes_include_unsafe() -> None:
+    """
+        `Include unsafe fixes` (plan 31, FIXQ-03) rebuilds the session with the unsafe fixes marked `unsafe` and skipped,
+        names them in the totals and the build argv (`--unsafe-fixes`), and turning it off lists the safe fixes only.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": UNSAFE_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            view: Any = await open_session(app, pilot)
+            seen: dict[str, Any] = {"before": [item.code for item in view.session.items()]}
+            await pilot.click("#fixes-unsafe")
+            await settle(app, pilot)
+            seen["on"] = (app.pane("fixes").include_unsafe, [(item.code, item.state, item.unsafe) for item in view.session.items()])
+            seen["text"] = "\n".join(screen_text(app))
+            seen["argv"] = fix_jobs(app, "Fix session")[-1].argv
+            await pilot.click("#fixes-unsafe")
+            await settle(app, pilot)
+            seen["off"] = (app.pane("fixes").include_unsafe, [item.code for item in view.session.items()])
+            return seen
+        seen: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(seen["before"], ["C-G7"], "safe fixes at start")
+        Assertion.eq(seen["on"], (True, [("C-A4", FixItemState.SKIPPED, True), ("C-A1", FixItemState.SKIPPED, True), ("C-G7", FixItemState.PENDING, False)]), "unsafe listed")
+        Assertion("unsafe" in seen["text"] and "3 fixes in 1 file" in seen["text"], f"marks and totals: {seen['text']}")
+        Assertion("--unsafe-fixes" in seen["argv"], f"argv: {seen['argv']}")
+        Assertion.eq(seen["off"], (False, ["C-G7"]), "safe fixes again")
 
 
 def JT_fixes_stale_session() -> None:

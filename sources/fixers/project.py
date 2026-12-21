@@ -1,3 +1,4 @@
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -15,6 +16,14 @@ from sources.languages.view import ContextView
 # Key of the name uses of the project in the memo of a `ProjectContext`: every `FixProject` of one run shares them, so
 # the units of the files that use a name are read once per name (plan 28, C5).
 USES_MEMO_KEY: str = "fix:uses"
+
+# Key of the memo of a project that keeps the units `FixProject.analyse` built for texts that are not those of the
+# project (candidate fixed texts), most recent last (plan 30): the proofs and the verification of one fix analyse the
+# same text more than once.
+ANALYSED_MEMO_KEY: str = "fix:analysed"
+
+# Candidate texts whose unit `FixProject.analyse` keeps per project (ANALYSED_MEMO_KEY).
+ANALYSED_KEPT: int = 32
 
 # Kinds of name uses the memo holds: every use in an expression, the calls, the definitions.
 USE_KINDS: tuple[str, ...] = ("uses", "callers", "definitions")
@@ -251,7 +260,9 @@ class FixProject:
         """
             Analyse a text (the file being fixed, or a candidate fixed text) with the frontend of its language as the
             check did: configured with the project settings and given the project hints. A fixer that re-analyses calls
-            this instead of building a frontend of its own.
+            this instead of building a frontend of its own. The text of a project file gives the unit of the project
+            (`ProjectContext.language_unit`), and the last ANALYSED_KEPT other texts keep theirs (plan 30): the unit
+            depends only on the text, the frontend and the hints, and fixers never change a unit.
 
             Parameters
             ----------
@@ -268,7 +279,22 @@ class FixProject:
         frontend: Any = self._context.frontend(source.language)
         if frontend is None:
             return None
-        unit: Unit = frontend.analyse(source, self.hints(source.language))
+        known: SourceFile | None = self._context.files.get(source.path)
+        project_unit: Any = getattr(self._context, "language_unit", None)
+        if known is not None and callable(project_unit) and known.raw == source.raw and known.language == source.language and known.kind == source.kind:
+            shared: Unit | None = project_unit(source.path)
+            if shared is not None:
+                return shared
+        memo: Any = self._context._memo.setdefault(ANALYSED_MEMO_KEY, OrderedDict())
+        key: tuple[str, str, str, bytes] = (source.path, source.language, source.kind, source.raw)
+        unit: Unit | None = memo.get(key)
+        if unit is not None:
+            memo.move_to_end(key)
+            return unit
+        unit = frontend.analyse(source, self.hints(source.language))
+        memo[key] = unit
+        while len(memo) > ANALYSED_KEPT:
+            memo.popitem(last=False)
         return unit
 
     def is_used_outside(self, name: str) -> bool:

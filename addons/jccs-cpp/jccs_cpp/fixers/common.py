@@ -72,8 +72,9 @@ def _configured(context: FixContext, file: SourceFile) -> tuple[CppFrontend, Map
 
 def analysed(context: FixContext) -> CppUnit:
     """
-        Unit of the file of a fix context, analysed as the check did: at the project's standard, with the project's type
-        and template names (cached).
+        Unit of the file of a fix context, analysed as the check did: the unit of the project view when it holds that
+        content (analysed once per pass and kept by the project during a fix run), else analysed at the project's
+        standard, with the project's type and template names (cached).
 
         Parameters
         ----------
@@ -85,6 +86,12 @@ def analysed(context: FixContext) -> CppUnit:
         CppUnit
             The unit.
     """
+    project: Any = getattr(context, "project", None)
+    project_unit: Any = getattr(project, "unit", None)
+    if project is not None and getattr(project, "available", False) and callable(project_unit):
+        known: Any = project_unit(context.source.path)
+        if isinstance(known, CppUnit) and known.source.text == context.source.text:
+            return known
     frontend, hints = _configured(context, context.source)
     key: tuple[Any, ...] = (context.source.path, context.source.text, frontend.standard, hints.get("types"), hints.get("templates"))
     unit: CppUnit | None = _UNITS.get(key)

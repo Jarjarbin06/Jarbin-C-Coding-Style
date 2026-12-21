@@ -5,22 +5,27 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class CheckProgress:
     """
-        Progress of a check (`CheckOptions.on_progress`): how many files of the current step are done.
+        Progress of a check (`CheckOptions.on_progress`) or of its fixes (`fix_project(progress=)`): how many items of
+        the current step are done.
         (dataclass)
 
         Attributes
         ----------
         step : str
-            `PROGRESS_READING`, `PROGRESS_PARSING` or `PROGRESS_CHECKING`.
+            `PROGRESS_READING`, `PROGRESS_PARSING`, `PROGRESS_CHECKING` or `PROGRESS_FIXING` (with its pass,
+            `PROGRESS_PASS`).
         done : int
-            Files of the step done.
+            Items of the step done.
         total : int
-            Files of the step.
+            Items of the step.
+        unit : str
+            What is counted, singular ("file", or `PROGRESS_FIX_GROUP`).
     """
 
     step: str
     done: int
     total: int
+    unit: str = "file"
 
     @property
     def percent(self) -> int:
@@ -36,14 +41,14 @@ class CheckProgress:
 
     def text(self) -> str:
         """
-            Text shown by `jccs check` and `jccs ui`: `Checking 80/150 files (53%)`.
+            Text shown by `jccs check` and `jccs ui`: `Checking 80/150 files (53%)`, `Fixing (pass 2) 3/4 fix groups (75%)`.
 
             Returns
             ----------
             str
                 The text.
         """
-        return f"{self.step} {self.done}/{self.total} file{'s' if self.total != 1 else ''} ({self.percent}%)"
+        return f"{self.step} {self.done}/{self.total} {self.unit}{'s' if self.total != 1 else ''} ({self.percent}%)"
 
 
 # Called with the step, the files done and the files of the step (`sources/analysis/project.py` reports through it).

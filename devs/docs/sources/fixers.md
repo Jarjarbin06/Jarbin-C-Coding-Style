@@ -3,8 +3,9 @@
 Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
-         devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+         devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md,
+         devs/plans/30-fix-speed.md
+Checked: 2026-12-21
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -188,12 +189,16 @@ them. A `FixContext` built without it (unit tests) gets an empty view (`availabl
 | `index(language=None)`               | Cross-file index of a language, linked once per run (`ContextView.index`)                          |
 | `settings(addon=None)`               | Typed `[addon:<name>]` values; None: the addon that provides the file's language (`origin`)        |
 | `hints(language=None)`               | Hints of the language's pre-pass (`ProjectContext.language_hints`; C: `type_names` of the project) |
-| `analyse(source)`                    | A new unit of a text, by the configured frontend of its language with those hints                  |
+| `analyse(source)`                    | Unit of a text, by the configured frontend of its language with those hints (shared, see below)    |
 | `is_used_outside(name)`              | `ProjectContext.is_used_outside(name, path)`                                                       |
 | `uses(name)`, `callers(name)`        | `NameUse(path, line, column, offset, function)` of each C use or call, from the units of the users |
 | `definitions(name)`                  | `NameUse` of each C function definition and file-scope variable definition, at the declared name   |
 | `resolve_include(target, from_path)` | `ProjectContext.resolve_include` of a quoted target, from the bound file by default                |
 | `macro_names()`                      | Names of the macros of the project (`ProjectContext.macros`)                                       |
+
+`analyse` of the text of a project file gives the unit of the project (`ProjectContext.language_unit`), and the units
+of the last `ANALYSED_KEPT` (32) other texts stay in the project memo (`ANALYSED_MEMO_KEY`, plan 30): the proofs and the
+verification of one fix analyse the same candidate text more than once. A fixer never changes a unit.
 
 `FileFacts.references` keeps names only, so the facts and the result cache are unchanged: `uses`, `callers` and
 `definitions` find the files in the facts indexes (`references`, `calls`, `function_definitions`, `variables`) and read
@@ -240,19 +245,20 @@ offset and stored with their path reset to "" in `Fix.extra_edits` (`tuple[tuple
 | Stage        | A multi-file fix                                                                                                                                                                                         |
 |--------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Collection   | Needs one edit in the file of the diagnostic; dropped when another file is missing, skipped, not fixable text, or an offset is out of its text (`_editable`)                                             |
-| Proof        | `Fixer.proof` (or `fallback_proof`) runs once per file, with a `FixContext` of that file and the same diagnostic (`_proven`); one failing file drops the fix                                             |
+| Proof        | `Fixer.proof` (or `fallback_proof`) runs once per file, with a `FixContext` of that file and the same diagnostic (`_proven`); one failing file drops the fix; `BATCH_PROOF_KINDS`: section 6.4          |
 | Conflicts    | `resolve_conflicts` checks the edits of every file; a fix that conflicts in one file is dropped whole; `Resolution.files` holds the kept edits by path                                                   |
-| Verification | `engine.py:fix_multi`: each file verified like a fixed file (`_health`, `_rule_counts`, `_regression`); a failing file rejects the fix, `in <path>: <reason>`                                            |
-| Passes       | `fix_project` applies them after the fixes of one file, one at a time, by priority, on files no other fix changed in the pass; others wait for the next pass                                             |
+| Verification | `engine.py:_verify_multi`: each file verified like a fixed file (`_health`, `_rule_counts`, `_regression`); a failing file rejects the set, `in <path>: <reason>`                                        |
+| Passes       | `fix_project` applies them after the fixes of one file, on files no fix of one file changed in the pass, in groups that share files (`fix_multi_group`, section 6.4); a conflicting one waits            |
 | Results      | Recorded once, in `FileFixResult.applied` of the file of the diagnostic; every file it changed gets a `FileFixResult`                                                                                    |
 | Diff         | `project_diff` of the run shows every file; `check -i` and the fix session show one hunk per file, headed by `--- a/<path>` and `+++ b/<path>`                                                           |
 | Journal      | `fixing.py:journal_files` gives each changed file the rules of the fixes that edited it, multi-file fixes of other files included; `journal_groups` records its files as one group, restored all or none |
 
-The rules of project scope are counted once per multi-file fix on the project with every edited file replaced
-(`ScopedCounter.compare_files`: `substituted_files` analyses it again in full), in the edited files and the other files
-of those languages whose dependency digest changed. The fixed rule must go down in the file of the diagnostic; no file
-(edited or affected) may get a finding that no fix of the run clears. A refused multi-file fix is not tried again in
-the run.
+The rules of project scope are counted once per group of multi-file fixes on the project with every edited file
+replaced (`ScopedCounter.compare_files`: `substituted_files` analyses it again in full), in the edited files and the
+other files of those languages whose dependency digest changed. Each fixed rule must go down in the files of its
+diagnostics; no file (edited or affected) may get a finding that no fix of the run clears. A refused multi-file fix is
+not tried again in the run. `fix_multi(plan, project, fix)` verifies one fix the same way (`check -i`, the fix
+session).
 
 ## 5. Fixers
 
@@ -351,7 +357,8 @@ Plan 28 fixes (V-01 to V-06), all `fix = safe` and proven by `whitespace_only`:
 - `place_braces`: with `open_line = own`, the bracket of a block alone at `IndentStyle.brace(base)` and its body at
   `body(base)`; with `cuddle = false`, the keyword after `}` on the next line at `base`; with tabs, a `case` label
   after `{` at the level of the `switch`. Refused: a needed break or join blocked by a comment, a splice or a
-  directive (the whole fix).
+  directive (the whole fix); an owner indented with a tab when the ruleset indents with spaces (the new lines would
+  copy it and get indentation findings no fix clears: a fuzz case of plan 31).
 - `column_one`: a line break before the function name; the function bracket and the record brackets alone in column
   one (`_alone`, the edits of `place_braces`, which merge); an opener indented to `_Layout.expected` (or
   `_TabLayout`). Refused: a K&R or nested declarator, something else than specifiers and stars before the name, a
@@ -542,8 +549,8 @@ LIMIT:     a field of a system record with the same name as a project field is n
            system header would be renamed with the project field.
 LIMIT:     `mentioned_outside` walks the project root at each call (no cache): a few calls per proposed rename of a
            file-scope name, cheap on a project, slower under a root that holds large trees of sources.
-LIMIT:     renames that edit one file are applied one per pass (section 6.4): a header with more names to rename than
-           `MAX_MULTI_FILE_PASSES` needs a second `--fix`; `fix_project_interactive` stops at `MAX_PASSES`.
+LIMIT:     renames whose edits overlap in one file are applied one per pass (section 6.4; those that do not overlap go
+           together since plan 30); `fix_project_interactive` stops at `MAX_PASSES` and asks about one fix at a time.
 INVARIANT: a rename changes identifier tokens only, every use of the old name in each file it edits
            (`consistent_rename`).
 
@@ -798,13 +805,51 @@ now (40 s with the former one-by-one retry and the whole plan).
 
 ### 6.4 Passes
 
-`fix_project` re-analyses the whole project after each pass (`build_project_context`, `run_plan`) and stops when no
-fix is collected, when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5), raised to
-`MAX_MULTI_FILE_PASSES` (20, `FixOptions.max_multi_file_passes`) while the previous pass applied a multi-file fix
-(multi-file fixes of one file wait for each other, one per pass). In a pass, the fixes of
-one file go first (`fix_file` per file); then the multi-file fixes, by priority, each with `fix_multi` on the content
-of the start of the pass, skipped when one of their files already changed in the pass (they come back in the next
-pass with fresh offsets).
+`fix_project` analyses the contents again after each pass (`_Passes.analyse`, below) and stops when no fix is collected,
+when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5), raised to `MAX_MULTI_FILE_PASSES` (20,
+`FixOptions.max_multi_file_passes`) while the previous pass applied a multi-file fix. A run that stops at the limit
+collects the fixes of its last analysis once more: with none left it is `converged` too (a chain of 5 passes reached its
+fixpoint; a fuzz case of plan 31). `fix_project(..., progress=)` reports each step of each pass (`CheckProgress`,
+`engine.md` §3.1.2: `Collecting fixes` over the files with fixable diagnostics, `Fixing` over the files and the fix
+groups, `Checking` after the pass). `fix_project(..., start=(project, result))` takes the project and the run of the
+check instead of analysing the contents again (`run_fixes` gives those of its report, plan 30). A pass (plan 30,
+FIXSPEED-02, 03 and 06):
+
+1. Collection (`_collect`). A multi-file fix of a fixer of `BATCH_PROOF_KINDS` (`add_const`, whose proof reads only
+   the text and the unit) is proved in the file of its diagnostic only; the proofs of its other files are left for
+   its group (`_Deferred`), so a fix that the pass does not apply is not proved.
+2. Fixes of one file (`_fix_files`): `fix_file` per file, in path order. With `FixOptions.parallel` other than 1
+   (`run_fixes` gives the `--parallel` of the check, None for auto), `pool.resolve_workers` with
+   `FIX_SECONDS_PER_FILE` per file decides on the process pool; it starts by `fork` from the main thread only (so the
+   fix session of `jccs ui`, which uses `forkserver` from a job thread, fixes serially). The workers inherit the plan,
+   the project and the fixes (`_FIX_STATE`) and return positions in the fix list of each file, so no diagnostic is
+   pickled; a dead worker makes the pass run serially.
+3. Multi-file fixes on the files that no fix of one file changed, by priority: `resolve_conflicts` keeps those whose
+   edits do not conflict, `_distinct` drops the copies (the same edits from two diagnostics of one name),
+   `_multi_groups` groups them by the files they share (union-find over `Fix.paths`). `_prove_group` proves the
+   deferred files once per (file, fixer): on the text with the edits of every fix of the group; when that fails, each
+   fix alone, and a fix that fails alone is left out and proved in full from the next pass on (`eager`, which keeps
+   the run going for its fallback). `fix_multi_group` verifies the group at once (`_verify_multi`), then by halves
+   when it fails, as `_one_by_one` does for one file.
+
+A fix that conflicts with one of higher priority (two renames of one name) waits for the next pass with fresh offsets.
+`verify.py:reparse` and the token items of `inserted_tokens_only` keep the last texts (`lru_cache`): the proofs of the
+fixes of one file share the text before. Every project of the engine keeps up to `FIX_KEPT_UNITS` (512) units after
+their checks ran (`_kept`, `KEPT_UNITS_MEMO_KEY`, `analysis.md` §9.2), so the proofs, renames and counters of a pass
+read them without a new analysis; `scope.py` keeps the dependency digests of the original project
+(`DIGESTS_MEMO_KEY`) and the hints of each of its files alone (`FILE_HINTS_MEMO_KEY`) in its memo, shared by the
+counters of every file of a pass. The C++ fixers take the unit of the project view when it holds the text of the fix
+(`jccs_cpp/fixers/common.py:analysed`). `rename.py` keeps, once per project memo, the C files that mention each word
+(`_mentioning`) and the declared names and identifier tokens of each file by name (`_declared_in`, `_uses_in`).
+
+Cost (plan 30, section 2: C files with 5 safe findings each and an `add_const` that also edits a header that every
+file includes; engine time, one process, best of runs on a loaded machine):
+
+| Files | Before plan 30, `--unsafe-fixes`   | Plan 30, `--unsafe-fixes` | Before, safe | Plan 30, safe, 8 workers |
+|------:|-----------------------------------:|--------------------------:|-------------:|-------------------------:|
+|   100 | 106.7 s, 20 passes, fixes left     |               5.1 s, 2    |       1.56 s |                        - |
+|   400 | about 25 min (not measured)        |              27.4 s, 2    |       7.35 s |                        - |
+|   800 | -                                  |                         - |      14.86 s |                   9.17 s |
 
 `fix_project(..., analysis=)` and `fix_project_interactive(..., analysis=)` pass `analysis` to every
 `build_project_context`, so that the files are analysed as in the check run: `analysis_of(report)` gives the languages
@@ -813,7 +858,15 @@ of its addons, the checked languages, `[files]` and the `[addon:*]` values. With
 `sources/addons/examples.py` pass it; `_single_file` keeps the languages, `[files]` entries, checked languages and
 settings of the whole project.
 
-The fix engine never reads the result cache: every pass and every verification parses the new contents. After
+`_Passes` keeps the result cache of the check (`sources/engine/incremental.py`) in memory for the run (FIXSPEED-07):
+`remember` stores the facts and diagnostics of the first pass (`remember_project`, `store_results`), and each later
+pass calls `load_project` and `run_with_cache` with that store, so a file whose key did not change (content, typedef
+names, hints, dependency digests, `engine.md` §3.8) keeps its facts and diagnostics and is not parsed; the checks that
+are never cached run on every file. The plan settings text is the constant `FIX_CACHE_SETTINGS`. The fix engine never
+reads the result cache of the disk: the verifications parse the new contents. `_single_file` keeps the last
+`SINGLE_FILES_KEPT` (64) one-file projects by path, content, typedef names and settings, and `_rule_counts` keeps
+its counts in the memo of the one-file project (`COUNTS_MEMO_KEY`) by the rules and settings of the plan
+(FIXSPEED-04): the content after the fixes of a file in one pass is its content before in the next pass. After
 writing, `sources/subcommands/check/fixing.py:run_fixes` stores `FixOutcome.project` and `FixOutcome.result` of the
 final pass with `sources/engine/api.py:remember_run` (`devs/docs/sources/engine.md` §3.8).
 
@@ -876,12 +929,12 @@ final build_project_context + run_plan -> FixOutcome (converged = not interrupte
 ### 6.9 Fix session
 
 `sources/fixers/session.py` is the fix session of the Fixes tab of `jccs ui` (plan 07 §12.6, FIX-11; ui/04 §7): the
-safe fixes of the analysed files, a decision per fix that can change at any time, and the content each file gets
-with the accepted fixes. It writes nothing.
+safe fixes of the analysed files (and the unsafe ones with `unsafe`, plan 31 FIXQ-03), a decision per fix that can
+change at any time, and the content each file gets with the accepted fixes. It writes nothing.
 
-`compute_fixes(plan, contents, decisions, targets=, skipped=, root=, progress=)` runs `fix_project_interactive` with
-an `ask` callback answered by a `FixDecisions` instead of the terminal, and records every question. The result is one
-`FileFixes` per file with items (`original`, `fixed`, `items`; `changed` when they differ); each `FixItem` has its
+`compute_fixes(plan, contents, decisions, targets=, skipped=, root=, progress=, unsafe=)` runs `fix_project_interactive`
+with an `ask` callback answered by a `FixDecisions` instead of the terminal, and records every question. The result is
+one `FileFixes` per file with items (`original`, `fixed`, `items`; `changed` when they differ); each `FixItem` has its
 `fix_key`, pass number, location, code, message, hunk (`fix_lines`) and a `FixItemState`:
 
 | Decision (`FixDecision`) | Item state (`FixItemState`)                                                                |
@@ -893,17 +946,21 @@ an `ask` callback answered by a `FixDecisions` instead of the terminal, and reco
 
 `FixDecisions` is frozen so that a worker computes with a stable copy. `decision(key)` looks up the explicit decision
 of the key, then the decision of its file (`a`, `z`), then the default (`A`, `Z`), else `PENDING`.
+`decision_for(fix, key)` gives an unsafe fix without an explicit decision `SKIPPED`: `a` and `A` never accept one,
+only `y` on the item does. `compute_fixes`, its item states and `answer` use it.
 `FixDecisions.answer` is the `ask` callback of `sources/subcommands/check/fixing.py:run_fixes`: `y` for an accepted
 fix, else `n`.
 `accept_all()` accepts every fix; `accept_everything` is then true and the UI calls `run_fixes` without `ask`, which
-writes what `check --fix` writes.
+writes what `check --fix` writes. With `FixDecisions.unsafe` (a session that lists the unsafe fixes),
+`accept_everything` is always false and `apply_body` runs `run_fixes(..., ask=, unsafe=True)`, so an unsafe fix is
+written only when it was accepted on its own, and the written files equal the review.
 
 `FixSession` keeps the plan, the original contents and the analysed files of a report (`from_report`), the items by
 file and the decisions:
 
 | Member                                | Role                                                                                 |
 |---------------------------------------|--------------------------------------------------------------------------------------|
-| `build(report, decisions=)`           | Pass-1 candidates of every analysed file, plus later passes enabled by the decisions |
+| `build(report, decisions=, unsafe=)`  | Pass-1 candidates of every analysed file, plus later passes enabled by the decisions |
 | `decide`, `decide_file`, `decide_all` | Record a decision (`y`/`n`/`u`, `a`/`z`, `A`/`Z`); nothing is recomputed             |
 | `decisions()`                         | Frozen copy for a worker and for `run_fixes(..., ask=)`                              |
 | `compute(paths, decisions)`           | Pure: items of some files, from the original contents; `update` stores them          |
@@ -981,6 +1038,23 @@ INVARIANT: `rollback` restores the files of one multi-file fix all or none (`gro
 LIMIT:     a multi-file fix waits for a pass where no fix of one file changes its files; a run whose fixes of one file
            keep changing them up to `MAX_PASSES` leaves it for the next `--fix`. `FixRecord.paths` holds every file a
            fix changed: `fixed_line` counts them all (`Fixed: N fix(es) in M file(s)`).
+INVARIANT: multi-file fixes that do not conflict go together in one pass: N `add_const` fixes that edit one header
+           converge in at most 3 passes (`JT_FIXERS_JCCS_Speed:JT_multi_file_group_one_pass`,
+           `JT_multi_file_group_beyond_old_limit`).
+INVARIANT: the output of `fix_project` does not depend on `FixOptions.parallel`
+           (`JT_FIXERS_JCCS_Speed:JT_fix_pool_same_output`); a project twice as large takes at most 3 times as long
+           (`JT_fix_time_grows_with_size`).
+LIMIT:     the process pool of a fix pass starts by `fork` from the main thread only: `jccs ui` fixes serially.
+LIMIT:     only the fixers of `BATCH_PROOF_KINDS` (`add_const`) prove the other files of their multi-file fixes once
+           per group; the other multi-file fixers (renames, addon fixers) prove every file of every fix at collection.
+INVARIANT: a kept one-file project (`_single_file`, SINGLE_FILES_KEPT) or count (`_rule_counts`, COUNTS_MEMO_KEY) is
+           reused only for the same path, content, typedef names and settings, and the same rules of the same plan
+           (`JT_FIXERS_JCCS_Speed:JT_one_file_counts_kept`).
+INVARIANT: the run after a pass equals a full analysis of the new contents (`_Passes`, the result cache contract;
+           `JT_FIXERS_JCCS_Speed:JT_later_pass_analyses_changed_files`).
+LIMIT:     a fix that changes the hints of an addon language over its file (a renamed C++ type) makes its counter
+           analyse every file of that language again (`ScopedCounter._seed`); a C++ project of 80 files with
+           `--unsafe-fixes` takes 11.3 s (37.3 s before plan 30), most of it in those analyses and in the proofs.
 LIMIT:     the fix session of `jccs ui` (`session.py:compute_fixes`) calls `fix_project_interactive` without `analysis`:
 addon languages are not fixed there.
 INVARIANT: `VANILLA_FIXER_LANGUAGES` equals the `languages` of `FIXERS`, and a `fix.kind` whose fixer does not accept

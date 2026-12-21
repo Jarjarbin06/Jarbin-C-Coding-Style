@@ -1,9 +1,11 @@
+from collections import OrderedDict
 from collections.abc import Mapping
 from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.analysis.project import ProjectContext, build_project_context
+from sources.constants import KEPT_UNITS_MEMO_KEY
 from sources.enums import CodeContext, FileKind
 from tests.JT.helpers import suite_exit_code
 
@@ -250,6 +252,28 @@ def JT_project_release_keeps_failure() -> None:
     Assertion(project.analysis_failure("Makefile") is before and before is not None, "failure lost")
     Assertion(project.language_unit("Makefile") is None, "failed analysis gave a unit")
     Assertion.eq(frontend.calls, 1, "failed file analysed again")
+
+
+def JT_project_release_kept_units() -> None:
+    """
+        A project whose memo holds KEPT_UNITS_MEMO_KEY (the fix engine, plan 30) keeps the units of the most recent
+        released paths up to its cap, and drops the oldest one beyond it.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    project = _project()
+    project._memo[KEPT_UNITS_MEMO_KEY] = (1, OrderedDict())
+    first = project.unit("src/main.c")
+    project.release("src/main.c")
+    Assertion(project.unit("src/main.c") is first and project.units.released == frozenset(), "kept unit dropped")
+    project.unit("src/list.c")
+    project.release("src/list.c")
+    Assertion.eq(project.units.released, frozenset({"src/main.c"}), "oldest unit not dropped")
+    Assertion("src/list.c" in project.units.built, "recent unit dropped")
+    Assertion(project.unit("src/main.c") is not first, "dropped unit not built again")
 
 
 # ---------------------------------------------------------------------------

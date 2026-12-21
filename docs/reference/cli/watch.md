@@ -283,8 +283,8 @@ jccs watch --include 'src/*.c'
 |----------------------|---------|-------|
 | `-p, --parallel <n>` | auto    | 3.3.0 |
 
-Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in
-one process.
+Number of worker processes that check the files of each run (default: auto, one per usable CPU, serial for a small run);
+1 runs in one process.
 
 Example:
 

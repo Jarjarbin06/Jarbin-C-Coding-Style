@@ -45,8 +45,10 @@ prototypes, typedefs, calls, includes). It stores no copy of your sources.
 - **Local state:** `.JCCS/.gitignore` lists `cache/`, so the cache is never committed. The cache directory is never
   analysed.
 - **Bounded size:** the oldest entries are removed when the cache grows, so it never needs cleaning.
-- **After a fix:** `--fix` checks its own work without the cache, then stores the final result. The next
-  `jccs check` is served from the cache. The fix journal is not affected.
+- **After a fix:** `--fix` checks its own work without the cache on disk, then stores the final result. The next
+  `jccs check` is served from the cache. The fix journal is not affected. Since 3.7.0, the passes of a fix keep a
+  cache of their own in memory, so each pass analyses again only the files it changed and the files that depend on
+  them.
 
 ## See the cache at work
 
@@ -216,6 +218,8 @@ Since 3.3.0, `jccs check` and `jccs watch` check the files in several worker pro
   number of workers. Only the time changes.
 - **With the cache:** only the files that are not in the cache go to the workers.
 - **`--stdin`:** the buffer is always checked in one process.
+- **`--fix`:** since 3.7.0, the files of each fix pass are fixed in the same workers, with the same rule for small
+  runs. `jccs ui` fixes in one process. See [Apply the fixes](fixing.md#apply-the-fixes).
 
 The `-V` trace and the run log in `.JCCS/logs/` give the number of workers used:
 

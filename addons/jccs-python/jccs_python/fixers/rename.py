@@ -897,6 +897,41 @@ def _escapes(scopes: Scopes, name: str) -> bool:
                for node in ast.walk(scopes.module.node))
 
 
+def _local_offsets(scopes: Scopes, layout: FileLayout, scope: Scope, old: str, new: str) -> list[int] | None:
+    """
+        Occurrences of a name bound in a function scope, in that scope and the scopes nested in it that see the binding
+        (the keyword arguments of the calls are not included).
+
+        Parameters
+        ----------
+        scopes : Scopes
+            The scopes.
+        layout : FileLayout
+            The file.
+        scope : Scope
+            The function scope.
+        old : str
+            The name.
+        new : str
+            Its new form (refused when the function already uses it).
+
+        Returns
+        ----------
+        list[int] | None
+            Offsets of the identifiers, or None (refused: dynamic access, `global`, `nonlocal`, an import, a collision).
+    """
+    affected: list[Scope] = _affected(scopes, scope, old)
+    if not affected or _dynamic(affected):
+        return None
+    offsets: list[int] | None = _occurrence_offsets(affected, old, frozenset({"global", "nonlocal", "import"}))
+    if offsets is None:
+        return None
+    start, end = node_span(layout, scope.node)
+    if new in _identifiers(layout, start, end):
+        return None
+    return offsets
+
+
 def _local(scopes: Scopes, layout: FileLayout, scope: Scope, old: str, new: str, argument: bool, first: bool) -> RenamePlan | None:
     """
         Plan the rename of a name bound in a function scope (a variable, a parameter, a nested function or class).
@@ -923,14 +958,8 @@ def _local(scopes: Scopes, layout: FileLayout, scope: Scope, old: str, new: str,
         RenamePlan | None
             The plan, or None (refused).
     """
-    affected: list[Scope] = _affected(scopes, scope, old)
-    if not affected or _dynamic(affected):
-        return None
-    offsets: list[int] | None = _occurrence_offsets(affected, old, frozenset({"global", "nonlocal", "import"}))
+    offsets: list[int] | None = _local_offsets(scopes, layout, scope, old, new)
     if offsets is None:
-        return None
-    start, end = node_span(layout, scope.node)
-    if new in _identifiers(layout, start, end):
         return None
     if argument:
         keywords: list[int] | None = _keyword_offsets(scopes, scope, old, first)
@@ -1375,7 +1404,8 @@ class RenameFixer(Fixer):
     def _plan(self, context: FixContext) -> Any:
         """
             Rename of the diagnostic: in its file (`plan_rename`), else, for a public module-level name, in the project
-            (`plan_project_rename`, plan 28 P-47). Called with the context of any file of a project rename (its
+            (`plan_project_rename`, plan 28 P-47), else, for a parameter of a public module-level function, with the
+            keyword arguments of its calls in every file (`plan_argument_rename`, plan 31 FIXQ-04). Called with the context of any file of a project rename (its
             proof), it plans from the file of the diagnostic.
 
             Parameters
@@ -1405,11 +1435,11 @@ class RenameFixer(Fixer):
         plan: RenamePlan | None = plan_rename(layout, tree, offset, new, first=first, strings=strings) if path == context.source.path else None
         if plan is not None:
             return plan
-        from jccs_python.fixers.symbols import plan_project_rename  # noqa: PLC0415 - symbols imports this module
+        from jccs_python.fixers.symbols import plan_argument_rename, plan_project_rename  # noqa: PLC0415 - symbols imports this module
         key: tuple[Any, ...] = _project_key(context, path, offset, new, strings)
         if _PROJECT_PLANS and _PROJECT_PLANS[0][0] == key:
             return _PROJECT_PLANS[0][1]
-        project: Any = plan_project_rename(context, path, layout, tree, offset, new, strings=strings)
+        project: Any = plan_project_rename(context, path, layout, tree, offset, new, strings=strings) or plan_argument_rename(context, path, layout, tree, offset, new)
         _PROJECT_PLANS[:] = [(key, project)]
         return project
 

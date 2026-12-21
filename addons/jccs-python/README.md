@@ -463,7 +463,7 @@ jccs: 1 file(s) would change; 2 finding(s) >= minor exceeded max_errors 0
 |----------------------------|--------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
 | `python:sort_imports`      | `PYPEP8-P201`; `PYGOOGLE-I5`, `I6`                                                                     | Groups and sorts the imports at the top of the file             |
 | `python:explicit_optional` | `PYGOOGLE-T2`                                                                                          | `a: str = None` becomes `a: str \| None = None`                 |
-| `python:rename_local`      | `PYPEP8-N803`, `N804`, `N805`, `N806`, `N816`; `PYGOOGLE-N4` (`argument`, `local`, `global`), `N8`     | Renames a variable, a parameter or a global                     |
+| `python:rename_local`      | `PYPEP8-N803`, `N804`, `N805`, `N806`, `N816`; `PYGOOGLE-N4` (`argument`, `local`, `global`), `N8`     | Renames a variable, a parameter and its callers, or a global    |
 | `python:rename_symbol`     | `PYPEP8-N801`, `N802`, `N808`, `N815`, `N818`, `P901`; `PYGOOGLE-N2`, `N3`, `N4` (`class`), `N5`, `E4` | Renames a class, function, constant or private attribute        |
 
 With `python:google` and `target_version = 3.10`, on a `store.py`:

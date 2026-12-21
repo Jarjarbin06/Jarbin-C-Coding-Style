@@ -55,7 +55,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "3.6.1"
+PROGRAM_VERSION: str = "3.7.0"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -1191,6 +1191,19 @@ PROGRESS_READING: str = "Reading"
 PROGRESS_PARSING: str = "Parsing"
 PROGRESS_CHECKING: str = "Checking"
 
+# Step of the progress of `check --fix` (`fix_project`): after PROGRESS_COLLECTING, the files with fixes of one file are
+# fixed, then the groups of multi-file fixes, then the fixed contents are checked again (PROGRESS_CHECKING); from the
+# second pass on, the step names its pass (PROGRESS_PASS).
+PROGRESS_FIXING: str = "Fixing"
+
+# Step of the progress of `check --fix` before PROGRESS_FIXING: the fixes of the diagnostics are proposed and proved,
+# counted by file with fixable diagnostics.
+PROGRESS_COLLECTING: str = "Collecting fixes"
+PROGRESS_PASS: str = "{step} (pass {number})"
+
+# Unit counted by the progress of the groups of multi-file fixes of a pass (`CheckProgress.unit`).
+PROGRESS_FIX_GROUP: str = "fix group"
+
 # Below this forecast duration of a run, in seconds, `--parallel auto` checks every file in the main process: forking
 # the workers would cost more than it saves (plan 26, section 5.1).
 PARALLEL_MIN_SECONDS: float = 2.0
@@ -2150,7 +2163,8 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         name="parallel",
         short="-p",
         long="--parallel",
-        description="Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process.",
+        description="Number of worker processes that check the files, and fix them with --fix (default: auto, one per usable CPU, serial for a small run); "
+                    "1 runs in one process.",
         values=(ValueSpec("n", positive_int_or_auto),),
         since="3.3.0",
     ),
@@ -2378,13 +2392,21 @@ NOTIFY_EXPIRE_MS: int = 5000
 # Consecutive notification failures after which notifications are turned off for the session.
 NOTIFY_MAX_FAILURES: int = 3
 
+# Key of the memo of a project whose `release` keeps the most recent units instead of dropping them (plan 30): its
+# value is (cap, paths in release order). The fix engine sets it, since every pass reads the units of the files again.
+KEPT_UNITS_MEMO_KEY: str = "kept_units"
+
+# Description of `watch --parallel`: the one of `check` names `--fix`, which `watch` does not have.
+WATCH_PARALLEL_DESCRIPTION: str = "Number of worker processes that check the files of each run (default: auto, one per usable CPU, serial for a small run); 1 runs in one process."
+
 # Release that added `watch`: a flag `watch` shares with `check` is in `watch` since that release at the earliest.
 WATCH_FIRST_VERSION: str = "2.2.0"
 
 # Flags of the `watch` subcommand (plan 14, section 4; plan 02, section 10).
 WATCH_FLAGS: tuple[FlagSpec, ...] = (
     *(replace(flag, conflicts=tuple(name for name in flag.conflicts if name in WATCH_SHARED_FLAGS),
-              since=max(flag.since or WATCH_FIRST_VERSION, WATCH_FIRST_VERSION, key=parse_version))
+              since=max(flag.since or WATCH_FIRST_VERSION, WATCH_FIRST_VERSION, key=parse_version),
+              description=WATCH_PARALLEL_DESCRIPTION if flag.name == "parallel" else flag.description)
       if flag.name != "format" else
       replace(flag, description="Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH.",
               values=(ValueSpec("format", watch_format, WATCH_FORMATS),), since=WATCH_FIRST_VERSION)

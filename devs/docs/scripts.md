@@ -1,10 +1,11 @@
 # scripts
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
-         sources/docs/, scripts/bench_check.py
+         sources/docs/, scripts/bench_check.py, scripts/bench_fix.py, scripts/bench.py, scripts/fuzz_fixers.py,
+         tests/JT/FIXERS/fuzz_checks.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
-         devs/plans/26-check-speed.md
-Checked: 2026-12-17
+         devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md
+Checked: 2026-12-21
 
 Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
 
@@ -21,6 +22,9 @@ Maintenance scripts run by maintainers or by the release procedure, never by `jc
 | `write_build_info.py` | Writes `sources/build_info.json`, the build record of a release install |
 | `generate_docs.py`    | Generates the reference pages of `docs/` from the code                  |
 | `bench_check.py`      | Times a cold `check_project` and prints a digest of its diagnostics     |
+| `bench_fix.py`        | Times `fix_project` and prints a digest of the fixes and contents       |
+| `bench.py`            | Runs the benchmark workloads against `tests/bench/baseline.json`        |
+| `fuzz_fixers.py`      | Fuzzes the fixers on mutated rule examples; saves the failing cases     |
 
 ## 2. write_build_info.py
 
@@ -203,7 +207,94 @@ phases of `CheckReport.timing`, the analysed files, the diagnostics, and `digest
 a SHA-256 over every diagnostic (rule, check, location, message, severity, detection, fingerprint) in report order.
 Two runs with the same digest give the same report.
 
-## 6. Adding a script
+## 6. bench_fix.py
+
+The benchmark of plan 30 (`devs/plans/30-fix-speed.md`, FIXSPEED-01): an optimisation of `--fix` MUST keep the fixed
+contents, the fixes and the report identical whenever the engine before it reached a fixpoint, and this script proves
+it.
+
+```bash
+.venv/bin/python scripts/bench_fix.py --generate 400 /tmp/fixbench/p400
+.venv/bin/python scripts/bench_fix.py /tmp/fixbench/p400 --unsafe --parallel 8 --dump /tmp/fixbench/p400.json
+```
+
+| Option                         | Default | Meaning                                                                                     |
+|--------------------------------|---------|---------------------------------------------------------------------------------------------|
+| `project`                      | -       | Project directory (the configuration of the project applies)                                |
+| `--generate <files> <dir>`     | -       | Write the C project of plan 30 section 2 (replaced, then made a git repository) and stop    |
+| `--unsafe`                     | off     | Apply the unsafe fixes too (`--unsafe-fixes`)                                               |
+| `--parallel`                   | engine  | Worker count passed to `FixOptions.parallel` (plan 30 FIXSPEED-06); none: the engine default |
+| `--json`                       | off     | One JSON object instead of `key=value` pairs                                                |
+| `--dump <file>`                | none    | Write `outcome_data` (per file and final diagnostics) as JSON, to compare two runs          |
+
+The project is checked cold (`use_cache=False`, no `.JCCS` created), then `fix_project` runs on its files with the
+project and the run of the check as its start, as `check --fix` does. The output gives the check and fix times, the
+passes, `converged`, the applied, rejected and left fixes (diagnostics whose fix is at the applied levels), and
+`digest`: the first 16 hexadecimal digits of a SHA-256 over `outcome_data`, the digest of each fixed content, the
+applied fixes (rule, kind, location of the diagnostic), the rejected ones (rule, kind, reason), and the final
+diagnostics. The offsets of the edits are left out: a fix applied in another pass has the same effect with other
+offsets.
+
+## 7. bench.py
+
+The benchmark harness of plan 31 (FIXQ-01, IDEAS 8.1): fixed workloads compared with a committed baseline, so that a
+speed or result regression of `check` or `--fix` is seen before a release.
+
+```bash
+make bench                                     # compare with tests/bench/baseline.json
+make bench-update                              # write the baseline (on the machine that compares)
+.venv/bin/python scripts/bench.py --only c-fix-100-unsafe --repeat 5
+```
+
+| Option              | Default | Meaning                                                                    |
+|---------------------|---------|----------------------------------------------------------------------------|
+| `--only <name> ...` | all     | Workloads to run (`--list` prints them)                                    |
+| `--repeat <n>`      | 3       | Runs of each workload; the median is compared                              |
+| `--tolerance <x>`   | 1.3     | Factor above the baseline median that fails a workload                     |
+| `--update`          | off     | Write the results into the baseline (other workloads are kept)             |
+| `--baseline <file>` | -       | Baseline file (default `tests/bench/baseline.json`)                        |
+| `--json`            | off     | Print the results as JSON too                                              |
+
+`WORKLOADS` lists each workload: a language, a size, a check or a fix run (safe or `--unsafe-fixes`) and a worker
+count. The projects are generated in a temporary directory: C by `bench_fix.generate_project`, Python, C++ and
+TypeScript by the generators of the script, with a `.JCCS/jccs.ini` that enables the addon (`ADDON_CONFIG`); a
+workload whose addon is not installed is skipped. A check workload times `check_project` and digests its diagnostics
+(`bench_check.diagnostics_digest`); a fix workload times `fix_project` (`bench_fix.run_fix`) and digests its outcome.
+
+A workload fails when two of its runs disagree, when its digest differs from the baseline (the report or the fixes
+changed: write the baseline again only when the change is intended), or when its median is above the baseline median
+times the tolerance. The baseline (`BASELINE_VERSION` 1) keeps per workload the median, the digest and the counts; it
+is forced into git by `.gitignore`.
+
+## 8. fuzz_fixers.py
+
+The fuzzer of plan 31 (FIXQ-02, IDEAS 5.3): every rule with a fix and a bad example, built-in or of an installed
+official addon, gets seeded layout mutations of its bad examples, each fixed with safe fixes then with
+`--unsafe-fixes`, with the plan of the rule alone and with the rules of its ruleset and language.
+
+```bash
+make fuzz SEED=100 VARIANTS=12
+.venv/bin/python scripts/fuzz_fixers.py --addon python --only PYPEP8-E127 --variants 20 --save
+```
+
+| Option               | Default | Meaning                                                              |
+|----------------------|---------|----------------------------------------------------------------------|
+| `--seed <n>`         | 1       | First seed; variant `k` of example `e` uses `seed + 1000 e + k`      |
+| `--variants <n>`     | 3       | Variants of each bad example                                         |
+| `--only <rule> ...`  | all     | Rule IDs or codes                                                    |
+| `--addon <name> ...` | all     | Packages to fuzz (`jccs` for the built-in rules)                     |
+| `--scope`            | `both`  | `rule` (the rule alone), `all` (its ruleset and language) or `both`  |
+| `--save`             | off     | Save each failing variant under `tests/JT/FIXERS/fuzz_cases/`        |
+| `--stop-after <n>`   | 0       | Stop after `n` failing variants (0: never)                           |
+
+The logic lives in `tests/JT/FIXERS/fuzz_checks.py`, shared with `JT_FIXERS_JCCS_Fuzz`: `mutate` (trailing
+whitespace, blank lines, indentation, comment lines, brace placement for the C family, doubled spaces), and
+`check_variant`, the five checks: no crash, a fixpoint, idempotence, `Verifier.same_program` with safe fixes only (with
+the named proofs of the applied fixes), and no rule with more findings after the fix than before. A saved case holds
+the files of the variant and `case.json` (rule, addon, scope, mode, seed, problems); the JarTest replays every case,
+so a fixed bug stays fixed. Make `make fuzz` pass before a release; the exit code is 1 when a variant failed.
+
+## 9. Adding a script
 
 1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
 2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
@@ -211,14 +302,18 @@ Two runs with the same digest give the same report.
 4. Add a row to the table of section 1 and a section to this page.
 5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
 
-## 7. Invariants and limits
+## 10. Invariants and limits
 
+INVARIANT: a benchmark workload fails on a changed digest whatever its time (`bench.py:compare`).
+INVARIANT: the fuzzer and `JT_FIXERS_JCCS_Fuzz` run the same checks (`tests/JT/FIXERS/fuzz_checks.py:check_variant`).
+LIMIT:     the benchmark medians belong to one machine; another machine writes its own baseline before comparing.
+LIMIT:     the fuzzer mutates layout and comments only, never tokens on purpose: it tests the fixers, not the parsers.
 INVARIANT: `--source` only accepts `pypi` and `github-release` (`argparse` choices and
 `sources/utils/build_info.py:write_build_info`).
 INVARIANT: a checkout never uses the file: `.git` is checked first (`sources/utils/build_info.py:collect_build_info`).
 LIMIT:     `--version`, `--date` and `--commit` are not validated; any text is written as given.
 LIMIT:     a write error (missing directory, permissions) ends with a Python traceback and exit `1`.
-LIMIT:     `.gitignore` force-includes `sources/build_info.json` (`!sources/build_info.json`), so a file written in a
+LIMIT:     `.gitignore` force-includes `sources/build_info.json` (`!sources/**/*.json`), so a file written in a
 checkout shows as untracked and can be committed; the release procedure deletes it after `uv build`.
 
 INVARIANT: generated pages start with `GENERATED_MARKER`; only such files are removed as stale, and only inside

@@ -362,8 +362,10 @@ class PlaceBraces(Fixer):
         bracket is alone on its line, or followed by `else` / `while` on the same line when `cuddle` is true; with
         `cuddle = false` the keyword goes to the next line at the level of the statement. Only whitespace and line
         breaks change; a comment, a splice or a directive in the way refuses the whole fix (never a partial one). The
-        indentation is the ruleset's (`FixContext.indent`: spaces or tabs, plan 28 C8 and V-56). A body written on one
-        line is left alone where the check accepts it.
+        indentation is the ruleset's (`FixContext.indent`: spaces or tabs, plan 28 C8 and V-56); an owner indented with
+        a tab when the ruleset indents with spaces is refused, since the new lines would copy that indentation and get
+        indentation findings no fix clears (fuzz case of plan 31, FIXQ-02). A body written on one line is left alone
+        where the check accepts it.
         (Fixer)
     """
 
@@ -470,6 +472,8 @@ class PlaceBraces(Fixer):
             return ()
         owner, compound, function = found
         base: str = leading_whitespace(context.source.line(owner.line))
+        if "\t" in base and not context.indent.tabs:
+            return ()
         edits: tuple[Edit, ...] | None
         if brace.text == "{":
             edits = self._opening(unit, context, brace, compound, function, base)

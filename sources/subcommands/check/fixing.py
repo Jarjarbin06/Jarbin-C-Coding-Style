@@ -9,6 +9,7 @@ from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.api import CheckReport, FixRecord, remember_run
 from sources.engine.outcome import describe_outcome
+from sources.engine.progress import CheckProgress
 from sources.engine.runner import RunResult
 from sources.enums import FixApplicability, SeverityLevel
 from sources.fixers.diff import project_diff
@@ -222,13 +223,13 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
 
 
 def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_directory: Path,
-              ask: Callable[..., str] | None = None, unsafe: bool = False) -> FixRun:
+              ask: Callable[..., str] | None = None, unsafe: bool = False, progress: Callable[[CheckProgress], None] | None = None) -> FixRun:
     """
         `check --fix`: fix the analysed files in memory, then either return the diff (`--diff`, nothing is
         written, no journal) or save a journal and rewrite the changed files atomically (plan 07, sections 4, 8
-        and 9). A file that cannot be written does not stop the others. The fix engine verifies and re-analyses
-        with fresh units (never the cache); its final analysis is then stored in the result cache of the run, so
-        the next `check` reuses it (plan 09, section 6).
+        and 9). A file that cannot be written does not stop the others. The fix engine verifies with fresh units and
+        never reads the result cache of the disk (its passes keep one in memory, plan 30); its final analysis is then
+        stored in the result cache of the run, so the next `check` reuses it (plan 09, section 6).
 
         Parameters
         ----------
@@ -246,6 +247,8 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
         unsafe : bool
             `--unsafe-fixes`: apply the unsafe fixes too (verified by the structure check of the language, not the
             same-program check; plan 07, FIX-08).
+        progress : Callable[[CheckProgress], None] | None
+            Called with the progress of the fix passes (`fix_project`); not used with `ask`.
 
         Returns
         ----------
@@ -262,7 +265,7 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
     skipped: dict[str, str] = {path: source.skipped for path, source in files.items() if source.skipped is not None}
     interrupted: bool = False
     levels: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}) if unsafe else frozenset({FixApplicability.SAFE})
-    options: FixOptions = FixOptions(applicability=levels)
+    options: FixOptions = FixOptions(applicability=levels, parallel=report.parallel)
     if ask is not None:
         session: InteractiveOutcome = fix_project_interactive(report.plan, contents, ask, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root,
                                                                options=options, analysis=analysis_of(report))
@@ -270,7 +273,7 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
         interrupted = session.interrupted
     else:
         outcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root, options=options,
-                              analysis=analysis_of(report))
+                              analysis=analysis_of(report), start=(report.project, report.result), progress=progress)
     changed: list[FileFixResult] = [file for file in outcome.files if file.changed]
     if diff_only:
         diff: str = project_diff((file.path, file.original, file.fixed) for file in changed)

@@ -122,9 +122,12 @@ def JT_fix_project_units_hints_settings() -> None:
     Assertion.eq(dict(view.hints()), {"type_names": frozenset({"count_t"})}, "C hints")
     Assertion.eq(dict(view.settings()), {}, "a vanilla language has no addon section")
     Assertion.eq(dict(view.settings("cpp")), {"standard": "c++20"}, "an explicit section")
-    unit: Any = view.analyse(project.files["src/main.c"])
-    Assertion(unit is not None and unit is not project.unit("src/main.c"), "analyse builds a new unit")
+    Assertion(view.analyse(project.files["src/main.c"]) is project.language_unit("src/main.c"), "the text of the project gives its unit")
+    edited: SourceFile = build_source_file("src/main.c", project.files["src/main.c"].raw + b"\n", language="c")
+    unit: Any = view.analyse(edited)
+    Assertion(unit is not None and unit is not project.language_unit("src/main.c"), "analyse builds a new unit for a new text")
     Assertion(not unit.errors, "the typedef name of the header is known: the declaration parses")
+    Assertion(view.analyse(edited) is unit, "the unit of a new text is kept")
 
 
 def JT_fix_project_addon_language() -> None:

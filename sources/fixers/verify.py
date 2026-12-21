@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable, Iterable, Mapping
+from functools import lru_cache
 
 from sources.analysis.directives import MacroDefinition, collect_directives, collect_macros
 from sources.analysis.lexer import tokenize
@@ -492,9 +493,9 @@ def inserted_tokens_only(before: str, after: str, allowed: Iterable[str]) -> boo
             True when the proof holds.
     """
     texts: frozenset[str] = frozenset(allowed)
-    kept: tuple[tuple[str, str], ...] = code_items(tokenize(before))
+    kept: tuple[tuple[str, str], ...] = _text_items(before)
     position: int = 0
-    for item in code_items(tokenize(after)):
+    for item in _text_items(after):
         if position < len(kept) and item == kept[position]:
             position += 1
         elif item[1] not in texts:
@@ -548,7 +549,8 @@ def type_names_of(unit: CUnit) -> frozenset[str]:
 
 def reparse(path: str, text: str, type_names: Iterable[str]) -> CUnit:
     """
-        Parse a version of a C file in memory (the proofs that compare syntax trees).
+        Parse a version of a C file in memory (the proofs that compare syntax trees). The last units are kept
+        (`_reparsed`): every fix of a file in a pass is proved against the same text before (plan 30, FIXSPEED-03).
 
         Parameters
         ----------
@@ -564,7 +566,48 @@ def reparse(path: str, text: str, type_names: Iterable[str]) -> CUnit:
         CUnit
             The unit.
     """
+    return _reparsed(path, text, frozenset(type_names))
+
+
+@lru_cache(maxsize=32)
+def _reparsed(path: str, text: str, type_names: frozenset[str]) -> CUnit:
+    """
+        `reparse`, cached by path, text and type names.
+
+        Parameters
+        ----------
+        path : str
+            Path of the file (its kind).
+        text : str
+            Text to parse.
+        type_names : frozenset[str]
+            Typedef names to parse with.
+
+        Returns
+        ----------
+        CUnit
+            The unit.
+    """
     return build_unit(build_source_file(path, text.encode("utf-8", "surrogateescape")), type_names)
+
+
+@lru_cache(maxsize=32)
+def _text_items(text: str) -> tuple[tuple[str, str], ...]:
+    """
+        `code_items` of a text, cached: the proofs of the fixes of one file share the text before (plan 30,
+        FIXSPEED-03).
+
+        Parameters
+        ----------
+        text : str
+            The text.
+
+        Returns
+        ----------
+        tuple[tuple[str, str], ...]
+            The items.
+    """
+    return code_items(tokenize(text))
 
 
 def _significant_indexes(tokens: tuple[Token, ...]) -> list[int]:

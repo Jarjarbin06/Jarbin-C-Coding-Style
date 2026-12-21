@@ -331,7 +331,8 @@ def _anchored(text: str, unit: CppUnit, binding: Binding, edits: list[Edit]) -> 
 
 def _unit_of(context: FixContext, source: SourceFile) -> CppUnit:
     """
-        Unit of another file of the project, analysed as the check did (`common.analysed`, cached).
+        Unit of another file of the project, analysed as the check did (`common.analysed`: the unit of the project
+        view when it holds that content).
 
         Parameters
         ----------

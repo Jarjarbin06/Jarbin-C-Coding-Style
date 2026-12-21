@@ -119,7 +119,8 @@ Checking 80/150 files (53%)
 ```
 
 The line is not shown when stderr is not a terminal (a pipe, a file, CI logs), with `-s` and quieter levels, with
-`--ci`, and with `--stdin`.
+`--ci`, and with `--stdin`. With `--fix`, it also shows the fix passes: see
+[Apply the fixes](../guides/fixing.md#apply-the-fixes).
 
 A large project is checked on every CPU core, with the same report as a run in one process: see
 [Run on several cores](../guides/caching.md#run-on-several-cores).

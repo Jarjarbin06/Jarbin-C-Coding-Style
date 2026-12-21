@@ -4,10 +4,10 @@ Code:    sources/fixers/, sources/languages/c/frontend.py, sources/languages/mak
          addons/jccs-python/jccs_python/fixers/, addons/jccs-cpp/jccs_cpp/fixers/, addons/jccs-cpp/jccs_cpp/verifier.py,
          addons/jccs-typescript/jccs_typescript/fixers/, addons/jccs-typescript/jccs_typescript/verifier.py
 Plans:   07-automatic-fixing.md, 18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
-         23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md
-Checked: 2026-12-17
-Status:  partial (left: V-27, the `sizeof(type)` form of V-19 and the callers in other files of P-45, TODO lines of
-         section 13)
+         23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md, 30-fix-speed.md
+Checked: 2026-12-21
+Status:  partial (left: V-27 and the `sizeof(type)` form of V-19, TODO lines of section 13; the callers in other
+         files of P-45 came with plan 31, FIXQ-04)
 Version: 3.4.0 (core), jccs-python 1.2.0, jccs-cpp 1.1.0, jccs-typescript 1.0.0
 Prefix:  FIXES-
 
@@ -754,7 +754,8 @@ Renames:
 - P-45: arguments are renamed in the function and in every keyword call of the file; mangled `__x` becomes `_x` in the
   class body and in `self.__x` and `cls.__x`; globals are renamed module-wide; only when the name cannot be seen
   elsewhere (private or nested function, positional-only argument, private global or one excluded by `__all__`); mangled
-  names can collide in subclasses.
+  names can collide in subclasses. Since 3.7.0 (plan 31, FIXQ-04), a parameter of a public module-level function is
+  renamed with the keyword arguments of its calls in every file (`symbols.plan_argument_rename`).
 - P-46: case conversion to the target style (`foo_bar` becomes `FooBar`, `myFunc` becomes `my_func`, `max_size` becomes
   `MAX_SIZE`, `Bad` becomes `BadError`), and for N808 the `TypeVar("name")` argument too; in-file for private names
   only; class-scope names cover only `self.`, `cls.` and `ClassName.` uses in the file (attribute access cannot be
@@ -1528,8 +1529,8 @@ LIMIT:     a proof shows what the edit changes in the tree or the tokens, not wh
 LIMIT:     no fix needs a type checker; the checks that would need one are in section 10.
 TODO:      V-27 (`sizeof_field`) and the `sizeof(type)` form of V-19 need the C parser to read a type name as a
            call argument (`sources/analysis/parser.py`).
-TODO:      P-45 keyword arguments of public functions in callers of other files (PYPEP8-N803) need cross-file call
-           resolution.
+TODO:      done in plan 31 (FIXQ-04): P-45 keyword arguments of public functions in callers of other files
+           (PYPEP8-N803), resolved through the imports (`symbols.plan_argument_rename`).
 LIMIT:     a project-scoped rule is counted on the project with the fixed file replaced: +13 % engine time on 1000 C
            files with project-scoped rules (`devs/docs/sources/fixers.md` §6.3).
 LIMIT:     the ruleset-wide check (C3) runs the whole plan once per batch: +19 % engine time on 1000 C files whose

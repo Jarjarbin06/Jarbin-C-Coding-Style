@@ -4,6 +4,24 @@ All notable changes to `jccs-python` are documented in this file. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
+## [1.4.0] - 2026-12-21
+
+### Added
+
+- `python:rename_local` renames a parameter of a public module-level function (`PYPEP8-N803`, `PYGOOGLE-N4`
+  `argument`) together with the keyword arguments of its calls in every file of the project, resolved through the
+  imports (`from m import f`, aliases, `import m`, re-exports). It is refused when a call may pass the keyword where
+  JCCS cannot see it: `**` unpacking, the function used as a value, a string holding the parameter or the function
+  name, a decorated function (with JCCS 3.7.0).
+
+### Fixed
+
+- `PYPEP8-E127` on a comment line also moves the next lines aligned on that comment, so the fix no longer leaves
+  them over-indented.
+- `PYGOOGLE-D11` re-indents every misindented section of a docstring in one fix, instead of one section per pass.
+- A project rename (`python:rename_symbol`) no longer loops when a module of a package imports a module of the same
+  package with `import pkg.m`.
+
 ## [1.3.1] - 2026-12-17
 
 ### Changed

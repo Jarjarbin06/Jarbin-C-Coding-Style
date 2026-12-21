@@ -1,0 +1,10 @@
+{
+ "addon": "python",
+ "mode": "unsafe",
+ "problems": [
+  "no fixpoint after 5 passes"
+ ],
+ "rule": "python:google/docstrings/section_format",
+ "scope": "all",
+ "seed": 111
+}

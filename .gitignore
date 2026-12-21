@@ -24,9 +24,10 @@ uv.lock
 .directory
 
 # --- FORCE INCLUDE --- #
-!sources/outputs/json/report.schema.json
-!sources/build_info.json
-!tests/JT/API/surface.json
+!jccs_api/**/*.json
+!addons/**/*.json
+!sources/**/*.json
+!tests/**/*.json
 
 # --- CLAUDE TMP FILES --- #
 .bash_profile

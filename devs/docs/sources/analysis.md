@@ -2,8 +2,8 @@
 
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
-         devs/plans/20-language-frontends.md
-Checked: 2026-12-16
+         devs/plans/20-language-frontends.md, devs/plans/30-fix-speed.md
+Checked: 2026-12-21
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -211,6 +211,11 @@ they are never parsed twice. `LazyUnits.built` lists the paths whose unit exists
 keep the others alive. A later `unit(path)` or `language_unit(path)` builds the unit again from the same content and
 typedef names, so callers never see the drop; a unit built again stays until the next `release` of its path.
 
+A project whose memo holds `KEPT_UNITS_MEMO_KEY` (`sources/constants.py`, value `(cap, OrderedDict)`) keeps the units
+of the `cap` most recent released paths and drops the oldest one instead (plan 30). The fix engine sets it on every
+project it builds (`engine.py:_kept`, `FIX_KEPT_UNITS` = 512): its proofs, renames and counters of project scope read
+the units of a pass again after their checks ran, and a C++ unit was analysed about 15 times per file without it.
+
 | `LazyUnits` member | Content                                                                         |
 |--------------------|---------------------------------------------------------------------------------|
 | `built`            | Paths whose unit exists now, sorted                                             |
@@ -278,6 +283,8 @@ it only moves code (`JT_facts_dependency_digest`).
 INVARIANT: `release(path)` never changes what a later query returns: the unit is built again, equal, on the next
 `unit(path)` or `language_unit(path)`, and `analysis_failure(path)` is kept (`JT_project_release_c_unit`,
 `JT_project_release_language_unit`, `JT_project_release_keeps_failure`).
+INVARIANT: with `KEPT_UNITS_MEMO_KEY`, at most `cap` released units stay built, the most recent ones
+(`JT_project_release_kept_units`).
 LIMIT:     a unit read after its `release` costs a second parse; the cross-file index of a language
 (`ContextView.index`) builds the units of every file of the language at once, so they stay until their own file is
 done.

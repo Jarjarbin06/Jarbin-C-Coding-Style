@@ -1,0 +1,10 @@
+{
+ "addon": "python",
+ "mode": "safe",
+ "problems": [
+  "rule python:pep8/indentation/visual_over_indented has 1 finding(s) after the fix, 0 before"
+ ],
+ "rule": "python:pep8/indentation/closing_bracket",
+ "scope": "all",
+ "seed": 5
+}

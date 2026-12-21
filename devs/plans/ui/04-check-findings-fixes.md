@@ -34,8 +34,9 @@ editor and the `-c` switch (plan 08), the shell, keymap rules and modals (plan 0
 symbols and widgets (plan 03, named here generically: badge, tile, gauge, toggle, select, list editor, banner).
 
 Console-only flags (UIC-07) are not covered: `-s`, `--super-silent`, `--extreme-silent`, `--ci`, `--exit-zero`,
-`--stdin`, `--stdin-filename`, `--unsafe-fixes`, and since 3.6.0 `--timeout` (a CI time budget; a UI run is
-cancelled instead).
+`--stdin`, `--stdin-filename`, and since 3.6.0 `--timeout` (a CI time budget; a UI run is cancelled instead).
+`--unsafe-fixes` was console only up to 3.6.1; since 3.7.0 it is the Include unsafe fixes checkbox of Fixes > Session
+(plan 31, FIXQ-03).
 
 ## 2. Run settings
 
@@ -1353,5 +1354,6 @@ TODO:      hover tooltip of a code cell (section 5.9): no table cell has a toolt
 ## 14. Open questions
 
 1. Should run presets also exist in the global directory, shared by every project (a `Staged files` preset made once)?
-2. Should the session offer `unsafe` fixes, unchecked by default, once `--unsafe-fixes` exists (FIX-08)?
+2. Settled in 3.7.0 (plan 31, FIXQ-03): the session offers the unsafe fixes behind an Include unsafe fixes checkbox,
+   off by default, each unsafe fix skipped until it is accepted on its own.
 3. Should export targets be kept across sessions per project, like the run settings?

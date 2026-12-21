@@ -270,6 +270,9 @@ class CheckReport:
             Number of project files of each skipped language (warning of `--no-addons`).
         workers : int
             Worker processes the check used (1 when serial, `pool.resolve_workers`).
+        parallel : int | None
+            The worker count asked for the run (`CheckOptions.parallel`: None for auto), that `--fix` uses too
+            (plan 30, FIXSPEED-06).
     """
 
     root: Path
@@ -294,6 +297,7 @@ class CheckReport:
     languages: CheckedLanguages | None = None
     unchecked_files: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     workers: int = 1
+    parallel: int | None = 1
 
     @property
     def exit_code(self) -> ExitCode:
@@ -1132,4 +1136,5 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict, limits=config.limits,
                                         timeout=budget.reason() if budget is not None and budget.cut else None)
     return CheckReport(root, config, prepared.catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases), cache=statistics,
-                       addons=prepared.addons, languages=languages, unchecked_files=MappingProxyType(_unchecked_files(prepared.paths, languages)), workers=workers)
+                       addons=prepared.addons, languages=languages, unchecked_files=MappingProxyType(_unchecked_files(prepared.paths, languages)), workers=workers,
+                       parallel=settings.parallel)

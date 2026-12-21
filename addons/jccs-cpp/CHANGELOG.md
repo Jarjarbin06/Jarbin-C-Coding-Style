@@ -4,6 +4,13 @@ All notable changes to `jccs-cpp` are documented in this file. The format follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
+## [1.2.2] - 2026-12-21
+
+### Changed
+
+- The fixers reuse the analysis of the check for a file whose text did not change, instead of analysing it again:
+  `--fix` is faster on C++ projects (with JCCS 3.7.0). No change of the fixes.
+
 ## [1.2.1] - 2026-12-17
 
 ### Changed

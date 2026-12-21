@@ -1,17 +1,27 @@
 import dataclasses
 import inspect
-from collections import Counter
-from collections.abc import Iterable, Mapping
+import multiprocessing
+import signal
+import threading
+from collections import Counter, OrderedDict
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile
 from sources.diagnostics.model import Diagnostic
+from sources.cache.store import CacheStore
+from sources.engine.incremental import CachedProject, load_project, remember_project, run_with_cache, store_results
 from sources.engine.plan import ActivePlan, BoundCheck
+from sources.engine.progress import CheckProgress
+from sources.engine.pool import pool_start, resolve_workers
 from sources.engine.runner import RunResult, run_plan
-from sources.enums import FixApplicability, SuppressionScope
+from sources.enums import FixApplicability, PoolStart, SuppressionScope
 from sources.fixers.base import Fixer
 from sources.fixers.conflicts import Resolution, apply_edits, priority, resolve_conflicts
 from sources.fixers.model import Edit, Fix, FixContext, IndentStyle, split_edits
@@ -22,16 +32,16 @@ from sources.fixers.verify import encode_text, fixable_file
 from sources.diagnostics.directives import Directive, has_candidate
 from sources.diagnostics.fingerprint import strip_directive_comments
 from sources.diagnostics.suppression import file_directives
-from sources.constants import FALLBACK_PROOF, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
+from sources.constants import FALLBACK_PROOF, KEPT_UNITS_MEMO_KEY, PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PASS, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
 from sources.languages.frontend import Health, Verifier
 
 
 # Largest number of analyse-and-fix passes (plan 07, FIX-03).
 MAX_PASSES: int = 5
 
-# Largest number of passes when the passes after MAX_PASSES keep applying multi-file fixes (plan 28, C6): multi-file
-# fixes that edit one file (renames of the names of a header) wait for each other, one per pass, so a run goes on while
-# the previous pass applied one, up to this bound.
+# Largest number of passes when the passes after MAX_PASSES keep applying multi-file fixes (plan 28, C6): a multi-file
+# fix whose edits conflict with a fix of higher priority waits for the next pass, so a run goes on while the previous
+# pass applied one, up to this bound (since plan 30, the fixes that do not conflict go together in one pass).
 MAX_MULTI_FILE_PASSES: int = 20
 
 # Primitive kind of the space indentation checks (C-L2, CGNU-L2) whose `unit` and `brace_levels` give the indentation
@@ -41,6 +51,37 @@ SPACE_INDENTATION_MODES: frozenset[str] = frozenset({"block", "multiple_of"})
 
 # Primitive kind of the tab indentation checks (CLINUX-L1), whose `tab_width` gives the indentation style (plan 28, C8).
 TAB_INDENTATION_KIND: str = "tab_indentation"
+
+# Units that a project of the fix engine keeps after their checks ran (KEPT_UNITS_MEMO_KEY, plan 30): every pass reads
+# the units of the files again (proofs, renames, the rules of project scope); the oldest are dropped beyond this cap.
+FIX_KEPT_UNITS: int = 512
+
+# Plan settings text of the result cache kept in memory by a fix run (`_Passes`, plan 30 FIXSPEED-07): one plan and one
+# configuration for the whole run, so a constant.
+FIX_CACHE_SETTINGS: str = "fix-run"
+
+# One-file projects that `_single_file` keeps, most recent last (plan 30, FIXSPEED-04): the content after the fixes of
+# a file in one pass is its content before in the next pass, and every retry of a file starts from the same content.
+SINGLE_FILES_KEPT: int = 64
+
+# Key of the memo of a one-file project that keeps the counts of `_rule_counts` by plan (plan 30, FIXSPEED-04).
+COUNTS_MEMO_KEY: str = "fix:counts"
+
+# One-file projects kept by `_single_file`: key -> (language registry, `[addon:*]` values and project files, project).
+_SINGLE_FILES: "OrderedDict[tuple[Any, ...], tuple[tuple[Any, ...], ProjectContext]]" = OrderedDict()
+
+# Lock of _SINGLE_FILES (the fix session of `jccs ui` fixes in a job thread).
+_SINGLE_FILES_LOCK: threading.Lock = threading.Lock()
+
+# Forecast cost of `fix_file` per file with fixes (seconds), compared with PARALLEL_MIN_SECONDS by `resolve_workers` to
+# decide whether a pass is worth the process pool (plan 30, FIXSPEED-06; measured at 15 to 21 ms on the C projects of
+# plan 30, section 2).
+FIX_SECONDS_PER_FILE: float = 0.02
+
+# Fixers whose proof reads only the text and the unit of the file it is given (plan 30, FIXSPEED-03): the edits that
+# several of their multi-file fixes make in one other file (a shared header) are proved together, on the text with all
+# of them, instead of once per fix.
+BATCH_PROOF_KINDS: frozenset[str] = frozenset({"add_const"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,11 +98,16 @@ class FixOptions:
             Largest number of passes.
         max_multi_file_passes : int
             Largest number of passes while the previous pass applied a multi-file fix (at least `max_passes`).
+        parallel : int | None
+            Worker processes that fix the files of a pass (plan 30, FIXSPEED-06): 1 for serial in this process, None
+            for auto (the usable CPUs, serial for a small pass), N for N workers (`pool.resolve_workers`); the pool
+            starts only by `fork` from the main thread, so `jccs ui` fixes serially.
     """
 
     applicability: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE})
     max_passes: int = MAX_PASSES
     max_multi_file_passes: int = MAX_MULTI_FILE_PASSES
+    parallel: int | None = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +195,30 @@ class FixOutcome:
     converged: bool
     project: ProjectContext
     result: RunResult
+
+
+@dataclass(frozen=True, slots=True)
+class _Deferred:
+    """
+        A multi-file fix collected with the proofs of its other files left for its group (plan 30, FIXSPEED-03).
+        (dataclass)
+
+        Attributes
+        ----------
+        fixer : Fixer
+            The fixer.
+        fallback : bool
+            Whether the edits are a fallback (`Fixer.fallback_proof`).
+        diagnostic : Diagnostic
+            The diagnostic being fixed.
+        parameters : Mapping[str, Any]
+            Effective parameters of the check.
+    """
+
+    fixer: Fixer
+    fallback: bool
+    diagnostic: Diagnostic
+    parameters: Mapping[str, Any]
 
 
 @dataclass(slots=True)
@@ -366,16 +436,79 @@ def collect_fixes(plan: ActivePlan, project: ProjectContext, diagnostics: Iterab
         list[Fix]
             One fix per fixable diagnostic.
     """
+    return _collect(plan, project, diagnostics, options, None, frozenset())
+
+
+def _diagnostic_key(diagnostic: Diagnostic, kind: str) -> tuple[str, str, str, str, str]:
+    """
+        Key of a diagnostic and its fixer that stays the same from one pass to the next (offsets may move).
+
+        Parameters
+        ----------
+        diagnostic : Diagnostic
+            The diagnostic.
+        kind : str
+            Kind of its fixer.
+
+        Returns
+        ----------
+        tuple[str, str, str, str, str]
+            File, rule, check, fixer kind, message.
+    """
+    return diagnostic.location.path, diagnostic.rule_id, diagnostic.check_id or "", kind, diagnostic.message
+
+
+def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Diagnostic], options: FixOptions, deferred: dict[Fix, _Deferred] | None,
+             eager: frozenset[tuple[str, str, str, str, str]], on_file: Callable[[int, int], None] | None = None) -> list[Fix]:
+    """
+        `collect_fixes`, with the proofs of the other files of some multi-file fixes left for later (plan 30,
+        FIXSPEED-03): when `deferred` is a mapping, a multi-file fix of a fixer of `BATCH_PROOF_KINDS` is proved in
+        the file of its diagnostic only, and recorded in `deferred`; `_prove_group` proves its other files with the
+        fixes of its group, if the pass applies it. The diagnostics of `eager` are proved in full here (their batch
+        proof failed in an earlier pass, so their fallback is looked for as `collect_fixes` does).
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            Plan that produced the diagnostics (check parameters).
+        project : ProjectContext
+            The project the diagnostics refer to.
+        diagnostics : Iterable[Diagnostic]
+            Diagnostics of a run.
+        options : FixOptions
+            Applicability levels to collect.
+        deferred : dict[Fix, _Deferred] | None
+            Receives the fixes whose other files are still to prove, or None to prove every file here.
+        eager : frozenset[tuple[str, str, str, str, str]]
+            Diagnostics (`_diagnostic_key`) always proved in full.
+        on_file : Callable[[int, int], None] | None
+            Called with the files done and the files with fixable diagnostics: once with 0 before the first, then after
+            the diagnostics of each file.
+
+        Returns
+        ----------
+        list[Fix]
+            One fix per fixable diagnostic.
+    """
     bounds: dict[tuple[str, str], BoundCheck] = _bound_checks(plan)
     styles: dict[str, IndentStyle] = indent_styles(plan)
     fixes: list[Fix] = []
+    candidates: list[tuple[Diagnostic, Fixer, SourceFile]] = []
     for diagnostic in diagnostics:
         if diagnostic.fix not in options.applicability:
             continue
-        fixer: Fixer | None = get_fixer(diagnostic.fix_kind, plan.fixers)
-        source = project.files.get(diagnostic.location.path)
-        if fixer is None or source is None or not fixable_file(source):
-            continue
+        found: Fixer | None = get_fixer(diagnostic.fix_kind, plan.fixers)
+        known: SourceFile | None = project.files.get(diagnostic.location.path)
+        if found is not None and known is not None and fixable_file(known):
+            candidates.append((diagnostic, found, known))
+    total: int = len({known.path for _, _, known in candidates})
+    done: set[str] = set()
+    if on_file is not None and total:
+        on_file(0, total)
+    for position, (diagnostic, fixer, source) in enumerate(candidates):
+        if on_file is not None and position and candidates[position - 1][2].path != source.path:
+            done.add(candidates[position - 1][2].path)
+            on_file(len(done), total)
         bound: BoundCheck | None = bounds.get((diagnostic.rule_id, diagnostic.check_id or ""))
         parameters: Mapping[str, Any] = bound.parameters if bound is not None else MappingProxyType({})
         context: FixContext = _context(project, diagnostic, source.path, styles, parameters)
@@ -383,31 +516,93 @@ def collect_fixes(plan: ActivePlan, project: ProjectContext, diagnostics: Iterab
         def other(path: str, diagnostic: Diagnostic = diagnostic, parameters: Mapping[str, Any] = parameters) -> FixContext:
             return _context(project, diagnostic, path, styles, parameters)
 
+        later: bool = deferred is not None and fixer.kind in BATCH_PROOF_KINDS and _diagnostic_key(diagnostic, fixer.kind) not in eager
         applicability: FixApplicability = diagnostic.fix
+        fallback: bool = False
         edits, extra = split_edits(source.path, fixer.propose(context))
         if extra and (not edits or not _editable(project, source.path, extra)):
             edits, extra = (), ()
-        if edits and _needs_proof(fixer, applicability) and not _proven(fixer, context, extra, edits, False, other):
+        held: bool = later and bool(extra) and _needs_proof(fixer, applicability)
+        if edits and _needs_proof(fixer, applicability) and not _proven(fixer, context, () if held else extra, edits, False, other):
             edits, extra = (), ()
         if not edits and applicability is FixApplicability.SAFE and FixApplicability.UNSAFE in options.applicability:
             edits, extra = split_edits(source.path, fixer.fallback(context))
             applicability = FixApplicability.UNSAFE
+            fallback = True
             if extra and (not edits or not _editable(project, source.path, extra)):
                 edits, extra = (), ()
-            if edits and not _proven(fixer, context, extra, edits, True, other):
+            held = later and bool(extra)
+            if edits and not _proven(fixer, context, () if held else extra, edits, True, other):
                 edits, extra = (), ()
         if not edits:
             continue
         proofs: tuple[str, ...] = fixer.declared_proofs() if applicability is diagnostic.fix else (FALLBACK_PROOF,)
-        fixes.append(Fix(source.path, diagnostic.rule_id, diagnostic.check_id, fixer.kind, fixer.description, edits, applicability, diagnostic, proofs, extra))
+        fix: Fix = Fix(source.path, diagnostic.rule_id, diagnostic.check_id, fixer.kind, fixer.description, edits, applicability, diagnostic, proofs, extra)
+        if held and extra and deferred is not None:
+            deferred[fix] = _Deferred(fixer, fallback, diagnostic, parameters)
+        fixes.append(fix)
+    if on_file is not None and total:
+        on_file(total, total)
     return fixes
+
+
+def _prove_group(plan: ActivePlan, project: ProjectContext, group: tuple[Fix, ...], deferred: Mapping[Fix, _Deferred],
+                 eager: set[tuple[str, str, str, str, str]]) -> tuple[Fix, ...]:
+    """
+        Prove the other files of the deferred fixes of a group (plan 30, FIXSPEED-03): the edits that the fixes of one
+        fixer make in one file are proved together, once, on the text with all of them; when that proof fails, each
+        fix is proved alone, as `collect_fixes` does. A fix that fails alone is left out of the pass and its
+        diagnostic joins `eager`, so that the next pass proves it in full and looks for its fallback.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The plan (indentation styles).
+        project : ProjectContext
+            The project the fixes were proposed for.
+        group : tuple[Fix, ...]
+            Fixes of a group (`_multi_groups`).
+        deferred : Mapping[Fix, _Deferred]
+            The fixes whose other files are still to prove.
+        eager : set[tuple[str, str, str, str, str]]
+            Diagnostics to prove in full from the next pass on (extended in place).
+
+        Returns
+        ----------
+        tuple[Fix, ...]
+            The fixes of the group whose proofs hold, in the same order.
+    """
+    held: list[Fix] = [fix for fix in group if fix in deferred]
+    if not held:
+        return group
+    styles: dict[str, IndentStyle] = indent_styles(plan)
+    buckets: dict[tuple[str, str, bool], list[Fix]] = {}
+    for fix in held:
+        for path, _ in fix.extra_edits:
+            buckets.setdefault((path, fix.kind, deferred[fix].fallback), []).append(fix)
+    failed: set[Fix] = set()
+    for (path, _, fallback), fixes in sorted(buckets.items(), key=lambda item: item[0]):
+        first: _Deferred = deferred[fixes[0]]
+        check: Any = first.fixer.fallback_proof if fallback else first.fixer.proof
+        context: FixContext = _context(project, first.diagnostic, path, styles, first.parameters)
+        if check(context, apply_edits(context.source.text, resolve_conflicts(fixes, path).edits)):
+            continue
+        for fix in fixes:
+            alone: _Deferred = deferred[fix]
+            own: FixContext = _context(project, alone.diagnostic, path, styles, alone.parameters)
+            if not check(own, apply_edits(own.source.text, dict(fix.extra_edits)[path])):
+                failed.add(fix)
+    for fix in failed:
+        eager.add(_diagnostic_key(fix.diagnostic, fix.kind))
+    return tuple(fix for fix in group if fix not in failed)
 
 
 def _single_file(project: ProjectContext, path: str, content: bytes) -> ProjectContext:
     """
         Project made of one file, parsed with the typedef names of the whole project, and detected like in the
         whole project (same languages, `[files]` entries and checked languages: a `.h` file mapped to another
-        language keeps it).
+        language keeps it). The last SINGLE_FILES_KEPT projects are kept (plan 30, FIXSPEED-04): a one-file project
+        depends only on these inputs, and its memo keeps its counts (`_rule_counts`).
 
         Parameters
         ----------
@@ -423,8 +618,21 @@ def _single_file(project: ProjectContext, path: str, content: bytes) -> ProjectC
         ProjectContext
             The one-file project.
     """
-    return build_project_context({path: content}, extra_type_names=project.type_names, languages=project.languages, addon_settings=project.addon_settings,
-                                 project_files=project.project_files, file_kinds=project.file_kinds, checked=project.checked)
+    refs: tuple[Any, ...] = (project.languages, project.addon_settings, project.project_files)
+    key: tuple[Any, ...] = (path, content, project.type_names, project.file_kinds, project.checked, id(project.languages))
+    with _SINGLE_FILES_LOCK:
+        found: tuple[tuple[Any, ...], ProjectContext] | None = _SINGLE_FILES.get(key)
+        if found is not None and found[0][0] is refs[0] and found[0][1:] == refs[1:]:
+            _SINGLE_FILES.move_to_end(key)
+            return found[1]
+    built: ProjectContext = build_project_context({path: content}, extra_type_names=project.type_names, languages=project.languages,
+                                                  addon_settings=project.addon_settings, project_files=project.project_files,
+                                                  file_kinds=project.file_kinds, checked=project.checked)
+    with _SINGLE_FILES_LOCK:
+        _SINGLE_FILES[key] = (refs, built)
+        while len(_SINGLE_FILES) > SINGLE_FILES_KEPT:
+            _SINGLE_FILES.popitem(last=False)
+    return built
 
 
 def _same_program(verifier: Verifier, old: Any, new: Any, proofs: frozenset[str]) -> str | None:
@@ -611,7 +819,8 @@ class _Counts:
 def _rule_counts(plan: ActivePlan, project: ProjectContext, path: str) -> _Counts:
     """
         Diagnostics per rule in one file that the verification compares: the full plan runs once on the file (plan 28,
-        C3), so a fix that creates a finding of any rule is seen, not only of the rule it fixes.
+        C3), so a fix that creates a finding of any rule is seen, not only of the rule it fixes. The counts are kept in
+        the memo of the one-file project, by the rules and settings of the plan (plan 30, FIXSPEED-04).
 
         Parameters
         ----------
@@ -627,13 +836,21 @@ def _rule_counts(plan: ActivePlan, project: ProjectContext, path: str) -> _Count
         _Counts
             Counts by rule ID.
     """
+    refs: tuple[Any, ...] = (*plan.rules, plan.overrides, plan.layer, plan.fixers, plan.suppressions)
+    key: tuple[Any, ...] = (path, tuple(id(item) for item in refs))
+    memo: dict[tuple[Any, ...], tuple[tuple[Any, ...], _Counts]] = project._memo.setdefault(COUNTS_MEMO_KEY, {})
+    found: tuple[tuple[Any, ...], _Counts] | None = memo.get(key)
+    if found is not None and len(found[0]) == len(refs) and all(first is second for first, second in zip(found[0], refs)):
+        return found[1]
     diagnostics: tuple[Diagnostic, ...] = tuple(run_plan(plan, project, [path]).diagnostics)
-    return _Counts(
+    counts: _Counts = _Counts(
         Counter(item.rule_id for item in diagnostics if not item.review or item.fix is not FixApplicability.NONE),
         Counter(item.rule_id for item in diagnostics if not item.review),
         diagnostics,
         project,
     )
+    memo[key] = (refs, counts)
+    return counts
 
 
 def _local_plan(plan: ActivePlan, counter: ScopedCounter) -> ActivePlan:
@@ -1006,14 +1223,73 @@ def fix_file(plan: ActivePlan, project: ProjectContext, path: str, fixes: list[F
         watched |= grown
 
 
+def _verify_multi(plan: ActivePlan, project: ProjectContext, fixes: tuple[Fix, ...], options: FixOptions) -> tuple[dict[str, bytes], str | None]:
+    """
+        Apply some multi-file fixes together and verify every file they edit (plan 28, C6; plan 30, FIXSPEED-02): each
+        file is verified as a fixed file is (`_health`: same program or no new parse error, with the proofs of the fixes
+        that edit it; the rules of the plan counted before and after, C3). The rules of project scope are counted once
+        on the project with every edited file replaced (`ScopedCounter.compare_files`), in the edited files and the
+        files whose cross-file dependencies changed. The count of each fixed rule must go down in the files of its
+        diagnostics; no file may get a finding that no fix of the run clears. A file that fails rejects the whole set.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The whole plan.
+        project : ProjectContext
+            The whole project (the content the fixes were proposed for).
+        fixes : tuple[Fix, ...]
+            The fixes, without conflicts between them (`resolve_conflicts`), in priority order.
+        options : FixOptions
+            Applicability levels of the run.
+
+        Returns
+        ----------
+        tuple[dict[str, bytes], str | None]
+            New content of every edited file, and why the set is rejected (None when it is accepted); for one fix, the
+            reason names the file that failed, as `fix_multi` reports it.
+    """
+    resolution: Resolution = resolve_conflicts(fixes)
+    contents: dict[str, bytes] = {}
+    for path, edits in resolution.files.items():
+        source: SourceFile = project.files[path]
+        contents[path] = encode_text(source, apply_edits(source.text, edits))
+    named: bool = any(fix.multi_file for fix in fixes)
+    counter: ScopedCounter = ScopedCounter(plan, project, fixes[0].path)
+    local: ActivePlan = _local_plan(plan, counter)
+    scoped_before: tuple[Diagnostic, ...] = ()
+    scoped_after: tuple[Diagnostic, ...] = ()
+    whole: ProjectContext = project
+    if counter.active:
+        scoped_before, scoped_after, whole = counter.compare_files(contents, counter.rule_ids)
+    for path in sorted(contents):
+        editing: tuple[Fix, ...] = tuple(fix for fix in fixes if path in fix.files)
+        before: ProjectContext = _single_file(project, path, project.files[path].raw)
+        after: ProjectContext = _single_file(project, path, contents[path])
+        problem: str | None = _health(before, after, path, editing) or _directives_kept(before, after, path, editing)
+        if problem is None:
+            baseline: _Counts = _rule_counts(local, before, path)
+            counts: _Counts = _rule_counts(local, after, path)
+            if counter.active:
+                baseline = _merged(baseline, tuple(item for item in scoped_before if item.location.path == path), project)
+                counts = _merged(counts, tuple(item for item in scoped_after if item.location.path == path), whole)
+            problem = _regression(plan, baseline, counts, (fix.rule_id for fix in fixes if fix.path == path), options)[0]
+        if problem is not None:
+            return {}, f"in {path}: {problem}" if named else problem
+    for path in sorted({item.location.path for item in (*scoped_before, *scoped_after)} - set(contents)):
+        empty: _Counts = _Counts(Counter(), Counter(), (), project)
+        baseline = _merged(empty, tuple(item for item in scoped_before if item.location.path == path), project)
+        counts = _merged(dataclasses.replace(empty, project=whole), tuple(item for item in scoped_after if item.location.path == path), whole)
+        problem = _regression(plan, baseline, counts, (), options)[0]
+        if problem is not None:
+            return {}, f"in {path}: {problem}"
+    return contents, None
+
+
 def fix_multi(plan: ActivePlan, project: ProjectContext, fix: Fix, options: FixOptions = FixOptions()) -> tuple[dict[str, bytes], RejectedFix | None]:
     """
         Apply one multi-file fix with verification (plan 28, C6): its edits are applied to every file it edits, and
-        each file is verified as a fixed file is (`_health`: same program or no new parse error, with the proofs of the
-        fix; the rules of the plan counted before and after, C3). The rules of project scope are counted once on the
-        project with every edited file replaced (`ScopedCounter.compare_files`), in the edited files and the files
-        whose cross-file dependencies changed. The count of the fixed rule must go down in the file of the diagnostic;
-        no file may get a finding that no fix of the run clears. A file that fails rejects the whole fix.
+        each file is verified as a fixed file is (`_verify_multi`). A file that fails rejects the whole fix.
 
         Parameters
         ----------
@@ -1032,38 +1308,367 @@ def fix_multi(plan: ActivePlan, project: ProjectContext, fix: Fix, options: FixO
             New content of every edited file and None when the fix is accepted; an empty mapping and the rejection
             otherwise (the reason names the file that failed).
     """
-    contents: dict[str, bytes] = {}
-    for path, edits in fix.files.items():
-        source: SourceFile = project.files[path]
-        contents[path] = encode_text(source, apply_edits(source.text, edits))
-    counter: ScopedCounter = ScopedCounter(plan, project, fix.path)
-    local: ActivePlan = _local_plan(plan, counter)
-    scoped_before: tuple[Diagnostic, ...] = ()
-    scoped_after: tuple[Diagnostic, ...] = ()
-    whole: ProjectContext = project
-    if counter.active:
-        scoped_before, scoped_after, whole = counter.compare_files(contents, counter.rule_ids)
-    for path in fix.paths:
-        before: ProjectContext = _single_file(project, path, project.files[path].raw)
-        after: ProjectContext = _single_file(project, path, contents[path])
-        problem: str | None = _health(before, after, path, (fix,)) or _directives_kept(before, after, path, (fix,))
-        if problem is None:
-            baseline: _Counts = _rule_counts(local, before, path)
-            counts: _Counts = _rule_counts(local, after, path)
-            if counter.active:
-                baseline = _merged(baseline, tuple(item for item in scoped_before if item.location.path == path), project)
-                counts = _merged(counts, tuple(item for item in scoped_after if item.location.path == path), whole)
-            problem = _regression(plan, baseline, counts, (fix.rule_id,) if path == fix.path else (), options)[0]
-        if problem is not None:
-            return {}, RejectedFix(fix, f"in {path}: {problem}" if fix.multi_file else problem)
-    for path in sorted({item.location.path for item in (*scoped_before, *scoped_after)} - set(contents)):
-        empty: _Counts = _Counts(Counter(), Counter(), (), project)
-        baseline = _merged(empty, tuple(item for item in scoped_before if item.location.path == path), project)
-        counts = _merged(dataclasses.replace(empty, project=whole), tuple(item for item in scoped_after if item.location.path == path), whole)
-        problem = _regression(plan, baseline, counts, (), options)[0]
-        if problem is not None:
-            return {}, RejectedFix(fix, f"in {path}: {problem}")
-    return contents, None
+    contents, problem = _verify_multi(plan, project, (fix,), options)
+    return (contents, None) if problem is None else ({}, RejectedFix(fix, problem))
+
+
+def fix_multi_group(plan: ActivePlan, project: ProjectContext, fixes: Iterable[Fix],
+                    options: FixOptions = FixOptions()) -> tuple[dict[str, bytes], tuple[Fix, ...], tuple[RejectedFix, ...]]:
+    """
+        Apply a group of multi-file fixes without conflicts between them, together (plan 30, FIXSPEED-02): the whole
+        group is verified once (`_verify_multi`); when it fails, the fixes that pass are found by halves, as
+        `_one_by_one` does for one file: a part that passes with the fixes kept before it is kept, a part that fails
+        is split, down to single fixes; a single fix that fails alone is rejected with the reason `fix_multi` gives,
+        one that fails only with others waits for the next pass.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The whole plan.
+        project : ProjectContext
+            The whole project (the content the fixes were proposed for).
+        fixes : Iterable[Fix]
+            The fixes, in priority order.
+        options : FixOptions
+            Applicability levels of the run.
+
+        Returns
+        ----------
+        tuple[dict[str, bytes], tuple[Fix, ...], tuple[RejectedFix, ...]]
+            New content of every file edited by the accepted fixes, the accepted fixes, the rejected fixes.
+    """
+    group: tuple[Fix, ...] = tuple(fixes)
+    if not group:
+        return {}, (), ()
+    contents, problem = _verify_multi(plan, project, group, options)
+    if problem is None:
+        return contents, group, ()
+    if len(group) == 1:
+        return {}, (), (RejectedFix(group[0], problem),)
+    accepted: list[Fix] = []
+    rejected: list[RejectedFix] = []
+    kept: dict[str, bytes] = {}
+
+    def split(part: tuple[Fix, ...]) -> None:
+        nonlocal kept
+        if not part:
+            return
+        candidate, reason = _verify_multi(plan, project, (*accepted, *part), options)
+        if reason is None:
+            accepted.extend(part)
+            kept = candidate
+            return
+        if len(part) == 1:
+            if accepted:
+                reason = _verify_multi(plan, project, part, options)[1]
+            if reason is not None:
+                rejected.append(RejectedFix(part[0], reason))
+            return
+        middle: int = len(part) // 2
+        split(part[:middle])
+        split(part[middle:])
+
+    middle: int = len(group) // 2
+    split(group[:middle])
+    split(group[middle:])
+    return kept, tuple(accepted), tuple(rejected)
+
+
+# What the parent of a forked fix pass shares with its workers (plan 30, FIXSPEED-06): the plan, the project of the
+# start of the pass, the fixes by file and the options; set before the fork, read by `_fix_worker`.
+_FIX_STATE: tuple[ActivePlan, ProjectContext, Mapping[str, list[Fix]], FixOptions] | None = None
+
+
+def _initialize_fix_worker() -> None:
+    """
+        Initializer of a worker of a fix pass: Ctrl+C is left to the parent, which stops the pool (as for the check,
+        `sources/engine/pool.py`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
+def _fix_worker(path: str) -> tuple[str, bytes, tuple[int, ...], tuple[tuple[int, str], ...]]:
+    """
+        `fix_file` of one file in a forked worker (plan 30, FIXSPEED-06). The fixes are named by their position in the
+        list of the file, which the parent holds too, so that no diagnostic crosses the process boundary.
+
+        Parameters
+        ----------
+        path : str
+            The file.
+
+        Returns
+        ----------
+        tuple[str, bytes, tuple[int, ...], tuple[tuple[int, str], ...]]
+            The file, its new content, the positions of the applied fixes, the positions and reasons of the rejected
+            ones.
+    """
+    assert _FIX_STATE is not None
+    plan, project, by_path, options = _FIX_STATE
+    fixes: list[Fix] = by_path[path]
+    position: dict[int, int] = {id(fix): index for index, fix in enumerate(fixes)}
+    content, applied, rejected = fix_file(plan, project, path, fixes, options)
+    return path, content, tuple(position[id(fix)] for fix in applied), tuple((position[id(item.fix)], item.reason) for item in rejected)
+
+
+def _fix_files(plan: ActivePlan, project: ProjectContext, by_path: Mapping[str, list[Fix]], options: FixOptions,
+               on_file: Callable[[int], None] | None = None) -> dict[str, tuple[bytes, tuple[Fix, ...], tuple[RejectedFix, ...]]]:
+    """
+        `fix_file` of every file of a pass, in path order: in the process pool when the pass is large enough and the
+        pool may fork (plan 30, FIXSPEED-06: `options.parallel`, `resolve_workers` with FIX_SECONDS_PER_FILE, `fork`
+        from the main thread only), else one after the other. Each file reads only the project of the start of the
+        pass, so the result does not depend on the worker count. A worker that dies makes the pass run serially.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The whole plan.
+        project : ProjectContext
+            The project of the start of the pass.
+        by_path : Mapping[str, list[Fix]]
+            Fixes of one file, by file.
+        options : FixOptions
+            Applicability levels and worker count.
+        on_file : Callable[[int], None] | None
+            Called with the number of files done after each file (in path order with the pool too).
+
+        Returns
+        ----------
+        dict[str, tuple[bytes, tuple[Fix, ...], tuple[RejectedFix, ...]]]
+            New content, applied and rejected fixes of each file, in path order.
+    """
+    global _FIX_STATE
+    paths: list[str] = sorted(by_path)
+    workers: int = 1
+    if len(paths) > 1 and pool_start() is PoolStart.FORK and threading.current_thread() is threading.main_thread():
+        workers = min(resolve_workers(options.parallel, FIX_SECONDS_PER_FILE * len(paths), len(paths)), len(paths))
+    if workers > 1:
+        _FIX_STATE = (plan, project, by_path, options)
+        try:
+            with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("fork"), initializer=_initialize_fix_worker) as executor:
+                results: dict[str, tuple[bytes, tuple[Fix, ...], tuple[RejectedFix, ...]]] = {}
+                for path, content, applied, rejected in executor.map(_fix_worker, paths, chunksize=max(1, len(paths) // (workers * 4))):
+                    fixes: list[Fix] = by_path[path]
+                    results[path] = (content, tuple(fixes[index] for index in applied), tuple(RejectedFix(fixes[index], reason) for index, reason in rejected))
+                    if on_file is not None:
+                        on_file(len(results))
+            return results
+        except (BrokenProcessPool, OSError):
+            pass
+        finally:
+            _FIX_STATE = None
+    serial: dict[str, tuple[bytes, tuple[Fix, ...], tuple[RejectedFix, ...]]] = {}
+    for path in paths:
+        serial[path] = fix_file(plan, project, path, by_path[path], options)
+        if on_file is not None:
+            on_file(len(serial))
+    return serial
+
+
+class _Passes:
+    """
+        Analysis of the contents after each pass of `fix_project` (plan 30, FIXSPEED-07): the result cache of the check
+        (`sources/engine/incremental.py`) kept in memory for the run, so that a file whose content, typedef names,
+        hints and dependency digests did not change keeps its facts and its diagnostics, and only the changed files and
+        the files that depend on them are analysed and checked again; the checks that are never cached (those that span
+        the file set) run on every file, as in a cached check run.
+        (class)
+
+        Attributes
+        ----------
+        store : CacheStore
+            The cache, in memory only.
+        options : dict[str, Any]
+            Keyword arguments of `load_project`.
+        targets : list[str] | None
+            Files to analyse (None: every file).
+    """
+
+    def __init__(self, root: str, skipped: Mapping[str, str] | None, context: Mapping[str, Any], targets: list[str] | None) -> None:
+        """
+            Open the cache.
+
+            Parameters
+            ----------
+            root : str
+                Display name of the project root.
+            skipped : Mapping[str, str] | None
+                Files listed without content.
+            context : Mapping[str, Any]
+                The `analysis` of `fix_project`.
+            targets : list[str] | None
+                Files to analyse (None: every file).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.store: CacheStore = CacheStore(None, Path(), "fix", read_only=True)
+        self.options: dict[str, Any] = {"root": root, "skipped": dict(skipped or {}), **context}
+        self.targets: list[str] | None = targets
+
+    def remember(self, plan: ActivePlan, project: ProjectContext, result: RunResult) -> None:
+        """
+            Store the facts and the diagnostics of a run made without the cache (the first pass).
+
+            Parameters
+            ----------
+            plan : ActivePlan
+                The plan.
+            project : ProjectContext
+                The project the run analysed.
+            result : RunResult
+                The run.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        store_results(plan, remember_project(project, self.store), result, self.store, FIX_CACHE_SETTINGS)
+
+    def analyse(self, plan: ActivePlan, contents: Mapping[str, bytes], on_file: Callable[[int, int], None] | None = None) -> tuple[ProjectContext, RunResult]:
+        """
+            Project and run of new contents, with the facts and diagnostics of the files that did not change.
+
+            Parameters
+            ----------
+            plan : ActivePlan
+                The plan.
+            contents : Mapping[str, bytes]
+                Content of every file.
+            on_file : Callable[[int, int], None] | None
+                Called with the files checked and the files to check, after the files served by the cache and after
+                each other file.
+
+            Returns
+            ----------
+            tuple[ProjectContext, RunResult]
+                The project and the run.
+        """
+        loaded: CachedProject = load_project(contents, store=self.store, **self.options)
+        project: ProjectContext = _kept(loaded.project)
+        targets: list[str] = self.targets if self.targets is not None else list(project.files)
+        report: Callable[[Sequence[str]], None] | None = None
+        if on_file is not None:
+            total: int = len([path for path in set(targets) if path in project.files])
+            checked: list[int] = [0]
+            notify: Callable[[int, int], None] = on_file
+
+            def report(paths: Sequence[str]) -> None:
+                checked[0] += len(paths)
+                notify(checked[0], total)
+
+        result, _ = run_with_cache(plan, loaded, targets, self.store, FIX_CACHE_SETTINGS, report)
+        return project, result
+
+
+def _step(step: str, number: int) -> str:
+    """
+        Name of a step of the progress of `fix_project`: the step alone in the first pass, with its pass from the second
+        pass on (PROGRESS_PASS).
+
+        Parameters
+        ----------
+        step : str
+            PROGRESS_FIXING or PROGRESS_CHECKING.
+        number : int
+            The pass, from 1.
+
+        Returns
+        ----------
+        str
+            The name.
+    """
+    return step if number == 1 else PROGRESS_PASS.format(step=step, number=number)
+
+
+def _kept(project: ProjectContext) -> ProjectContext:
+    """
+        Make a project of the fix engine keep its units after their checks ran, up to FIX_KEPT_UNITS
+        (KEPT_UNITS_MEMO_KEY, plan 30): every pass reads them again.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            A project built by the fix engine.
+
+        Returns
+        ----------
+        ProjectContext
+            The same project.
+    """
+    project._memo.setdefault(KEPT_UNITS_MEMO_KEY, (FIX_KEPT_UNITS, OrderedDict()))
+    return project
+
+
+def _distinct(fixes: Iterable[Fix]) -> list[Fix]:
+    """
+        Multi-file fixes without the copies: two diagnostics of one name (its declaration in a header and its
+        definition) may give the same edits in the same files; only the first, in priority order, is applied, the
+        others are fixed by it (the engine applied one multi-file fix per file and pass before plan 30, so the copy
+        found nothing left to fix in the next pass).
+
+        Parameters
+        ----------
+        fixes : Iterable[Fix]
+            Fixes in priority order.
+
+        Returns
+        ----------
+        list[Fix]
+            The fixes whose edits differ from every fix before them.
+    """
+    seen: set[tuple[tuple[str, tuple[Edit, ...]], ...]] = set()
+    kept: list[Fix] = []
+    for fix in fixes:
+        key: tuple[tuple[str, tuple[Edit, ...]], ...] = tuple(sorted(fix.files.items()))
+        if key not in seen:
+            seen.add(key)
+            kept.append(fix)
+    return kept
+
+
+def _multi_groups(fixes: Iterable[Fix]) -> list[tuple[Fix, ...]]:
+    """
+        Groups of multi-file fixes linked by the files they edit (union-find over `Fix.paths`, plan 30 FIXSPEED-02):
+        two fixes that edit a common file, directly or through other fixes, are in one group. Each group keeps the
+        priority order of the fixes; groups come in the order of their first fix.
+
+        Parameters
+        ----------
+        fixes : Iterable[Fix]
+            Fixes without conflicts between them, in priority order.
+
+        Returns
+        ----------
+        list[tuple[Fix, ...]]
+            The groups.
+    """
+    ordered: list[Fix] = list(fixes)
+    parent: dict[str, str] = {}
+
+    def find(path: str) -> str:
+        parent.setdefault(path, path)
+        while parent[path] != path:
+            parent[path] = parent[parent[path]]
+            path = parent[path]
+        return path
+
+    for fix in ordered:
+        paths: tuple[str, ...] = tuple(fix.paths)
+        for other in paths[1:]:
+            parent[find(other)] = find(paths[0])
+    groups: dict[str, list[Fix]] = {}
+    for fix in ordered:
+        groups.setdefault(find(fix.path), []).append(fix)
+    return [tuple(group) for group in groups.values()]
 
 
 def fix_project(
@@ -1075,17 +1680,20 @@ def fix_project(
         root: str = ".",
         options: FixOptions = FixOptions(),
         analysis: Mapping[str, Any] | None = None,
+        start: tuple[ProjectContext, RunResult] | None = None,
+        progress: Callable[[CheckProgress], None] | None = None,
 ) -> FixOutcome:
     """
         Fix a project in memory (plan 07, section 4): analyse, collect, resolve conflicts, apply with
         verification, and repeat on the new contents until nothing changes or the pass cap is reached
         (`max_passes`, raised to `max_multi_file_passes` while each pass applies a multi-file fix). Nothing
         is written: the caller decides what to do with the new contents (write, diff). In each pass the fixes of
-        one file go file by file (`fix_file`); the multi-file fixes (plan 28, C6) follow, by priority, each applied
-        alone with `fix_multi`, and one is left for a later pass when a file it edits already changed in this pass (by
-        a fix of one file, which wins, or by a multi-file fix of higher priority: conflicts across files resolve at
-        the file level). A multi-file fix is recorded as applied (or rejected) in the result of the file of its
-        diagnostic; every file it changed gets a result. A refused multi-file fix is not tried again.
+        one file go file by file (`fix_file`, in the process pool when `options.parallel` allows it, plan 30
+        FIXSPEED-06); the multi-file fixes (plan 28, C6) follow: those whose files no fix of one file changed in the
+        pass are resolved together by priority, grouped by the files they share, and each group is applied at once
+        (`fix_multi_group`, plan 30 FIXSPEED-02); a fix that conflicts with one of higher priority waits for the next
+        pass. A multi-file fix is recorded as applied (or rejected) in the result of the file of its diagnostic; every
+        file it changed gets a result. A refused multi-file fix is not tried again.
 
         Parameters
         ----------
@@ -1104,6 +1712,14 @@ def fix_project(
         analysis : Mapping[str, Any] | None
             Keyword arguments of `build_project_context` that reproduce the analysis of the check run (languages of
             the addons, checked languages, `[files]`, `[addon:*]` values; `analysis_of(report)`); None: vanilla.
+        start : tuple[ProjectContext, RunResult] | None
+            The project and the run of the check of these contents and targets (`check --fix` gives those of its
+            report, plan 30), so that the first pass does not analyse the project again; None: analysed here.
+        progress : Callable[[CheckProgress], None] | None
+            Called after each item of each step of a pass: PROGRESS_COLLECTING over the files with fixable diagnostics,
+            PROGRESS_FIXING over the files with fixes of one file, then over the groups of multi-file fixes (unit
+            PROGRESS_FIX_GROUP), then PROGRESS_CHECKING over the files checked again; from the second pass on, the step
+            names its pass (PROGRESS_PASS). The collection that finds no fix left is reported too. None: no progress.
 
         Returns
         ----------
@@ -1116,12 +1732,23 @@ def fix_project(
     passes: int = 0
     converged: bool = False
     context: Mapping[str, Any] = analysis or {}
-    project: ProjectContext = build_project_context(current, root=root, skipped=skipped, **context)
-    result: RunResult = run_plan(plan, project, paths)
+    if start is not None:
+        project, result = start
+        project._memo.setdefault(KEPT_UNITS_MEMO_KEY, (FIX_KEPT_UNITS, OrderedDict()))
+    else:
+        project = _kept(build_project_context(current, root=root, skipped=skipped, **context))
+        result = run_plan(plan, project, paths)
+    runs: _Passes = _Passes(root, skipped, context, paths)
+    runs.remember(plan, project, result)
     refused: set[Fix] = set()
+    eager: set[tuple[str, str, str, str, str]] = set()
     multi_applied: bool = False
     while passes < options.max_passes or (multi_applied and passes < options.max_multi_file_passes):
-        fixes: list[Fix] = [fix for fix in collect_fixes(plan, project, result.diagnostics, options) if not fix.multi_file or fix not in refused]
+        deferred: dict[Fix, _Deferred] = {}
+        collecting: str = _step(PROGRESS_COLLECTING, passes + 1)
+        on_collect: Callable[[int, int], None] | None = (lambda done, total: progress(CheckProgress(collecting, done, total))) if progress is not None else None
+        fixes: list[Fix] = [fix for fix in _collect(plan, project, result.diagnostics, options, deferred, frozenset(eager), on_collect)
+                            if not fix.multi_file or fix not in refused]
         if not fixes:
             converged = True
             break
@@ -1132,35 +1759,50 @@ def fix_project(
                 by_path.setdefault(fix.path, []).append(fix)
         touched: set[str] = set()
         multi_applied = False
-        for path in sorted(by_path):
+        on_file: Callable[[int], None] | None = None
+        if progress is not None:
+            report_step: Callable[[CheckProgress], None] = progress
+            fixing: str = _step(PROGRESS_FIXING, passes)
+            count: int = len(by_path)
+            on_file = lambda done: report_step(CheckProgress(fixing, done, count))  # noqa: E731
+            if count:
+                report_step(CheckProgress(fixing, 0, count))
+        for path, (content, applied, rejected) in _fix_files(plan, project, by_path, options, on_file).items():
             state: _FileState = states.setdefault(path, _FileState(current[path]))
-            content, applied, rejected = fix_file(plan, project, path, by_path[path], options)
             state.applied.extend(applied)
             state.rejected.extend(rejected)
             if content != current[path]:
                 current[path] = content
                 touched.add(path)
-        for fix in sorted((fix for fix in fixes if fix.multi_file), key=priority):
-            if touched & set(fix.paths):
-                continue
-            new_contents, refusal = fix_multi(plan, project, fix, options)
-            state = states.setdefault(fix.path, _FileState(current[fix.path]))
-            if refusal is not None:
-                state.rejected.append(refusal)
-                refused.add(fix)
-                continue
-            for path in fix.paths:
-                states.setdefault(path, _FileState(current[path]))
-            state.applied.append(fix)
-            current.update(new_contents)
-            touched.update(fix.paths)
-            multi_applied = True
-        changed: bool = bool(touched)
-        project = build_project_context(current, root=root, skipped=skipped, **context)
-        result = run_plan(plan, project, paths)
+        waiting: list[Fix] = [fix for fix in sorted((fix for fix in fixes if fix.multi_file), key=priority) if not touched & set(fix.paths)]
+        known: int = len(eager)
+        groups: list[tuple[Fix, ...]] = list(_multi_groups(_distinct(resolve_conflicts(waiting).kept)))
+        for position, found in enumerate(groups):
+            if progress is not None:
+                progress(CheckProgress(_step(PROGRESS_FIXING, passes), position, len(groups), PROGRESS_FIX_GROUP))
+            group: tuple[Fix, ...] = _prove_group(plan, project, found, deferred, eager)
+            new_contents, accepted, refusals = fix_multi_group(plan, project, group, options)
+            for refusal in refusals:
+                states.setdefault(refusal.fix.path, _FileState(current[refusal.fix.path])).rejected.append(refusal)
+                refused.add(refusal.fix)
+            for fix in accepted:
+                for path in fix.paths:
+                    states.setdefault(path, _FileState(current[path]))
+                states[fix.path].applied.append(fix)
+            if accepted:
+                current.update(new_contents)
+                touched.update(new_contents)
+                multi_applied = True
+        if progress is not None and groups:
+            progress(CheckProgress(_step(PROGRESS_FIXING, passes), len(groups), len(groups), PROGRESS_FIX_GROUP))
+        changed: bool = bool(touched) or len(eager) > known
+        checking: str = _step(PROGRESS_CHECKING, passes)
+        project, result = runs.analyse(plan, current, (lambda done, total: progress(CheckProgress(checking, done, total))) if progress is not None else None)
         if not changed:
             converged = True
             break
+    if not converged and not any(not fix.multi_file or fix not in refused for fix in _collect(plan, project, result.diagnostics, options, {}, frozenset(eager))):
+        converged = True
     files: tuple[FileFixResult, ...] = tuple(
         FileFixResult(path, state.original, current[path], tuple(state.applied), tuple(state.rejected))
         for path, state in sorted(states.items())

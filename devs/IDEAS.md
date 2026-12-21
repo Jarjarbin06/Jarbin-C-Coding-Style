@@ -15,7 +15,6 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 1.3  | Real-world corpus gate                           | Leftover   | M    | 3 days     |
 | 1.5  | ESLint parity suite (forms done in plan 25)      | Leftover   | M    | 2 days     |
 | 1.6  | C parser reads type names                        | Leftover   | M    | 3 days     |
-| 1.7  | Cross-file call index for Python (N803)          | Leftover   | M    | 3 days     |
 | 2.1  | Diff mode: `--changed`, `--since <ref>`          | Team / CI  | M    | 3 days     |
 | 2.2  | `codeclimate` format (GitLab Code Quality)       | Team / CI  | S    | 1 day      |
 | 2.3  | Review comments with fix suggestions             | Team / CI  | M    | 4 days     |
@@ -23,7 +22,6 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 2.5  | `checkstyle` XML format                          | Team / CI  | S    | 1 day      |
 | 3.1  | Language server: `jccs lsp`                      | Editors    | L    | 10 days    |
 | 3.2  | Daemon and incremental check                     | Editors    | L    | 7 days     |
-| 3.3  | Unsafe fixes in the `jccs ui` fix review         | Editors    | M    | 2 days     |
 | 3.4  | `.editorconfig` support                          | Editors    | S    | 1.5 days   |
 | 4.1  | `jccs-shell` addon                               | Languages  | L    | 10 days    |
 | 4.2  | `jccs-php` addon (PSR-12, Laravel)               | Languages  | L    | 15 days    |
@@ -36,7 +34,6 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 4.9  | JavaScript files in `jccs-typescript`            | Languages  | M    | 3 days     |
 | 5.1  | `jccs format`                                    | Fixes      | L    | 8 days     |
 | 5.2  | Import clang-format / Prettier / ESLint configs  | Fixes      | M    | 4 days     |
-| 5.3  | Fixer fuzzing and mutation tests                 | Fixes      | M    | 4 days     |
 | 6.1  | Moulinette mode                                  | Teaching   | M    | 3 days     |
 | 6.2  | French messages: `--lang fr`                     | Teaching   | M    | 5 days     |
 | 6.3  | `jccs learn`                                     | Teaching   | M    | 5 days     |
@@ -44,12 +41,11 @@ Size: S < 2 days, M 2 to 5 days, L > 5 days.
 | 7.1  | Third-party addon index                          | Addons     | M    | 3 days     |
 | 7.2  | `jccs addons new <name>`                         | Addons     | S    | 1.5 days   |
 | 7.3  | Declarative AST pattern rules                    | Addons     | L    | 8 days     |
-| 8.1  | Benchmark harness (PERF-01)                      | Quality    | S    | 2 days     |
 
-Total: 179.5 working days (open ideas only; done ideas are listed at the end).
+Total: 168.5 working days (open ideas only; done ideas are listed at the end).
 
 - Quick wins (short and useful, about 4 days together): 2.2, 3.4, 2.4.
-- Suggested order: 2.2, 1.1, 2.1, 8.1, 1.3, 5.3, 3.2, 3.1, 4.2; the rest on demand.
+- Suggested order: 2.2, 1.1, 2.1, 1.3, 3.2, 3.1, 4.2; the rest on demand.
 - For Epitech students, the language order is 4.6 (Haskell), 4.7 (ASM), 4.9 (JavaScript), 4.3 (Rust), 4.1 (shell),
   4.8 (web), with 4.4 (`epitech` rulesets) when the official guides are at hand.
 
@@ -110,16 +106,6 @@ come from them and may change per intake year.
 - How: a typedef-aware decision at `(`, using the typedef names already collected per unit and the project index;
   a new node kind for type names, exposed through `jccs_api` (addon API revision bump).
 - Open points: ambiguous `(a)*b` without a known typedef stays an expression, as compilers do.
-
-### 1.7 Cross-file call index for Python (M, 3 days)
-
-- What: a project-layer index of calls to public functions across modules, so PYPEP8-N803 (rename a keyword
-  argument) can also rewrite callers in other files.
-- Why: closes the P-45 TODO of plan 28; the same index serves future rules (unused public functions, signature
-  checks).
-- How: extend the jccs-python project facts (already built for imports) with call sites resolved through the import
-  graph; only static, unambiguous calls (no `**kwargs`, no `getattr`).
-- Open points: memory cost on large projects; reuse the facts cache.
 
 ## 2. Team and CI
 
@@ -190,19 +176,6 @@ come from them and may change per intake year.
 - How: a dependency graph from the existing project facts (includes, imports); invalidation per file hash; a Unix
   socket for the CLI (`jccs check --daemon`); the same result digest as a cold run (tested).
 - Open points: memory budget; daemon lifecycle (idle shutdown); Linux-only is fine (platform decision).
-
-### 3.3 Unsafe fixes in the `jccs ui` fix review (M, 2 days)
-
-- What: the Fixes tab of `jccs ui` also lists the unsafe fixes (`--unsafe-fixes`), marked as such and off by default,
-  so they are accepted or skipped one by one like the safe ones.
-- Why: the review itself exists: Fixes > Session accepts or skips each fix, the fixes of a file or all of them
-  (`y`, `n`, `a`, `A`; `sources/ui/tabs/fixes/session_view.py:SessionView`), shows the diff of each hunk and a
-  full-screen diff (`diff_view.py:DiffScreen`), applies with the fix journal and rolls back from Fixes > Journals.
-  It applies safe fixes only (`unsafe_fixes` is console-only in `sources/ui/tabs/fixes/controls.py`), though the
-  unsafe fixes are the ones that most need a look before they are written.
-- How: build the session with the unsafe fixes of the report (proved and verified by the engine, plan 28), an
-  `unsafe` mark and a filter in the list, a check box to include them; visual snapshots per state (targeted UI tests
-  only).
 
 ### 3.4 `.editorconfig` support (S, 1.5 days)
 
@@ -361,14 +334,6 @@ come from them and may change per intake year.
 - Why: migration path for projects that already have formatter settings.
 - How: one mapping table per tool; YAML for clang-format, JSON for the others; never a silent approximation.
 
-### 5.3 Fixer fuzzing and mutation tests (M, 4 days)
-
-- What: a script that mutates rule examples and corpus files (whitespace, brace styles, comments in odd places),
-  applies every fix and checks: verifier accepts, second run gives no fix (idempotence), no new finding, code proof
-  unchanged.
-- Why: hardens the fix engine after plan 28 (multi-file fixes, renames) where bugs cost user code.
-- How: a seeded mutator in `scripts/`, run by hand and before releases; failures saved as new JarTest cases.
-
 ## 6. Teaching and Epitech
 
 ### 6.1 Moulinette mode (M, 3 days)
@@ -426,16 +391,6 @@ come from them and may change per intake year.
   (record in `devs/docs/schemas.md`).
 - Open points: performance of naive matching (index by node kind first).
 
-## 8. Internal quality
-
-### 8.1 Benchmark harness, PERF-01 (S, 2 days)
-
-- What: `make bench` runs fixed workloads (small project, 1000 files serial and parallel, each addon) and compares
-  with committed baselines and a tolerance.
-- Why: plan 26 TODO; speed regressions are found by chance today. `scripts/bench_check.py` (plan 26 step 1) times
-  one project and prints a digest of its diagnostics, but runs by hand on local corpora, with no baseline.
-- How: build on `scripts/bench_check.py` (`--repeat`, `--json`); median of several runs; JSON results.
-
 ## Done
 
 | #    | Idea                                    | Done       | Where                                                        |
@@ -447,6 +402,10 @@ come from them and may change per intake year.
 | 8.3  | Install diagnostics                     | 2026-12-16 | `jccs doctor` launchers and pipx, `jccs ui` hint, JCCS 3.5.1 |
 | 8.2  | `RELEASING.md` and release skill update | 2026-12-15 | `devs/RELEASING.md`, `.claude/skills/release/SKILL.md`       |
 | 1.2  | `--timeout <seconds>`                   | 2026-12-16 | `sources/engine/budget.py`, exit `5`, JCCS 3.6.0             |
+| 8.1  | Benchmark harness (PERF-01)             | 2026-12-21 | `scripts/bench.py`, `make bench`, plan 31, JCCS 3.7.0        |
+| 5.3  | Fixer fuzzing and mutation tests        | 2026-12-21 | `scripts/fuzz_fixers.py`, `make fuzz`, plan 31, JCCS 3.7.0   |
+| 3.3  | Unsafe fixes in the `jccs ui` review    | 2026-12-21 | Include unsafe fixes, plan 31 FIXQ-03, JCCS 3.7.0            |
+| 1.7  | Cross-file calls of a Python parameter  | 2026-12-21 | `symbols.plan_argument_rename`, plan 31 FIXQ-04              |
 
 - 1.4: `remove_unused_suppression` (`sources/fixers/suppression.py`), applied by `--fix --unsafe-fixes`: it removes
   the unused selectors, the directive when none is left, and the comment when it holds nothing else. It is never
@@ -476,3 +435,9 @@ come from them and may change per intake year.
 - 8.3: `jccs doctor` checks `install.launchers` (several `jccs` on `PATH`, or a `#!` Python other than the running one)
   and `install.pipx` (the pipx link taken or missing); `jccs ui` names the interpreter without textual, and its hint
   says when the installer is unknown instead of printing `pipx inject`.
+
+- 8.1, 5.3, 3.3, 1.7: plan 31 (`devs/plans/31-fix-quality.md`), with the fix release 3.7.0. The fuzzer found five
+  bugs on its first runs, fixed and saved as replayed cases: an `E127` fix on a comment line, `D11` sections fixed one
+  per pass, a run reported unconverged at the pass limit, the `C-L4` brace fix copying a tab, and a loop of the
+  Python project renames on `import pkg.m` inside `pkg`. 1.7 needed no new project facts: the fixer resolves the calls
+  through the import graph of the symbol index.

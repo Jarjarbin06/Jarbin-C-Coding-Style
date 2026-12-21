@@ -3,6 +3,46 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [3.7.0] - 2026-12-21
+
+Addon API: 1.2
+
+### Added
+
+- `jccs check --fix` shows its progress on the progress line of the check: `Collecting fixes` while the fixes are
+  prepared and proved, `Fixing` over the files and the groups of fixes of each pass, then `Checking` over the files
+  checked again, with the pass number from the second pass on (`Fixing (pass 2) 12/40 files (30%)`).
+- `jccs ui`: **Fixes** > **Session** has an **Include unsafe fixes** check box. The unsafe fixes are then listed,
+  marked `unsafe`, each one skipped until you accept it with `y` (`a` and `A` never accept one); the written files
+  are those of the review.
+- For maintainers: `make bench` runs fixed benchmark workloads of `check` and `--fix` against a committed baseline
+  (`make bench-update` writes it), and `make fuzz` fuzzes every fixer on mutated rule examples, saving each failing
+  case as a test.
+
+### Changed
+
+- `jccs check --fix` is faster on large projects (plan 30). With `--unsafe-fixes`, a fix of several files that edits a
+  header shared by many files (the `const` of a parameter, a rename) cost time that grew with the square of the
+  project: 107 s for 100 files, about 25 min for 400; it is now 5 s and 27 s.
+- Fixes of several files whose edits do not overlap are applied together in one pass. Before, the fixes that edited
+  one file went one per pass, and a run stopped after 20 passes with fixes left (about 20 renames of the names of one
+  header); now one run applies them all.
+- `--fix` fixes the files of each pass in the worker processes of `--parallel` (default `auto`, as for the check;
+  `-p 1` fixes in one process). `jccs ui` fixes in one process.
+- `--fix` starts from the analysis of the check instead of analysing the project a second time.
+- `--fix` keeps the analysis of each file for the whole pass instead of analysing it again for each fix: a C++
+  project of 80 files fixed with `--unsafe-fixes` takes 11 s instead of 37 s.
+- After each pass, `--fix` analyses again only the files that changed and the files that depend on them, as a cached
+  check does, instead of the whole project: on the test corpora, 2 to 3 times faster (61 s to 21 s for a Python
+  project fixed in 5 passes). The result is the same as before.
+
+### Fixed
+
+- `--fix` reported "pass limit reached" for a run whose last allowed pass reached a fixpoint: it now checks once more
+  for fixes left.
+- The `C-L4` brace fix copied the tab of a line indented with a tab into the lines it adds, under a ruleset that
+  indents with spaces, which created indentation findings no fix could clear; that case is now left to you.
+
 ## [3.6.1] - 2026-12-17
 
 Addon API: 1.2

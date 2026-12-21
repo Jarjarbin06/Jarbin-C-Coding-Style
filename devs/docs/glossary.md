@@ -7,7 +7,7 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md
-Checked: 2026-12-17
+Checked: 2026-12-21
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -41,7 +41,7 @@ One line per term used in the code, with the symbol that defines it.
 | layer              | Analysis depth a check needs: repository, text, tokens, syntax, project                                                                                                   | `sources/enums.py:Layer`                                           |
 | code context       | Where a token or node sits (file scope, function body, condition...)                                                                                                      | `sources/enums.py:CodeContext`                                     |
 | run forecast       | Files a check is about to analyse, cached count and new bytes, for the long-run warning                                                                                   | `sources/engine/forecast.py:RunForecast`                           |
-| check progress     | Step of a running check (reading, parsing, checking) and its files done out of the files to do                                                                            | `sources/engine/progress.py:CheckProgress`                         |
+| check progress     | Step of a running check (reading, parsing, checking, fixing) and its items done out of the items to do                                                                    | `sources/engine/progress.py:CheckProgress`                         |
 | time budget        | Seconds `check --timeout` gives a run; once spent, each file left gets a `jccs/timeout` diagnostic and the run exits `5`                                                  | `sources/engine/budget.py:RunBudget`                               |
 | process pool       | Worker processes that check batches of files (`check --parallel`; auto: one per usable CPU, serial for a small run); `fork` workers, `forkserver` workers under `jccs ui` | `sources/engine/pool.py:run_pool`, `PoolStart`                     |
 
@@ -139,6 +139,9 @@ One line per term used in the code, with the symbol that defines it.
 | fix item state      | `pending`, `accepted`, `skipped` or `rejected` (refused by the verification or left out by a conflict)     | `sources/enums.py:FixItemState`                         |
 | hunk                | Unified diff of one fix alone, 3 lines of context, shown before the question                               | `sources/subcommands/check/interactive.py:fix_hunk`     |
 | multi-file fix      | Fix whose edits also change other files (`Edit.path`); verified per file, applied and rolled back whole    | `sources/fixers/model.py:Fix.extra_edits`               |
+| fix group           | Multi-file fixes of a pass linked by the files they share; verified and applied at once (plan 30)          | `sources/fixers/engine.py:_multi_groups`                |
+| fuzz case           | A failing variant of the fuzzer saved with its files and `case.json`; replayed by `JT_FIXERS_JCCS_Fuzz`    | `tests/JT/FIXERS/fuzz_cases/`                           |
+| bench workload      | Fixed benchmark run (check or `--fix`) compared with its median and digest in the baseline                 | `scripts/bench.py:WORKLOADS`                            |
 
 ## 5. Commands and environment
 

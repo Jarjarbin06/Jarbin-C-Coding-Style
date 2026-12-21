@@ -40,7 +40,7 @@ jccs check
 [x] --summary-only - Print just the pass/fail summary line
 [x] --strict - Count heuristic review items toward failure
 [x] --include <glob> ... - Only scan files matching the given glob(s)
-[x] -p, --parallel <n|auto> - Number of worker processes that check the files (default auto; 1 runs in one process) (3.3.0)
+[x] -p, --parallel <n|auto> - Number of worker processes that check the files, and fix them with --fix (default auto; 1 runs in one process) (3.3.0; --fix 3.7.0)
 [x] --timeout <seconds> - Stop checking files once the run has taken this long; the files left are reported and the run exits 5 (3.6.0)
 [x] --cache <dir> - Reuse the results of unchanged files from this cache directory (2.1.0)
 [x] --no-cache - Analyse every file again, without reading or writing the result cache (2.1.0)
@@ -50,11 +50,11 @@ jccs check
 [x] --stdin-filename <path> - Path the --stdin content belongs to
 [x] --max-annotations <n> - With the github format, emit at most N annotations (most severe first)
 [x] --exit-zero - Always exit 0 regardless of violations found
-[x] --fix - Automatically fix violations that are mechanically fixable
+[x] --fix - Automatically fix violations that are mechanically fixable; multi-file fixes applied together, later passes analyse only the changed files, progress on the progress line (3.7.0)
 [x] --diff - With --fix, print a unified diff instead of writing changes
 [x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
 [x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
-[x] --unsafe-fixes - With --fix, also apply the unsafe fixes of the addons (fix = unsafe), counted apart (3.0.0)
+[x] --unsafe-fixes - With --fix, also apply the unsafe fixes of the addons (fix = unsafe), counted apart (3.0.0; jccs ui Include unsafe fixes 3.7.0)
 [x] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
 [x] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
 [x] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)

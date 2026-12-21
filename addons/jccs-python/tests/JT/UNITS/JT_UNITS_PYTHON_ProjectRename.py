@@ -100,7 +100,7 @@ def _renamed(label: str, files: Mapping[str, str], expected: Mapping[str, str], 
     Assertion.eq((len(second.applied), dict(second.files)), (0, dict(first.files)), f"{label}: idempotent")
 
 
-def _refused(label: str, files: Mapping[str, str], config: str = "") -> None:
+def _refused(label: str, files: Mapping[str, str], config: str = "", code: str = "PYPEP8-N802") -> None:
     """
         Assert that a project rename is refused: nothing changes and the finding stays.
 
@@ -112,15 +112,17 @@ def _refused(label: str, files: Mapping[str, str], config: str = "") -> None:
             Content by path.
         config : str
             Configuration added.
+        code : str
+            Rule code of the rename.
 
         Returns
         ----------
         None
             Nothing.
     """
-    result: FixResult = _rename(files, config=config)
+    result: FixResult = _rename(files, (code,), config=config)
     Assertion.eq((len(result.applied), {path: text for path, text in result.files.items() if text != files.get(path)}), (0, {}), f"{label}: refused")
-    Assertion("PYPEP8-N802" in [diagnostic.code for diagnostic in result.diagnostics], f"{label}: finding kept")
+    Assertion(code in [diagnostic.code for diagnostic in result.diagnostics], f"{label}: finding kept")
 
 
 def JT_project_rename_import_facts() -> None:
@@ -252,6 +254,70 @@ def JT_project_rename_refused() -> None:
     _refused("entry point", {**PACKAGE, "pyproject.toml": '[project]\nname = "pkg"\n\n[project.scripts]\narea = "pkg.shapes:computeArea"\n'})
     _refused("third party", {**PACKAGE, "main.py": '"""Main."""\nfrom pkg import shapes\n\nprint(shapes.computeArea(1))\n'},
              "[addon:python]\nknown_third_party = pkg\n")
+
+
+# Module of the parameter renames: a public function with a CapWords parameter (PYPEP8-N803, plan 31 FIXQ-04).
+AREA: str = '"""Shapes."""\n\n\ndef area(Radius):\n    """Return the area."""\n    return 3.14 * Radius ** 2\n'
+
+# Package of the module of the parameter renames.
+AREA_PACKAGE: dict[str, str] = {"pkg/__init__.py": '"""Package."""\n', "pkg/shapes.py": AREA}
+
+
+def JT_project_rename_parameter_callers() -> None:
+    """
+        A parameter of a public module-level function is renamed with the keyword arguments of the calls that resolve to
+        the function in every file: `from m import f`, an alias, `import m`, `from pkg import m`, a re-export, and the
+        calls of its own module (plan 31, FIXQ-04; IDEAS 1.7); the same keyword passed to another function is left to
+        that function's own rename. Without callers, the function alone.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    fixed: str = AREA.replace("Radius", "radius")
+    _renamed("no caller", AREA_PACKAGE, {"pkg/shapes.py": fixed}, only=("PYPEP8-N803",))
+    use: str = ('"""Use."""\nimport pkg.shapes\nfrom pkg import shapes\nfrom pkg.shapes import area\nfrom pkg.shapes import area as surface\n\n\n'
+                'def run():\n    """Run."""\n    return area(Radius=1) + surface(Radius=2) + shapes.area(Radius=3) + pkg.shapes.area(Radius=4)\n')
+    _renamed("callers", {**AREA_PACKAGE, "pkg/use.py": use}, {"pkg/shapes.py": fixed, "pkg/use.py": use.replace("Radius", "radius")}, only=("PYPEP8-N803",))
+    own: str = AREA + '\n\nTOTAL = area(Radius=2)\n'
+    _renamed("own module", {**AREA_PACKAGE, "pkg/shapes.py": own}, {"pkg/shapes.py": own.replace("Radius", "radius")}, only=("PYPEP8-N803",))
+    export: dict[str, str] = {**AREA_PACKAGE, "pkg/__init__.py": '"""Package."""\nfrom pkg.shapes import area\n',
+                              "main.py": '"""Main."""\nimport pkg\n\nprint(pkg.area(Radius=1))\n'}
+    listed: str = AREA.replace('"""Shapes."""\n', '"""Shapes."""\n\n__all__ = ["area"]\n')
+    _renamed("listed in __all__", {**AREA_PACKAGE, "pkg/shapes.py": listed}, {"pkg/shapes.py": listed.replace("Radius", "radius")}, only=("PYPEP8-N803",))
+    cycle: dict[str, str] = {"pkg/__init__.py": '"""Package."""\n'}
+    for index in range(3):
+        cycle[f"pkg/mod_{index}.py"] = (f'"""Module {index}."""\nfrom pkg.mod_{(index + 1) % 3} import compute_{(index + 1) % 3}\n\n\n'
+                                       f'def compute_{index}(Value, count=0):\n    """Compute."""\n    return compute_{(index + 1) % 3}(Value=Value + count)\n')
+    result: FixResult = _rename(cycle, ("PYPEP8-N803",))
+    Assertion.eq(([item.code for item in result.diagnostics], {path: text.count("Value") for path, text in result.files.items()}),
+                 ([], {path: 0 for path in cycle}), "keywords of the other functions left to their own renames")
+    _renamed("re-export", export, {"pkg/shapes.py": fixed, "main.py": export["main.py"].replace("Radius", "radius")}, only=("PYPEP8-N803",))
+
+
+def JT_project_rename_parameter_refused() -> None:
+    """
+        The parameter rename is refused when a call may pass the keyword where the plan cannot see it: `**` unpacking,
+        the function (or the module attribute that reaches it) used as a value, a string holding the parameter or the
+        function name; and for a decorated function or a new name already a parameter (plan 31, FIXQ-04).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    header: str = '"""Use."""\nfrom pkg.shapes import area\n\n\n'
+    for label, use in (
+        ("mapping unpacked", header + 'def run(options):\n    """Run."""\n    return area(**options)\n'),
+        ("used as a value", header + 'CALLBACK = area\n'),
+        ("function name in a string", header + 'def run(module):\n    """Run."""\n    return area(1) + getattr(module, "area")(Radius=2)\n'),
+        ("module attribute as a value", '"""Use."""\nfrom pkg import shapes\n\nCALLBACK = shapes.area\n'),
+        ("string of the parameter", header + 'OPTIONS = {"Radius": 1}\n'),
+    ):
+        _refused(label, {**AREA_PACKAGE, "pkg/use.py": use}, code="PYPEP8-N803")
+    _refused("decorated", {**AREA_PACKAGE, "pkg/shapes.py": AREA.replace("def area", "@cache\ndef area")}, code="PYPEP8-N803")
+    _refused("new name taken", {**AREA_PACKAGE, "pkg/shapes.py": AREA.replace("(Radius)", "(Radius, radius=0)")}, code="PYPEP8-N803")
 
 
 def JT_project_rename_proof() -> None:

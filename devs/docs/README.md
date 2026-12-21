@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-17
+Checked: 2026-12-21
 
 Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are in `devs/plans/`.
 
@@ -21,13 +21,13 @@ A schema whose format changes is bumped once per release, compared with the last
 
 ## 2. Repository folders
 
-| Page            | Covers                                                                                                                      |
-|-----------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `bin.md`        | `bin/jccs` launcher, `bin/install-launcher.sh`, Makefile install targets                                                    |
-| `scripts.md`    | Maintenance scripts: `scripts/write_build_info.py`, `build_info.json`, `scripts/generate_docs.py`, `scripts/bench_check.py` |
-| `tests.md`      | JarTest suite: layout, groups, collection, `jccs test` bridge, adding tests                                                 |
-| `repository.md` | Root files: pyproject, Makefile, VERSION, CHANGELOG, .gitignore, pre-commit hooks, action                                   |
-| `jccs_api.md`   | Public API for addons: modules, manifest, test kit, rule pages, stability rule, surface snapshot                            |
+| Page            | Covers                                                                                                                                              |
+|-----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `bin.md`        | `bin/jccs` launcher, `bin/install-launcher.sh`, Makefile install targets                                                                            |
+| `scripts.md`    | Maintenance scripts: `write_build_info.py`, `generate_docs.py`, `bench_check.py`, `bench_fix.py`, `bench.py`, `fuzz_fixers.py`                      |
+| `tests.md`      | JarTest suite: layout, groups, collection, `jccs test` bridge, adding tests                                                                         |
+| `repository.md` | Root files: pyproject, Makefile, VERSION, CHANGELOG, .gitignore, pre-commit hooks, action                                                           |
+| `jccs_api.md`   | Public API for addons: modules, manifest, test kit, rule pages, stability rule, surface snapshot                                                    |
 
 ## 3. sources
 

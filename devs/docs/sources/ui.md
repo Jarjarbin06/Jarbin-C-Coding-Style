@@ -5,7 +5,7 @@ Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+Checked: 2026-12-21
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -202,7 +202,7 @@ set, and tests pass fakes to `JccsApp(backend=...)` (UIQ-15).
 |------------|-----------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
 | `core`     | `CoreBackend` (`core.py`)         | Global directory and `config.ini`, state files, discovery, config validation, `command_body`, `child_body`                                      |
 | `check`    | `CheckBackend` (`check.py`)       | `run_check` with `observe=`, findings model, file reads, refs, trend, exports, `--report` argv, configuration writes of the Run panel           |
-| `fixes`    | `FixesBackend` (`fixes.py`)       | `sources/fixers/session.py` fix session, apply with a journal, journals, rollback                                                               |
+| `fixes`    | `FixesBackend` (`fixes.py`)       | `sources/fixers/session.py` fix session (safe, or with the unsafe fixes), apply with a journal, journals, rollback                              |
 | `live`     | `LiveBackend` (`live.py`)         | `sources/watch/` poller and `WatchStepper`, watch config helpers, notifier, hook runner, exports                                                |
 | `rules`    | `RulesBackend` (`rules.py`)       | Rules model, change set, `sources/configs/rule_settings.py`, `custom_rules.py`, `sources/rules/validation.py`, `payload.py`, `sources/explain/` |
 | `insights` | `InsightsBackend` (`insights.py`) | `sources/insights/` store, snapshot, `history_view`, `stats_payload`, `score_payload`, forget                                                   |
@@ -448,6 +448,8 @@ INVARIANT: a UI check, fix, init, export, rule save or forget writes the same fi
 (`JT_UI_JCCS_Parity`).
 INVARIANT: no file is written without a confirmation, and fixes from the UI keep a journal unless `Keep a journal` is
 off (`JT_UI_JCCS_Writes`).
+INVARIANT: an unsafe fix of Fixes > Session (`Include unsafe fixes`, plan 31 FIXQ-03) is written only when accepted on
+its own, and the written files equal the review (`JT_UI_JCCS_Writes:JT_writes_unsafe_accepted_only`).
 INVARIANT: every flag of every command has a control or a console-only row (`JT_UI_JCCS_Coverage`).
 INVARIANT: no key conflict in the keymap (`JT_UI_JCCS_Keymap:JT_keymap_no_conflict`).
 INVARIANT: UI checks run with `--no-history` unless `Record in history` is set, and `record_history` is never restored
