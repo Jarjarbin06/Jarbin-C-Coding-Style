@@ -4,7 +4,7 @@ All notable changes to `jccs-cpp` are documented in this file. The format follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.2.2] - 2026-12-21
 
 ### Changed
 

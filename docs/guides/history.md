@@ -9,8 +9,8 @@ change over time, and list every project you checked.
 jccs history  /home/user/demo  (full runs, newest first)
 
 Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Supp.  Score  Delta  Commit
-2026-12-15 16:15  3.6.1    full       1      0      0      0     4        0      2  100 A     -1  4c53290
-2026-12-15 16:15  3.6.1    full       1      0      0      1     5        1      0  91 A       -  a8d7ef3
+2026-12-15 16:15  3.7.0    full       1      0      0      0     4        0      2  100 A     -1  4c53290
+2026-12-15 16:15  3.7.0    full       1      0      0      1     5        1      0  91 A       -  a8d7ef3
 ```
 
 ## Contents
