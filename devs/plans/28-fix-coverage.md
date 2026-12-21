@@ -4,8 +4,8 @@ Code:    sources/fixers/, sources/languages/c/frontend.py, sources/languages/mak
          addons/jccs-python/jccs_python/fixers/, addons/jccs-cpp/jccs_cpp/fixers/, addons/jccs-cpp/jccs_cpp/verifier.py,
          addons/jccs-typescript/jccs_typescript/fixers/, addons/jccs-typescript/jccs_typescript/verifier.py
 Plans:   07-automatic-fixing.md, 18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
-         23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md
-Checked: 2026-12-17
+         23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md, 30-fix-speed.md
+Checked: 2026-12-21
 Status:  partial (left: V-27, the `sizeof(type)` form of V-19 and the callers in other files of P-45, TODO lines of
          section 13)
 Version: 3.4.0 (core), jccs-python 1.2.0, jccs-cpp 1.1.0, jccs-typescript 1.0.0
