@@ -90,6 +90,18 @@ Since 2.1.0, `--fix` stores the result of the fixed files in the [result cache](
 never reads the cache. A `jccs check` right after the fix reads the files from the cache instead of analysing them
 again. `--fix --diff` stores nothing.
 
+Since 3.7.0, `--fix` fixes the files in the worker processes of `--parallel`, as the check does: by default one per
+CPU, and one process for a small project. `-p 1` fixes in one process; `jccs ui` always fixes in one process.
+
+Since 3.7.0, the progress line of the check goes on while the fixes run, with the same rules (a terminal stderr only,
+not with `-s`, `--ci` or `--interactive`): `Fixing` counts the files with fixes, then the groups of fixes that edit
+several files, and `Checking` counts the files checked again after the pass. From the second pass on, each step names
+its pass:
+
+```text
+Fixing (pass 2) 12/40 files (30%)
+```
+
 To fix part of the project, name the files or folders, or select rules with `--only`. Put the paths first, because
 `--only` reads every value that follows it:
 
@@ -504,10 +516,10 @@ jccs: 3 file(s) would change; 4 finding(s) >= minor exceeded max_errors 0; Epite
  }
 ```
 
-Renames that edit the same file are applied one per pass. A run makes at most 5 passes, and goes on up to 20 while
-each pass applies a fix of several files, so one run renames up to about 20 names of a header; a header with more needs
-a second `jccs check --fix --unsafe-fixes`. The summary counts every file a fix changed: `Fixed: 3 fix(es) in 3
-file(s), 3 unsafe` for the three renames above. `--fix --interactive` stops after 5 passes.
+Since 3.7.0, the renames of the names of one header go together in one pass when their edits do not overlap, so one
+run renames them all (before, they went one per pass and a run stopped after about 20). A rename whose edits overlap
+another one waits for the next pass. The summary counts every file a fix changed: `Fixed: 3 fix(es) in 3 file(s), 3
+unsafe` for the three renames above. `--fix --interactive` stops after 5 passes.
 
 The include guard takes its name from the file name (`my_list.h` gives `MY_LIST_H_`), goes after the leading comments,
 and indents the directives it encloses, as `C-G3` asks:
@@ -647,8 +659,9 @@ without `--unsafe-fixes`, names, include guards, missing comments and the Epitec
   with `--unsafe-fixes` it accepts a new finding that an unsafe fix of the run clears.
 - **Fixes of several files:** a fix that edits other files is checked file by file and applied whole or not at all:
   when one of its files would break or get a new finding, no file changes, and the `jccs/fix-rejected` message names
-  that file (`in src/util.c: ...`). It waits for a pass where no other fix changes its files, and `jccs check
-  --rollback` restores its files all or none: when you edited one of them after the fix, the rollback keeps the
+  that file (`in src/util.c: ...`). It waits for a pass where no fix of one file changes its files (fixes of several
+  files whose edits do not overlap go together, since 3.7.0), and `jccs check --rollback` restores its files all or
+  none: when you edited one of them after the fix, the rollback keeps the
   others too, so the project never mixes old and new names:
 
   ```text

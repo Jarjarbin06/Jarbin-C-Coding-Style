@@ -4,10 +4,15 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import Assertion, JarTest
 
-from sources.constants import PROGRESS_CHECKING, PROGRESS_PARSING, PROGRESS_READING
+from sources.configs.project import ProjectConfig
+from sources.constants import PROGRESS_CHECKING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PARSING, PROGRESS_READING
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.engine.forecast import RunForecast
+from sources.engine.plan import build_plan
 from sources.engine.progress import CheckProgress
+from sources.enums import FixApplicability
+from sources.fixers.engine import FixOptions, FixOutcome, fix_project
+from sources.rules.catalog import RuleCatalog
 from tests.JT.helpers import suite_exit_code
 
 
@@ -74,6 +79,7 @@ def JT_progress_text() -> None:
     Assertion.eq(CheckProgress(PROGRESS_CHECKING, 80, 150).text(), "Checking 80/150 files (53%)", "text")
     Assertion.eq(CheckProgress(PROGRESS_READING, 1, 1).text(), "Reading 1/1 file (100%)", "one file")
     Assertion.eq([CheckProgress(PROGRESS_PARSING, done, total).percent for done, total in ((0, 3), (2, 3), (3, 3), (0, 0))], [0, 66, 100, 100], "percent")
+    Assertion.eq(CheckProgress("Fixing (pass 2)", 3, 4, PROGRESS_FIX_GROUP).text(), "Fixing (pass 2) 3/4 fix groups (75%)", "unit")
 
 
 def JT_progress_check_project_steps() -> None:
@@ -131,6 +137,34 @@ def JT_progress_check_project_cache() -> None:
         steps: dict[str, list[tuple[int, int]]] = _steps(seen)
         Assertion.eq(steps[PROGRESS_CHECKING], [(files - 1, files), (files, files)], "one changed file")
         Assertion.eq(steps[PROGRESS_READING][-1], (1, 1), "changed file read")
+
+
+def JT_progress_fix_project_steps() -> None:
+    """
+        `fix_project(progress=)` reports each pass: `Fixing` over the files with fixes of one file (from 0), the groups
+        of multi-file fixes (unit `fix group`), then `Checking` over the files checked again; from the second pass on
+        the steps name their pass. The outcome is the same as without the callback.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    header: str = "/*\n** EPITECH PROJECT, 2026\n** p\n** File description:\n** f\n*/\n"
+    files: dict[str, bytes] = {"include/common.h": (header + "\nint f0(int *data);\nint f1(int *data);\n").encode()}
+    for index in range(2):
+        files[f"src/f{index}.c"] = (header + f"\n#include \"common.h\"\n\nint f{index}(int *data)\n{{\n    return data[0];   \n}}\n").encode()
+    plan = build_plan(RuleCatalog.load(), ProjectConfig())
+    options: FixOptions = FixOptions(applicability=frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}))
+    seen: list[CheckProgress] = []
+    outcome: FixOutcome = fix_project(plan, files, options=options, progress=seen.append)
+    steps: list[tuple[str, int, int, str]] = [(item.step, item.done, item.total, item.unit) for item in seen]
+    Assertion.eq(steps[:4], [(PROGRESS_FIXING, done, 3, "file") for done in range(4)], "files of the first pass, from 0")
+    Assertion.eq(steps[4:7], [(PROGRESS_CHECKING, done, 3, "file") for done in (1, 2, 3)], "checked again")
+    Assertion.eq([item for item in steps if item[3] == PROGRESS_FIX_GROUP], [("Fixing (pass 2)", 0, 1, PROGRESS_FIX_GROUP), ("Fixing (pass 2)", 1, 1, PROGRESS_FIX_GROUP)],
+                 "groups of the second pass")
+    Assertion.eq(steps[-1], ("Checking (pass 2)", 3, 3, "file"), "last step")
+    Assertion.eq(dict(fix_project(plan, files, options=options).contents), dict(outcome.contents), "same outcome")
 
 
 # ---------------------------------------------------------------------------

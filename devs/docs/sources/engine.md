@@ -5,7 +5,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+Checked: 2026-12-21
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -121,8 +121,9 @@ with a `buffer`), `parallel` (`--parallel`: None for auto, 1 for serial, N worke
 `CheckReport` bundles the root, config, catalog, plan, project context, result, outcome, thresholds, timing,
 `cache` (`sources/engine/incremental.py:CacheStatistics`, section 3.8), `addons` (the `AddonSet`, `EMPTY_ADDONS`
 without addons), `languages` (`CheckedLanguages`: checked, skipped, reason) and `unchecked_files` (number of project
-files of each skipped language, for the warning of `check`) and `workers` (the worker processes the run used, 1
-when serial).
+files of each skipped language, for the warning of `check`), `workers` (the worker processes the run used, 1
+when serial) and `parallel` (the worker count asked, `CheckOptions.parallel`, None for auto: `--fix` uses it for its
+passes, plan 30 FIXSPEED-06).
 `fixing` and `fixes` are set only by `sources/subcommands/check/fixing.py:_fixed_report` after `--fix`.
 `min_severity` (default `info`) and `hidden` (default `0`) are set only by `hide_below` (section 3.7).
 `since_last` (default None) is a `SinceLast` (`reference`, `new`, `fixed`) set only by
@@ -145,7 +146,8 @@ the uncached files. `long_run_warning` returns the text from `LONG_RUN_SECONDS` 
 
 ### 3.1.2 Progress
 
-`CheckOptions.on_progress` receives a `CheckProgress(step, done, total)` after each file of each step, in this order:
+`CheckOptions.on_progress` receives a `CheckProgress(step, done, total, unit)` after each file of each step, in this
+order:
 
 | Step (`sources/constants.py`) | Files counted                                                  | Reported by                                                             |
 |-------------------------------|----------------------------------------------------------------|-------------------------------------------------------------------------|
@@ -159,13 +161,20 @@ kind is not `other`; Markdown, scripts and files of unchecked languages still ge
 With a process pool (section 3.5.1), `on_file` receives each batch once it is done, in completion order.
 A step with nothing to do is not reported. In `run_with_cache`, the files served by the cache count at once, then each
 miss after it is checked; the fresh checks run after the last report. `CheckProgress.text()` gives
-`Checking 80/150 files (53%)` (percentage rounded down, 100 for an empty step).
+`Checking 80/150 files (53%)` (percentage rounded down, 100 for an empty step; `unit`, "file" by default, is
+pluralised).
+
+`fix_project(progress=)` (`devs/docs/sources/fixers.md` §6.4) reports the fix passes with the same class:
+`PROGRESS_FIXING` over the files with fixes of one file (from 0), then over the groups of multi-file fixes (unit
+`PROGRESS_FIX_GROUP`), then `PROGRESS_CHECKING` over the files checked again; from the second pass on, the step is
+`PROGRESS_PASS` (`Fixing (pass 2)`). `run_check` passes its progress line to `_run_fix`, which gives `line.update` to
+`run_fixes(progress=)` (not with `--interactive`) and erases the line before the fix summary.
 
 `sources/subcommands/check/handler.py:run_check` shows it with `sources/outputs/terminal/progress.py:ProgressLine`
 when `_progress_line` allows it (stderr is a terminal, below `--silent`, no `--ci`, no `--stdin`): the line is
-rewritten with a carriage return and `ScreenErase.erase_line` only when the step or the percentage changes, and erased
-when `check_project` returns or raises, before any other output. `jccs ui` passes `run_check(progress=...)` instead
-(`devs/docs/sources/ui.md`).
+rewritten with a carriage return and `ScreenErase.erase_line` only when the step, the unit or the percentage changes,
+and erased when `check_project` returns or raises, before any other output. `jccs ui` passes
+`run_check(progress=...)` instead (`devs/docs/sources/ui.md`).
 
 ### 3.2 Context versus analysed files
 
@@ -684,7 +693,8 @@ INVARIANT: the long-run warning goes to stderr only, never to the report or its 
            (`JT_APPLICATION_JCCS_Check:JT_check_long_run_warning`).
 INVARIANT: the progress line goes to a terminal stderr only and is erased before the report; a run gives the same
            diagnostics with or without `on_progress` (`JT_ENGINE_JCCS_Progress`,
-           `JT_APPLICATION_JCCS_Check:JT_check_progress_line`).
+           `JT_APPLICATION_JCCS_Check:JT_check_progress_line`, `JT_check_fix_progress_line`); a fix run gives the same
+           outcome with or without `progress` (`JT_ENGINE_JCCS_Progress:JT_progress_fix_project_steps`).
 LIMIT:     a check run file by file costs one `CheckRun` and one `Primitive.run` call per file: about 5 % more time on
            the rules phase than one call per file set (benchmark of 150 C files and of `tests/`).
 LIMIT:     a typedef name added or removed anywhere changes the type hash, so it invalidates every file of the project

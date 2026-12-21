@@ -11,7 +11,7 @@ from sources.analysis.facts import CallFact, FileFacts, FunctionFact, IncludeFac
 from sources.analysis.source import SourceFile, build_source_file
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, build_unit, lex_unit
-from sources.constants import PROGRESS_PARSING, PROGRESS_READING
+from sources.constants import KEPT_UNITS_MEMO_KEY, PROGRESS_PARSING, PROGRESS_READING
 from sources.enums import FileKind
 from sources.errors.config import ConfigError
 
@@ -508,6 +508,9 @@ class ProjectContext:
             and the None units (no frontend, analysis or hints that raised) are kept, so `analysis_failure` gives the
             same answer.
 
+            A project whose memo holds KEPT_UNITS_MEMO_KEY (the fix engine, plan 30) keeps the units of the most recent
+            released paths, up to its cap, and drops the oldest one instead.
+
             Parameters
             ----------
             path : str
@@ -518,6 +521,15 @@ class ProjectContext:
             None
                 Nothing.
         """
+        kept: Any = self._memo.get(KEPT_UNITS_MEMO_KEY)
+        if kept is not None:
+            cap, order = kept
+            order[path] = None
+            order.move_to_end(path)
+            if len(order) <= cap:
+                return
+            path = next(iter(order))
+            del order[path]
         if path in self.units:
             self.units.release(path)
             return

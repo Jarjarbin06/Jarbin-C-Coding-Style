@@ -52,7 +52,7 @@ and this table is a bug.
 | `27-typescript-addon.md`              | `TS-`       | partial     | jccs-typescript 1.1.0 | Addon `jccs-typescript`: rulesets `google` (default) and `core` (TS team)        |
 | `28-fix-coverage.md`                  | `FIXES-`    | partial     | 3.4.0                 | New safe and unsafe fixes for every scope, fix infrastructure, fixer defects     |
 | `29-doctor-coverage.md`               | `DOCTOR-`   | implemented | 3.6.0                 | What `doctor` detects and repairs (three levels), fault catalogue and its tests  |
-| `30-fix-speed.md`                     | `FIXSPEED-` | accepted    | 3.7.0                 | Fix optimization: multi-file fixes together, lazy proofs, pool, passes           |
+| `30-fix-speed.md`                     | `FIXSPEED-` | done        | 3.7.0                 | Fix optimization: multi-file fixes together, lazy proofs, pool, passes           |
 | `flags.md`                            | -           | partial     | 2.0.0                 | Inventory of every command and flag, one table per command                       |
 | `flags-status.xit`                    | -           | -           | -                     | Implementation checklist of every flag (xit format, owned by the user)           |
 | `tree.md`                             | -           | implemented | 2.2.0                 | Source tree of the repository, packages and test groups                          |

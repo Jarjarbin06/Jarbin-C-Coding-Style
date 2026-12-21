@@ -5,7 +5,7 @@ Code:    sources/fixers/engine.py, sources/fixers/scope.py, sources/fixers/confl
          sources/analysis/project.py, sources/subcommands/check/fixing.py, scripts/
 Plans:   07-automatic-fixing.md, 09-performance.md, 26-check-speed.md, 28-fix-coverage.md
 Checked: 2026-12-21
-Status:  accepted
+Status:  done
 Version: 3.7.0
 Prefix:  FIXSPEED-
 
@@ -95,55 +95,80 @@ Shares are cumulative: a nested call counts in its callers too, so a column does
 
 ## 4. Multi-file fixes applied together (FIXSPEED-02)
 
-A pass MUST apply every multi-file fix whose edits do not conflict with the fixes kept before it, in priority order,
-instead of one per shared file:
+A pass applies every multi-file fix whose edits do not conflict with the fixes kept before it, in priority order,
+instead of one per shared file (`sources/fixers/engine.py:fix_project`):
 
-- Fix groups. The files of a pass are grouped by the multi-file fixes that link them (union-find over `Fix.paths`).
-  A file that no multi-file fix touches is a group of one, verified as `fix_file` does today.
-- Conflicts. Inside a group, `conflicts.resolve_conflicts` runs over the single-file and multi-file fixes together,
-  by `priority`; a multi-file fix is kept when none of its edits conflicts in any of its files (its edits leave or
-  stay together). Every edit is against the content of the start of the pass, so offsets stay valid.
-- Verification. The kept fixes of a group are applied to every file of the group; each changed file is verified as
-  today (structure, rule counts), and the rules of project scope are compared once on the set of changed files
-  (`ScopedCounter.compare_files`). A failure retries by halves over the fixes of the group (`_one_by_one`), a
-  multi-file fix counting as one unit across its files.
-- Passes. `MAX_PASSES` and `MAX_MULTI_FILE_PASSES` stay as safety limits; the reference projects of section 2 MUST
-  reach a fixpoint in at most 3 passes.
+- Order. The fixes of one file go first, as before plan 30 (`fix_file` per file); a multi-file fix that edits a file
+  they changed waits for the next pass, so the order of the fixes, and the fixed contents, stay those of the engine
+  before plan 30 whenever it converged.
+- Conflicts and copies. The other multi-file fixes, by `priority`, go through `conflicts.resolve_conflicts` (a fix is
+  kept when none of its edits conflicts in any of its files); `_distinct` drops the copies (two diagnostics of one
+  name, its declaration and its definition, give the same edits).
+- Fix groups. `_multi_groups` groups the kept fixes by the files they share (union-find over `Fix.paths`).
+- Verification. `fix_multi_group` applies the fixes of a group to every file of the group and verifies each changed
+  file as before (`_verify_multi`: structure, rule counts), the rules of project scope once on the set of changed
+  files (`ScopedCounter.compare_files`). A failure retries by halves, a multi-file fix counting as one unit across its
+  files; a fix that fails alone is rejected with the reason `fix_multi` gives, one that fails only with others waits.
+- Passes. `MAX_PASSES` and `MAX_MULTI_FILE_PASSES` stay as safety limits; the projects of section 2 reach a fixpoint
+  in 2 passes (`JT_FIXERS_JCCS_Speed:JT_multi_file_group_one_pass`, `JT_multi_file_group_beyond_old_limit`).
 
 A fix whose edits do conflict (two renames of the same name, a rename and an `add_const` on the same parameter list)
-still waits for the next pass, as today.
+still waits for the next pass.
 
 ## 5. Proofs only for the fixes applied (FIXSPEED-03)
 
-- Collection proposes the edits; the proof (`Fixer.proof`, `Fixer.fallback_proof`, per file of a multi-file fix)
-  runs when the fix is kept in its group, before it is applied. The fixes skipped by conflicts are not proved in that
-  pass. A fix whose proof fails falls back or is dropped exactly as today (same `RejectedFix`, same fallback).
-- Memo per file state. The proofs of one pass share one reparse per file content (`verify.reparse` keyed by the
-  content digest) and the token stream of the content before comes from the unit of the project instead of a new
-  tokenisation (`inserted_tokens_only`).
-- The other callers keep proved fixes: `_unfixable` (which counts the fixes a rule may still get), the interactive
-  session (a fix is proved before it is offered) and the Fixes tab of `jccs ui` (a listed fix is a proved fix).
+- Deferred proofs. A multi-file fix of a fixer of `engine.py:BATCH_PROOF_KINDS` (`add_const`, whose proof reads only
+  the text and the unit of the file) is proved at collection in the file of its diagnostic only (`_collect`); its
+  other files are proved when its group is about to be applied (`_prove_group`), once per (file, fixer) on the text
+  with the edits of every fix of the group. When that proof fails, each fix is proved alone; a fix that fails alone is
+  left out of the pass and its diagnostic is proved in full from the next pass on (`eager`), so its fallback is found
+  as before. A fix that the pass does not apply is not proved.
+- Memo of the text before. `verify.py:reparse` and the token items of `inserted_tokens_only` keep the last texts
+  (`lru_cache`): the proofs of the fixes of one file share the parse and the tokens of the text before.
+- Rename tables. `rename.py:project_rename_targets` read every C file and every declared name of a file for each
+  rename; the C files that mention each word (`_mentioning`) and the declared names and identifier tokens of each file
+  by name (`_declared_in`, `_uses_in`) are now built once per project memo.
+- The other callers keep proved fixes: `collect_fixes` (and `_unfixable`, the interactive session, the Fixes tab of
+  `jccs ui`) proves every file of every fix as before.
 
 ## 6. Smaller costs per file (FIXSPEED-04, FIXSPEED-05)
 
-- FIXSPEED-04, state before from the pass. The counts of the start of the pass (`baseline`) come from the
-  diagnostics of the run of the pass for that file, restricted to the rules of the one-file count (`_local_plan`),
-  and the unit before is `project.unit(path)`: one plan run per candidate content instead of two per file. A test
-  MUST show that these counts equal the one-file counts on the rule examples and the corpora (C typedef names come
-  from `project.type_names` in both).
-- FIXSPEED-05, project view. `_patched` returns a view of the project with one file (its source, unit and facts)
-  replaced, built over the tables of the project (an overlay mapping), and `_regrouped` keeps the changed index
-  entries over the original tables: a substitution costs the size of the file, not the size of the project.
+- FIXSPEED-04, state before: built in another form. Taking the counts of the start of the pass from the run of the
+  pass was rejected: the verification counts the content after on a one-file project (`_single_file`), and a rule
+  that reads project data without being of project scope (an include resolution, the `[files]` entries) may count
+  differently there, so before and after would no longer be counted alike. Instead, `_single_file` keeps the last
+  `SINGLE_FILES_KEPT` (64) one-file projects by path, content and settings, and `_rule_counts` keeps the counts in the
+  memo of the one-file project by the rules and settings of the plan: the content after the fixes of a file in one
+  pass is its content before in the next pass, and every retry of a file starts from the same content. The counts are
+  those of the same function on the same inputs, so nothing changes; on the Python corpus, 62 one-file runs become 40.
+- FIXSPEED-05, project view: built. `scope.Overlay` is a mapping with a few entries changed or removed over a base
+  that stays untouched; `ScopedCounter._patched` replaces the file, its source for `LazyUnits`, its facts and its
+  includes with overlays, and `_regrouped` keeps only the changed entries of the cross-file indexes over the original
+  tables: a substitution costs the size of the file, not the size of the project.
+- Units kept during a fix run: `ProjectContext.release` keeps the most recent units of a project whose memo holds
+  `KEPT_UNITS_MEMO_KEY` (cap `FIX_KEPT_UNITS`, 512); the fix engine sets it on every project it builds, since its
+  proofs, renames and counters read the units of the pass again after their checks ran.
+- `fix_project(..., start=(project, result))`, FIXSPEED-09: `check --fix` gives the project and the run of its check,
+  so the first pass does not analyse the project a second time.
 
 ## 7. Process pool and incremental passes (FIXSPEED-06, FIXSPEED-07)
 
-- FIXSPEED-06, pool. The fix groups of a pass run in the process pool of plan 26 (`sources/engine/pool.py`: `fork`
-  for the CLI, `forkserver` for `jccs ui`, serial below the threshold of a small run). `check --fix -p <n>` uses the
-  same worker count as the check; `-p 1` is serial. Results are merged in path order, so the output does not depend
-  on the worker count. A group larger than a worker's share (a header-wide group) runs in one worker.
-- FIXSPEED-07, incremental passes. After a pass, only the changed files and the files whose dependency digest changed
-  (`ProjectContext.dependency_digest`, `LanguageFrontend.dependency_digest`, as the result cache does) are analysed
-  and run again; the other files keep their source, unit and diagnostics of the previous pass.
+- FIXSPEED-06, pool: built for the fixes of one file. `engine.py:_fix_files` runs `fix_file` per file in a process
+  pool when `FixOptions.parallel` allows it: `run_fixes` passes the `--parallel` of the check (`CheckReport.parallel`,
+  None for auto) and `pool.resolve_workers` decides with `FIX_SECONDS_PER_FILE` per file, as the check does with its
+  forecast. The workers start by `fork` from the main thread only and inherit the plan, the project and the fixes
+  (`_FIX_STATE`); they return positions in the fix list of each file, so no diagnostic crosses the process boundary.
+  Results are merged in path order, so the output does not depend on the worker count; a dead worker makes the pass
+  run serially. `jccs ui` (its fix session runs in a job thread, with `forkserver`) fixes serially, and the fix
+  groups of section 4 run in the parent.
+- FIXSPEED-07, incremental passes: built. `engine.py:_Passes` keeps the result cache of the check in memory for the
+  run (`CacheStore` without a database): the first pass is stored (`remember_project`, `store_results`), and each later
+  pass is `load_project` plus `run_with_cache` on that store, so a file whose cache key did not change keeps its facts
+  and diagnostics and is not parsed. The equality comes from the contract of the result cache (a warm check gives the
+  diagnostics of a cold one). The first pass of a project with safe findings everywhere changes nearly every file, so
+  the gain is in the later passes.
+- `FixProject.analyse` gives the unit of the project for the text of a project file and keeps the units of the last
+  32 other texts (`ANALYSED_MEMO_KEY`): the Python fixers analysed each file again for each fix.
 
 ## 8. Identical results (FIXSPEED-01)
 
@@ -154,49 +179,99 @@ still waits for the next pass, as today.
   the same applied and rejected fixes and the same report. Where the current engine stops at the pass limit, the new
   engine MUST apply at least the same fixes and reach a fixpoint.
 - Tests (JarTest, group `FIXERS`): a project of N functions declared in one header, each with an `add_const` and a
-  rename, converges in at most 3 passes with no fix left; the counts of FIXSPEED-04 equal the one-file counts; the
+  rename, converges in at most 3 passes with no fix left; the kept counts of FIXSPEED-04 are those of the same plan; the
   output of `-p 1` equals the output of the pool. A scaling test compares two sizes of the generated project (ratio,
   not absolute time, so that machine load does not decide it); existing time budgets are never relaxed.
 
-## 9. Order of work and targets
+## 9. Order of work and results
 
-All steps ship together in 3.7.0.
+| Step | Work                                                         | State                                   |
+|------|--------------------------------------------------------------|-----------------------------------------|
+| 1    | FIXSPEED-01: `scripts/bench_fix.py`, equality harness, tests | done                                    |
+| 2    | FIXSPEED-02 and FIXSPEED-03 (unsafe)                         | done                                    |
+| 3    | FIXSPEED-04, FIXSPEED-05, FIXSPEED-09 (safe)                 | done (FIXSPEED-04 changed, section 6)   |
+| 4    | FIXSPEED-06 (pool)                                           | done for the fixes of one file          |
+| 5    | FIXSPEED-07 (incremental passes)                             | done                                    |
+| 6    | Documentation (section 12), CHANGELOG 3.7.0                  | done                                    |
 
-| Step | Work                                                         | Target (section 2 projects, one process)      |
-|------|--------------------------------------------------------------|-----------------------------------------------|
-| 1    | FIXSPEED-01: `scripts/bench_fix.py`, equality harness, tests | baseline digests recorded                     |
-| 2    | FIXSPEED-02 and FIXSPEED-03 (unsafe)                         | 100 files unsafe: 106.7 s to a few seconds    |
-| 3    | FIXSPEED-04 and FIXSPEED-05 (safe)                           | 1600 files safe: 33.2 s to about 15 s         |
-| 4    | FIXSPEED-06 (pool)                                           | about the number of cores faster again        |
-| 5    | FIXSPEED-07 (incremental passes)                             | passes after the first cost the changed files |
-| 6    | Documentation (section 12), CHANGELOG 3.7.0                  | -                                             |
+Results (2026-12-21, `scripts/bench_fix.py`, Python 3.12, 12 CPUs, a machine loaded by other runs, so the times are
+upper bounds):
 
-Each step MUST keep the equality harness green before the next starts.
+| Project (section 2) | Before plan 30                 | Plan 30, one process | Plan 30, 8 workers |
+|---------------------|--------------------------------|----------------------|--------------------|
+| 100 files, unsafe   | 106.7 s, 20 passes, fixes left | 5.1 s, 2 passes      | -                  |
+| 200 files, unsafe   | about 6 min (not measured)     | 11.5 s, 2 passes     | -                  |
+| 400 files, unsafe   | about 25 min (not measured)    | 27.4 s, 2 passes     | 23.0 s             |
+| 800 files, safe     | 14.9 s                         | 16.0 s               | 9.2 s              |
+
+C++ addon (`--unsafe-fixes`, C++ files with layout findings, renames and a shared header; digests unchanged at each
+step): 40 files 9.1 s before, 4.3 s now; 80 files 37.3 s before, 11.3 s now. The steps: units of the check reused by
+the C++ rename fixers (`_unit_of`, then `common.analysed`), dependency digests and per-file hints of the original
+project kept in its memo (`DIGESTS_MEMO_KEY`, `FILE_HINTS_MEMO_KEY`), and units kept after their checks during a fix
+run (`KEPT_UNITS_MEMO_KEY`, `FIX_KEPT_UNITS`). Sharing the units of the original project with each substituted project
+and comparing the hints of the whole project when those of the fixed file changed gave no measurable gain and were
+removed.
+
+With the incremental passes (FIXSPEED-07) and the shared units of `FixProject.analyse`, on the test corpora (engine
+time; the times after were measured on a loaded machine):
+
+| Corpus (`.bench`)        | Before plan 30 | Plan 30, one process |
+|--------------------------|----------------|----------------------|
+| C, safe, 3 passes        | 8.3 s          | 4.9 s                |
+| C, unsafe, 3 passes      | 35.8 s         | 20.5 s               |
+| Python, safe, 5 passes   | 60.7 s         | 20.9 s               |
+| Python, unsafe, 5 passes | 78.1 s         | 36.4 s               |
+| C++, safe, 1 pass        | 61.2 s         | 39.1 s               |
+| C++, unsafe, 2 passes    | over 25 min    | 251.4 s              |
+
+Equality (`/tmp/jccs-fixbench/eq`, fixed contents, applied and rejected fixes and final diagnostics, against the code
+before plan 30):
+
+| Case                          | Result                                                                                  |
+|-------------------------------|-----------------------------------------------------------------------------------------|
+| 200 files, safe               | same                                                                                    |
+| 10 files, unsafe              | same                                                                                    |
+| C corpus, safe                | same                                                                                    |
+| C corpus, unsafe              | same contents, fixes and diagnostics; 18 rejection records instead of 30 (fewer passes) |
+| Python corpus, safe, unsafe   | same                                                                                    |
+| C++ corpus, safe              | same                                                                                    |
+| 30 files, unsafe              | differs as expected: before, 20 passes and fixes left; now 211 fixes and a fixpoint     |
+| C++ corpus, unsafe            | not compared: over 25 min before; now 251 s, 2 passes, a fixpoint                       |
 
 ## 10. Decisions
 
-| ID            | Topic             | Decision                                                                                             | Status   |
-|---------------|-------------------|------------------------------------------------------------------------------------------------------|----------|
-| `FIXSPEED-01` | Measure and guard | `scripts/bench_fix.py`, equality harness, convergence and ratio tests; budgets never relaxed         | accepted |
-| `FIXSPEED-02` | Multi-file fixes  | Fix groups by union-find; non-conflicting multi-file fixes applied together in one pass              | accepted |
-| `FIXSPEED-03` | Proofs            | Proof when a fix is kept, not when collected; one reparse per file content; tokens from the unit     | accepted |
-| `FIXSPEED-04` | State before      | Counts and unit of the start of the pass taken from the run of the pass                              | accepted |
-| `FIXSPEED-05` | Project view      | One file replaced in an overlay over the project tables; changed index entries only                  | accepted |
-| `FIXSPEED-06` | Pool              | Fix groups in the process pool of plan 26; `-p` shared with the check; merge in path order           | accepted |
-| `FIXSPEED-07` | Passes            | After a pass, only changed files and files whose dependency digest changed are analysed again        | accepted |
-| `FIXSPEED-08` | Release           | 3.7.0, "fix optimization" (minor: `-p` applies to `--fix`, unsafe multi-file fixes reach a fixpoint) | accepted |
+| ID            | Topic             | Decision                                                                                             | Status      |
+|---------------|-------------------|------------------------------------------------------------------------------------------------------|-------------|
+| `FIXSPEED-01` | Measure and guard | `scripts/bench_fix.py`, equality harness, convergence and ratio tests; budgets never relaxed         | implemented |
+| `FIXSPEED-02` | Multi-file fixes  | Fix groups by union-find; non-conflicting multi-file fixes applied together in one pass              | implemented |
+| `FIXSPEED-03` | Proofs            | Deferred group proofs (`BATCH_PROOF_KINDS`), memo of the text before, rename tables per project      | implemented |
+| `FIXSPEED-04` | State before      | One-file projects and their counts kept by content and plan (not taken from the run of the pass)     | implemented |
+| `FIXSPEED-05` | Project view      | One file replaced in an overlay over the project tables; changed index entries only                  | implemented |
+| `FIXSPEED-06` | Pool              | Fixes of one file in a forked pool; `-p` shared with the check; merge in path order; UI serial       | partial     |
+| `FIXSPEED-07` | Passes            | After a pass, only changed files and files whose dependency digest changed are analysed again        | implemented |
+| `FIXSPEED-08` | Release           | 3.7.0, "fix optimization" (minor: `-p` applies to `--fix`, unsafe multi-file fixes reach a fixpoint) | accepted    |
+| `FIXSPEED-09` | First pass        | `check --fix` starts from the project and the run of its check (`fix_project(start=)`)               | implemented |
 
 ## 11. Invariants and limits
 
-INVARIANT: when the current engine converges, the new engine gives the same fixed contents, applied and rejected
-           fixes and report (FIXSPEED-01 equality harness).
-INVARIANT: the output of `check --fix -p 1` equals the output of the pool (FIXSPEED-06).
-INVARIANT: every applied fix is proved (`Fixer.proof` or `Fixer.fallback_proof`) on the content it is applied to.
-LIMIT:     a fix group linked by a header included everywhere covers the whole project; it is verified in one worker,
+INVARIANT: when the engine before plan 30 converged, the new engine gives the same fixed contents, applied and
+           rejected fixes and report (FIXSPEED-01, `scripts/bench_fix.py` digests, section 9).
+INVARIANT: the output of `fix_project` does not depend on `FixOptions.parallel`
+           (`JT_FIXERS_JCCS_Speed:JT_fix_pool_same_output`).
+INVARIANT: every applied fix is proved (`Fixer.proof` or `Fixer.fallback_proof`) in every file it edits; the deferred
+           files of a group are proved on the text with the edits of the group (`_prove_group`).
+INVARIANT: a project twice as large takes at most 3 times as long to fix (`JT_fix_time_grows_with_size`).
+LIMIT:     a fix group linked by a header included everywhere covers the whole project; it is verified in the parent,
            so a project made of one such group gains nothing from the pool.
 LIMIT:     two fixes whose edits conflict still need one pass each; `MAX_MULTI_FILE_PASSES` stays the safety limit.
-TODO:      every decision of this plan (status accepted); the reference numbers of section 2 are measured again after
-           each step of section 9.
+LIMIT:     only `BATCH_PROOF_KINDS` (`add_const`) defers its proofs; the renames and the multi-file fixers of the
+           addons prove every file of every fix at collection.
+LIMIT:     the pool of a fix pass needs `fork` from the main thread: `jccs ui` fixes serially.
+LIMIT:     a fix that changes the hints of an addon language over its file (a renamed C++ type) makes its counter
+           analyse every file of that language again.
+INVARIANT: the run after a pass equals a full analysis of the new contents (`JT_later_pass_analyses_changed_files`).
+INVARIANT: a kept one-file project or count is reused only for the same path, content, typedef names and settings,
+           and the same rules of the same plan (`JT_one_file_counts_kept`).
 
 ## 12. Documentation to update
 
@@ -221,4 +296,4 @@ Written when the code lands (project rule: code, tests, documentation), in the s
    or offer the fixes of a group together? 3.7.0 keeps their order of questions and gains FIXSPEED-03 to 05 only.
 2. A fix group that covers most of the project (a shared header): split it by the header's declarations so that the
    pool helps, or accept the LIMIT of section 11?
-3. Does `--fix` default to `-p auto` like `check`, or to `-p 1` until the equality harness has run on more corpora?
+3. Settled (2026-12-21): `--fix` uses the `--parallel` of the check, `auto` by default, serial for a small pass.

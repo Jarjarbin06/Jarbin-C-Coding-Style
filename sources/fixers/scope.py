@@ -5,7 +5,7 @@
 """
 import dataclasses
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from types import MappingProxyType
 from typing import Any
 
@@ -151,6 +151,123 @@ def _name_entries(facts: FileFacts) -> tuple[dict[str, list[str]], dict[str, lis
     return declarations, uses
 
 
+# Key of the memo of a project that keeps the dependency digests of its files, shared by the counters of every file of
+# a pass (plan 30: each counter computed them again for the whole project).
+DIGESTS_MEMO_KEY: str = "fix:dependency-digests"
+
+# Key of the memo of a project that keeps the hints of each of its files alone (`_original_hints`).
+FILE_HINTS_MEMO_KEY: str = "fix:file-hints"
+
+
+class Overlay(Mapping[str, Any]):
+    """
+        A mapping with a few entries changed or removed over a base mapping that stays untouched (plan 30,
+        FIXSPEED-05): building one costs the size of the changes, not the size of the base. Keys keep the order of the
+        base; keys new to it come last, in the order of the changes.
+        (Mapping)
+
+        Attributes
+        ----------
+        base : Mapping[str, Any]
+            The base mapping.
+        changes : Mapping[str, Any]
+            Entries added or replaced.
+        removed : frozenset[str]
+            Keys of the base left out.
+    """
+
+    def __init__(self, base: Mapping[str, Any], changes: Mapping[str, Any], removed: Iterable[str] = ()) -> None:
+        """
+            Build the overlay (nothing is copied).
+
+            Parameters
+            ----------
+            base : Mapping[str, Any]
+                The base mapping.
+            changes : Mapping[str, Any]
+                Entries added or replaced.
+            removed : Iterable[str]
+                Keys of the base left out.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.base: Mapping[str, Any] = base
+        self.changes: Mapping[str, Any] = changes
+        self.removed: frozenset[str] = frozenset(removed) - frozenset(changes)
+
+    def __getitem__(self, key: str) -> Any:
+        """
+            The value of a key.
+
+            Parameters
+            ----------
+            key : str
+                The key.
+
+            Returns
+            ----------
+            Any
+                The value.
+
+            Raises
+            ----------
+            KeyError
+                The key is not in the overlay.
+        """
+        if key in self.changes:
+            return self.changes[key]
+        if key in self.removed:
+            raise KeyError(key)
+        return self.base[key]
+
+    def __iter__(self) -> Iterator[str]:
+        """
+            The keys: those of the base (without the removed ones), then the new ones.
+
+            Returns
+            ----------
+            Iterator[str]
+                The keys.
+        """
+        for key in self.base:
+            if key not in self.removed:
+                yield key
+        for key in self.changes:
+            if key not in self.base:
+                yield key
+
+    def __len__(self) -> int:
+        """
+            The number of keys.
+
+            Returns
+            ----------
+            int
+                The count.
+        """
+        added: int = sum(1 for key in self.changes if key not in self.base)
+        return len(self.base) - sum(1 for key in self.removed if key in self.base) + added
+
+    def __contains__(self, key: object) -> bool:
+        """
+            Whether a key is in the overlay.
+
+            Parameters
+            ----------
+            key : object
+                The key.
+
+            Returns
+            ----------
+            bool
+                True when it is.
+        """
+        return key in self.changes or (key not in self.removed and key in self.base)
+
+
 def _regrouped(project: ProjectContext, path: str, old: FileFacts, new: FileFacts) -> dict[str, Any]:
     """
         Cross-file indexes of a project with the facts of one file replaced (`build_project_context` groups them over
@@ -180,28 +297,31 @@ def _regrouped(project: ProjectContext, path: str, old: FileFacts, new: FileFact
     )
     changed: dict[str, Any] = {}
     for index, attribute in fields:
-        table: dict[str, tuple[Any, ...]] = dict(getattr(project, index))
-        names: set[str] = {item.name for item in getattr(old, attribute)} | {item.name for item in getattr(new, attribute)}
-        for name in names:
+        table: Mapping[str, tuple[Any, ...]] = getattr(project, index)
+        updates: dict[str, tuple[Any, ...]] = {}
+        removed: set[str] = set()
+        for name in sorted({item.name for item in getattr(old, attribute)} | {item.name for item in getattr(new, attribute)}):
             kept: list[Any] = [entry for entry in table.get(name, ()) if entry.path != path]
             kept.extend(Located(path, item) for item in getattr(new, attribute) if item.name == name)
             kept.sort(key=lambda entry: entry.path)
             if kept:
-                table[name] = tuple(kept)
+                updates[name] = tuple(kept)
             else:
-                table.pop(name, None)
-        changed[index] = MappingProxyType(table)
-    references: dict[str, tuple[str, ...]] = dict(project.references)
-    for name in set(old.references) | set(new.references):
+                removed.add(name)
+        changed[index] = Overlay(table, updates, removed)
+    references: Mapping[str, tuple[str, ...]] = project.references
+    reference_updates: dict[str, tuple[str, ...]] = {}
+    reference_removed: set[str] = set()
+    for name in sorted(set(old.references) | set(new.references)):
         users: list[str] = [user for user in references.get(name, ()) if user != path]
         users.extend(path for reference in new.references if reference == name)
         users.sort()
         if users:
-            references[name] = tuple(users)
+            reference_updates[name] = tuple(users)
         else:
-            references.pop(name, None)
-    changed["references"] = MappingProxyType(references)
-    changed["includes"] = MappingProxyType({**project.includes, path: new.includes})
+            reference_removed.add(name)
+    changed["references"] = Overlay(references, reference_updates, reference_removed)
+    changed["includes"] = Overlay(project.includes, {path: new.includes})
     return changed
 
 
@@ -269,7 +389,7 @@ class ScopedCounter:
         self.plan: ActivePlan = restricted_plan(plan, self.rule_ids)
         self.languages: frozenset[str] = frozenset(bound.rule.language for bound in (*self.plan.rules, *self.plan.dormant))
         self._before: dict[str, tuple[Diagnostic, ...]] = {}
-        self._digests: dict[str, str | None] = {}
+        self._digests: dict[str, str | None] = project._memo.setdefault(DIGESTS_MEMO_KEY, {})
         self._names: frozenset[str] | None = None
         self._last: tuple[bytes, ProjectContext, tuple[str, ...], tuple[Diagnostic, ...]] | None = None
 
@@ -364,6 +484,29 @@ class ScopedCounter:
                     self.project.release(path)
             memo[language] = built
         return memo[language]
+
+    def _original_hints(self, frontend: Any, source: SourceFile) -> Any:
+        """
+            `_file_hints` of a file of the original project, kept in its memo: the counters of every file of a pass
+            share them (plan 30).
+
+            Parameters
+            ----------
+            frontend : Any
+                The frontend.
+            source : SourceFile
+                The file, as in the original project.
+
+            Returns
+            ----------
+            Any
+                The hints, or None when the pre-pass raised.
+        """
+        memo: dict[str, Any] = self.project._memo.setdefault(FILE_HINTS_MEMO_KEY, {})
+        key: str = f"{source.language}\0{source.path}"
+        if key not in memo:
+            memo[key] = self._file_hints(frontend, source)
+        return memo[key]
 
     def _file_hints(self, frontend: Any, source: SourceFile) -> Any:
         """
@@ -466,10 +609,11 @@ class ScopedCounter:
         source: SourceFile = build_source_file(self.path, content, kind=kind, language=old.language)
         if source.is_c_like != old.is_c_like:
             return None
-        files: dict[str, SourceFile] = dict(project.files)
-        files[self.path] = source
-        sources: dict[str, SourceFile] = {path: item for path, item in files.items() if item.is_c_like}
-        units: LazyUnits = LazyUnits(MappingProxyType(sources), project.type_names)
+        files: Overlay = Overlay(project.files, {self.path: source})
+        base_sources: Any = getattr(project.units, "_sources", None)
+        sources: Mapping[str, SourceFile] = (Overlay(base_sources, {self.path: source}) if source.is_c_like else base_sources) if base_sources is not None \
+            else MappingProxyType({path: item for path, item in files.items() if item.is_c_like})
+        units: LazyUnits = LazyUnits(sources, project.type_names)
         facts: Mapping[str, FileFacts] = project.facts
         if source.is_c_like:
             if self._names is None:
@@ -483,11 +627,11 @@ class ScopedCounter:
             if old_facts is None:
                 return None
             units.store(unit)
-            facts = MappingProxyType({**project.facts, self.path: new_facts})
+            facts = Overlay(project.facts, {self.path: new_facts})
             if not _same(new_facts.to_dict(), old_facts.to_dict()):
-                return dataclasses.replace(project, files=MappingProxyType(files), units=units, facts=facts, _memo={},
+                return dataclasses.replace(project, files=files, units=units, facts=facts, _memo={},
                                            **_regrouped(project, self.path, old_facts, new_facts))
-        return dataclasses.replace(project, files=MappingProxyType(files), units=units, facts=facts, _memo={})
+        return dataclasses.replace(project, files=files, units=units, facts=facts, _memo={})
 
     def _seed(self, new: ProjectContext, language: str) -> None:
         """
@@ -514,7 +658,7 @@ class ScopedCounter:
         old_source: SourceFile = self.project.files[self.path]
         new_source: SourceFile = new.files[self.path]
         if old_source.language == language or new_source.language == language:
-            before: Any = self._file_hints(frontend, old_source) if old_source.language == language else None
+            before: Any = self._original_hints(frontend, old_source) if old_source.language == language else None
             after: Any = self._file_hints(frontend, new_source) if new_source.language == language else None
             if before is None or after is None or not _same(before, after):
                 return

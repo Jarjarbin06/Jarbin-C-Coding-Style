@@ -6,6 +6,11 @@ independently of JCCS.
 
 ## [Unreleased]
 
+### Changed
+
+- The fixers reuse the analysis of the check for a file whose text did not change, instead of analysing it again:
+  `--fix` is faster on C++ projects (with JCCS 3.7.0). No change of the fixes.
+
 ## [1.2.1] - 2026-12-17
 
 ### Changed

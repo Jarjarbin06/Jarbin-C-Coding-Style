@@ -76,7 +76,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--summary-only`](cli/check.md#--summary-only) | - | off | Print just the pass/fail summary line |
 | [`--strict`](cli/check.md#--strict) | - | off | Count heuristic review items toward failure |
 | [`--include`](cli/check.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
-| [`-p`, `--parallel`](cli/check.md#--parallel) | `<n>` | auto | Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
+| [`-p`, `--parallel`](cli/check.md#--parallel) | `<n>` | auto | Number of worker processes that check the files, and fix them with --fix (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Stop checking files once the run has taken this many seconds: the files left are reported as not analysed and the run exits 5 (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
@@ -122,7 +122,7 @@ watch`](cli/watch.md).
 | [`--summary-only`](cli/watch.md#--summary-only) | - | off | Print just the pass/fail summary line |
 | [`--strict`](cli/watch.md#--strict) | - | off | Count heuristic review items toward failure |
 | [`--include`](cli/watch.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
-| [`-p`, `--parallel`](cli/watch.md#--parallel) | `<n>` | auto | Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
+| [`-p`, `--parallel`](cli/watch.md#--parallel) | `<n>` | auto | Number of worker processes that check the files of each run (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
 | [`--cache`](cli/watch.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/watch.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
 | [`--show-suppressed`](cli/watch.md#--show-suppressed) | - | off | Also list the findings an inline jccs: directive (or an honoured native form) suppresses, with its reason; they never count |

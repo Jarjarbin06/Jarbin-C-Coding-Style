@@ -1,10 +1,10 @@
 # scripts
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
-         sources/docs/, scripts/bench_check.py
+         sources/docs/, scripts/bench_check.py, scripts/bench_fix.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
-         devs/plans/26-check-speed.md
-Checked: 2026-12-17
+         devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md
+Checked: 2026-12-21
 
 Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
 
@@ -203,7 +203,35 @@ phases of `CheckReport.timing`, the analysed files, the diagnostics, and `digest
 a SHA-256 over every diagnostic (rule, check, location, message, severity, detection, fingerprint) in report order.
 Two runs with the same digest give the same report.
 
-## 6. Adding a script
+## 6. bench_fix.py
+
+The benchmark of plan 30 (`devs/plans/30-fix-speed.md`, FIXSPEED-01): an optimisation of `--fix` MUST keep the fixed
+contents, the fixes and the report identical whenever the engine before it reached a fixpoint, and this script proves
+it.
+
+```bash
+.venv/bin/python scripts/bench_fix.py --generate 400 /tmp/fixbench/p400
+.venv/bin/python scripts/bench_fix.py /tmp/fixbench/p400 --unsafe --parallel 8 --dump /tmp/fixbench/p400.json
+```
+
+| Option                         | Default | Meaning                                                                                     |
+|--------------------------------|---------|---------------------------------------------------------------------------------------------|
+| `project`                      | -       | Project directory (the configuration of the project applies)                                |
+| `--generate <files> <dir>`     | -       | Write the C project of plan 30 section 2 (replaced, then made a git repository) and stop    |
+| `--unsafe`                     | off     | Apply the unsafe fixes too (`--unsafe-fixes`)                                               |
+| `--parallel`                   | engine  | Worker count passed to `FixOptions.parallel` (plan 30 FIXSPEED-06); none: the engine default |
+| `--json`                       | off     | One JSON object instead of `key=value` pairs                                                |
+| `--dump <file>`                | none    | Write `outcome_data` (per file and final diagnostics) as JSON, to compare two runs          |
+
+The project is checked cold (`use_cache=False`, no `.JCCS` created), then `fix_project` runs on its files with the
+project and the run of the check as its start, as `check --fix` does. The output gives the check and fix times, the
+passes, `converged`, the applied, rejected and left fixes (diagnostics whose fix is at the applied levels), and
+`digest`: the first 16 hexadecimal digits of a SHA-256 over `outcome_data`, the digest of each fixed content, the
+applied fixes (rule, kind, location of the diagnostic), the rejected ones (rule, kind, reason), and the final
+diagnostics. The offsets of the edits are left out: a fix applied in another pass has the same effect with other
+offsets.
+
+## 7. Adding a script
 
 1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
 2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
@@ -211,7 +239,7 @@ Two runs with the same digest give the same report.
 4. Add a row to the table of section 1 and a section to this page.
 5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
 
-## 7. Invariants and limits
+## 8. Invariants and limits
 
 INVARIANT: `--source` only accepts `pypi` and `github-release` (`argparse` choices and
 `sources/utils/build_info.py:write_build_info`).

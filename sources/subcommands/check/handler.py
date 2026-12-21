@@ -1113,7 +1113,7 @@ def run_check(arguments: ParsedArguments, services: Services,
     write_failed: bool = False
     if settings.fix:
         try:
-            run: FixRun = _run_fix(report, settings, services, log)
+            run: FixRun = _run_fix(report, settings, services, log, line)
         except JccsError as error:
             log.log("ERROR", str(error.args[0]) if error.args else type(error).__name__, scope="fix")
             log.close(result="FAILURE")
@@ -1178,7 +1178,7 @@ def _close(exit_code: ExitCode, settings: CheckSettings, services: Services, log
     return exit_code
 
 
-def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> FixRun:
+def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog, line: ProgressLine | None = None) -> FixRun:
     """
         Run the fixes and trace what they did (plan 07).
 
@@ -1192,6 +1192,8 @@ def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, l
             Process seams.
         log : RunLog
             The run log.
+        line : ProgressLine | None
+            Progress line of the run: it shows the fix passes, then is erased (not with --interactive).
 
         Returns
         ----------
@@ -1201,8 +1203,13 @@ def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, l
     if settings.ci and not settings.diff:
         services.stderr.write("jccs: notice: --fix rewrites files in a CI run; the exit code reflects the remaining findings\n")
     ask = make_asker(services, Style(services.color_enabled(services.stderr, disabled=settings.no_color))) if settings.interactive else None
-    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask,
-                           unsafe=settings.unsafe_fixes)
+    shown: ProgressLine | None = line if ask is None else None
+    try:
+        run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask,
+                               unsafe=settings.unsafe_fixes, progress=shown.update if shown is not None else None)
+    finally:
+        if shown is not None:
+            shown.clear()
     changed: list[str] = [file.path for file in run.outcome.files if file.changed]
     _trace(services, settings, log, "INFO", f"fix: {len(changed)} file(s) changed in {run.outcome.passes} pass(es){'' if run.outcome.converged else ' (pass limit reached)'}")
     if not settings.diff:

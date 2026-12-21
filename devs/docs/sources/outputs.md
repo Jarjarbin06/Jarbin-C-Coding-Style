@@ -37,7 +37,7 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 | `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`    |
 | `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`              |
 | `terminal/style.py`       | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles              |
-| `terminal/progress.py`    | `ProgressLine`: adapter for the progress line of `check` on stderr (erase line)         |
+| `terminal/progress.py`    | `ProgressLine`: adapter for the progress line of `check` and `--fix` on stderr          |
 | `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)          |
 | `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `shown_diagnostics`, `JSON_SCHEMA_VERSION` |
 | `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v3                             |
