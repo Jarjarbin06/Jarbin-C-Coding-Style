@@ -1,0 +1,10 @@
+{
+ "addon": "",
+ "mode": "safe",
+ "problems": [
+  "rule jccs:epitech/layout_inside_a_function_scope/indentation has 2 finding(s) after the fix, 1 before"
+ ],
+ "rule": "jccs:epitech/advanced/line_break_at_end_of_file",
+ "scope": "all",
+ "seed": 5002
+}

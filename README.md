@@ -236,6 +236,17 @@ Contributions go through your own fork and a pull request; nobody pushes to this
    make tests-doctor-install
    ```
 
+   When you change a fixer or the fix engine, also fuzz the fixers (a failing variant is saved as a test) and compare
+   the benchmark workloads with the committed baseline:
+
+   ```bash
+   make fuzz
+   ```
+
+   ```bash
+   make bench
+   ```
+
 6. Push the branch to your fork (`git push -u origin <branch>`), then open a pull request from `<you>:<branch>` to
    `Jarjarbin06/Jarbin-C-Coding-Style:develop` (never to `main`: `main` only receives releases). Describe what changes
    for users and how you tested it.

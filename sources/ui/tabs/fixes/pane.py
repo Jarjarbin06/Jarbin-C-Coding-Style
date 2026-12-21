@@ -29,6 +29,8 @@ class Pane(TabPane):
         ----------
         keep_journal : bool
             `Keep a journal` (on at each start, never persisted, ui/04 UIK-22).
+        include_unsafe : bool
+            `Include unsafe fixes` (off at each start and project change, never persisted; plan 31, FIXQ-03).
         writes : int
             Write jobs started from any tab that have not ended.
     """
@@ -53,6 +55,7 @@ class Pane(TabPane):
         """
         super().__init__(**kwargs)
         self.keep_journal: bool = True
+        self.include_unsafe: bool = False
         self.writes: int = 0
 
     def compose(self) -> Any:
@@ -177,7 +180,9 @@ class Pane(TabPane):
             return
         if event == EVENT_PROJECT:
             self.keep_journal = True
+            self.include_unsafe = False
             self.session_view.set_journal(True)
+            self.session_view.set_unsafe(False)
             self.session_view.reset()
             self.journals.reset()
             return

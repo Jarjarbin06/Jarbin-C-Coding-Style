@@ -1801,6 +1801,8 @@ def fix_project(
         if not changed:
             converged = True
             break
+    if not converged and not any(not fix.multi_file or fix not in refused for fix in _collect(plan, project, result.diagnostics, options, {}, frozenset(eager))):
+        converged = True
     files: tuple[FileFixResult, ...] = tuple(
         FileFixResult(path, state.original, current[path], tuple(state.applied), tuple(state.rejected))
         for path, state in sorted(states.items())

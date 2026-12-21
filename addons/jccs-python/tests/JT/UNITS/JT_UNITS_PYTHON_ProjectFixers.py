@@ -514,7 +514,7 @@ def JT_project_fixers_rename_local() -> None:
     _rename_cases(RenameLocal(), "naming", {"style": "lower"}, "argument", (
         ("def _f(argName):\n    return argName\n\n\nx = _f(argName=1)\n", "def _f(arg_name):\n    return arg_name\n\n\nx = _f(arg_name=1)\n", "private function"),
         ("def f(argName, /):\n    return argName\n", "def f(arg_name, /):\n    return arg_name\n", "positional-only"),
-        ("def f(argName):\n    return argName\n", "def f(argName):\n    return argName\n", "public function: refused"),
+        ("def f(argName):\n    return argName\n", "def f(argName):\n    return argName\n", "public function without a project: refused"),
         ("def _f(argName):\n    return argName\n\n\ng = _f\n", "def _f(argName):\n    return argName\n\n\ng = _f\n", "function escapes: refused"),
         ("def _f(argName):\n    return argName\n\n\nx = g(argName=1)\n", "def _f(argName):\n    return argName\n\n\nx = g(argName=1)\n",
          "keyword of another call: refused"),

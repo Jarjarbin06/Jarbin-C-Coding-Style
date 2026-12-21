@@ -1,0 +1,10 @@
+{
+ "addon": "",
+ "mode": "safe",
+ "problems": [
+  "rule jccs:epitech/layout_inside_a_function_scope/indentation has 3 finding(s) after the fix, 1 before"
+ ],
+ "rule": "jccs:epitech/layout_inside_a_function_scope/curly_brackets",
+ "scope": "all",
+ "seed": 5002
+}

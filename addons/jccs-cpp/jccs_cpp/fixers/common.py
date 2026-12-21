@@ -87,8 +87,9 @@ def analysed(context: FixContext) -> CppUnit:
             The unit.
     """
     project: Any = getattr(context, "project", None)
-    if project is not None and project.available:
-        known: Any = project.unit(context.source.path)
+    project_unit: Any = getattr(project, "unit", None)
+    if project is not None and getattr(project, "available", False) and callable(project_unit):
+        known: Any = project_unit(context.source.path)
         if isinstance(known, CppUnit) and known.source.text == context.source.text:
             return known
     frontend, hints = _configured(context, context.source)

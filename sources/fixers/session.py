@@ -9,10 +9,10 @@ from sources.analysis.source import SourceFile
 from sources.constants import ANSWER_NO, ANSWER_YES, FIX_CONTEXT_LINES, TAB_MARK
 from sources.engine.api import CheckReport
 from sources.engine.plan import ActivePlan
-from sources.enums import FixDecision, FixItemState
+from sources.enums import FixApplicability, FixDecision, FixItemState
 from sources.fixers.conflicts import apply_edits
 from sources.fixers.diff import file_lines, project_diff
-from sources.fixers.engine import FileFixResult, analysis_of
+from sources.fixers.engine import FileFixResult, FixOptions, analysis_of
 from sources.fixers.interactive import FixKey, InteractiveOutcome, fix_key, fix_project_interactive
 from sources.fixers.model import Fix
 
@@ -80,6 +80,18 @@ class FixItem:
         """
         return self.fix.start
 
+    @property
+    def unsafe(self) -> bool:
+        """
+            Whether the fix is unsafe (`--unsafe-fixes`: it may change tokens; plan 31, FIXQ-03).
+
+            Returns
+            ----------
+            bool
+                True for an unsafe fix.
+        """
+        return self.fix.applicability is FixApplicability.UNSAFE
+
 
 @dataclass(frozen=True, slots=True)
 class FileFixes:
@@ -121,7 +133,8 @@ class FileFixes:
 class FixDecisions:
     """
         Decisions of a fix session, frozen so that a worker computes with a stable copy: explicit decisions by key,
-        then a decision per file (`a`, `z`: later passes included), then one for every file (`A`, `Z`).
+        then a decision per file (`a`, `z`: later passes included), then one for every file (`A`, `Z`). An unsafe fix
+        is accepted by an explicit decision only (`decision_for`; plan 31, FIXQ-03).
         (dataclass)
 
         Attributes
@@ -132,11 +145,14 @@ class FixDecisions:
             Decision for the undecided items of a file.
         default : FixDecision | None
             Decision for the undecided items of every file.
+        unsafe : bool
+            Whether the session lists the unsafe fixes too (`--unsafe-fixes`).
     """
 
     explicit: Mapping[FixKey, FixDecision] = field(default_factory=lambda: MappingProxyType({}))
     files: Mapping[str, FixDecision] = field(default_factory=lambda: MappingProxyType({}))
     default: FixDecision | None = None
+    unsafe: bool = False
 
     def decision(self, key: FixKey) -> FixDecision:
         """
@@ -158,6 +174,27 @@ class FixDecisions:
             return self.files[key[0]]
         return self.default or FixDecision.PENDING
 
+    def decision_for(self, fix: Fix, key: FixKey) -> FixDecision:
+        """
+            Decision of one fix, knowing the fix: an unsafe fix without an explicit decision is skipped, so `a` and `A`
+            never accept it (plan 31, FIXQ-03).
+
+            Parameters
+            ----------
+            fix : Fix
+                The fix.
+            key : FixKey
+                Its key (`fix_key`).
+
+            Returns
+            ----------
+            FixDecision
+                Its decision.
+        """
+        if key not in self.explicit and fix.applicability is FixApplicability.UNSAFE:
+            return FixDecision.SKIPPED
+        return self.decision(key)
+
     def answer(self, fix: Fix, source: SourceFile, others: Mapping[str, SourceFile] | None = None) -> str:
         """
             The selection entry point of `check --interactive` (plan 17 UI-09): the answer of the accepted set to the
@@ -177,19 +214,20 @@ class FixDecisions:
             str
                 ANSWER_YES or ANSWER_NO.
         """
-        return ANSWER_YES if self.decision(fix_key(fix, source)) is FixDecision.ACCEPTED else ANSWER_NO
+        return ANSWER_YES if self.decision_for(fix, fix_key(fix, source)) is FixDecision.ACCEPTED else ANSWER_NO
 
     @property
     def accept_everything(self) -> bool:
         """
-            Whether every fix is accepted (then the session writes what `check --fix` writes).
+            Whether every fix is accepted (then the session writes what `check --fix` writes). Never with the unsafe
+            fixes: each one is accepted on its own, so the session asks for every fix when it writes.
 
             Returns
             ----------
             bool
                 True for `A` without any other decision.
         """
-        return (self.default is FixDecision.ACCEPTED and all(value is FixDecision.ACCEPTED for value in self.explicit.values())
+        return (not self.unsafe and self.default is FixDecision.ACCEPTED and all(value is FixDecision.ACCEPTED for value in self.explicit.values())
                 and all(value is FixDecision.ACCEPTED for value in self.files.values()))
 
 
@@ -281,12 +319,14 @@ def _rejected_key(fix: Fix) -> FixKey:
 
 def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: FixDecisions, *,
                   targets: Iterable[str] | None = None, skipped: Mapping[str, str] | None = None, root: str = ".",
-                  progress: Callable[[str], None] | None = None, analysis: Mapping[str, Any] | None = None) -> dict[str, FileFixes]:
+                  progress: Callable[[str], None] | None = None, analysis: Mapping[str, Any] | None = None,
+                  unsafe: bool = False) -> dict[str, FileFixes]:
     """
         Items of a fix session under some decisions: the interactive session of `check -i`
         (`fix_project_interactive`) answered by the decisions instead of the terminal, recording every question.
-        Pass-1 candidates are the safe fixes that pass the verification alone; accepted fixes are applied together
-        with verification, and the fixes that the new text enables (later passes) are added. Nothing is written.
+        Pass-1 candidates are the safe fixes (and the unsafe ones with `unsafe`) that pass the verification alone;
+        accepted fixes are applied together with verification, and the fixes that the new text enables (later passes)
+        are added. Nothing is written.
 
         Parameters
         ----------
@@ -306,6 +346,9 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
             Called with the path of each file when its first question comes.
         analysis : Mapping[str, Any] | None
             How the files are analysed (`sources.fixers.engine.analysis_of` of the check run); None: vanilla.
+        unsafe : bool
+            Whether the unsafe fixes are candidates too (each one skipped until it is accepted on its own,
+            `FixDecisions.decision_for`; plan 31, FIXQ-03).
 
         Returns
         ----------
@@ -341,9 +384,11 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
             passes[fix.path] = passes.get(fix.path, 0) + 1
         key: FixKey = fix_key(fix, source)
         asked.setdefault(fix.path, []).append((fix, key, passes[fix.path], fix_lines(fix, source, others)))
-        return ANSWER_YES if decisions.decision(key) is FixDecision.ACCEPTED else ANSWER_NO
+        return ANSWER_YES if decisions.decision_for(fix, key) is FixDecision.ACCEPTED else ANSWER_NO
 
-    session: InteractiveOutcome = fix_project_interactive(plan, contents, ask, targets=targets, skipped=skipped, root=root, analysis=analysis)
+    levels: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}) if unsafe else frozenset({FixApplicability.SAFE})
+    session: InteractiveOutcome = fix_project_interactive(plan, contents, ask, targets=targets, skipped=skipped, root=root, analysis=analysis,
+                                                           options=FixOptions(applicability=levels))
     results: dict[str, FileFixResult] = {file.path: file for file in session.outcome.files}
     files: dict[str, FileFixes] = {}
     for path in sorted(set(asked) | set(results)):
@@ -353,7 +398,7 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
         items: list[FixItem] = []
         seen: set[FixKey] = set()
         for fix, key, number, hunk in asked.get(path, []):
-            decision: FixDecision = decisions.decision(key)
+            decision: FixDecision = decisions.decision_for(fix, key)
             state: FixItemState = FixItemState.PENDING
             reason: str | None = None
             if decision is FixDecision.ACCEPTED:
@@ -383,8 +428,8 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
 class FixSession:
     """
         The fix session shared by `check -i` and `jccs ui` (plan 07 section 12.6, FIX-11; ui/04 section 7.1): the safe
-        fixes of the analysed files, a decision per fix that can be changed at any time, and the content each file
-        gets with the accepted fixes. Building and recomputing run the pipeline (call them in a worker); deciding
+        fixes of the analysed files (and the unsafe ones with `unsafe`, plan 31), a decision per fix that can be changed
+        at any time, and the content each file gets with the accepted fixes. Building and recomputing run the pipeline (call them in a worker); deciding
         only records the decision, then `compute` gives the new items of the files to recompute. Writing goes
         through `run_fixes(..., ask=decisions().answer)`, the selection entry point of `check --interactive`.
 
@@ -410,10 +455,13 @@ class FixSession:
             Decisions of `a` and `z` (later passes included).
         default : FixDecision | None
             Decision of `A` and `Z`.
+        unsafe : bool
+            Whether the unsafe fixes are listed too (each one skipped until accepted on its own; plan 31, FIXQ-03).
     """
 
     def __init__(self, plan: ActivePlan, contents: Mapping[str, bytes], *, targets: Iterable[str],
-                 skipped: Mapping[str, str] | None = None, root: str = ".", analysis: Mapping[str, Any] | None = None) -> None:
+                 skipped: Mapping[str, str] | None = None, root: str = ".", analysis: Mapping[str, Any] | None = None,
+                 unsafe: bool = False) -> None:
         """
             Create an empty session (see `build`).
 
@@ -431,12 +479,15 @@ class FixSession:
                 Display name of the project root.
             analysis : Mapping[str, Any] | None
                 How the files are analysed (`analysis_of` of the check run); None: vanilla.
+            unsafe : bool
+                Whether the unsafe fixes are listed too.
 
             Returns
             ----------
             None
                 Nothing.
         """
+        self.unsafe: bool = unsafe
         self.plan: ActivePlan = plan
         self.contents: Mapping[str, bytes] = MappingProxyType(dict(contents))
         self.skipped: Mapping[str, str] = MappingProxyType(dict(skipped or {}))
@@ -449,7 +500,7 @@ class FixSession:
         self.default: FixDecision | None = None
 
     @classmethod
-    def from_report(cls, report: CheckReport, targets: Iterable[str] | None = None) -> "FixSession":
+    def from_report(cls, report: CheckReport, targets: Iterable[str] | None = None, unsafe: bool = False) -> "FixSession":
         """
             Empty session over the analysed files of a report (the run scope, plan 07 section 11).
 
@@ -459,6 +510,8 @@ class FixSession:
                 Report as analysed (every severity).
             targets : Iterable[str] | None
                 Files to restrict the session to (default: every analysed file).
+            unsafe : bool
+                Whether the unsafe fixes are listed too.
 
             Returns
             ----------
@@ -472,11 +525,11 @@ class FixSession:
         if targets is not None:
             wanted: set[str] = set(targets)
             analysed = [path for path in analysed if path in wanted]
-        return cls(report.plan, contents, targets=analysed, skipped=skipped, root=report.project.root, analysis=analysis_of(report))
+        return cls(report.plan, contents, targets=analysed, skipped=skipped, root=report.project.root, analysis=analysis_of(report), unsafe=unsafe)
 
     @classmethod
     def build(cls, report: CheckReport, *, targets: Iterable[str] | None = None, decisions: FixDecisions | None = None,
-              progress: Callable[[str], None] | None = None) -> "FixSession":
+              progress: Callable[[str], None] | None = None, unsafe: bool = False) -> "FixSession":
         """
             Build a session from a report: pass-1 candidates of every analysed file, and the later passes that the
             given decisions enable (a rebuild keeps the decisions by FixKey, ui/04 UIK-23).
@@ -491,13 +544,15 @@ class FixSession:
                 Decisions to keep.
             progress : Callable[[str], None] | None
                 Called with the path of each file with fixes.
+            unsafe : bool
+                Whether the unsafe fixes are listed too.
 
             Returns
             ----------
             FixSession
                 The session.
         """
-        session: FixSession = cls.from_report(report, targets)
+        session: FixSession = cls.from_report(report, targets, unsafe)
         if decisions is not None:
             session.restore(decisions)
         session.files = session.compute(None, session.decisions(), progress=progress)
@@ -530,7 +585,7 @@ class FixSession:
             FixDecisions
                 The decisions.
         """
-        return FixDecisions(MappingProxyType(dict(self.explicit)), MappingProxyType(dict(self.file_defaults)), self.default)
+        return FixDecisions(MappingProxyType(dict(self.explicit)), MappingProxyType(dict(self.file_defaults)), self.default, self.unsafe)
 
     def compute(self, paths: Iterable[str] | None, decisions: FixDecisions,
                 progress: Callable[[str], None] | None = None) -> dict[str, FileFixes]:
@@ -557,7 +612,8 @@ class FixSession:
         targets: list[str] = list(self.targets) if wanted is None else [path for path in self.targets if path in wanted]
         if not targets:
             return {}
-        return compute_fixes(self.plan, self.contents, decisions, targets=targets, skipped=self.skipped, root=self.root, progress=progress, analysis=self.analysis)
+        return compute_fixes(self.plan, self.contents, decisions, targets=targets, skipped=self.skipped, root=self.root, progress=progress, analysis=self.analysis,
+                             unsafe=self.unsafe)
 
     def linked(self, paths: Iterable[str]) -> set[str]:
         """

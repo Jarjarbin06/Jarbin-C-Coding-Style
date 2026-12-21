@@ -1,0 +1,88 @@
+{
+ "python": "3.12.16",
+ "repeat": 3,
+ "version": 1,
+ "workloads": {
+  "c-check-20": {
+   "diagnostics": 424,
+   "digest": "381568c6d9a25164",
+   "files": 21,
+   "median_s": 0.078
+  },
+  "c-check-400": {
+   "diagnostics": 8404,
+   "digest": "bf35f4177391dbad",
+   "files": 401,
+   "median_s": 1.318
+  },
+  "c-check-400-p4": {
+   "diagnostics": 8404,
+   "digest": "bf35f4177391dbad",
+   "files": 401,
+   "median_s": 1.195
+  },
+  "c-fix-100-unsafe": {
+   "applied": 701,
+   "converged": true,
+   "digest": "aa808af6575b7e41",
+   "left": 200,
+   "median_s": 5.39,
+   "passes": 2,
+   "rejected": 0
+  },
+  "c-fix-200": {
+   "applied": 1001,
+   "converged": true,
+   "digest": "81c08f445aa040c8",
+   "left": 0,
+   "median_s": 3.83,
+   "passes": 1,
+   "rejected": 0
+  },
+  "cpp-check-60": {
+   "diagnostics": 840,
+   "digest": "3df7dfbb414c9810",
+   "files": 120,
+   "median_s": 0.41
+  },
+  "cpp-fix-30-unsafe": {
+   "applied": 90,
+   "converged": true,
+   "digest": "d1b3510015dd5f68",
+   "left": 0,
+   "median_s": 0.77,
+   "passes": 1,
+   "rejected": 0
+  },
+  "python-check-100": {
+   "diagnostics": 1404,
+   "digest": "db8d5ada1e84d513",
+   "files": 101,
+   "median_s": 0.366
+  },
+  "python-fix-50-unsafe": {
+   "applied": 300,
+   "converged": true,
+   "digest": "ac9f07df82da934a",
+   "left": 0,
+   "median_s": 2.45,
+   "passes": 3,
+   "rejected": 0
+  },
+  "typescript-check-60": {
+   "diagnostics": 900,
+   "digest": "ba3f55331421249c",
+   "files": 60,
+   "median_s": 0.271
+  },
+  "typescript-fix-30-unsafe": {
+   "applied": 180,
+   "converged": true,
+   "digest": "74ef10e5606766b4",
+   "left": 90,
+   "median_s": 1.21,
+   "passes": 2,
+   "rejected": 0
+  }
+ }
+}

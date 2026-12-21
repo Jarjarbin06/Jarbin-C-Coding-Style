@@ -17,6 +17,7 @@ from .FIXERS.JT_FIXERS_JCCS_Movers import JTT_JCCS_FIXERS_Movers
 from .FIXERS.JT_FIXERS_JCCS_Rewrites import JTT_JCCS_FIXERS_Rewrites
 from .FIXERS.JT_FIXERS_JCCS_Suppressions import JTT_JCCS_FIXERS_Suppressions
 from .FIXERS.JT_FIXERS_JCCS_Speed import JTT_JCCS_FIXERS_Speed
+from .FIXERS.JT_FIXERS_JCCS_Fuzz import JTT_JCCS_FIXERS_Fuzz
 
 
 # ---------------------------------------------------------------------------

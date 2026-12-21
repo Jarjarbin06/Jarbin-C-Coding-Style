@@ -93,10 +93,28 @@ def keep_journal(app: "JccsApp") -> bool:
     return True if pane is None else bool(pane.keep_journal)
 
 
-def fix_argv(app: "JccsApp", *, partial: bool = False, backup: bool = True, diff: bool = False) -> tuple[str, ...]:
+def include_unsafe(app: "JccsApp") -> bool:
     """
-        Equivalent command line of a fix job (ui/04 section 9): `check --fix [--diff] [-i] [--no-backup]` and the
-        run settings of `check_argv`.
+        State of the `Include unsafe fixes` check box of Fixes > Session (plan 31, FIXQ-03; off at each start).
+
+        Parameters
+        ----------
+        app : JccsApp
+            The app.
+
+        Returns
+        ----------
+        bool
+            Whether the session lists the unsafe fixes too.
+    """
+    pane: Any = fixes_pane(app)
+    return False if pane is None else bool(pane.include_unsafe)
+
+
+def fix_argv(app: "JccsApp", *, partial: bool = False, backup: bool = True, diff: bool = False, unsafe: bool = False) -> tuple[str, ...]:
+    """
+        Equivalent command line of a fix job (ui/04 section 9): `check --fix [--diff] [-i] [--no-backup]
+        [--unsafe-fixes]` and the run settings of `check_argv`.
 
         Parameters
         ----------
@@ -108,6 +126,8 @@ def fix_argv(app: "JccsApp", *, partial: bool = False, backup: bool = True, diff
             Whether a journal is kept.
         diff : bool
             `--diff` (session builds, `D`).
+        unsafe : bool
+            `--unsafe-fixes` (a session that lists the unsafe fixes).
 
         Returns
         ----------
@@ -116,6 +136,8 @@ def fix_argv(app: "JccsApp", *, partial: bool = False, backup: bool = True, diff
     """
     base: tuple[str, ...] = app.check_argv()
     flags: list[str] = ["--fix"]
+    if unsafe:
+        flags.append("--unsafe-fixes")
     if diff:
         flags.append("--diff")
     else:
@@ -239,7 +261,7 @@ def submit_apply(app: "JccsApp", report: "CheckReport", decisions: Any, *, backu
         Job | None
             The job.
     """
-    argv: tuple[str, ...] = fix_argv(app, partial=not decisions.accept_everything, backup=backup)
+    argv: tuple[str, ...] = fix_argv(app, partial=not decisions.accept_everything, backup=backup, unsafe=bool(getattr(decisions, "unsafe", False)))
 
     def done(job: Job) -> None:
         report_apply(app, job)

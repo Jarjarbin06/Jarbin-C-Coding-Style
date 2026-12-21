@@ -253,6 +253,8 @@ The primitive groups of the `linux` and `gnu` sets (`devs/docs/sources/rules.md`
 | `Case`     | Name-case converter (`sources/fixers/case.py`, `jccs_api.naming`, plan 28 C7): styles, refusals, round trips     |
 | `Rename`   | Renames (`sources/fixers/rename.py`, plan 28 V-53, V-54, C12): in-file and project renames, refusals, proofs     |
 | `Coverage` | Plan 28 M4 layout, line and comment fixes (V-07, V-08, V-10, V-49 to V-51, V-57 to V-59): good, refused, twice   |
+| `Speed`    | Speed of the fix engine (plans 30 and 31): groups, pool, ratio, incremental passes, kept counts                  |
+| `Fuzz`     | Saved cases of the fuzzer of the fixers (plan 31 FIXQ-02) and its helpers                                        |
 
 `tests/JT/FIXERS/JT_FIXERS_JCCS_Registry.py` (`JTT_JCCS_FIXERS_Registry`): `JT_fixer_names_registry`,
 `JT_fixer_kinds_constant_removed`, `JT_fixer_qualified_fix_kind`, `JT_fixer_safe_needs_verifier`,
@@ -322,8 +324,15 @@ of the manifest restored whole or kept whole, a failed write, a version 1 manife
 project of plan 30 section 2, built in memory: `JT_multi_file_group_one_pass` (the `add_const` fixes of a shared header
 go together, at most 3 passes, none left), `JT_multi_file_group_beyond_old_limit` (30 of them, more than
 `MAX_MULTI_FILE_PASSES`), `JT_fix_pool_same_output` (`FixOptions.parallel=2` gives the serial result),
-`JT_fix_time_grows_with_size` (40 files take at most 3 times as long as 20: a ratio, not a budget) and
+`JT_fix_time_grows_with_size` (40 files take at most 3 times as long as 20: a ratio, not a budget),
+`JT_later_pass_analyses_changed_files` (FIXSPEED-07), `JT_one_file_counts_kept` (FIXSPEED-04) and
 `JT_overlay_mapping` (`scope.Overlay`).
+
+`tests/JT/FIXERS/JT_FIXERS_JCCS_Fuzz.py` (`JTT_JCCS_FIXERS_Fuzz`): the fuzzer of the fixers (plan 31 FIXQ-02,
+`devs/docs/scripts.md` §8). `JT_fuzz_saved_cases` replays every case saved under `tests/JT/FIXERS/fuzz_cases/`
+(`<rule>-<scope>-<mode>-<seed>/`, its `files/` and `case.json`) with the checks of `fuzz_checks.check_variant`;
+`JT_fuzz_mutations_are_seeded` and `JT_fuzz_case_round_trip` cover the helpers. `tests/JT/FIXERS/fuzz_checks.py`
+holds no test: the fuzzer imports it.
 
 `tests/JT/FIXERS/JT_FIXERS_JCCS_Case.py` (`JTT_JCCS_FIXERS_Case`): `JT_case_split_words`, `JT_case_convert_styles`,
 `JT_case_affixes`, `JT_case_refusals`, `JT_case_round_trips` (every lossless style to every other and back) and
@@ -544,8 +553,8 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console (a line right after a command ended), state file, invalid config, size, check workers (forkserver start, serial fallback toast, no `os.fork` from a job thread) |
 | `Check`         | Run settings and their argv, Run panel, presets, persistence, Overview tiles and banners, long-run toast                                                                                                                              |
 | `Findings`      | Filters, sort, groups, marks, summary, File screen, export dialog and parity with `--report`                                                                                                                                          |
-| `Fixes`         | Fix session decisions, apply, journals, rollback, diff views, Fix all                                                                                                                                                                 |
-| `Writes`        | Write invariants of plan 17 §9: journal, confirmation, hash guard, lock groups, reported results                                                                                                                                      |
+| `Fixes`         | Fix session decisions, apply, journals, rollback, diff views, Fix all, Include unsafe fixes                                                                                                                                           |
+| `Writes`        | Write invariants of plan 17 §9: journal, confirmation, hash guard, lock groups, reported results, unsafe accepted only                                                                                                                |
 | `Live`          | Live stepper, back-off, notifications, hook, exports, session fields, parity with `jccs watch`                                                                                                                                        |
 | `Rules`         | Change set, validation equal to `rule --set`, save parity and conflicts, custom rules, JSON copies                                                                                                                                    |
 | `Explain`       | Explain viewer and browser equal to `jccs explain`, example modes, disable through the diff                                                                                                                                           |

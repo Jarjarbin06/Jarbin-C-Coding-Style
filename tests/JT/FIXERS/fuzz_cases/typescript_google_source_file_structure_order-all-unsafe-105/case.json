@@ -1,0 +1,10 @@
+{
+ "addon": "typescript",
+ "mode": "unsafe",
+ "problems": [
+  "no fixpoint after 5 passes"
+ ],
+ "rule": "typescript:google/source_file_structure/order",
+ "scope": "all",
+ "seed": 105
+}

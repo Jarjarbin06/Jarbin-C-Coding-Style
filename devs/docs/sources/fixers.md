@@ -357,7 +357,8 @@ Plan 28 fixes (V-01 to V-06), all `fix = safe` and proven by `whitespace_only`:
 - `place_braces`: with `open_line = own`, the bracket of a block alone at `IndentStyle.brace(base)` and its body at
   `body(base)`; with `cuddle = false`, the keyword after `}` on the next line at `base`; with tabs, a `case` label
   after `{` at the level of the `switch`. Refused: a needed break or join blocked by a comment, a splice or a
-  directive (the whole fix).
+  directive (the whole fix); an owner indented with a tab when the ruleset indents with spaces (the new lines would
+  copy it and get indentation findings no fix clears: a fuzz case of plan 31).
 - `column_one`: a line break before the function name; the function bracket and the record brackets alone in column
   one (`_alone`, the edits of `place_braces`, which merge); an opener indented to `_Layout.expected` (or
   `_TabLayout`). Refused: a K&R or nested declarator, something else than specifiers and stars before the name, a
@@ -804,13 +805,15 @@ now (40 s with the former one-by-one retry and the whole plan).
 
 ### 6.4 Passes
 
-`fix_project` analyses the contents again after each pass (`_Passes.analyse`, below) and stops when no
-fix is collected, when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5), raised to
-`MAX_MULTI_FILE_PASSES` (20, `FixOptions.max_multi_file_passes`) while the previous pass applied a multi-file fix.
-`fix_project(..., progress=)` reports each step of each pass (`CheckProgress`, `engine.md` §3.1.2: `Collecting fixes`
-over the files with fixable diagnostics, `Fixing` over the files and the fix groups, `Checking` after the pass). `fix_project(..., start=(project, result))` takes the project and
-the run of the check instead of analysing the contents again (`run_fixes` gives those of its report, plan 30). A pass
-(plan 30, FIXSPEED-02, 03 and 06):
+`fix_project` analyses the contents again after each pass (`_Passes.analyse`, below) and stops when no fix is collected,
+when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5), raised to `MAX_MULTI_FILE_PASSES` (20,
+`FixOptions.max_multi_file_passes`) while the previous pass applied a multi-file fix. A run that stops at the limit
+collects the fixes of its last analysis once more: with none left it is `converged` too (a chain of 5 passes reached its
+fixpoint; a fuzz case of plan 31). `fix_project(..., progress=)` reports each step of each pass (`CheckProgress`,
+`engine.md` §3.1.2: `Collecting fixes` over the files with fixable diagnostics, `Fixing` over the files and the fix
+groups, `Checking` after the pass). `fix_project(..., start=(project, result))` takes the project and the run of the
+check instead of analysing the contents again (`run_fixes` gives those of its report, plan 30). A pass (plan 30,
+FIXSPEED-02, 03 and 06):
 
 1. Collection (`_collect`). A multi-file fix of a fixer of `BATCH_PROOF_KINDS` (`add_const`, whose proof reads only
    the text and the unit) is proved in the file of its diagnostic only; the proofs of its other files are left for
@@ -926,12 +929,12 @@ final build_project_context + run_plan -> FixOutcome (converged = not interrupte
 ### 6.9 Fix session
 
 `sources/fixers/session.py` is the fix session of the Fixes tab of `jccs ui` (plan 07 §12.6, FIX-11; ui/04 §7): the
-safe fixes of the analysed files, a decision per fix that can change at any time, and the content each file gets
-with the accepted fixes. It writes nothing.
+safe fixes of the analysed files (and the unsafe ones with `unsafe`, plan 31 FIXQ-03), a decision per fix that can
+change at any time, and the content each file gets with the accepted fixes. It writes nothing.
 
-`compute_fixes(plan, contents, decisions, targets=, skipped=, root=, progress=)` runs `fix_project_interactive` with
-an `ask` callback answered by a `FixDecisions` instead of the terminal, and records every question. The result is one
-`FileFixes` per file with items (`original`, `fixed`, `items`; `changed` when they differ); each `FixItem` has its
+`compute_fixes(plan, contents, decisions, targets=, skipped=, root=, progress=, unsafe=)` runs `fix_project_interactive`
+with an `ask` callback answered by a `FixDecisions` instead of the terminal, and records every question. The result is
+one `FileFixes` per file with items (`original`, `fixed`, `items`; `changed` when they differ); each `FixItem` has its
 `fix_key`, pass number, location, code, message, hunk (`fix_lines`) and a `FixItemState`:
 
 | Decision (`FixDecision`) | Item state (`FixItemState`)                                                                |
@@ -943,17 +946,21 @@ an `ask` callback answered by a `FixDecisions` instead of the terminal, and reco
 
 `FixDecisions` is frozen so that a worker computes with a stable copy. `decision(key)` looks up the explicit decision
 of the key, then the decision of its file (`a`, `z`), then the default (`A`, `Z`), else `PENDING`.
+`decision_for(fix, key)` gives an unsafe fix without an explicit decision `SKIPPED`: `a` and `A` never accept one,
+only `y` on the item does. `compute_fixes`, its item states and `answer` use it.
 `FixDecisions.answer` is the `ask` callback of `sources/subcommands/check/fixing.py:run_fixes`: `y` for an accepted
 fix, else `n`.
 `accept_all()` accepts every fix; `accept_everything` is then true and the UI calls `run_fixes` without `ask`, which
-writes what `check --fix` writes.
+writes what `check --fix` writes. With `FixDecisions.unsafe` (a session that lists the unsafe fixes),
+`accept_everything` is always false and `apply_body` runs `run_fixes(..., ask=, unsafe=True)`, so an unsafe fix is
+written only when it was accepted on its own, and the written files equal the review.
 
 `FixSession` keeps the plan, the original contents and the analysed files of a report (`from_report`), the items by
 file and the decisions:
 
 | Member                                | Role                                                                                 |
 |---------------------------------------|--------------------------------------------------------------------------------------|
-| `build(report, decisions=)`           | Pass-1 candidates of every analysed file, plus later passes enabled by the decisions |
+| `build(report, decisions=, unsafe=)`  | Pass-1 candidates of every analysed file, plus later passes enabled by the decisions |
 | `decide`, `decide_file`, `decide_all` | Record a decision (`y`/`n`/`u`, `a`/`z`, `A`/`Z`); nothing is recomputed             |
 | `decisions()`                         | Frozen copy for a worker and for `run_fixes(..., ask=)`                              |
 | `compute(paths, decisions)`           | Pure: items of some files, from the original contents; `update` stores them          |

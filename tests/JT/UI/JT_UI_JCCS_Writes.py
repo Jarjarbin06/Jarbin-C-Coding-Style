@@ -15,7 +15,7 @@ from sources.ui.backend.fixes import ApplyResult, FixesBackend
 from sources.ui.jobs import JobState, LockGroup
 from sources.ui.tabs.fixes import actions
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
-from tests.JT.UI.fakes_fixes import FAKE_REASON, FIX_SOURCE, FIXED_SOURCE, OTHER_SOURCE, notice_texts, refusing, report_of
+from tests.JT.UI.fakes_fixes import FAKE_REASON, FIX_SOURCE, FIXED_SOURCE, OTHER_SOURCE, UNSAFE_SOURCE, notice_texts, refusing, report_of
 from tests.JT.UI.helpers import make_app, make_project, make_services, run_pilot, show_tab, temporary_global, tree_snapshot, wait_for, wait_idle
 from tests.JT.helpers import program_command, require, suite_exit_code
 
@@ -153,6 +153,28 @@ def JT_writes_fix_all_is_check_fix() -> None:
             Assertion.eq((root / path).read_bytes(), (Path(directory) / "copy" / path).read_bytes(), f"parity of {path}")
         Assertion.eq(len(list_journals(root / ".JCCS")), 1, "journal")
         Assertion.eq(len(list_journals(Path(directory) / "copy" / ".JCCS")), 1, "journal of the command line")
+
+
+def JT_writes_unsafe_accepted_only() -> None:
+    """
+        A session with the unsafe fixes (plan 31, FIXQ-03) writes the safe fixes accepted with `A` and only the unsafe
+        fix accepted on its own: the written file equals the fixed content of the review.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": UNSAFE_SOURCE})
+        session: FixSession = FixSession.build(report_of(root), unsafe=True)
+        paths: list[str] = session.decide_all(FixDecision.ACCEPTED)
+        session.decide(next(item.key for item in session.items() if item.code == "C-A4"), FixDecision.ACCEPTED)
+        session.update(session.compute(paths, session.decisions()), paths)
+        result: Any = apply_with(root, session.decisions())
+        Assertion.eq((root / "src/main.c").read_bytes(), session.files["src/main.c"].fixed, "written as reviewed")
+        text: str = (root / "src/main.c").read_text(encoding="utf-8")
+        Assertion("static int sum(int *data)" in text and "int const" not in text and "]; \n" not in text, f"written: {text!r} ({result.exit_code})")
 
 
 def JT_writes_no_write_without_confirmation() -> None:

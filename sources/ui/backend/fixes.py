@@ -15,6 +15,9 @@ from sources.ui.jobs import JobContext, JobResult
 # Phase of the progress of a session build (ui/04 section 7.2: `Collecting safe fixes: 12 of 42 files`).
 PHASE_COLLECT: str = "Collecting safe fixes"
 
+# Phase of the progress of a session build that lists the unsafe fixes too (Include unsafe fixes, plan 31 FIXQ-03).
+PHASE_COLLECT_UNSAFE: str = "Collecting safe and unsafe fixes"
+
 # States of a file of a journal (ui/04 section 7.7).
 STATE_ORIGINAL: str = "original"
 STATE_EDITED: str = "edited since"
@@ -250,14 +253,16 @@ class FixesBackend:
 
     # ------------------------------------------------------------------ in-memory reads (UI thread)
 
-    def safe_fix_count(self, report: CheckReport | None) -> SafeFixCount:
+    def safe_fix_count(self, report: CheckReport | None, unsafe: bool = False) -> SafeFixCount:
         """
-            Safe fixes of a report, from its diagnostics (an in-memory read).
+            Safe fixes of a report, from its diagnostics (an in-memory read); with `unsafe`, the unsafe fixes too.
 
             Parameters
             ----------
             report : CheckReport | None
                 Report as analysed.
+            unsafe : bool
+                Whether the unsafe fixes count too (Include unsafe fixes, plan 31 FIXQ-03).
 
             Returns
             ----------
@@ -270,7 +275,8 @@ class FixesBackend:
         if report is None:
             return SafeFixCount(0, (), 0)
         diagnostics = [item for item in report.result.diagnostics if not item.review]
-        fixable = [item for item in report.result.diagnostics if item.fix is FixApplicability.SAFE and get_fixer(item.fix_kind) is not None]
+        levels: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}) if unsafe else frozenset({FixApplicability.SAFE})
+        fixable = [item for item in report.result.diagnostics if item.fix in levels and get_fixer(item.fix_kind, report.plan.fixers) is not None]
         return SafeFixCount(len(fixable), tuple(sorted({item.location.path for item in fixable})), len(diagnostics))
 
     def rule_codes(self, report: CheckReport | None) -> dict[str, str]:
@@ -403,7 +409,8 @@ class FixesBackend:
                 changed.append(path)
         return FixContext(tuple(sorted(changed)), tuple(dirty_files(report.root, paths)), tuple(list_journals(report.root / PROJECT_DIRECTORY_NAME)))
 
-    def build_body(self, report: CheckReport, *, targets: Iterable[str] | None = None, decisions: Any = None) -> Callable[[JobContext], JobResult]:
+    def build_body(self, report: CheckReport, *, targets: Iterable[str] | None = None, decisions: Any = None,
+                   unsafe: bool = False) -> Callable[[JobContext], JobResult]:
         """
             Body of a session build (ui/04 section 7.2): the pass-1 candidates of the analysed files, with the given
             decisions kept, and the context of its files. Nothing is written.
@@ -416,6 +423,8 @@ class FixesBackend:
                 Files to restrict the session to (File screen).
             decisions : Any
                 FixDecisions to keep (rebuild), None for none.
+            unsafe : bool
+                Whether the session lists the unsafe fixes too, each one skipped until accepted (plan 31, FIXQ-03).
 
             Returns
             ----------
@@ -423,7 +432,8 @@ class FixesBackend:
                 The body; its result is a SessionBuild.
         """
         wanted: list[str] | None = sorted(set(targets)) if targets is not None else None
-        total: int = len([path for path in self.safe_fix_count(report).files if wanted is None or path in wanted])
+        total: int = len([path for path in self.safe_fix_count(report, unsafe).files if wanted is None or path in wanted])
+        phase: str = PHASE_COLLECT_UNSAFE if unsafe else PHASE_COLLECT
 
         def body(context: JobContext) -> JobResult:
             from sources.fixers.session import FixSession
@@ -433,9 +443,9 @@ class FixesBackend:
             def progress(path: str) -> None:
                 context.check_cancelled()
                 seen.append(path)
-                context.progress(PHASE_COLLECT, min(len(seen), max(total, len(seen))), max(total, len(seen)))
-            context.progress(PHASE_COLLECT, 0, total)
-            session: Any = FixSession.build(report, targets=wanted, decisions=decisions, progress=progress)
+                context.progress(phase, min(len(seen), max(total, len(seen))), max(total, len(seen)))
+            context.progress(phase, 0, total)
+            session: Any = FixSession.build(report, targets=wanted, decisions=decisions, progress=progress, unsafe=unsafe)
             return JobResult(ExitCode.OK, SessionBuild(session, self._context(report, session.paths()), self._overlaps(session)))
         return body
 
@@ -500,7 +510,8 @@ class FixesBackend:
             report : CheckReport
                 Report as analysed (the files the decisions were taken on).
             decisions : Any
-                FixDecisions; every fix accepted gives `check --fix`.
+                FixDecisions; every fix accepted gives `check --fix`. With `decisions.unsafe` (Include unsafe fixes),
+                the run is `--unsafe-fixes` and always asks, so an unsafe fix is written only when it was accepted.
             backup : bool
                 Whether a journal is kept (off: `--no-backup`).
 
@@ -518,7 +529,8 @@ class FixesBackend:
             context.progress("Writing fixes")
             ask: Any = None if decisions.accept_everything else decisions.answer
             try:
-                run: FixRun = run_fixes(report, diff_only=False, backup=backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask)
+                run: FixRun = run_fixes(report, diff_only=False, backup=backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask,
+                                        unsafe=bool(getattr(decisions, "unsafe", False)))
             except JccsError as error:
                 report_error(context.services, error)
                 return JobResult(error.exit_code, ApplyResult(error=error_message(error), hint=error.hint))

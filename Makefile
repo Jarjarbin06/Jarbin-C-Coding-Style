@@ -9,6 +9,8 @@
 #   make tests                           (JCCS suite only; the addon suites run with tests-addons)
 #   make tests-addons                    (official addon suites only)
 #   make tests-doctor-install            (opt-in: jccs doctor on each install method, offline)
+#   make bench / bench-update            (benchmark workloads against tests/bench/baseline.json / write it)
+#   make fuzz                            (fuzz the fixers on mutated rule examples; SEED=, VARIANTS=)
 # ============================================================
 
 # ------------------------------------------------------------
@@ -128,6 +130,28 @@ tests-doctor-install:
 	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Doctor install matrix passed$(NC)"
 
 # ------------------------------------------------------------
+# BENCHMARKS AND FUZZING (plan 31)
+# ------------------------------------------------------------
+
+# Seed and variants of `make fuzz` (override: make fuzz SEED=100 VARIANTS=12).
+SEED			?= 1
+VARIANTS		?= 5
+
+bench:
+	@echo -e "$(YELLOW) [BENCH] ($(SCRIPT_NAME)) Running the benchmark workloads against tests/bench/baseline.json$(NC)"
+	@$(UV) run python scripts/bench.py
+	@echo -e "$(GREEN) [BENCH] ($(SCRIPT_NAME)) Every workload within the baseline$(NC)"
+
+bench-update:
+	@echo -e "$(YELLOW) [BENCH] ($(SCRIPT_NAME)) Writing the benchmark baseline$(NC)"
+	@$(UV) run python scripts/bench.py --update
+
+fuzz:
+	@echo -e "$(YELLOW) [FUZZ] ($(SCRIPT_NAME)) Fuzzing the fixers (seed $(SEED), $(VARIANTS) variants)$(NC)"
+	@$(UV) run python scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save
+	@echo -e "$(GREEN) [FUZZ] ($(SCRIPT_NAME)) Every variant passed$(NC)"
+
+# ------------------------------------------------------------
 # DOCUMENTATION
 # ------------------------------------------------------------
 
@@ -158,5 +182,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall install-addons install-bin uninstall-bin \
-	tests tests-addons tests-doctor-install docs \
+	tests tests-addons tests-doctor-install bench bench-update fuzz docs \
 	clean

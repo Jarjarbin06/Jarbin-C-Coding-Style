@@ -160,6 +160,7 @@ class SessionView(Vertical):
         self.error: str | None = None
         self._then_apply: list[str] | None = None
         self._journal_guard: bool = False
+        self._unsafe_guard: bool = False
 
     @property
     def jccs(self) -> "JccsApp":
@@ -184,6 +185,7 @@ class SessionView(Vertical):
         """
         with Horizontal(id="fixes-toolbar"):
             yield Static("", id="fixes-totals", markup=False)
+            yield Checkbox("Include unsafe fixes", False, id="fixes-unsafe")
             yield Checkbox("Keep a journal", True, id="fixes-journal")
             yield Button("Apply 0  ^S", id="fixes-apply", variant="primary", disabled=True)
         yield Static("", id="fixes-dirty", markup=False)
@@ -327,8 +329,9 @@ class SessionView(Vertical):
                 self.refresh_view()
                 return
             self.built(job.result, report, previous)
-        job: Job | None = app.submit(JobSpec(JobKind.FIX, "Fix session", actions.fix_argv(app, diff=True),
-                                             app.backend.fixes.build_body(report, decisions=decisions), group=LockGroup.ANALYSIS,
+        unsafe: bool = actions.include_unsafe(app)
+        job: Job | None = app.submit(JobSpec(JobKind.FIX, "Fix session", actions.fix_argv(app, diff=True, unsafe=unsafe),
+                                             app.backend.fixes.build_body(report, decisions=decisions, unsafe=unsafe), group=LockGroup.ANALYSIS,
                                              cwd=app.session.root, key=f"fixes-build:{app.session.root}", on_done=actions.in_app(app, done)))
         self.building = job
         self.error = None
@@ -424,7 +427,8 @@ class SessionView(Vertical):
             totals: str = (f"{counts[FixItemState.ACCEPTED]} acc {counts[FixItemState.SKIPPED]} skip "
                            f"{counts[FixItemState.PENDING]} pend {counts[FixItemState.REJECTED]} rej")
         else:
-            totals = (f"{plural(total, 'safe fix', 'safe fixes')} in {plural(files, 'file')}   {counts[FixItemState.ACCEPTED]} accepted  "
+            kind: tuple[str, str] = ("fix", "fixes") if self.session is not None and self.session.unsafe else ("safe fix", "safe fixes")
+            totals = (f"{plural(total, *kind)} in {plural(files, 'file')}   {counts[FixItemState.ACCEPTED]} accepted  "
                       f"{counts[FixItemState.SKIPPED]} skipped  {counts[FixItemState.PENDING]} pending  {counts[FixItemState.REJECTED]} rejected")
         self.query_one("#fixes-totals", Static).update(totals if self.session is not None else "")
         blocked: str | None = self.blocked_reason()
@@ -432,6 +436,11 @@ class SessionView(Vertical):
         apply.label = f"Apply {counts[FixItemState.ACCEPTED]}  ^S"
         apply.disabled = blocked is not None or not counts[FixItemState.ACCEPTED]
         self.query_one("#fixes-journal", Checkbox).disabled = self.writing
+        unsafe_box: Checkbox = self.query_one("#fixes-unsafe", Checkbox)
+        unsafe_box.disabled = self.writing or self.building is not None
+        unsafe_label: str = "Unsafe" if self.size.width and self.size.width < STACK_WIDTH else "Include unsafe fixes"
+        if str(unsafe_box.label) != unsafe_label:
+            unsafe_box.label = unsafe_label
         dirty: list[str] = [path for path in (self.context.dirty if self.context is not None else ()) if self.session is not None and path in self.session.files]
         dirty_line: Static = self.query_one("#fixes-dirty", Static)
         dirty_line.display = bool(dirty)
@@ -555,6 +564,8 @@ class SessionView(Vertical):
         text: Text = Text(f"   {self.display_state(item)} {item.line}:{item.column}".ljust(18) + f"{item.code}  {actions.item_message(item)}")
         if item.pass_number > 1:
             text.append(f"   pass {item.pass_number}", style="italic")
+        if item.unsafe:
+            text.append("   unsafe", style="bold")
         if item.state is FixItemState.REJECTED:
             text.append("   rejected", style="bold")
             text.append(f"\n         verification: {item.reason}")
@@ -1230,6 +1241,51 @@ class SessionView(Vertical):
         self.app.push_screen(ConfirmModal("Write fixes without a journal for this session?",
                                           "Without a journal, jccs check --rollback cannot undo the fixes written by this session.",
                                           "Turn off the journal", destructive=True), answer)
+
+    @on(Checkbox.Changed, "#fixes-unsafe")
+    def _unsafe_changed(self, event: Checkbox.Changed) -> None:
+        """
+            `Include unsafe fixes` (plan 31, FIXQ-03): the session is built again with or without the unsafe fixes, the
+            decisions kept; each unsafe fix starts skipped and is accepted on its own (`y`).
+
+            Parameters
+            ----------
+            event : Checkbox.Changed
+                The change.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        event.stop()
+        if self._unsafe_guard:
+            self._unsafe_guard = False
+            return
+        pane: Any = actions.fixes_pane(self.jccs)
+        if pane is not None:
+            pane.include_unsafe = bool(event.value)
+        if self.session is not None or self.building is not None:
+            self.build(keep=True)
+
+    def set_unsafe(self, value: bool) -> None:
+        """
+            Show the `Include unsafe fixes` state without building (start, another project).
+
+            Parameters
+            ----------
+            value : bool
+                The state.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        checkbox: Checkbox = self.query_one("#fixes-unsafe", Checkbox)
+        if checkbox.value != value:
+            self._unsafe_guard = True
+            checkbox.value = value
 
     def set_journal(self, value: bool) -> None:
         """

@@ -10,6 +10,12 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 - `jccs check --fix` shows its progress on the progress line of the check: `Collecting fixes` while the fixes are
   prepared and proved, `Fixing` over the files and the groups of fixes of each pass, then `Checking` over the files
   checked again, with the pass number from the second pass on (`Fixing (pass 2) 12/40 files (30%)`).
+- `jccs ui`: **Fixes** > **Session** has an **Include unsafe fixes** check box. The unsafe fixes are then listed,
+  marked `unsafe`, each one skipped until you accept it with `y` (`a` and `A` never accept one); the written files
+  are those of the review.
+- For maintainers: `make bench` runs fixed benchmark workloads of `check` and `--fix` against a committed baseline
+  (`make bench-update` writes it), and `make fuzz` fuzzes every fixer on mutated rule examples, saving each failing
+  case as a test.
 
 ### Changed
 
@@ -27,6 +33,13 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 - After each pass, `--fix` analyses again only the files that changed and the files that depend on them, as a cached
   check does, instead of the whole project: on the test corpora, 2 to 3 times faster (61 s to 21 s for a Python
   project fixed in 5 passes). The result is the same as before.
+
+### Fixed
+
+- `--fix` reported "pass limit reached" for a run whose last allowed pass reached a fixpoint: it now checks once more
+  for fixes left.
+- The `C-L4` brace fix copied the tab of a line indented with a tab into the lines it adds, under a ruleset that
+  indents with spaces, which created indentation findings no fix could clear; that case is now left to you.
 
 ## [3.6.1] - 2026-12-17
 

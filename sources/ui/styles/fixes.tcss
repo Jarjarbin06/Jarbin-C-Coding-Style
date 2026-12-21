@@ -19,6 +19,7 @@
     height: 1;
 }
 
+#tab-fixes #fixes-unsafe,
 #tab-fixes #fixes-journal {
     width: auto;
     height: 1;

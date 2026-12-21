@@ -24,6 +24,8 @@
 
     Every file is proven by the alpha proof of its own part (`project_alpha_proof`): its new tree, with the new name
     mapped back, is its old tree, and each renamed binding is now bound under the new name only, used as often.
+    A parameter of a public module-level function (plan 31, FIXQ-04, `plan_argument_rename`) is renamed in the function
+    and in the keyword arguments of the calls that resolve to it in every file of the project, with the same refusals.
 """
 import ast
 import re
@@ -37,13 +39,13 @@ from jccs_python.constants import BINDING_ROLES, LANGUAGE, SYMBOL_INDEX_KEY
 from jccs_python.fixers.code import char_offset, node_span, parent_map
 from jccs_python.fixers.project import fix_hints
 from jccs_python.fixers.proofs import parse
-from jccs_python.fixers.rename import (Scope, Scopes, _affected, _dump, _dynamic, _identifiers, _map_back, _module_private,
-                                       _reference_count, _type_var_strings, _usable, resolve, scopes_of)
+from jccs_python.fixers.rename import (Scope, Scopes, _affected, _dump, _dynamic, _escapes, _function_of, _identifiers,
+                                       _local_offsets, _map_back, _module_private, _reference_count, _type_var_strings, _usable, resolve, scopes_of)
 from jccs_python.frontend import ImportFacts, PythonFrontend, SymbolIndex, relative_package
 from jccs_python.primitives.layout import FileLayout
 
 
-__all__ = ["FileRename", "ProjectRename", "plan_project_rename", "project_alpha_proof", "project_rename_target"]
+__all__ = ["FileRename", "ProjectRename", "plan_argument_rename", "plan_project_rename", "project_alpha_proof", "project_rename_target"]
 
 
 # Name of the `__all__` list of a module.
@@ -740,7 +742,9 @@ def _module_aliases(facts: ImportFacts, modules: frozenset[str]) -> set[str]:
     """
         Dotted paths under which a module makes exporting modules reachable: a module-level import of an exporting
         module, or of a package holding one, binds it as an attribute of the importing module (`from pkg import m as
-        geometry` in `pkg/__init__.py` makes `pkg.geometry` the module `pkg.m`).
+        geometry` in `pkg/__init__.py` makes `pkg.geometry` the module `pkg.m`). A path already reached through the same
+        binding is not extended again: `import pkg.m` in `pkg.use` gives `pkg.use.pkg.m` once, never
+        `pkg.use.pkg.use.pkg.m` and so on (`_exporters` looped; plan 31, FIXQ-04).
 
         Parameters
         ----------
@@ -765,7 +769,8 @@ def _module_aliases(facts: ImportFacts, modules: frozenset[str]) -> set[str]:
     for name, target in bound:
         for module in modules:
             if _within(module, target):
-                found.update(f"{owner}.{name}{module[len(target):]}" for owner in facts.names)
+                found.update(f"{owner}.{name}{module[len(target):]}" for owner in facts.names
+                             if not _within(module, f"{owner}.{name}"))
     return found
 
 
@@ -965,3 +970,267 @@ def project_alpha_proof(before: FileLayout, after: FileLayout, old: str, new: st
         if _reference_count(new_scopes, scope, new) != _reference_count(old_scopes, old_scopes.all[position], old):
             return False
     return True
+
+
+def _call_target(model: _Model, call: ast.Call, scope: Scope, bindings: list[_ImportBinding], exporters: frozenset[str], function: str) -> bool:
+    """
+        Whether a call of a file resolves to a function of the exporting modules: `f(...)` with `f` bound by an import of
+        it (`from m import f`, `from m import f as g`), or `alias.f(...)` with `alias` bound to an exporting module or a
+        package holding one (`import m`, `import pkg.m`, `from pkg import m`).
+
+        Parameters
+        ----------
+        model : _Model
+            The file.
+        call : ast.Call
+            The call.
+        scope : Scope
+            The scope of the call.
+        bindings : list[_ImportBinding]
+            Import bindings of the file.
+        exporters : frozenset[str]
+            Dotted names of the exporting modules.
+        function : str
+            The function name.
+
+        Returns
+        ----------
+        bool
+            True when the call is a call of the function.
+    """
+    path: list[str] = []
+    node: ast.AST = call.func
+    while isinstance(node, ast.Attribute):
+        path.insert(0, node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return False
+    owner: Scope | None = resolve(model.scopes, scope, node.id)
+    for binding in bindings:
+        if binding.name != node.id or binding.scope is not owner:
+            continue
+        dotted: str = ".".join([binding.target, *path])
+        if any(dotted == f"{module}.{function}" for module in exporters):
+            return True
+    return False
+
+
+def _escaping_import(model: _Model, bindings: list[_ImportBinding], exporters: frozenset[str], function: str) -> bool:
+    """
+        Whether a file uses an imported binding of the function, or a module attribute that reaches it, other than by
+        calling it (passed, stored, wrapped in `partial`): its keyword arguments could then be given where the plan
+        cannot see them.
+
+        Parameters
+        ----------
+        model : _Model
+            The file.
+        bindings : list[_ImportBinding]
+            Import bindings of the file.
+        exporters : frozenset[str]
+            Dotted names of the exporting modules.
+        function : str
+            The function name.
+
+        Returns
+        ----------
+        bool
+            True when one is.
+    """
+    targets: set[str] = {f"{module}.{function}" for module in exporters}
+    names: set[str] = {binding.name for binding in bindings if binding.target in targets}
+    called: set[int] = {id(node.func) for node in ast.walk(model.tree) if isinstance(node, ast.Call)}
+    for node in ast.walk(model.tree):
+        if id(node) in called or not isinstance(getattr(node, "ctx", None), ast.Load):
+            continue
+        if isinstance(node, ast.Name) and node.id in names:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr == function and not isinstance(model.parents.get(id(node)), ast.Attribute):
+            path: list[str] = []
+            root: ast.AST = node
+            while isinstance(root, ast.Attribute):
+                path.insert(0, root.attr)
+                root = root.value
+            if isinstance(root, ast.Name) and any(binding.name == root.id and ".".join([binding.target, *path]) in targets for binding in bindings):
+                return True
+    return False
+
+
+def _keyword_part(model: _Model, old: str, exporters: frozenset[str], function: str, tops: frozenset[str], index: SymbolIndex,
+                  defining: bool) -> list[int] | None:
+    """
+        Keyword arguments `old=` of the calls of a file that resolve to the function, when the function is only called
+        in the file (`_escaping_import`, and `_escapes` in its own module: then no other callable can be it, so the
+        `old=` of another call is left alone), no call of it unpacks a mapping (`**kwargs`), and no string of the file
+        holds its name (`getattr(m, "f")`).
+
+        Parameters
+        ----------
+        model : _Model
+            The file.
+        old : str
+            The parameter.
+        exporters : frozenset[str]
+            Dotted names of the exporting modules.
+        function : str
+            The function name.
+        tops : frozenset[str]
+            First-party top-level names.
+        index : SymbolIndex
+            The symbol index.
+        defining : bool
+            Whether the file defines the function (its calls are by its plain name, bound at module level).
+
+        Returns
+        ----------
+        list[int] | None
+            Offsets of the keywords, or None (refused).
+    """
+    scopes: Scopes = model.scopes
+    if scopes.unsupported:
+        return None
+    bindings: list[_ImportBinding] | None = _import_bindings(model, tops, index)
+    if bindings is None or (not defining and _escaping_import(model, bindings, exporters, function)) or (defining and _escapes(scopes, function)):
+        return None
+    def targets(call: ast.Call, scope: Scope) -> bool:
+        if defining and isinstance(call.func, ast.Name) and call.func.id == function:
+            return resolve(scopes, scope, function) is scopes.module
+        return _call_target(model, call, scope, bindings, exporters, function)
+
+    if _named_in_strings(model, function):
+        return None
+    offsets: list[int] = [item.offset for item in scopes.keywords if item.name == old and targets(item.call, item.scope)]
+    if any(isinstance(node, ast.Call) and _names_function(node, function) and any(keyword.arg is None for keyword in node.keywords)
+           for node in ast.walk(model.tree)):
+        return None
+    return offsets
+
+
+def _named_in_strings(model: _Model, name: str) -> bool:
+    """
+        Whether a string constant of a file other than an entry of `__all__` is a name (`getattr(m, "f")`, a registry
+        key): the function may then be reached where the plan cannot see it.
+
+        Parameters
+        ----------
+        model : _Model
+            The file.
+        name : str
+            The name.
+
+        Returns
+        ----------
+        bool
+            True when one is.
+    """
+    for node in ast.walk(model.tree):
+        if not (isinstance(node, ast.Constant) and node.value == name):
+            continue
+        owner: ast.AST | None = model.parents.get(id(node))
+        while owner is not None and not isinstance(owner, ast.Assign | ast.AugAssign | ast.AnnAssign | ast.stmt):
+            owner = model.parents.get(id(owner))
+        targets: list[ast.AST] = list(owner.targets) if isinstance(owner, ast.Assign) else [owner.target] if isinstance(owner, ast.AugAssign | ast.AnnAssign) else []
+        if not any(isinstance(target, ast.Name) and target.id == ALL_NAME for target in targets):
+            return True
+    return False
+
+
+def _names_function(call: ast.Call, function: str) -> bool:
+    """
+        Whether a call names the function by its last name (`f(...)`, `m.f(...)`): such a call with `**` is refused,
+        whatever it resolves to.
+
+        Parameters
+        ----------
+        call : ast.Call
+            The call.
+        function : str
+            The function name.
+
+        Returns
+        ----------
+        bool
+            True when it may be.
+    """
+    node: ast.AST = call.func
+    return (isinstance(node, ast.Name) and node.id == function) or (isinstance(node, ast.Attribute) and node.attr == function)
+
+
+def plan_argument_rename(context: FixContext, path: str, layout: FileLayout, tree: ast.Module, offset: int, new: str) -> ProjectRename | None:
+    """
+        Plan the rename of a parameter of a public module-level function (plan 31, FIXQ-04, IDEAS 1.7): the parameter in
+        the function, and the keyword arguments `old=` of the calls that resolve to the function in its module and in
+        every first-party module that reaches it (`_exporters`). Refused: a decorated function, a parameter that `new`
+        already names, the function used other than by calling it, a call of it with `**`, a string holding the
+        parameter in a file that reaches it or an unread file mentioning it (`_unknown_users`), a string holding the
+        function name, a third-party module, and every refusal of a local rename. The `old=` of a call of another
+        callable is left alone: the function is only called by its names, so no other callable can be it.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context (its project view).
+        path : str
+            The defining file (the file of the diagnostic).
+        layout : FileLayout
+            Its layout.
+        tree : ast.Module
+            Its tree.
+        offset : int
+            Offset of the parameter (the diagnostic).
+        new : str
+            The new name.
+
+        Returns
+        ----------
+        ProjectRename | None
+            The plan (the defining file first), or None when it must be refused.
+    """
+    scopes: Scopes = scopes_of(layout, tree)
+    if scopes.unsupported:
+        return None
+    located: tuple[Scope, str] | None = _occurrence_scope(scopes, offset)
+    if located is None or located[1] != "arg":
+        return None
+    scope: Scope = located[0]
+    function: ast.FunctionDef | ast.AsyncFunctionDef | None = _function_of(scopes, scope)
+    old: str = next((item.name for item in scope.occurrences if item.offset == offset), "")
+    if function is None or scope.parent is not scopes.module or function.decorator_list or _module_private(tree, function.name) or not _usable(new, old):
+        return None
+    arguments: ast.arguments = function.args
+    names: set[str] = {item.arg for item in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs)}
+    names.update(item.arg for item in (arguments.vararg, arguments.kwarg) if item is not None)
+    if new in names or old in scopes.strings:
+        return None
+    local: list[int] | None = _local_offsets(scopes, layout, scope, old, new)
+    index: SymbolIndex | None = _symbol_index(context)
+    if local is None or index is None:
+        return None
+    found: tuple[frozenset[str], frozenset[str]] | None = _exporters(index, path, function.name)
+    if found is None:
+        return None
+    exporters, exporting = found
+    hints: Any = fix_hints(context)
+    if any(module.split(".", 1)[0] in hints.third_party for module in exporters):
+        return None
+    tops: frozenset[str] = frozenset(hints.first_party)
+    touched: list[str] = sorted({*exporting, *index.importers(exporters)} - {path})
+    defining_model: _Model = _Model(path, layout, tree, scopes, parent_map(tree))
+    own: list[int] | None = _keyword_part(defining_model, old, exporters, function.name, tops, index, True)
+    if own is None:
+        return None
+    parts: list[FileRename] = [FileRename(path, tuple(sorted({*local, *own})), (scope.index,))]
+    for other in touched:
+        model: _Model | None = _model(context, other)
+        if model is None or old in model.scopes.strings:
+            return None
+        keywords: list[int] | None = _keyword_part(model, old, exporters, function.name, tops, index, False)
+        if keywords is None:
+            return None
+        if keywords:
+            if new in _identifiers(model.layout, 0, len(model.layout.text)):
+                return None
+            parts.append(FileRename(other, tuple(sorted(keywords))))
+    if _unknown_users(context, index, old, exporters, {path, *touched}):
+        return None
+    return ProjectRename(old, new, path, tuple(parts))

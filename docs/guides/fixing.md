@@ -235,6 +235,10 @@ must finish. `--fix` alone never applies them. There are two kinds:
 The templates change comments only: **JCCS** refuses one that would change anything else, and never adds a second
 comment where one already stands.
 
+Since 3.7.0, the fix review of `jccs ui` lists the unsafe fixes too when **Include unsafe fixes** is checked, each one
+skipped until you accept it: see [Fix files](ui.md#fix-files). In the Python addon, renaming a parameter of a public
+function (`PYPEP8-N803`) also renames the keyword arguments of its calls in the other files of the project.
+
 Since 3.5.0, an unsafe fix also removes the inline suppression directives that suppress nothing
 (`jccs/unused-suppression`): see [Remove unused directives](suppressing-findings.md#remove-unused-directives). No fix
 runs on a suppressed finding, and a fix that would change or move a directive is refused.

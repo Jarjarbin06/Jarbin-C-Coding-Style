@@ -140,6 +140,8 @@ One line per term used in the code, with the symbol that defines it.
 | hunk                | Unified diff of one fix alone, 3 lines of context, shown before the question                               | `sources/subcommands/check/interactive.py:fix_hunk`     |
 | multi-file fix      | Fix whose edits also change other files (`Edit.path`); verified per file, applied and rolled back whole    | `sources/fixers/model.py:Fix.extra_edits`               |
 | fix group           | Multi-file fixes of a pass linked by the files they share; verified and applied at once (plan 30)          | `sources/fixers/engine.py:_multi_groups`                |
+| fuzz case           | A failing variant of the fuzzer saved with its files and `case.json`; replayed by `JT_FIXERS_JCCS_Fuzz`    | `tests/JT/FIXERS/fuzz_cases/`                           |
+| bench workload      | Fixed benchmark run (check or `--fix`) compared with its median and digest in the baseline                 | `scripts/bench.py:WORKLOADS`                            |
 
 ## 5. Commands and environment
 

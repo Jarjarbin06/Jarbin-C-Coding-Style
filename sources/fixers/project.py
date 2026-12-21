@@ -280,8 +280,9 @@ class FixProject:
         if frontend is None:
             return None
         known: SourceFile | None = self._context.files.get(source.path)
-        if known is not None and known.raw == source.raw and known.language == source.language and known.kind == source.kind:
-            shared: Unit | None = self._context.language_unit(source.path)
+        project_unit: Any = getattr(self._context, "language_unit", None)
+        if known is not None and callable(project_unit) and known.raw == source.raw and known.language == source.language and known.kind == source.kind:
+            shared: Unit | None = project_unit(source.path)
             if shared is not None:
                 return shared
         memo: Any = self._context._memo.setdefault(ANALYSED_MEMO_KEY, OrderedDict())

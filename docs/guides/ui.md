@@ -119,7 +119,7 @@ nothing is lost.` until you resize the terminal.
 | `2` | Findings | -                                                     | Filter, group and sort the findings, open a file, export a report   |
 | `3` | Rules    | Catalogue, Detail, Editor, Custom, Explain            | Turn rules on and off, change their settings, write custom rules    |
 | `4` | Insights | History, Stats, Score                                 | Follow the recorded runs, the statistics, the score and the badge   |
-| `5` | Fixes    | Session, Journals                                     | Accept or skip each safe fix, apply them, roll back a fix run       |
+| `5` | Fixes    | Session, Journals                                     | Accept or skip each fix, apply them, roll back a fix run            |
 | `6` | Live     | -                                                     | Check again after every change, with a hook, notifications, exports |
 | `7` | Project  | Configuration, Init, Presets, Maintenance, Paths, Addons | Edit `jccs.ini` and `config.ini`, set up, clean, see the addons  |
 | `8` | System   | Doctor, Update, Self-test, Info, Shell, Logs          | Check and repair the installation, update, read the logs            |
@@ -442,6 +442,12 @@ toggle `suppressed <n>`:
 | <kbd>z</kbd>, <kbd>Z</kbd>             | Skip the rest of the file, every pending fix      |
 | <kbd>d</kbd>, <kbd>D</kbd>             | Diff of the accepted fixes, of every safe fix     |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd>           | Apply the accepted fixes                          |
+
+Since 3.7.0, the **Include unsafe fixes** check box (**Unsafe** in a narrow terminal) lists the unsafe fixes too (the
+fixes of `--unsafe-fixes`, which may change more than whitespace), marked `unsafe`. Each one starts skipped:
+<kbd>a</kbd> and <kbd>A</kbd> never accept it, <kbd>y</kbd> on the fix does. The box is off at each start and when
+another project opens; the equivalent command line of the session then holds `--unsafe-fixes`. The `f` key of
+**Overview** and <kbd>D</kbd> stay safe.
 
 Applying asks `Write <n> fixes to <m> files? A journal is kept (jccs check --rollback).`, then reports
 `<n> fixes written to <m> files (journal <id>)` and runs a check. **Fixes** > **Journals** lists the fix journals:

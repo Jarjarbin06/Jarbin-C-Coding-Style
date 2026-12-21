@@ -1823,7 +1823,7 @@ class DocstringSectionIndent(DocstringEdit):
     """
         Indent the content of a Google section by the item indent of the file (PYGOOGLE-D11 "indented N spaces under
         its header"; plan 28, P-19): the lines of the section move by the same number of spaces, continuation lines
-        with their item. The indent is the one the file uses (`section_indent`), else 4 when it is allowed, else the
+        with their item, and the other misindented sections of the docstring move with it (plan 31, FIXQ-02). The indent is the one the file uses (`section_indent`), else 4 when it is allowed, else the
         first allowed one. The other problems of the check (a header not alone on its line, a section without content,
         an item not written `name: description`) and a section with a line less indented than its first item are left
         alone.
@@ -1869,16 +1869,24 @@ class DocstringSectionIndent(DocstringEdit):
             target = DEFAULT_ITEM_INDENT if DEFAULT_ITEM_INDENT in allowed else (allowed[0] if allowed else None)
         name: str = match.group(1)
         expected: tuple[int, ...] = (target,) if isinstance(target, int) else allowed
-        section: Section | None = next((section for section in parse_sections(definition.value, expected) if section.name == name
-                                        and any("content is indented" in problem for _, problem in section.problems)), None)
-        if section is None or not isinstance(target, int):
+        if not isinstance(target, int):
             return None
-        found: int = int(match.group(2))
-        delta: int = target - found
+        moves: list[tuple[Section, int]] = []
+        for section in parse_sections(definition.value, expected):
+            for _, problem in section.problems:
+                found_match: re.Match[str] | None = SECTION_INDENT_DETAIL.search(problem)
+                if found_match is not None and found_match.group(1) == section.name:
+                    moves.append((section, int(found_match.group(2))))
+                    break
+        if not any(section.name == name for section, _ in moves):
+            return None
+        column: int = target
 
         def indent(lines: list[str]) -> list[str] | None:
             """
-                Lines with the section content moved by `delta` spaces.
+                Lines with the content of every misindented section moved to the item indent (each section by its own
+                difference, so that the fix of one section of a docstring fixes the others too instead of one per
+                pass: plan 31, FIXQ-02).
 
                 Parameters
                 ----------
@@ -1888,29 +1896,33 @@ class DocstringSectionIndent(DocstringEdit):
                 Returns
                 ----------
                 list[str] | None
-                    The new lines, or None (a line less indented than the first item, or a tab).
+                    The new lines, or None (a line less indented than the first item of a section, or a tab).
             """
-            if section.line >= len(lines):
-                return None
-            header: int = _indent(lines[section.line])
             new: list[str] = list(lines)
-            first: int | None = None
-            for index in range(section.line + 1, len(lines)):
-                if _blank(lines[index]):
-                    continue
-                if _indent(lines[index]) <= header:
-                    break
-                if first is None:
-                    first = _indent(lines[index])
-                    if first - header != found:
+            for section, found in moves:
+                if section.line >= len(lines):
+                    return None
+                header: int = _indent(lines[section.line])
+                delta: int = column - found
+                first: int | None = None
+                for index in range(section.line + 1, len(lines)):
+                    if _blank(lines[index]):
+                        continue
+                    if _indent(lines[index]) <= header:
+                        break
+                    if first is None:
+                        first = _indent(lines[index])
+                        if first - header != found:
+                            return None
+                    if _indent(lines[index]) < first:
                         return None
-                if _indent(lines[index]) < first:
+                    line: str | None = _shifted(lines[index], delta)
+                    if line is None:
+                        return None
+                    new[index] = line
+                if first is None:
                     return None
-                line: str | None = _shifted(lines[index], delta)
-                if line is None:
-                    return None
-                new[index] = line
-            return new if first is not None else None
+            return new
 
         return indent
 
