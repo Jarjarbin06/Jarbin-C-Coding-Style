@@ -28,9 +28,9 @@ jccs check
 [x] --no-log - Disable log file creation
 [x] --show-log - Print the generated log at termination
 [x] -c, --config <path> - Use a specific .ini rule config file/dir instead of defaults
-[x] -f, --format <text|json|junit|sarif|github|codeclimate|checkstyle> - Machine-readable output format for CI parsing/annotations (codeclimate, checkstyle 3.8.0)
+[x] -f, --format <text|json|junit|sarif|github|codeclimate|checkstyle|jsonl|markdown> - Machine-readable output format for CI parsing/annotations (codeclimate, checkstyle 3.8.0; jsonl, markdown 3.9.0)
 [x] -o, --output <path> - Write the report to a file instead of stdout
-[x] --report [<format>:]<path> - Write an extra report artifact (text/json/junit/sarif/github/html), repeatable
+[x] --report [<format>:]<path> - Write an extra report artifact (text/json/junit/sarif/github/html/codeclimate/checkstyle/jsonl/markdown/review), repeatable (review 3.9.0, needs --changed-lines)
 [x] --ci - Bundle: no-color, non-interactive, deterministic exit codes (github format, job summary and outputs under GitHub Actions)
 [x] --fail-on <info|minor|major|fatal> - Only return non-zero exit for violations at/above this level
 [x] --min-severity <info|minor|major|fatal> - Hide diagnostics below this level from the output and the reports, counted ones too; the verdict, the exit code and the counts do not change (default minor) (2.1.0; hides counted findings since 3.3.0)
