@@ -396,7 +396,7 @@ cannot act now is dimmed, with the reason as its tooltip.
   where to report the bug:
 
   ```text
-  1 internal error in addon jccs-sample 0.1.0: a check crashed on main.smp. Report them to the addon author at https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues.
+  1 internal error in addon sample 0.1.0: a check crashed on main.smp. Report them to the addon author at https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues.
   ```
 
 - **Rules:** the **Rules** tab lists the rules of the enabled addons in their own package, after `jccs` and

@@ -16,6 +16,10 @@ from sources.constants import (
     LEVEL_SILENT,
     LEVEL_SUPER_SILENT,
     LOG_DIRECTORY_NAME,
+    PROGRESS_HISTORY,
+    PROGRESS_REPORT,
+    PROGRESS_REPORT_UNIT,
+    PROGRESS_RUN_UNIT,
     PROJECT_DIRECTORY_NAME,
     STDOUT_PATH,
     UNAVAILABLE_FLAGS,
@@ -36,7 +40,7 @@ from sources.insights.store import HistoryStore, global_directory, project_id
 from sources.integrations.ci.github import in_github_actions
 from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
 from sources.outputs.report import ReportView, write_atomically
-from sources.outputs.terminal.progress import ProgressLine
+from sources.outputs.terminal.progress import ClearingStream, ProgressLine
 from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
 from sources.services import Services
@@ -672,9 +676,9 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
     _trace(services, settings, log, "INFO", f"outcome: {report.outcome.reason}")
     for phase, duration in report.timing.items():
         _trace(services, settings, log, "DEBUG", f"phase {phase}: {duration:.1f} ms", verbosity=2)
+    counts: Counter[str] = Counter(item.rule_id for item in report.result.diagnostics)
     for bound in report.plan.rules:
-        count: int = sum(1 for item in report.result.diagnostics if item.rule_id == bound.rule.id)
-        _trace(services, settings, log, "DEBUG", f"rule {bound.rule.code} ({bound.rule.id}): {count} diagnostic(s)", verbosity=2)
+        _trace(services, settings, log, "DEBUG", f"rule {bound.rule.code} ({bound.rule.id}): {counts[bound.rule.id]} diagnostic(s)", verbosity=2)
 
 
 def write_report_files(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
@@ -862,7 +866,7 @@ def _warn_long_run(forecast: RunForecast, settings: CheckSettings, services: Ser
 def _progress_line(options: CheckOptions, settings: CheckSettings, services: Services) -> ProgressLine | None:
     """
         Progress line of a run on stderr: only when stderr is a terminal, below `--silent`, without `--ci` and
-        without `--stdin` (a single buffer).
+        without `--stdin` (a single buffer); a coloured bar as wide as the terminal when colours are allowed.
 
         Parameters
         ----------
@@ -880,7 +884,7 @@ def _progress_line(options: CheckOptions, settings: CheckSettings, services: Ser
     """
     if options.buffer is not None or settings.ci or settings.level >= LEVEL_SILENT or not services.is_tty(services.stderr):
         return None
-    return ProgressLine(services.stderr)
+    return ProgressLine(services.stderr, color=services.color_enabled(services.stderr, disabled=settings.no_color))
 
 
 def _warn(text: str, settings: CheckSettings, services: Services, log: RunLog) -> None:
@@ -925,7 +929,8 @@ def _error_text(error: JccsError) -> str:
     return str(error.args[0]).splitlines()[0] if error.args else type(error).__name__
 
 
-def _record_history(report: CheckReport, hidden: int, options: CheckOptions, settings: CheckSettings, services: Services, log: RunLog, started: float) -> None:
+def _record_history(report: CheckReport, hidden: int, options: CheckOptions, settings: CheckSettings, services: Services, log: RunLog, started: float,
+                    line: ProgressLine | None = None) -> None:
     """
         Record a run in the history of the global directory (plan 13, section 4), and the snapshot of a full run that
         `jccs stats` reads (section 4.4), when the run allows it: not with --no-history, --ci, --no-suppressions (plan 25,
@@ -950,6 +955,8 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
             The run log.
         started : float
             Unix time of the start of the run.
+        line : ProgressLine | None
+            Progress line: it shows `PROGRESS_HISTORY` while the run is recorded (the caller erases it).
 
         Returns
         ----------
@@ -974,6 +981,7 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
     enabled, limit = history_settings(report.config, global_config)
     if not enabled:
         return
+    _show_step(line, PROGRESS_HISTORY, 1, PROGRESS_RUN_UNIT)
     duration_ms: int = int((time.time() - started) * 1000)
     selection: str = selection_signature(report, options.only, report.config.include + options.include, report.config.exclude + options.exclude)
     run = build_run(report, report_score(report), scope=run_scope(options), hidden=hidden, started=started, duration_ms=duration_ms, selection=selection)
@@ -1251,6 +1259,9 @@ def run_check(arguments: ParsedArguments, services: Services,
     _warn_broken_global_config(settings, services, log)
     options = replace(options, on_forecast=lambda forecast: _warn_long_run(forecast, settings, services, log, notice))
     line: ProgressLine | None = _progress_line(options, settings, services) if progress is None else None
+    if line is not None:
+        services = replace(services, stdout=ClearingStream(services.stdout, line), stderr=ClearingStream(services.stderr, line))
+        options = replace(options, services=services)
     if progress is not None or line is not None:
         options = replace(options, on_progress=progress if progress is not None else line.update)
     try:
@@ -1291,7 +1302,10 @@ def run_check(arguments: ParsedArguments, services: Services,
         report = since_last_report(report, analysed, options, reference, settings, services)
     if observe is not None:
         observe(analysed, report)
+    _show_step(line, PROGRESS_REPORT, 1, PROGRESS_REPORT_UNIT)
     rendered: str = render_check_report(report, settings, services)
+    if line is not None:
+        line.clear()
     if settings.output is not None:
         write_atomically(services.cwd / settings.output, rendered)
         _trace(services, settings, log, "INFO", f"report written to {settings.output}")
@@ -1299,9 +1313,15 @@ def run_check(arguments: ParsedArguments, services: Services,
             services.stderr.write(f"jccs: {report.outcome.reason}\n")
     elif rendered:
         services.stdout.write(rendered)
+    if settings.reports:
+        _show_step(line, PROGRESS_REPORT, len(settings.reports), PROGRESS_REPORT_UNIT)
     write_report_files(report, settings, services, log)
     _github_files(report, settings, services, log)
-    _record_history(recorded, report.hidden, options, settings, services, log, started)
+    if line is not None:
+        line.clear()
+    _record_history(recorded, report.hidden, options, settings, services, log, started, line)
+    if line is not None:
+        line.clear()
     exit_code: ExitCode = report.exit_code
     if settings.baseline_write is not None:
         exit_code = write_baseline_file(recorded, settings, services, log)
@@ -1310,6 +1330,31 @@ def run_check(arguments: ParsedArguments, services: Services,
     if write_failed and exit_code is not ExitCode.INTERNAL:
         exit_code = ExitCode.ENVIRONMENT
     return _close(exit_code, settings, services, log)
+
+
+def _show_step(line: ProgressLine | None, step: str, total: int, unit: str) -> None:
+    """
+        Show a step of the end of a run on the progress line (the report, the history), before it starts; the caller
+        erases the line when the step is done, before printing anything.
+
+        Parameters
+        ----------
+        line : ProgressLine | None
+            The progress line, or None when it is not shown.
+        step : str
+            `PROGRESS_REPORT` or `PROGRESS_HISTORY`.
+        total : int
+            Items of the step.
+        unit : str
+            What is counted.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if line is not None:
+        line.update(CheckProgress(step, 0, total, unit))
 
 
 def _close(exit_code: ExitCode, settings: CheckSettings, services: Services, log: RunLog) -> ExitCode:

@@ -1,15 +1,19 @@
 import os
 import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.constants import GIT_TIMEOUT, IGNORED_DIRECTORIES
+from sources.constants import GIT_TIMEOUT, IGNORED_DIRECTORIES, PROGRESS_LOADING
 from sources.errors.config import ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.utils.git import git_run
 from sources.utils.globs import match_any_glob
+
+
+# Files read between two progress updates of PROGRESS_LOADING.
+LOAD_BATCH: int = 50
 
 
 # Largest project file a frontend may read (`Language.project_files`), in bytes: they are small text files.
@@ -142,7 +146,7 @@ def discover_files(root: Path, *, exclude: tuple[str, ...] = (), use_gitignore: 
     return kept
 
 
-def load_files(root: Path, paths: list[str], *, max_file_size: int) -> LoadedFiles:
+def load_files(root: Path, paths: list[str], *, max_file_size: int, progress: Callable[..., None] | None = None) -> LoadedFiles:
     """
         Read project files into memory; files above the size cap are listed without content.
 
@@ -154,6 +158,8 @@ def load_files(root: Path, paths: list[str], *, max_file_size: int) -> LoadedFil
             Relative POSIX paths.
         max_file_size : int
             Size cap, in bytes.
+        progress : Callable[..., None] | None
+            Called with (`PROGRESS_LOADING`, files read, files) every `LOAD_BATCH` files and after the last one.
 
         Returns
         ----------
@@ -167,7 +173,11 @@ def load_files(root: Path, paths: list[str], *, max_file_size: int) -> LoadedFil
     """
     contents: dict[str, bytes] = {}
     skipped: dict[str, str] = {}
-    for path in paths:
+    if progress is not None and paths:
+        progress(PROGRESS_LOADING, 0, len(paths))
+    for done, path in enumerate(paths):
+        if progress is not None and done and done % LOAD_BATCH == 0:
+            progress(PROGRESS_LOADING, done, len(paths))
         full: Path = root / path
         try:
             size: int = full.stat().st_size
@@ -177,6 +187,8 @@ def load_files(root: Path, paths: list[str], *, max_file_size: int) -> LoadedFil
             contents[path] = full.read_bytes()
         except OSError as error:
             skipped[path] = f"unreadable ({error.strerror})"
+    if progress is not None and paths:
+        progress(PROGRESS_LOADING, len(paths), len(paths))
     if paths and not contents and all(reason.startswith("unreadable") for reason in skipped.values()):
         raise ProjectEnvironmentError(f"No file of '{root}' could be read.")
     return LoadedFiles(contents, skipped)

@@ -178,10 +178,22 @@ groups of multi-file fixes (unit
 `PROGRESS_PASS` (`Fixing (pass 2)`). `run_check` passes its progress line to `_run_fix`, which gives `line.update` to
 `run_fixes(progress=)` (not with `--interactive`) and erases the line before the fix summary.
 
+Steps of a check, in run order (`PROGRESS_*` in `sources/constants.py`), each with its count and where it is reported:
+`Loading` (`scanner.load_files`, every `LOAD_BATCH` files), `Indexing` (`incremental.load_project`: hashes, then the two
+cache lookups of the C files, every `INDEX_BATCH`), `Reading` and `Parsing` (`analysis/project.py`, cache misses only),
+`Reading cache` (`run_with_cache`, every `CACHE_READ_BATCH`), `Checking` (from 0 when `execute_plan` starts),
+`Collecting results` (`pool._merge`, every `MERGE_BATCH`), `Saving cache` (`_store_files`), `Checking project rules`
+(the checks of `spans_files`, unit `check`), `Finishing` (`apply_suppressions` per file, then `assign_fingerprints`
+every `PROGRESS_FINDING_BATCH` findings, unit `finding`), then in the handler `Writing report` and `Recording history`
+(`_show_step`, shown before the step and erased after it). `StepCallback` takes an optional `unit=`.
+
 `sources/subcommands/check/handler.py:run_check` shows it with `sources/outputs/terminal/progress.py:ProgressLine`
 when `_progress_line` allows it (stderr is a terminal, below `--silent`, no `--ci`, no `--stdin`): the line is
-rewritten with a carriage return and `ScreenErase.erase_line` only when the step, the unit or the percentage changes,
-and erased when `check_project` returns or raises, before any other output. `jccs ui` passes
+rewritten with a carriage return and `ScreenErase.erase_line` only when the step, the unit, the percentage or the
+terminal width changes, and erased when `check_project` returns or raises, before any other output. With colours on
+stderr (`Services.color_enabled`), `render_bar` draws the label then a bar filling the terminal width minus one column:
+done cells on a red-to-green `ColorRGB` background, the rest on `EMPTY_BACKGROUND` (`ColorHEX`), the percentage in the
+middle in the `opposite` colour of each cell; without colours, or below `MIN_BAR_WIDTH`, the line is `progress.text()`. `jccs ui` passes
 `run_check(progress=...)` instead (`devs/docs/sources/ui.md`).
 
 ### 3.2 Context versus analysed files

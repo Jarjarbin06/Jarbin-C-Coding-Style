@@ -8,13 +8,25 @@ from typing import Any
 
 from sources.analysis.project import ProjectContext
 from sources.analysis.source import SourceFile
-from sources.constants import ANALYSIS_ERROR_CODE, ENCODING_CODE, FILE_SKIPPED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE
+from sources.constants import (
+    ANALYSIS_ERROR_CODE,
+    ENCODING_CODE,
+    FILE_SKIPPED_CODE,
+    INTERNAL_ERROR_CODE,
+    PROGRESS_CHECK_UNIT,
+    PROGRESS_FINDING_BATCH,
+    PROGRESS_FINDING_UNIT,
+    PROGRESS_FINISHING,
+    PROGRESS_PROJECT_RULES,
+    SYNTAX_ERROR_CODE,
+)
 from sources.diagnostics.model import Diagnostic, Location
 from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.diagnostics.directives import DirectiveFile
 from sources.diagnostics.suppression import apply_suppressions, file_directives
 from sources.engine.budget import RunBudget
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
+from sources.engine.progress import StepCallback
 from sources.enums import Detection, Layer, ReportMode, SeverityLevel
 from sources.rules.primitives.base import CheckRun, Finding
 
@@ -736,6 +748,7 @@ def execute_plan(
         workers: int = 1,
         rebuild: Any = None,
         budget: RunBudget | None = None,
+        step: StepCallback | None = None,
 ) -> tuple[list[Diagnostic], tuple[str, ...], int, int]:
     """
         Run the active checks on the files to analyse, without merging the diagnostics (see `run_plan`). The files
@@ -760,8 +773,9 @@ def execute_plan(
             Whether the internal diagnostics about the files themselves (skipped, invalid UTF-8, syntax errors,
             analysis errors) are produced; they parse every C/H target. A file whose analysis raised is never checked.
         on_file : Callable[[Sequence[str]], None] | None
-            Called with the paths of the files done: each file as a one-item sequence when serial, each batch in
-            completion order with a pool (the checks spanning the file set run after the last call).
+            Called with the paths of the files done: first with no path (the step starts), then each file as a
+            one-item sequence when serial, each batch in completion order with a pool (the checks spanning the file
+            set run after the last call).
         selection : CheckSelection | None
             Checks of each file, indexed by file kind and memoised per path (plan 26, SPEED-02); shared with the
             `PlanSigner` of a cached run. None (or one built for another plan) builds a new one.
@@ -774,6 +788,10 @@ def execute_plan(
             Time budget of `check --timeout`, asked before each file (each batch with a pool) and before the checks
             that span the file set: once spent, the files left are recorded in it as not analysed and get no
             diagnostic here, and the spanning checks do not run.
+
+        step : StepCallback | None
+            Called with `PROGRESS_COLLECTING_RESULTS` while the results of a pool are merged, then with
+            `PROGRESS_PROJECT_RULES` after each check that spans the file set (unit `PROGRESS_CHECK_UNIT`), or None.
 
         Returns
         ----------
@@ -795,10 +813,12 @@ def execute_plan(
     ran: set[int] = set()
     crashed: set[int] = set()
     pooled: Any = None
+    if on_file is not None and sources:
+        on_file(())
     if workers > 1 and len(sources) > 1 and (per_file or file_diagnostics):
         from sources.engine.pool import loop_spec, run_pool
         pooled = run_pool(loop, sources, workers, on_file, loop_spec(rebuild, sources, chooser, allowed, file_diagnostics) if rebuild is not None else None,
-                          budget)
+                          budget, step)
         diagnostics.extend(pooled.diagnostics)
         failed = pooled.failed
         ran.update(pooled.ran)
@@ -818,7 +838,9 @@ def execute_plan(
     spanning: list[int] = [index for index, (_, bound, _) in enumerate(selected) if spans_files(bound)]
     if spanning and budget is not None and budget.expired():
         spanning = []
-    for index in spanning:
+    for position, index in enumerate(spanning, 1):
+        if step is not None:
+            step(PROGRESS_PROJECT_RULES, position - 1, len(spanning), unit=PROGRESS_CHECK_UNIT)
         rule, bound, files = selected[index]
         kept: tuple[SourceFile, ...] = tuple(source for source in files if source.path not in failed)
         if not kept:
@@ -828,6 +850,8 @@ def execute_plan(
         if crash:
             crashed.add(index)
         diagnostics.extend(produced)
+    if step is not None and spanning:
+        step(PROGRESS_PROJECT_RULES, len(spanning), len(spanning), unit=PROGRESS_CHECK_UNIT)
     internal_errors: int = len(crashed)
     left: Collection[str] = budget.not_analysed if budget is not None else ()
     if file_diagnostics:
@@ -847,7 +871,7 @@ def execute_plan(
 
 
 def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic], plan: ActivePlan | None = None, files: Iterable[str] = (),
-                       read: Callable[[Any, str], DirectiveFile] | None = None) -> tuple[Diagnostic, ...]:
+                       read: Callable[[Any, str], DirectiveFile] | None = None, step: StepCallback | None = None) -> tuple[Diagnostic, ...]:
     """
         Final form of the diagnostics of a run: de-duplicated (same rule, check, location and message), the
         inline directives of the files applied (plan 25: suppressed diagnostics marked, hygiene diagnostics added),
@@ -865,25 +889,36 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
             Files analysed by the run, whose directives are read.
         read : Callable[[Any, str], DirectiveFile] | None
             Reads the directives of one file (None: `file_directives`; the cached run passes its cached reader).
+        step : StepCallback | None
+            Called with `PROGRESS_FINISHING` while the directives of the files are read (files), then while the
+            fingerprints are given (unit `PROGRESS_FINDING_UNIT`), or None.
 
         Returns
         ----------
         tuple[Diagnostic, ...]
             The diagnostics.
     """
+    analysed: list[str] = list(files)
+    if step is not None:
+        step(PROGRESS_FINISHING, 0, len(analysed))
     unique: dict[tuple[Any, ...], Diagnostic] = {}
     for diagnostic in diagnostics:
         unique.setdefault((diagnostic.rule_id, diagnostic.check_id, diagnostic.location, diagnostic.message), diagnostic)
     ordered: list[Diagnostic] = list(unique.values())
     context: Any = plan.suppressions if plan is not None else None
     if context is not None:
-        ordered = apply_suppressions(project, ordered, context, files, read or file_directives)
+        read_files: Callable[[int, int], None] | None = (lambda done, total: step(PROGRESS_FINISHING, done, total)) if step is not None else None
+        ordered = apply_suppressions(project, ordered, context, analysed, read or file_directives, read_files)
     ordered.sort(key=Diagnostic.sort_key)
-    return assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line))
+    report: Callable[[int, int], None] | None = None
+    if step is not None:
+        report = lambda done, total: step(PROGRESS_FINISHING, done, total, unit=PROGRESS_FINDING_UNIT)  # noqa: E731
+        report(0, len(ordered))
+    return assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line), report, PROGRESS_FINDING_BATCH)
 
 
 def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] | None = None, on_file: Callable[[Sequence[str]], None] | None = None,
-             workers: int = 1, rebuild: Any = None, budget: RunBudget | None = None) -> RunResult:
+             workers: int = 1, rebuild: Any = None, budget: RunBudget | None = None, step: StepCallback | None = None) -> RunResult:
     """
         Run every active check on the files to analyse. Every check receives the whole project context and
         the files it must analyse (filtered by file kind, rule include/exclude and path overrides).
@@ -904,16 +939,19 @@ def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] |
             Run the `forkserver` workers rebuild (`execute_plan`); None forks.
         budget : RunBudget | None
             Time budget of `check --timeout` (`execute_plan`); each file it left gets one `jccs/timeout` diagnostic.
+        step : StepCallback | None
+            Progress of the project rules and of the finishing (`execute_plan`, `finish_diagnostics`), or None.
 
         Returns
         ----------
         RunResult
             Sorted, de-duplicated diagnostics and counters.
     """
-    diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets, on_file=on_file, workers=workers, rebuild=rebuild, budget=budget)
+    diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets, on_file=on_file, workers=workers, rebuild=rebuild, budget=budget,
+                                                                      step=step)
     if budget is not None:
         diagnostics.extend(budget.diagnostics())
-    return RunResult.split(finish_diagnostics(project, diagnostics, plan, analysed), analysed, checks_run, internal_errors)
+    return RunResult.split(finish_diagnostics(project, diagnostics, plan, analysed, step=step), analysed, checks_run, internal_errors)
 
 
 def _line_text(project: ProjectContext, path: str, number: int) -> str:

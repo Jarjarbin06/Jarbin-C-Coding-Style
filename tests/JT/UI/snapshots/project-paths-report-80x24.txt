@@ -1,11 +1,11 @@
  jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
  0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
  Configuration  Init  Presets  Maintenance  Paths  Addons
- project ~/demo   config .JCCS/jccs.ini (schema 4)   global
+ project ~/demo   config .JCCS/jccs.ini (schema 5)   global
  Name              Path                             State
  root              ~/demo                           dir  2 entries
  jccs_directory    ~/demo/.JCCS                     dir  5 entries
- config            ~/demo/.JCCS/jccs.ini            file  22.1 KiB
+ config            ~/demo/.JCCS/jccs.ini            file  22.3 KiB
  custom_rules      ~/demo/.JCCS/rules               dir
  builtin_rules     ~/.jccs-builtin-rules            dir  4 entries
  logs              ~/demo/.JCCS/logs                absent

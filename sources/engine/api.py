@@ -25,6 +25,7 @@ from sources.constants import (
     INTERNAL_CODE_PREFIX,
     OTHER_KIND,
     PROGRESS_CHECKING,
+    PROGRESS_FILE_UNIT,
     PROJECT_DIRECTORY_NAME,
     SEVERITY_RANK,
     VANILLA_LANGUAGES,
@@ -819,7 +820,7 @@ def _checking_progress(step: StepCallback, project: ProjectContext, analysed: It
 
     def report(paths: Sequence[str]) -> None:
         added: int = sum(1 for path in paths if path in counted)
-        if added:
+        if added or not paths:
             done[0] += added
             step(PROGRESS_CHECKING, done[0], len(counted))
     return report
@@ -903,7 +904,7 @@ class PreparedRun:
     project_files: Mapping[str, str] | None
 
 
-def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = None) -> PreparedRun:
+def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = None, step: StepCallback | None = None) -> PreparedRun:
     """
         First part of a check, up to the project context: find the root, create `.JCCS` if asked, load the config,
         the addons and the rules, build the plan, discover and load the files.
@@ -916,6 +917,8 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
             Run settings.
         watch : _Stopwatch | None
             Phase timer (`configure`, `discover`), or None.
+        step : StepCallback | None
+            Progress of the files read (`PROGRESS_LOADING`), or None.
 
         Returns
         ----------
@@ -963,7 +966,7 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
     include: tuple[str, ...] = config.include + settings.include
     cache_directory: Path | None = resolve_cache_directory(root, config, settings)
     paths: list[str] = _without_caches(root, discover_files(root, exclude=exclude, use_gitignore=config.use_gitignore), (config.cache_directory(root), cache_directory))
-    loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size)
+    loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size, progress=step)
     contents: dict[str, bytes] = dict(loaded.contents)
     buffered: str | None = None
     if settings.buffer is not None:
@@ -1133,7 +1136,11 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     settings: CheckOptions = options or CheckOptions()
     budget: RunBudget | None = RunBudget(settings.timeout) if settings.timeout is not None else None
     watch: _Stopwatch = _Stopwatch()
-    prepared: PreparedRun = prepare_run(start, settings, watch)
+    step: StepCallback | None = None
+    if settings.on_progress is not None:
+        report_step: Callable[[CheckProgress], None] = settings.on_progress
+        step = lambda name, done, total, unit=PROGRESS_FILE_UNIT: report_step(CheckProgress(name, done, total, unit))  # noqa: E731
+    prepared: PreparedRun = prepare_run(start, settings, watch, step)
     root: Path = prepared.root
     config: ProjectConfig = prepared.config
     languages: CheckedLanguages = prepared.languages
@@ -1161,10 +1168,6 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
             rebuild = run_spec(start, settings, prepared)
             if rebuild is None:
                 workers = 1
-        step: StepCallback | None = None
-        if settings.on_progress is not None:
-            report_step: Callable[[CheckProgress], None] = settings.on_progress
-            step = lambda name, done, total: report_step(CheckProgress(name, done, total))  # noqa: E731
         project, cached = project_context(prepared, store, step, budget.expired if budget is not None else None)
         watch.lap("analyze")
         analysed: list[str] = _analysed_files(root, project.files, settings, prepared.include, buffered)
@@ -1172,9 +1175,10 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         result: RunResult
         hits: int = 0
         if store is not None and cached is not None:
-            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild, budget)
+            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild, budget,
+                                          step)
         else:
-            result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget)
+            result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget, step)
     finally:
         if store is not None:
             store.close()

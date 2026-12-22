@@ -39,7 +39,7 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 | `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`              |
 | `terminal/renderer.py`    | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                           |
 | `terminal/style.py`       | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles              |
-| `terminal/progress.py`    | `ProgressLine`: adapter for the progress line of `check` and `--fix` on stderr          |
+| `terminal/progress.py`    | `ProgressLine`, `render_bar`: progress line of `check` and `--fix` on stderr            |
 | `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)          |
 | `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `shown_diagnostics`, `JSON_SCHEMA_VERSION` |
 | `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v4                             |

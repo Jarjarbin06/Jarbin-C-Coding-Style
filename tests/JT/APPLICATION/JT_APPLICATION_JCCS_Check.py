@@ -672,7 +672,7 @@ class _Terminal(io.StringIO):
         return True
 
 
-def _run_on_terminal(argv: list[str], root: Path, stdin: str = "") -> tuple[int, str, str]:
+def _run_on_terminal(argv: list[str], root: Path, stdin: str = "", env: dict[str, str] | None = None) -> tuple[int, str, str]:
     """
         Run the entry point with a stderr that is a terminal.
 
@@ -684,6 +684,8 @@ def _run_on_terminal(argv: list[str], root: Path, stdin: str = "") -> tuple[int,
             Working directory.
         stdin : str
             Standard input.
+        env : dict[str, str] | None
+            Environment variables (none by default).
 
         Returns
         ----------
@@ -692,15 +694,16 @@ def _run_on_terminal(argv: list[str], root: Path, stdin: str = "") -> tuple[int,
     """
     stdout: io.StringIO = io.StringIO()
     stderr: _Terminal = _Terminal()
-    code: int = main(argv, Services(io.StringIO(stdin), stdout, stderr, {}, root, addon_candidates=()))
+    code: int = main(argv, Services(io.StringIO(stdin), stdout, stderr, env or {}, root, addon_candidates=()))
     return code, stdout.getvalue(), stderr.getvalue()
 
 
 def JT_check_progress_line() -> None:
     """
-        On a terminal stderr, `jccs check` rewrites one progress line in place (carriage return, erase line):
-        `Reading`, `Parsing` then `Checking <done>/<total> files (<percent>%)`, and erases it before the report;
-        stdout never gets it. Not printed when stderr is not a terminal, with `--silent`, `--ci` or `--stdin`.
+        On a terminal stderr without colours, `jccs check` rewrites one progress line in place (carriage return, erase line)
+        through every step of the run: `Loading`, `Reading`, `Parsing`, `Checking <done>/<total> files (<percent>%)` from
+        0, `Checking project rules`, `Finishing` (files, then findings), and erases it before the report, which it
+        announces with `Writing report`; stdout never gets it. Not printed when stderr is not a terminal, with `--silent`, `--ci` or `--stdin`.
 
         Returns
         ----------
@@ -710,15 +713,72 @@ def JT_check_progress_line() -> None:
     erase: str = "\r\x1b[2K"
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE, "src/other.c": DIRTY_SOURCE})
-        code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history"], root)
-        steps: list[str] = ["Reading 1/2 files (50%)", "Reading 2/2 files (100%)", "Parsing 1/2 files (50%)", "Parsing 2/2 files (100%)",
-                            "Checking 1/2 files (50%)", "Checking 2/2 files (100%)"]
-        Assertion.eq(err, "".join(erase + step for step in steps) + erase, "progress line")
+        code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", "--no-color"], root)
+        steps: list[str] = ["Loading 0/2 files (0%)", "Loading 2/2 files (100%)", "Reading 1/2 files (50%)", "Reading 2/2 files (100%)", "Parsing 1/2 files (50%)",
+                            "Parsing 2/2 files (100%)", "Checking 0/2 files (0%)", "Checking 1/2 files (50%)", "Checking 2/2 files (100%)",
+                            "Checking project rules 0/2 checks (0%)", "Checking project rules 1/2 checks (50%)", "Checking project rules 2/2 checks (100%)",
+                            "Finishing 0/2 files (0%)", "Finishing 1/2 files (50%)", "Finishing 2/2 files (100%)", "Finishing 0/11 findings (0%)",
+                            "Finishing 11/11 findings (100%)"]
+        Assertion.eq(err, "".join(erase + step + (erase if "(100%)" in step else "") for step in steps) + erase + "Writing report 0/1 report (0%)" + erase,
+                     "progress line, erased at the end of each step")
         Assertion(code == 84 and erase not in out and "Checking" not in out, f"stdout: {out!r}")
+        _, _, err = _run_on_terminal(["check", "--no-log", "--no-history", "--no-color"], root)
+        Assertion("Reading cache 0/2 files (0%)" in err and "Saving cache 2/2 files (100%)" in err, f"first cached run: {err!r}")
+        _, _, err = _run_on_terminal(["check", "--no-log", "--no-history", "--no-color"], root)
+        Assertion("Indexing 6/6 files (100%)" in err and "Reading cache 2/2 files (100%)" in err and "Saving cache" not in err, f"warm run: {err!r}")
+        _, _, err = _run_on_terminal(["check", "--no-log", "--no-color"], root, env={"JCCS_GLOBAL_DIR": str(Path(directory) / "global")})
+        Assertion(err.endswith(erase + "Recording history 0/1 run (0%)" + erase), f"history step: {err[-120:]!r}")
         for argv in (["-s"], ["--ci"]):
             Assertion(erase not in _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", *argv], root)[2], f"{argv} printed the line")
         Assertion(erase not in _run_on_terminal(["check", "--no-log", "--no-cache", "--stdin", "--stdin-filename", "src/main.c"], root, CLEAN_SOURCE)[2], "--stdin printed it")
         Assertion(erase not in run_main(["check", "--no-log", "--no-cache", "--no-history"], root)[2], "not a terminal")
+
+
+def JT_check_progress_bar() -> None:
+    """
+        With colours, the progress line is a bar as wide as the terminal minus one column: the label, then the bar,
+        whose done part goes from red to green, with the percentage in its middle drawn in the opposite colour of the
+        cell under it; a terminal too narrow gets the label and the percentage alone; the line is erased before any
+        other write (`ClearingStream`) and when its step is done; `jccs check` draws it on a colour terminal and erases
+        it before the report.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import re
+
+    from sources.engine.progress import CheckProgress
+    from sources.outputs.terminal.progress import ClearingStream, ProgressLine, render_bar
+
+    def visible(text: str) -> str:
+        return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+    line: str = render_bar("Checking 1/2 files", 50, 60)
+    Assertion.eq(len(visible(line)), 59, "bar width")
+    Assertion(visible(line).startswith("Checking 1/2 files ") and "50%" in visible(line), f"label and percentage: {visible(line)!r}")
+    Assertion("\x1b[48;2;127;127;0m" in line and "\x1b[48;2;48;48;48m" in line, f"done and empty backgrounds: {line!r}")
+    Assertion("\x1b[38;2;207;207;207m" in line or "\x1b[38;2;128;128;255m" in line, f"percentage in the opposite colour: {line!r}")
+    full: str = render_bar("Checking 2/2 files", 100, 60)
+    Assertion("\x1b[48;2;0;255;0m" in full and "\x1b[38;2;255;0;255m" in full and "48;2;48;48;48" not in full, f"full bar: {full!r}")
+    Assertion.eq(render_bar("Checking 1/2 files", 50, 25), "Checking 1/2 files (50%)", "narrow terminal")
+    stream: io.StringIO = io.StringIO()
+    progress_line: ProgressLine = ProgressLine(stream, color=True, width=40)
+    progress_line.update(CheckProgress("Checking", 1, 2))
+    progress_line.update(CheckProgress("Checking", 1, 2))
+    Assertion.eq(stream.getvalue().count("\r"), 1, "same state written twice")
+    warned: ClearingStream = ClearingStream(stream, progress_line)
+    warned.write("jccs: warning: slow\n")
+    Assertion(stream.getvalue().endswith("\r\x1b[2Kjccs: warning: slow\n") and progress_line.shown is None, f"warning after the bar: {stream.getvalue()!r}")
+    warned.write("more\n")
+    Assertion(stream.getvalue().endswith("slow\nmore\n"), "no erase when the line is not shown")
+    progress_line.update(CheckProgress("Checking", 2, 2))
+    Assertion(stream.getvalue().endswith("\r\x1b[2K") and progress_line.shown is None, "a finished step is erased")
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": CLEAN_SOURCE, "src/other.c": DIRTY_SOURCE})
+        code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history"], root)
+        Assertion(code == 84 and "\x1b[48;2;" in err and err.endswith("\r\x1b[2K") and "\x1b[48;2;" not in out, f"stderr: {err!r}")
 
 
 def JT_check_fix_progress_line() -> None:
@@ -736,11 +796,11 @@ def JT_check_fix_progress_line() -> None:
     erase: str = "\r\x1b[2K"
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE, "src/other.c": DIRTY_SOURCE})
-        code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", "--fix", "--diff"], root)
+        code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", "--fix", "--diff", "--no-color"], root)
         fixing: list[str] = ["Collecting fixes 0/1 file (0%)", "Collecting fixes 1/1 file (100%)", "Fixing 0/1 file (0%)", "Fixing 1/1 file (100%)",
                              "Checking 1/2 files (50%)", "Checking 2/2 files (100%)",
                              "Collecting fixes (pass 2) 0/1 file (0%)", "Collecting fixes (pass 2) 1/1 file (100%)"]
-        Assertion(("".join(erase + step for step in fixing) + erase + "jccs: 1 file(s) would change") in err, f"stderr: {err!r}")
+        Assertion(("".join(erase + step + (erase if "(100%)" in step else "") for step in fixing) + "jccs: 1 file(s) would change") in err, f"stderr: {err!r}")
         Assertion(code == 84 and "Fixing" not in out, f"stdout: {out!r}")
         Assertion("Fixing" not in run_main(["check", "--no-log", "--no-cache", "--no-history", "--fix", "--diff"], root)[2], "not a terminal")
 

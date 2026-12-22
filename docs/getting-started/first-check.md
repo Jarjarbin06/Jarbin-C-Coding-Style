@@ -119,10 +119,29 @@ Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 
 The report has two parts: the findings, grouped by file, and the summary. The review items are hidden by default.
 
-While the check runs, a terminal shows its progress on one line of stderr, rewritten in place and erased before the
-report: `Reading`, then `Parsing` the C files, then `Checking` the files of the checked languages, the same files as
-the [long-check warning](../troubleshooting.md#check-may-take-a-while). Other files, such as Markdown, are checked
-too, without counting.
+While the check runs, a terminal shows its progress on one line of stderr, rewritten in place, erased when its step
+is done and before anything else is printed. Every step that can take a while has its count:
+
+| Step                     | Counts                                                     |
+|--------------------------|------------------------------------------------------------|
+| `Loading`                | Files read from disk                                       |
+| `Indexing`               | Files hashed and looked up in the result cache             |
+| `Reading`, `Parsing`     | C files read then parsed, the ones the cache does not know |
+| `Reading cache`          | Files whose results are looked up in the cache             |
+| `Checking`               | Files of the checked languages (see below)                 |
+| `Collecting results`     | Files whose results come back from the worker processes    |
+| `Saving cache`           | Files whose new results are written to the cache           |
+| `Checking project rules` | Checks that look at several files at once                  |
+| `Finishing`              | Files whose suppression comments are read, then findings   |
+| `Writing report`         | The report, then the `--report` files                      |
+| `Recording history`      | The run, written to the history                            |
+
+`Checking` counts the same files as the [long-check warning](../troubleshooting.md#check-may-take-a-while); other
+files, such as Markdown, are checked too, without counting. A step that has nothing to do is not shown.
+
+In a terminal with colours, the line is a bar as wide as the terminal, after the step and the files done: its done
+part goes from red to green, and the percentage sits in its middle, drawn in the opposite colour of the bar under it.
+Without colours (`--no-color`, `NO_COLOR`), or in a terminal too narrow for the bar, the line is the text alone:
 
 ```text
 Checking 80/150 files (53%)

@@ -1189,11 +1189,34 @@ DO_WHILE_CLOSING: tuple[str, ...] = ("}", "while", "(", "0", ")")
 # Longest time given to git to list the files of a repository, in seconds.
 GIT_TIMEOUT: float = 30.0
 
-# Steps of the progress of a check (`sources/engine/progress.py`), in run order: the C files are read (tokens and
-# typedef names), then parsed, then every file to analyse is checked.
+# Steps of the progress of a check (`sources/engine/progress.py`), in run order: the files of the project are loaded
+# from disk, hashed and looked up in the result cache, the C files are read (tokens and typedef names) then parsed, the
+# cached results are read, every file to analyse is checked (with workers, their results are then collected), the new
+# results are saved in the cache, the checks that span files (project rules) run, the findings are finished
+# (suppressions, fingerprints), the report is written and the run is recorded in the history.
+PROGRESS_LOADING: str = "Loading"
+PROGRESS_INDEXING: str = "Indexing"
 PROGRESS_READING: str = "Reading"
 PROGRESS_PARSING: str = "Parsing"
+PROGRESS_CACHE_READ: str = "Reading cache"
 PROGRESS_CHECKING: str = "Checking"
+PROGRESS_COLLECTING_RESULTS: str = "Collecting results"
+PROGRESS_CACHE_WRITE: str = "Saving cache"
+PROGRESS_PROJECT_RULES: str = "Checking project rules"
+PROGRESS_FINISHING: str = "Finishing"
+PROGRESS_REPORT: str = "Writing report"
+PROGRESS_HISTORY: str = "Recording history"
+
+# Units counted by the progress steps (`CheckProgress.unit`): files by default.
+PROGRESS_FILE_UNIT: str = "file"
+PROGRESS_CHECK_UNIT: str = "check"
+PROGRESS_FINDING_UNIT: str = "finding"
+PROGRESS_REPORT_UNIT: str = "report"
+PROGRESS_RUN_UNIT: str = "run"
+
+# Findings fingerprinted between two progress updates of PROGRESS_FINISHING (a report per finding would cost more than
+# the step).
+PROGRESS_FINDING_BATCH: int = 2000
 
 # Step of the progress of `check --fix` (`fix_project`): after PROGRESS_COLLECTING, the files with fixes of one file are
 # fixed, then the groups of multi-file fixes, then the fixed contents are checked again (PROGRESS_CHECKING); from the

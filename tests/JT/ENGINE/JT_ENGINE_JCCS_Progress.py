@@ -5,7 +5,22 @@ from pathlib import Path
 from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.configs.project import ProjectConfig
-from sources.constants import PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PARSING, PROGRESS_READING
+from sources.constants import (
+    PROGRESS_CACHE_READ,
+    PROGRESS_CACHE_WRITE,
+    PROGRESS_CHECK_UNIT,
+    PROGRESS_CHECKING,
+    PROGRESS_COLLECTING,
+    PROGRESS_FINDING_UNIT,
+    PROGRESS_FINISHING,
+    PROGRESS_FIX_GROUP,
+    PROGRESS_FIXING,
+    PROGRESS_INDEXING,
+    PROGRESS_LOADING,
+    PROGRESS_PARSING,
+    PROGRESS_PROJECT_RULES,
+    PROGRESS_READING,
+)
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.engine.forecast import RunForecast
 from sources.engine.plan import build_plan
@@ -84,10 +99,10 @@ def JT_progress_text() -> None:
 
 def JT_progress_check_project_steps() -> None:
     """
-        Without cache, `check_project` reports `Reading` then `Parsing` for every C/H file, then `Checking` for the
-        files to analyse of a checked language (the files of the run forecast: Markdown and the `.JCCS` files are
-        checked but not counted), each step counting from 1 to its total, once per file; the report is the same as
-        without the callback.
+        Without cache, `check_project` reports `Loading` over the files read, `Reading` then `Parsing` for every C/H
+        file, then `Checking` for the files to analyse of a checked language (the files of the run forecast: Markdown
+        and the `.JCCS` files are checked but not counted) from 0, the project rules (unit `check`), and `Finishing`
+        over the files then over the findings (unit `finding`); the report is the same as without the callback.
 
         Returns
         ----------
@@ -101,22 +116,30 @@ def JT_progress_check_project_steps() -> None:
         forecasts: list[RunForecast] = []
         report: CheckReport = check_project(root, replace(options, on_progress=seen.append, on_forecast=forecasts.append))
         steps: dict[str, list[tuple[int, int]]] = _steps(seen)
-        Assertion.eq(list(steps), [PROGRESS_READING, PROGRESS_PARSING, PROGRESS_CHECKING], "step order")
+        Assertion.eq(list(steps), [PROGRESS_LOADING, PROGRESS_READING, PROGRESS_PARSING, PROGRESS_CHECKING, PROGRESS_PROJECT_RULES, PROGRESS_FINISHING],
+                     "step order")
+        Assertion.eq(steps[PROGRESS_LOADING], [(0, 6), (6, 6)], "loading")
         Assertion.eq(steps[PROGRESS_READING], [(done, 5) for done in range(1, 6)], "reading")
         Assertion.eq(steps[PROGRESS_PARSING], [(done, 5) for done in range(1, 6)], "parsing")
-        Assertion.eq(steps[PROGRESS_CHECKING], [(done, 5) for done in range(1, 6)], "checking: the C and header files")
+        Assertion.eq(steps[PROGRESS_CHECKING], [(done, 5) for done in range(6)], "checking: the C and header files, from 0")
+        Assertion.eq(steps[PROGRESS_PROJECT_RULES][-1][0], steps[PROGRESS_PROJECT_RULES][-1][1], "project rules done")
+        Assertion.eq({item.unit for item in seen if item.step == PROGRESS_PROJECT_RULES}, {PROGRESS_CHECK_UNIT}, "project rules count checks")
+        finishing: list[CheckProgress] = [item for item in seen if item.step == PROGRESS_FINISHING]
+        Assertion.eq((finishing[-1].unit, finishing[-1].done, finishing[-1].total), (PROGRESS_FINDING_UNIT, len(report.result.diagnostics) + len(report.result.suppressed),
+                     len(report.result.diagnostics) + len(report.result.suppressed)), "findings fingerprinted")
         Assertion.eq((forecasts[0].files, len(report.result.files_analyzed) > 5), (5, True), "same count as the forecast, other files still checked")
         plain: CheckReport = check_project(root, options)
         Assertion.eq(report.result.diagnostics, plain.result.diagnostics, "same diagnostics")
         targeted: list[CheckProgress] = []
         check_project(root, replace(options, targets=(root / "src" / "file_0.c",), on_progress=targeted.append))
-        Assertion.eq(_steps(targeted)[PROGRESS_CHECKING], [(1, 1)], "a target: one file to check")
+        Assertion.eq(_steps(targeted)[PROGRESS_CHECKING], [(0, 1), (1, 1)], "a target: one file to check")
 
 
 def JT_progress_check_project_cache() -> None:
     """
-        With a warm result cache nothing is read or parsed, and the cached files (3 C files and a header) count at
-        once in `Checking`; a changed file is read, parsed and checked after them.
+        With a warm result cache nothing is read, parsed nor saved: the files are loaded, indexed, their results read
+        from the cache, and the cached files (3 C files and a header) count at once in `Checking`; a changed file is
+        read, parsed, checked after them and saved.
 
         Returns
         ----------
@@ -130,13 +153,16 @@ def JT_progress_check_project_cache() -> None:
         seen: list[CheckProgress] = []
         check_project(root, replace(options, on_progress=seen.append))
         files: int = 4
-        Assertion.eq(_steps(seen), {PROGRESS_CHECKING: [(files, files)]}, "warm cache")
+        warm: dict[str, list[tuple[int, int]]] = _steps(seen)
+        Assertion.eq([name for name in warm if name in (PROGRESS_INDEXING, PROGRESS_CACHE_READ, PROGRESS_CHECKING, PROGRESS_READING, PROGRESS_CACHE_WRITE)],
+                     [PROGRESS_INDEXING, PROGRESS_CACHE_READ, PROGRESS_CHECKING], "warm cache steps")
+        Assertion.eq((warm[PROGRESS_CACHE_READ], warm[PROGRESS_CHECKING]), ([(0, 5), (5, 5)], [(files, files)]), "warm cache")
         (root / "src" / "file_0.c").write_text(SOURCE + "int g(void);\n", encoding="utf-8")
         seen.clear()
         check_project(root, replace(options, on_progress=seen.append))
         steps: dict[str, list[tuple[int, int]]] = _steps(seen)
-        Assertion.eq(steps[PROGRESS_CHECKING], [(files - 1, files), (files, files)], "one changed file")
-        Assertion.eq(steps[PROGRESS_READING][-1], (1, 1), "changed file read")
+        Assertion.eq(steps[PROGRESS_CHECKING], [(files - 1, files), (files - 1, files), (files, files)], "one changed file")
+        Assertion.eq((steps[PROGRESS_READING][-1], steps[PROGRESS_CACHE_WRITE]), ((1, 1), [(1, 1)]), "changed file read and saved")
 
 
 def JT_progress_fix_project_steps() -> None:
@@ -162,8 +188,10 @@ def JT_progress_fix_project_steps() -> None:
     steps: list[tuple[str, int, int, str]] = [(item.step, item.done, item.total, item.unit) for item in seen]
     Assertion.eq(steps[:4], [(PROGRESS_COLLECTING, done, 3, "file") for done in range(4)], "collection of the first pass, from 0")
     Assertion.eq(steps[4:8], [(PROGRESS_FIXING, done, 3, "file") for done in range(4)], "files of the first pass, from 0")
-    Assertion.eq(steps[8:11], [(PROGRESS_CHECKING, done, 3, "file") for done in (1, 2, 3)], "checked again")
-    Assertion.eq(steps[11:14], [("Collecting fixes (pass 2)", done, 2, "file") for done in range(3)], "collection of the second pass: files left with fixes")
+    Assertion.eq([item for item in steps[8:] if item[0] == PROGRESS_CHECKING][:4], [(PROGRESS_CHECKING, done, 3, "file") for done in range(4)], "checked again, from 0")
+    steps = [item for item in steps if item[0] not in (PROGRESS_CHECKING, PROGRESS_PROJECT_RULES, PROGRESS_FINISHING, PROGRESS_CACHE_READ, PROGRESS_CACHE_WRITE,
+                                                       PROGRESS_LOADING, PROGRESS_INDEXING)]
+    Assertion.eq(steps[8:11], [("Collecting fixes (pass 2)", done, 2, "file") for done in range(3)], "collection of the second pass: files left with fixes")
     Assertion.eq([item for item in steps if item[3] == PROGRESS_FIX_GROUP], [("Fixing (pass 2)", 0, 1, PROGRESS_FIX_GROUP), ("Fixing (pass 2)", 1, 1, PROGRESS_FIX_GROUP)],
                  "groups of the second pass")
     Assertion("Checking (pass 2)" in [item[0] for item in steps], "second pass checked again")

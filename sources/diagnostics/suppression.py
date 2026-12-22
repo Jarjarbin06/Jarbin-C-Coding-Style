@@ -511,7 +511,8 @@ def _removal_edits(source: Any, directive: Directive, unused: Sequence[Selector]
 
 
 def apply_suppressions(project: Any, diagnostics: Sequence[Diagnostic], context: SuppressionContext | None, files: Iterable[str],
-                       read: Callable[[Any, str], DirectiveFile] = file_directives) -> list[Diagnostic]:
+                       read: Callable[[Any, str], DirectiveFile] = file_directives,
+                       progress: Callable[[int, int], None] | None = None) -> list[Diagnostic]:
     """
         Mark the diagnostics the directives of their files suppress, and add the hygiene diagnostics of the
         directives (plan 25, sections 7 and 9). Never drops a diagnostic.
@@ -528,6 +529,8 @@ def apply_suppressions(project: Any, diagnostics: Sequence[Diagnostic], context:
             Files analysed by the run (their directives are read even when they have no finding).
         read : Callable[[Any, str], DirectiveFile]
             Reads the directives of one file (`file_directives`, or the cached reader of `engine/incremental.py`).
+        progress : Callable[[int, int], None] | None
+            Called with (files read, files) after the directives of each file are read, or None.
 
         Returns
         ----------
@@ -541,8 +544,11 @@ def apply_suppressions(project: Any, diagnostics: Sequence[Diagnostic], context:
         by_path.setdefault(diagnostic.location.path, []).append(index)
     result: list[Diagnostic] = list(diagnostics)
     hygiene: list[Diagnostic] = []
-    for path in sorted(set(files)):
+    paths: list[str] = sorted(set(files))
+    for done, path in enumerate(paths, 1):
         found: DirectiveFile = read(project, path)
+        if progress is not None:
+            progress(done, len(paths))
         selected: list[Directive] = [item for item in found.directives if item.form == JCCS_FORM or context.native is None or item.form in context.native]
         if not selected and not found.problems and not found.ignored:
             continue

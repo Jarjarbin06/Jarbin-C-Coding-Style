@@ -17,6 +17,13 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Added
 
+- The progress line of `jccs check` and `--fix` is a coloured bar as wide as the terminal: the done part goes from
+  red to green, and the percentage sits in its middle in the opposite colour of the bar. Without colours it stays the
+  text line. The line is erased as soon as its step is done, and before anything else is printed, such as the
+  long-check warning.
+- The progress line follows every step of a check that can take more than a second, not only `Reading`, `Parsing`
+  and `Checking`: `Loading`, `Indexing`, `Reading cache`, `Collecting results`, `Saving cache`, `Checking project
+  rules`, `Finishing`, `Writing report` and `Recording history`. `Checking` shows from 0%, while the workers start.
 - A baseline of the known findings, to adopt **JCCS** on an existing project: `jccs check --baseline-write <file>`
   writes every finding of the run to a JSON file, and `jccs check --baseline <file>` (or `[jccs] baseline` in
   `.JCCS/jccs.ini`) hides them, so only new findings are shown, counted and fail the run. The summary says how many
@@ -39,6 +46,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Fixed
 
+- `jccs check -V` no longer spends time counting the findings of every rule one rule at a time (0.7 s on 900 files
+  and 130 000 findings).
 - `C-L3` (and the binary operator spacing of the other rulesets) checks the `=` of a declaration with an initialiser,
   as in `int x=a;`, like an assignment; `--fix` spaces it.
 - `jccs watch` and the live mode of `jccs ui` run again when a file of an addon language changes, such as `*.py`; only
