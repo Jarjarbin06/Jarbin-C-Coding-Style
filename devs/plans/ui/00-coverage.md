@@ -243,7 +243,7 @@ flag adds its `Control` row and its row here.
 | `UIC-05` | Coverage gate      | A JarTest walks `ROOT_COMMAND` and fails on a flag without a `Control` row (`sources/ui/controls.py`), the code form of the matrix                                                  | implemented |
 | `UIC-06` | Same code paths    | A UI action calls the backend function of its command; `test` and `update` run the same entry point in a child interpreter (UIJ-02); never a shell                                  | implemented |
 | `UIC-08` | Recording          | UI runs are not recorded in the history unless the Run panel `Record in history` is checked or the Insights action `Record a full check` runs (plans 04, 07); refines plan 17 UI-06 | implemented |
-| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear`, `--timeout` (3.6.0) are console only (`--unsafe-fixes` until 3.6.1)| implemented |
+| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear`, `--timeout` (3.6.0), `--baseline`, `--baseline-write`, `--no-baseline`, `--changed-lines`, `info --cache-key` (3.8.0, plan 32) are console only (`--unsafe-fixes` until 3.6.1)| implemented |
 
 ## 7. Invariants and limits
 

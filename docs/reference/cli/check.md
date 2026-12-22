@@ -32,7 +32,10 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--min-severity`](#--min-severity)
 - [`--max-errors`](#--max-errors)
 - [`--changed-only`](#--changed-only)
+- [`--changed-lines`](#--changed-lines)
 - [`--baseline`](#--baseline)
+- [`--baseline-write`](#--baseline-write)
+- [`--no-baseline`](#--no-baseline)
 - [`--summary-only`](#--summary-only)
 - [`--strict`](#--strict)
 - [`--include`](#--include)
@@ -89,7 +92,7 @@ Root directory to analyze.
 Example:
 
 ```bash
-jccs check --root src
+jccs check --root ../other-project
 ```
 
 ## `--exclude`
@@ -290,11 +293,12 @@ jccs check --config .JCCS/jccs.ini
 
 ## `--format`
 
-| Syntax                                            | Default | Since |
-|---------------------------------------------------|---------|-------|
-| `-f, --format <text\|json\|junit\|sarif\|github>` | `text`  | 2.0.0 |
+| Syntax                                                                     | Default | Since |
+|----------------------------------------------------------------------------|---------|-------|
+| `-f, --format <text\|json\|junit\|sarif\|github\|codeclimate\|checkstyle>` | `text`  | 2.0.0 |
 
-Report format written to stdout or to --output. `<format>` is one of `text`, `json`, `junit`, `sarif`, `github`.
+Report format written to stdout or to --output. `<format>` is one of `text`, `json`, `junit`, `sarif`, `github`,
+`codeclimate`, `checkstyle`.
 
 Example:
 
@@ -399,7 +403,7 @@ jccs check --max-errors 10
 | `--changed-only <git-ref>` | -       | 2.0.0 |
 
 Report only on files changed since a git ref, or ':staged' for the index (fast PR checks). Cannot be combined with
-[`--stdin-filelist`](#--stdin-filelist), [`--stdin`](#--stdin).
+[`--stdin-filelist`](#--stdin-filelist), [`--changed-lines`](#--changed-lines), [`--stdin`](#--stdin).
 
 Example:
 
@@ -407,21 +411,67 @@ Example:
 jccs check --changed-only origin/main
 ```
 
-## `--baseline`
+## `--changed-lines`
 
-| Syntax              | Default | Since |
-|---------------------|---------|-------|
-| `--baseline <path>` | -       | 2.0.0 |
+| Syntax                      | Default | Since |
+|-----------------------------|---------|-------|
+| `--changed-lines <git-ref>` | -       | 3.8.0 |
 
-> [!WARNING]
-> Not available yet: `jccs check` refuses this flag with exit code `2`.
-
-Ignore known findings listed in a baseline file.
+Report only the findings on lines added or changed since a git ref, or ':staged' for the index (implies --changed-only).
+Cannot be combined with [`--changed-only`](#--changed-only), [`--stdin-filelist`](#--stdin-filelist),
+[`--stdin`](#--stdin), [`--baseline-write`](#--baseline-write).
 
 Example:
 
 ```bash
-jccs check --baseline jccs-baseline.json
+jccs check --changed-lines origin/main
+```
+
+## `--baseline`
+
+| Syntax              | Default | Since |
+|---------------------|---------|-------|
+| `--baseline <path>` | -       | 3.8.0 |
+
+Hide the known findings listed in a baseline file: only new findings are shown, counted and fail the run (default:
+[jccs] baseline). Cannot be combined with [`--baseline-write`](#--baseline-write), [`--no-baseline`](#--no-baseline),
+[`--since-last`](#--since-last).
+
+Example:
+
+```bash
+jccs check --baseline .JCCS/baseline.json
+```
+
+## `--baseline-write`
+
+| Syntax                    | Default | Since |
+|---------------------------|---------|-------|
+| `--baseline-write <path>` | -       | 3.8.0 |
+
+Write every finding of the run to a baseline file (exit code 0 when written); write it again to prune fixed findings.
+Cannot be combined with [`--stdin`](#--stdin), [`--diff`](#--diff), [`--rollback`](#--rollback),
+[`--changed-lines`](#--changed-lines), [`--baseline`](#--baseline), [`--no-baseline`](#--no-baseline).
+
+Example:
+
+```bash
+jccs check --baseline-write .JCCS/baseline.json
+```
+
+## `--no-baseline`
+
+| Syntax          | Default | Since |
+|-----------------|---------|-------|
+| `--no-baseline` | off     | 3.8.0 |
+
+Ignore the [jccs] baseline file of the project for this run. Cannot be combined with
+[`--baseline-write`](#--baseline-write), [`--baseline`](#--baseline).
+
+Example:
+
+```bash
+jccs check --no-baseline
 ```
 
 ## `--summary-only`
@@ -430,8 +480,8 @@ jccs check --baseline jccs-baseline.json
 |------------------|---------|-------|
 | `--summary-only` | off     | 2.0.0 |
 
-Print just the pass/fail summary line. Cannot be combined with [`--explain`](#--explain), [`--group-by`](#--group-by),
-[`--top`](#--top).
+Print only the totals: findings by rule, the counts and the result, without the findings themselves (every format).
+Cannot be combined with [`--explain`](#--explain), [`--group-by`](#--group-by), [`--top`](#--top).
 
 Example:
 
@@ -580,7 +630,7 @@ jccs check --explain
 | `--since-last` | off     | 2.2.0 |
 
 Show only the findings new since the last recorded full check, with New and Fixed counts. Cannot be combined with
-[`--stdin`](#--stdin), [`--diff`](#--diff), [`--rollback`](#--rollback).
+[`--stdin`](#--stdin), [`--diff`](#--diff), [`--rollback`](#--rollback), [`--baseline`](#--baseline).
 
 Example:
 
@@ -656,7 +706,7 @@ jccs check --no-history
 | `--stdin-filelist` | off     | 2.0.0 |
 
 Read the list of files to scan from stdin (one per line). Cannot be combined with [`--changed-only`](#--changed-only),
-[`--interactive`](#--interactive), [`--stdin`](#--stdin).
+[`--changed-lines`](#--changed-lines), [`--interactive`](#--interactive), [`--stdin`](#--stdin).
 
 Example:
 
@@ -687,7 +737,8 @@ git ls-files -z '*.c' '*.h' | jccs check --stdin-filelist --null
 
 Analyse the content read from stdin as the file named by --stdin-filename (unsaved editor buffer). Requires
 [`--stdin-filename`](#--stdin-filename). Cannot be combined with [`--stdin-filelist`](#--stdin-filelist),
-[`--changed-only`](#--changed-only), [`--since-last`](#--since-last), [`--interactive`](#--interactive).
+[`--changed-only`](#--changed-only), [`--changed-lines`](#--changed-lines), [`--baseline-write`](#--baseline-write),
+[`--since-last`](#--since-last), [`--interactive`](#--interactive).
 
 Example:
 
@@ -760,8 +811,9 @@ jccs check --fix
 | `--diff` | off     | 2.0.0 |
 
 With --fix, print a unified diff instead of writing changes. Requires [`--fix`](#--fix). Cannot be combined with
-[`--since-last`](#--since-last), [`--interactive`](#--interactive), [`--no-backup`](#--no-backup),
-[`--rollback`](#--rollback). Only with the `text` format; use `--report` for a machine-readable report next to the diff.
+[`--baseline-write`](#--baseline-write), [`--since-last`](#--since-last), [`--interactive`](#--interactive),
+[`--no-backup`](#--no-backup), [`--rollback`](#--rollback). Only with the `text` format; use `--report` for a
+machine-readable report next to the diff.
 
 Example:
 
@@ -806,8 +858,8 @@ jccs check --fix --unsafe-fixes
 | `--rollback <id>` | -       | 2.0.0 |
 
 Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept. Cannot be combined with
-[`--fix`](#--fix), [`--diff`](#--diff), [`--timeout`](#--timeout), [`--since-last`](#--since-last),
-[`--interactive`](#--interactive).
+[`--fix`](#--fix), [`--diff`](#--diff), [`--baseline-write`](#--baseline-write), [`--timeout`](#--timeout),
+[`--since-last`](#--since-last), [`--interactive`](#--interactive).
 
 Example:
 

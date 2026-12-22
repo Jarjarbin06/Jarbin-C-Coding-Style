@@ -111,6 +111,14 @@ class CheckSettings:
             Whether the unsafe fixes are applied too (`--unsafe-fixes`).
         show_suppressed : bool
             Whether the reports list the suppressed findings (`--show-suppressed`, plan 25).
+        baseline : str | None
+            Baseline file given by `--baseline` (plan 32, TEAM-01), or None.
+        baseline_write : str | None
+            Baseline file to write (`--baseline-write`), or None.
+        no_baseline : bool
+            Whether the `[jccs] baseline` file is ignored (`--no-baseline`).
+        changed_lines : str | None
+            Git ref of `--changed-lines` (plan 32, TEAM-02), or None.
     """
 
     level: int
@@ -138,6 +146,10 @@ class CheckSettings:
     interactive: bool = False
     unsafe_fixes: bool = False
     show_suppressed: bool = False
+    baseline: str | None = None
+    baseline_write: str | None = None
+    no_baseline: bool = False
+    changed_lines: str | None = None
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -292,6 +304,10 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         interactive=flags["interactive"].is_called,
         unsafe_fixes=flags["unsafe_fixes"].is_called,
         show_suppressed=flags["show_suppressed"].is_called,
+        baseline=str(flags["baseline"].value) if flags["baseline"].is_called else None,
+        baseline_write=str(flags["baseline_write"].value) if flags["baseline_write"].is_called else None,
+        no_baseline=flags["no_baseline"].is_called,
+        changed_lines=str(flags["changed_lines"].value) if flags["changed_lines"].is_called else None,
     )
 
 
@@ -407,10 +423,11 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         if not targets:
             raise UsageError("--stdin-filelist read no path.", "Pipe the files to check, e.g. git diff --name-only | jccs check --stdin-filelist")
     restrict_to: tuple[Path, ...] | None = None
-    if flags["changed_only"].is_called:
+    changed: str = "changed_lines" if flags["changed_lines"].is_called else "changed_only"
+    if flags[changed].is_called:
         from sources.integrations.git.repository import changed_files
 
-        restrict_to = tuple(changed_files(services.cwd / Path(flags["root"].value), str(flags["changed_only"].value), services.env or None))
+        restrict_to = tuple(changed_files(services.cwd / Path(flags["root"].value), str(flags[changed].value), services.env or None))
     buffer: tuple[Path, bytes] | None = None
     if flags["stdin"].is_called:
         if arguments.operands:
@@ -952,8 +969,7 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
         return
     try:
         global_config: GlobalConfig = load_global_config(directory / GLOBAL_CONFIG_FILE_NAME)
-    except JccsError as error:
-        _warn(f"global config ignored: {_error_text(error)}", settings, services, log)
+    except JccsError:
         global_config = GlobalConfig()
     enabled, limit = history_settings(report.config, global_config)
     if not enabled:
@@ -1048,6 +1064,144 @@ def since_last_report(report: CheckReport, analysed: CheckReport, options: Check
     return result
 
 
+def baseline_report(report: CheckReport, options: CheckOptions, settings: CheckSettings, services: Services) -> CheckReport:
+    """
+        Hide the known findings of the baseline file (plan 32, TEAM-01): `--baseline` (relative to the working
+        directory), else `[jccs] baseline` (relative to the project root) unless `--no-baseline`; nothing while
+        `--baseline-write` writes a new file.
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report of the analysis (after `--fix`).
+        options : CheckOptions
+            Options of the run.
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        CheckReport
+            The report without the known findings, or the same report without a baseline.
+
+        Raises
+        ----------
+        ConfigError
+            The baseline file is missing or invalid (exit code 3).
+    """
+    from sources.insights.baseline import apply_baseline, read_baseline
+
+    if settings.baseline_write is not None:
+        return report
+    if settings.baseline is not None:
+        shown: str = settings.baseline
+        path: Path = services.cwd / Path(settings.baseline)
+    elif report.config.baseline and not settings.no_baseline:
+        shown = report.config.baseline
+        path = report.root / Path(report.config.baseline)
+    else:
+        return report
+    return apply_baseline(report, read_baseline(path, shown), shown, run_scope(options) is not RunScope.FULL)
+
+
+def changed_lines_report(report: CheckReport, settings: CheckSettings, services: Services) -> CheckReport:
+    """
+        `--changed-lines`: keep only the findings whose span overlaps a line added or changed since the ref (plan 32,
+        TEAM-02).
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report of the analysis (after the baseline).
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        CheckReport
+            The report of the changed lines, or the same report without the flag.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            No git, not a work tree, or unknown ref (exit code 4).
+    """
+    if settings.changed_lines is None:
+        return report
+    from sources.insights.changed_lines import apply_changed_lines
+    from sources.integrations.git.repository import changed_lines
+
+    return apply_changed_lines(report, changed_lines(report.root, settings.changed_lines, services.env or None), settings.changed_lines)
+
+
+def write_baseline_file(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> ExitCode:
+    """
+        `--baseline-write`: write every finding of the run to the baseline file and exit 0; a run that crashed or that
+        its time budget cut writes nothing and keeps its exit code (its findings are incomplete).
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report of the analysis (after `--fix`), before the display filters.
+        settings : CheckSettings
+            Settings (`baseline_write` set).
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        ExitCode
+            OK when written, else the exit code of the run.
+    """
+    from sources.insights.baseline import write_baseline
+
+    if report.exit_code in (ExitCode.INTERNAL, ExitCode.TIMEOUT):
+        services.stderr.write(f"jccs: baseline not written: {report.outcome.reason}\n")
+        return report.exit_code
+    count: int = write_baseline(services.cwd / Path(settings.baseline_write or ""), report)
+    _trace(services, settings, log, "INFO", f"baseline written to {settings.baseline_write} ({count} finding(s))")
+    if settings.level < LEVEL_EXTREME_SILENT:
+        services.stderr.write(f"jccs: baseline written to {settings.baseline_write}: {count} finding(s)\n")
+    return ExitCode.OK
+
+
+def _warn_broken_global_config(settings: CheckSettings, services: Services, log: RunLog) -> None:
+    """
+        Warn once per run, whatever `--no-history` or `--ci`, when the global config cannot be read: it is then
+        ignored as a whole, its `[addons] disable` included.
+
+        Parameters
+        ----------
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    try:
+        directory: Path | None = global_directory(services.env)
+    except HistoryStoreError:
+        return
+    if directory is None:
+        return
+    try:
+        load_global_config(directory / GLOBAL_CONFIG_FILE_NAME)
+    except JccsError as error:
+        _warn(f"global config ignored: {_error_text(error)}", settings, services, log)
+
+
 def run_check(arguments: ParsedArguments, services: Services,
               observe: Callable[[CheckReport, CheckReport], None] | None = None,
               notice: Callable[[str], None] | None = None, progress: Callable[[CheckProgress], None] | None = None) -> ExitCode:
@@ -1094,6 +1248,7 @@ def run_check(arguments: ParsedArguments, services: Services,
     if settings.rollback is not None:
         return _run_rollback(find_project_root(start), settings, services, log)
     _trace(services, settings, log, "INFO", "check started")
+    _warn_broken_global_config(settings, services, log)
     options = replace(options, on_forecast=lambda forecast: _warn_long_run(forecast, settings, services, log, notice))
     line: ProgressLine | None = _progress_line(options, settings, services) if progress is None else None
     if progress is not None or line is not None:
@@ -1119,13 +1274,16 @@ def run_check(arguments: ParsedArguments, services: Services,
             log.close(result="FAILURE")
             raise
         if run.diff is not None:
-            return _finish_diff(run, settings, services, log)
+            shown: CheckReport = changed_lines_report(baseline_report(run.report, options, settings, services), settings, services)
+            return _finish_diff(replace(run, report=shown), settings, services, log)
         if run.interrupted:
             services.stderr.write(f"jccs: interrupted: {len(run.written)} file(s) fixed before Ctrl-C were kept\n")
             log.close(result="INTERRUPTED")
             return ExitCode.INTERRUPTED
         report = run.report
         write_failed = bool(run.failed)
+    recorded: CheckReport = report
+    report = changed_lines_report(baseline_report(report, options, settings, services), settings, services)
     write_run_status(report.root, options, settings, report)
     analysed: CheckReport = report
     report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))
@@ -1143,8 +1301,10 @@ def run_check(arguments: ParsedArguments, services: Services,
         services.stdout.write(rendered)
     write_report_files(report, settings, services, log)
     _github_files(report, settings, services, log)
-    _record_history(analysed, report.hidden, options, settings, services, log, started)
+    _record_history(recorded, report.hidden, options, settings, services, log, started)
     exit_code: ExitCode = report.exit_code
+    if settings.baseline_write is not None:
+        exit_code = write_baseline_file(recorded, settings, services, log)
     if settings.exit_zero and exit_code is ExitCode.FINDINGS:
         exit_code = ExitCode.OK
     if write_failed and exit_code is not ExitCode.INTERNAL:

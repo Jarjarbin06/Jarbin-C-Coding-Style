@@ -1,8 +1,8 @@
 # diagnostics
 
 Code:    sources/diagnostics/
-Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 The diagnostic model shared by the engine, the fixers and every output format, the fingerprints that identify a
 finding across edits, and the inline suppression directives (plan 25).
@@ -169,4 +169,5 @@ LIMIT:     without the cache, a file whose text may hold a directive is analysed
 its comments (its unit is dropped after its file). A cached run reads them from the cache (`engine.md` §3.9).
 TODO:      plan 06 describes `fix` as a `Fix` object with edits; the model keeps applicability and `fix_kind`, and the
 fix engine builds edits on demand (`sources/fixers/engine.py:collect_fixes`).
-TODO:      baselines (plan 06 §6.5) are not implemented.
+LIMIT:     baselines are not suppressions: `sources/insights/baseline.py:apply_baseline` removes the known findings
+           from the report (`insights.md` §6.8), and the `Suppression` kind `baseline` of `model.py` stays unused.

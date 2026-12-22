@@ -305,6 +305,9 @@ class ProjectConfig:
             Whether `check` explains the shown diagnostics by default (plan 15, section 9.1).
         group_by : str
             Blocks of the text report by default (`file`, `rule`, `severity`; plan 08, section 4.4).
+        baseline : str
+            Baseline file of known findings hidden on every check, relative to the project root, or "" for none
+            (plan 32, TEAM-01).
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
         rules_dir : str
@@ -358,6 +361,7 @@ class ProjectConfig:
     history_limit: int | None = None
     explain: bool = False
     group_by: str = "file"
+    baseline: str = ""
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
@@ -1585,7 +1589,7 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
     values: dict[str, Any] = {spec.name: reader.typed("jccs", spec) for spec in JCCS_KEYS}
     if values["version"] < MIN_PROJECT_CONFIG_VERSION:
         raise ProjectConfigError(
-            f"configuration schema {values['version']} is from JCCS 2.x; JCCS 3.0.0 and later need schema {MIN_PROJECT_CONFIG_VERSION}.",
+            f"configuration schema {values['version']} is from JCCS 2.x; JCCS 3.0.0 and later read schema {MIN_PROJECT_CONFIG_VERSION} or later.",
             f"Rule IDs are qualified since 3.0.0. See the migration guide: {MIGRATION_GUIDE}", path=path,
         )
     for section, schema in CONFIG_SECTION_SCHEMAS.items():
@@ -1626,6 +1630,7 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         history_limit=reader.typed("history", HISTORY_KEYS[0]),
         explain=values["explain"],
         group_by=values["group_by"],
+        baseline=values["baseline"],
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),

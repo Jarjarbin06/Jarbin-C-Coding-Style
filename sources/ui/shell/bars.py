@@ -474,13 +474,14 @@ class Banner(Static):
             None
                 Nothing.
         """
-        super().__init__(text, classes=f"banner -{severity}", **kwargs)
+        super().__init__(Text(text), classes=f"banner -{severity}", **kwargs)
         self.display = bool(text)
         self._shown_text: str = text
 
     def show_text(self, text: str | None, severity: str = "warning") -> None:
         """
-            Show or hide the banner (styles and text change only when they differ).
+            Show or hide the banner (styles and text change only when they differ). The text is plain: messages quote
+            configuration sections such as `[jccs]`, which markup would swallow.
 
             Parameters
             ----------
@@ -498,7 +499,7 @@ class Banner(Static):
         self.update_classes({f"-{name}": name == severity for name in ("information", "warning", "error")})
         if (text or "") != self._shown_text:
             self._shown_text = text or ""
-            self.update(self._shown_text)
+            self.update(Text(self._shown_text))
 
 
 class JccsFooter(Footer):

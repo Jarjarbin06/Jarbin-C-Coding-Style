@@ -3,8 +3,9 @@
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
-         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-17
+         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md,
+         devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
@@ -28,6 +29,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | Sub-package | Used by                                                                                           |
 |-------------|---------------------------------------------------------------------------------------------------|
 | `git/`      | `check --changed-only` (`subcommands/check/handler.py:read_options`), `update` on a git checkout  |
+|             | `check --changed-lines` (`read_options`, `changed_lines_report`)                                  |
 | `ci/`       | `check --ci` under GitHub Actions (`subcommands/check/handler.py:_github_files`, `read_settings`) |
 | `update/`   | `jccs update` (`subcommands/update/handler.py`)                                                   |
 | `shell/`    | `jccs prompt` (`subcommands/prompt/handler.py:run_prompt`)                                        |
@@ -42,6 +44,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | File                   | Holds                                                                                                                                |
 |------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
 | `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`                                                                          |
+| `git/repository.py`    | `ChangedLines`, `HUNK_HEADER`, `parse_unified_zero`, `changed_lines` (plan 32, TEAM-02)                                              |
 | `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
@@ -87,6 +90,24 @@ with `-` is never read as an option. An unknown ref in a shallow clone gets the 
 The engine receives the result as `sources/engine/api.py:CheckOptions.restrict_to`: the whole project stays loaded,
 only these files are analysed.
 
+### 3.3 Changed lines
+
+`changed_lines(directory, ref, environment)` returns a `ChangedLines` (`root`: the work tree root, `lines`: the
+1-based added or changed lines of each path, `new_files`) for `check --changed-lines` (plan 32, TEAM-02). It runs
+`git -c core.quotePath=false diff -U0 -M --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/
+--diff-filter=ACMR --ignore-submodules` with:
+
+| `ref`     | Diff                                                                                                    |
+|-----------|---------------------------------------------------------------------------------------------------------|
+| `:staged` | `--cached`: the index against HEAD; no untracked file                                                   |
+| any other | `verify_ref`, then the work tree against `merge-base <ref> HEAD`, plus untracked files not ignored (new) |
+
+`parse_unified_zero(output)` reads the diff: the `+++` path (prefix removed, quoted names decoded by `_unquote`), the
+`+c,d` range of each `@@` header (`HUNK_HEADER`; no `d` means one line, `d = 0` a pure deletion that adds no line),
+and the files whose `---` side is `/dev/null` (new). `-M` reports a renamed file under its new path. The paths are
+relative to the work tree root; `sources/insights/changed_lines.py:project_changes` maps them to the project
+(`insights.md` §6.9).
+
 ## 4. ci
 
 `ci/github.py:write_github_files(environment, report, codes)` does nothing outside GitHub Actions
@@ -111,13 +132,13 @@ The `github` report format (annotations) is serialisation and lives in `sources/
 
 ```text
 subcommands.update.handler.run_update
-  -> utils.build_info.collect_build_info          source: git | pypi | github-release | unknown
+  -> utils.build_info.collect_build_info          source: git | pypi | github-release | archive | unknown
   -> update.installers.detect_install             InstallTarget (method, installer, location, problem)
   -> update.state.load_state                      channel, pin, previous install
   -> update.installers.available_releases
        git            -> git.repository.run_git ls-remote --tags origin  -> releases.git_tag_releases
        pypi           -> releases.pypi_releases   (PyPI JSON API)
-       github-release -> releases.github_releases (GitHub Releases API)
+       github-release, archive -> releases.github_releases (GitHub Releases API)
   -> update.addons.installed_addons               AddonDistribution per `jccs.addons` distribution (metadata only)
   -> releases.select_latest / find_release
   -> handler._target_api                          with addons only: release_notes of the target (errors ignored)
@@ -150,17 +171,20 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 
 ### 5.4 installers.py
 
-| Method           | `install`                                                                                              | `restore`                      |
-|------------------|--------------------------------------------------------------------------------------------------------|--------------------------------|
-| `git`            | `_install_git`: refuse local changes, fetch tags, checkout the tag, `uv sync`                          | checkout the previous commit   |
-| `pypi`           | `_install_pypi`: `pipx install --force`, `uv tool install --force` or the venv's `pip`                 | reinstall the previous version |
-| `github-release` | `_install_release`: download `asset_name`, check its `.sha256`, keep the old binary, `_replace_binary` | write the kept binary back     |
+| Method           | `install`                                                                                                                                                                                                                  | `restore`                      |
+|------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------|
+| `git`            | `_install_git`: refuse local changes, fetch tags, checkout the tag, `uv sync`                                                                                                                                              | checkout the previous commit   |
+| `pypi`           | `_install_pypi`: `pipx install --force`, `uv tool install --force` or the venv's `pip`                                                                                                                                     | reinstall the previous version |
+| `github-release` | `_install_release`: download `asset_name`, check its `.sha256`, keep the old binary, `_replace_binary`                                                                                                                     | write the kept binary back     |
+| `archive`        | `_install_archive`: download `archive_asset_name`, check its `.sha256`, `_extract_archive` (tar `data` filter, one folder with `bin/jccs` and `python/`), `_swap_folder` (two renames, the old folder moved to `backups/`) | swap the kept folder back      |
 
 - `detect_install` knows pipx and uv by the file each writes in the environment it creates (`PIPX_METADATA_FILE`,
   `UV_TOOL_RECEIPT_FILE`), then by the default folder names (`pipx/venvs`, `uv/tools`): a moved `PIPX_HOME` or
   `UV_TOOL_DIR` was read as `pip` before 3.6.0 (found by the install matrix of plan 29).
+- `detect_install` returns `archive` for a build source `archive` whose `sys.prefix` is the `python/` folder of an
+  archive with its launcher `bin/jccs` (`archive_root`, plan 33 ARCH-06); the location is the archive folder.
 - `detect_install` sets `InstallTarget.problem` for installations JCCS refuses to modify (system Python, a non-binary
-  release, unknown origin); `install` and `restore` then raise with `manual_command` as hint.
+  release, an archive without its launcher, unknown origin); `install` and `restore` then raise with `manual_command` as hint.
 - The optional `[ui]` extra (`UI_EXTRA`, Textual) is kept by an update (plan 12 §3.4): `ui_extra_installed` tells
   whether `UI_EXTRA_MODULE` (`textual`) can be imported, and `requirement(version, ui_extra)` gives
   `jarbin-c-coding-style[ui]==<version>` when it is, else `jarbin-c-coding-style==<version>`. `_install_pypi` installs
@@ -345,7 +369,8 @@ this one fails.
 
 INVARIANT: no `GIT_*` variable of the caller reaches git (`sources/utils/git.py:git_environment`; tested by
 `JT_APPLICATION_JCCS_Integrations`).
-INVARIANT: a ref given to `--changed-only` cannot become a git option (`verify_ref`, `--end-of-options`).
+INVARIANT: a ref given to `--changed-only` or `--changed-lines` cannot become a git option (`verify_ref`,
+           `--end-of-options`).
 INVARIANT: a release binary is replaced only when its SHA-256 matches the release's `.sha256` file
 (`installers.py:_install_release`; tested by `JT_APPLICATION_JCCS_Update`).
 INVARIANT: an update of an installation with the `[ui]` extra installs the new version with the extra

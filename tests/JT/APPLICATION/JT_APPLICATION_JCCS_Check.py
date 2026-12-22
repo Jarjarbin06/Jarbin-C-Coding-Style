@@ -12,6 +12,7 @@ from sources.configs.project import ProjectConfig, ensure_project_directory, loa
 from sources.constants import CACHE_DISABLED, ROOT_COMMAND
 from sources.engine.api import CheckOptions, resolve_cache_directory
 from sources.errors.config import ProjectConfigError
+from sources.outputs.json.renderer import JSON_SCHEMA_VERSION
 from sources.services import Services
 from sources.subcommands.check.handler import read_options
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
@@ -107,7 +108,7 @@ def JT_check_json_and_output() -> None:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})
         code, out, _ = run_main(["check", "--no-log", "-f", "json"], root)
         document = json.loads(out)
-        Assertion.eq((code, document["schema_version"], document["run"]["status"]), (84, 3, "findings"), "invalid JSON run")
+        Assertion.eq((code, document["schema_version"], document["run"]["status"]), (84, JSON_SCHEMA_VERSION, "findings"), "invalid JSON run")
         Assertion("timing" in document["run"], "timing missing without --ci")
         Assertion.eq(document["summary"]["diagnostics"]["major"], 1, "invalid totals")
         codes = {item["code"] for item in document["diagnostics"] if not item["review"]}
@@ -226,7 +227,7 @@ def JT_check_rulesets() -> None:
         Assertion(code == 3 and "Unknown ruleset 'nope' for c in [rulesets]." in err and "epitech, gnu, linux" in err, "unknown [rulesets] set accepted")
         (root / ".JCCS/jccs.ini").write_text("[jccs]\nversion = 2\n", encoding="utf-8")
         code, _, err = run_main(["check", "--no-log"], root)
-        Assertion(code == 3 and "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3." in err, "2.x configuration accepted")
+        Assertion(code == 3 and "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later read schema 3 or later." in err, "2.x configuration accepted")
 
 
 def JT_check_strict_counts_heuristics() -> None:
@@ -322,8 +323,7 @@ def JT_check_timeout() -> None:
 
 def JT_check_usage_errors() -> None:
     """
-        The unavailable flag (`--baseline`), invalid combinations and missing paths are refused with the right exit
-        codes.
+        A missing baseline file, invalid combinations and missing paths are refused with the right exit codes.
 
         Returns
         ----------
@@ -333,7 +333,7 @@ def JT_check_usage_errors() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE})
         code, _, err = run_main(["check", "--baseline", "b.json"], root)
-        Assertion(code == 2 and "not available yet" in err, f"--baseline not refused: {err}")
+        Assertion(code == 3 and "baseline file 'b.json' does not exist" in err, f"missing baseline accepted: {err}")
         Assertion.eq(run_main(["check", "--strict", "--fail-on", "major"], root)[0], 2, "--strict conflict accepted")
         Assertion.eq(run_main(["check", "--strict", "--fail-on", "info", "--no-log"], root)[0], 0, "--strict with --fail-on info refused")
         Assertion.eq(run_main(["check", "--extreme-silent", "-f", "json"], root)[0], 2, "K3 not enforced")

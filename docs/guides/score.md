@@ -45,13 +45,13 @@ jccs score
 The output of `jccs score` looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.4.0)
+jccs score  /home/user/demo  (last check 2026-12-22 09:38, jccs 3.7.0)
 
-Score    56/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
-Density  8.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
-Counted  fatal 0  major 2  minor 2  failing findings (fail on minor)
-Lines    51                         non-blank lines of code
-Trend    +27 since 2026-12-10       score then: 29
+Score    63/100 (D)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
+Density  6.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
+Counted  fatal 0  major 1  minor 3  failing findings (fail on minor)
+Lines    42                         non-blank lines of code
+Trend    +25 since 2026-12-22       score then: 38
 ```
 
 The header names the project root, the local time of the scored check and the **JCCS** version that ran it. Each
@@ -92,8 +92,8 @@ score    = 100 / (1 + density / 10), rounded half up
 - **Density 10 halves the score:** 10 weighted points per 1000 lines give 50. No failing finding gives 100.
 - **Review items:** they weigh 0, unless you add [`--strict`](#count-review-items-with-strict).
 
-In the example, 2 `major` and 2 `minor` findings give `weighted = 6 + 2 = 8`. The 51 lines count as 1 kLOC, so the
-density is 8 and the score is `100 / 1.8 = 55.6`, rounded to `56`: grade `E`.
+In the example, 1 `major` and 3 `minor` findings give `weighted = 3 + 3 = 6`. The 42 lines count as 1 kLOC, so the
+density is 6 and the score is `100 / 1.6 = 62.5`, rounded half up to `63`: grade `D`.
 
 > [!NOTE]
 > The score follows the project `fail_on`. With `fail_on = major` in `.JCCS/jccs.ini`, `minor` findings do not
@@ -126,15 +126,15 @@ jccs score --strict
 The output looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.4.0)
+jccs score  /home/user/demo  (last check 2026-12-22 09:38, jccs 3.7.0)
 
-Score    42/100 (F)                            100 is best; A from 90, B 80, C 70, D 60, E 50, F below
-Density  14.0 per kLOC                         weighted failing findings: fatal 10, major 3, minor 1, review 0.5
-Counted  fatal 0  major 2  minor 2  review 12  strict: every severity and review items count
-Lines    51                                    non-blank lines of code
+Score    54/100 (E)                           100 is best; A from 90, B 80, C 70, D 60, E 50, F below
+Density  8.5 per kLOC                         weighted failing findings: fatal 10, major 3, minor 1, review 0.5
+Counted  fatal 0  major 1  minor 3  review 5  strict: every severity and review items count
+Lines    42                                   non-blank lines of code
 ```
 
-The 12 heuristic review items add `6` to the weighted sum: `100 / (1 + 14 / 10) = 41.7`, rounded to `42`. No new
+The 5 heuristic review items add `2.5` to the weighted sum: `100 / (1 + 8.5 / 10) = 54.1`, rounded to `54`. No new
 check runs: the counts are recomputed from the snapshot.
 
 > [!NOTE]
@@ -152,13 +152,23 @@ The `Trend` line compares the score with a reference check of the same project, 
 
 Without such a check, or without a readable history, the `Trend` line is left out. The rule selection is the
 `--only`, `--include`, `--exclude` and `--override` values with the project configuration: a check with another
-selection is never a reference. The delta is signed: `+27`, `-2`, `+0`.
+selection is never a reference. The delta is signed: `+25`, `-2`, `+0`.
 
 Since 3.0.0, a check with other [rulesets](selecting-rules.md) is never a reference either: its rules and codes
 differ. When every earlier check used other rulesets, the `Trend` line says so. After
 `jccs check --ruleset linux`, the demo project gives:
 
+```bash
+jccs score
+```
+
 ```text
+jccs score  /home/user/demo  (last check 2026-12-22 09:39, jccs 3.7.0)
+
+Score    56/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
+Density  8.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
+Counted  fatal 0  major 2  minor 2  failing findings (fail on minor)
+Lines    43                         non-blank lines of code
 Trend    -                          not compared: the earlier runs used other rulesets
 ```
 
@@ -173,7 +183,7 @@ file is replaced in one step:
 jccs score --badge docs/coding-style.svg
 ```
 
-The badge reads `coding style` on grey, then the score and grade (`56 E`) on the grade colour:
+The badge reads `coding style` on grey, then the score and grade (`63 D`) on the grade colour:
 
 | Grade | Colour    |
 |-------|-----------|
@@ -208,7 +218,7 @@ jccs score --shields > coding-style.json
 The file holds:
 
 ```json
-{"schemaVersion": 1, "label": "coding style", "message": "56 E", "color": "orange"}
+{"schemaVersion": 1, "label": "coding style", "message": "63 D", "color": "yellow"}
 ```
 
 The colour names are `brightgreen` (A), `green` (B), `yellowgreen` (C), `yellow` (D), `orange` (E) and `red` (F).
@@ -228,6 +238,14 @@ first, and the badge is written, either way:
 
 ```bash
 jccs score --fail-under 80
+echo $?
+```
+
+With the demo project, the output ends with:
+
+```text
+Trend    +25 since 2026-12-22       score then: 38
+84
 ```
 
 `jccs score` needs a recorded check, and `jccs check --ci` is never recorded. In a pipeline, record the check with
@@ -261,42 +279,42 @@ jccs score --json
 {
   "schema_version": 2,
   "project": {
-    "id": "82b195b472509180",
+    "id": "7cc4e1a241d36c2c",
     "root": "/home/user/demo"
   },
   "source": "last",
   "run": {
-    "id": 3,
-    "started_at": "2026-12-10T13:13:00Z",
+    "id": 27,
+    "started_at": "2026-12-22T08:38:28Z",
     "version": "3.7.0",
     "scope": "full",
-    "selection": "dfc1a58ed05082d7",
+    "selection": "b9ecb51c57430c50",
     "fail_on": "minor",
     "strict": false,
     "exit_code": 84,
-    "score": 56,
-    "grade": "E",
+    "score": 63,
+    "grade": "D",
     "rulesets": {
       "c": "jccs:epitech",
       "make": "jccs:make"
     }
   },
-  "score": 56,
-  "grade": "E",
-  "weighted": 8.0,
-  "lines": 51,
-  "density": 8.0,
+  "score": 63,
+  "grade": "D",
+  "weighted": 6.0,
+  "lines": 42,
+  "density": 6.0,
   "strict": false,
   "counts": {
     "fatal": 0,
-    "major": 2,
-    "minor": 2,
+    "major": 1,
+    "minor": 3,
     "review": 0
   },
   "trend": {
-    "delta": 27,
-    "reference_run": 1,
-    "since": "2026-12-10T13:12:59Z"
+    "delta": 25,
+    "reference_run": 25,
+    "since": "2026-12-22T08:38:27Z"
   },
   "fail_under": null,
   "passed": true

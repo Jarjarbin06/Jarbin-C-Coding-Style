@@ -4,8 +4,9 @@ Code:    sources/configs/, sources/configs/presets/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
-         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
+         devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
@@ -218,20 +219,20 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
 `sources/constants.py` (section PROJECT AND GLOBAL CONFIGURATION):
 
-| Section             | Keys                                                                                                                                                                                                                                 |
-|---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by`, `languages` (section 6.13) |
-| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                                                            |
-| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors), `custom_prefix` (schema 3, `DEFAULT_CUSTOM_PREFIX`, `PRJ-`)                                                                                                                           |
-| `[rulesets]`        | `RULESETS_KEYS`: one key per language of `VANILLA_LANGUAGES` (`c`, `make`), plus any addon language (section 6.13), the set name, bare or qualified (schema 3)                                                                       |
-| `[addons]`          | `ADDONS_KEYS`: `enable` (section 6.13)                                                                                                                                                                                               |
-| `[addon:<name>]`    | Keys of the manifest `config` of the addon (section 6.13)                                                                                                                                                                            |
-| `[files]`           | `FILES_SECTION`: `<glob> = <language>`, `<language>:<kind>` or `FILES_NONE` (section 6.13)                                                                                                                                           |
-| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                                                              |
-| `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                                                                     |
-| `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                                                        |
-| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                                                               |
-| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                                                              |
+| Section             | Keys                                                                                                                                                                                                                                                            |
+|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by`, `languages` (section 6.13), `baseline` (section 6.15) |
+| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                                                                                       |
+| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors), `custom_prefix` (schema 3, `DEFAULT_CUSTOM_PREFIX`, `PRJ-`)                                                                                                                                                      |
+| `[rulesets]`        | `RULESETS_KEYS`: one key per language of `VANILLA_LANGUAGES` (`c`, `make`), plus any addon language (section 6.13), the set name, bare or qualified (schema 3)                                                                                                  |
+| `[addons]`          | `ADDONS_KEYS`: `enable` (section 6.13)                                                                                                                                                                                                                          |
+| `[addon:<name>]`    | Keys of the manifest `config` of the addon (section 6.13)                                                                                                                                                                                                       |
+| `[files]`           | `FILES_SECTION`: `<glob> = <language>`, `<language>:<kind>` or `FILES_NONE` (section 6.13)                                                                                                                                                                      |
+| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                                                                                         |
+| `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                                                                                                |
+| `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                                                                                   |
+| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                                                                                          |
+| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                                                                                         |
 
 - Unknown sections and keys raise `ProjectConfigError` with a suggestion (`_ConfigReader.check_keys`).
 - Typed keys are coerced by their `ArgumentSpec` (`_ConfigReader.typed`); an empty value means "not set".
@@ -243,8 +244,8 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
   `_ConfigReader.line_of(section, key)` scans the file again for the last definition of the key in the section
   (`configparser` keeps no positions). An unknown key carries its line too (`_ConfigReader.check_keys`); an unknown
   section carries the path only.
-- `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`3`) and defaults to it, so every file written by
-  `render_config_template` says `version = 3`. A version below `MIN_PROJECT_CONFIG_VERSION` (`3`) is a file of JCCS
+- `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`5` since 3.8.0) and defaults to it, so every file written by
+  `render_config_template` says `version = 5`. A version below `MIN_PROJECT_CONFIG_VERSION` (`3`) is a file of JCCS
   2.x: `_build_config` refuses it before any other check, `configuration schema <n> is from JCCS 2.x; JCCS 3.0.0 and
   later need schema 3.`, with the hint `MIGRATION_GUIDE` (plan 22, SET-11). JCCS never rewrites such a file.
 - `CONFIG_SECTION_SCHEMAS` maps a section to the first schema that accepts it (`limits` -> `2`, `watch` -> `2`,
@@ -534,11 +535,24 @@ the message lists it.
 - `project.py:_read_suppressions` reads `SUPPRESSIONS_KEYS` into `SuppressionSettings` (`policy`, `native`,
   `unused`, None when not set; an empty `native` value is not set). `native` mixing `all` or `none` with names is
   refused; tool names are checked against the loaded addons by `build_context` (exit `3`).
-- The section needs schema 4 (`CONFIG_SECTION_SCHEMAS`); `PROJECT_CONFIG_VERSION` is 4 and the template writes it.
+- The section needs schema 4 (`CONFIG_SECTION_SCHEMAS`); the template writes `PROJECT_CONFIG_VERSION`.
 - `RuleSettings.suppressible` comes from `[rule:<id>] suppressible` (`RULE_SETTING_KEYS`).
 - Presets: `PRESET_SCHEMA_VERSION` is 3; `PRESET_SECTION_SCHEMAS` refuses `[suppressions]` in a preset of schema 2.
   The built-in presets set it (`epitech`: `forbid`, `native = none`, `unused = off`; `linux`, `gnu`:
   `require-reason`).
+
+### 6.15 Baseline key (plan 32)
+
+| Key               | Type  | Field                     | Default |
+|-------------------|-------|---------------------------|---------|
+| `[jccs] baseline` | `STR` | `ProjectConfig.baseline`  | `""`    |
+
+- The value is a baseline file relative to the project root; `""` means no baseline. `check` reads it in
+  `sources/subcommands/check/handler.py:baseline_report` when `--baseline` is not given and `--no-baseline` is not
+  set (`devs/docs/sources/subcommands.md` §4.8); a missing or invalid file is exit `3` there, not at config load.
+- `PROJECT_CONFIG_VERSION` is `5` for this key; the key is not gated by a schema (it is in `[jccs]`, and
+  `CONFIG_SECTION_SCHEMAS` gates sections only), so a schema `3` or `4` file may set it.
+- `render_config_template` writes `baseline =` with the description of its `ArgumentSpec`.
 
 ## 7. Extension points
 
@@ -612,3 +626,6 @@ LIMIT:     `edit_config_file` writes the edited text before reloading it, so ano
 for the time of the reload.
 LIMIT:     `configs` imports `engine` (`custom_rules.py` uses `sources/engine/examples.py:run_rule_examples`) and
 `outputs` (`write_atomically`); plan 01 forbids both.
+LIMIT:     `[jccs] baseline` is read from the project config only; the global config has no `baseline` key.
+LIMIT:     a `jccs ui` check goes through `run_check`, so `[jccs] baseline` applies to it, and the UI has no control to
+           turn it off (`--no-baseline` is a console-only row of `sources/ui/overlays/run_panel_controls.py`).

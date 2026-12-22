@@ -904,6 +904,8 @@ def apply_init(actions: list[Action], on_done: Callable[[Action], None]) -> None
     """
     try:
         apply_actions(actions, on_done)
+    except BrokenPipeError:
+        raise
     except OSError as error:
         raise ProjectEnvironmentError(f"Cannot write: {error.strerror or error}{f' ({error.filename})' if error.filename else ''}.") from None
 

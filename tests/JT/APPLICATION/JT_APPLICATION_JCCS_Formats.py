@@ -15,6 +15,7 @@ from sources.diagnostics.model import Diagnostic, Location
 from sources.enums import Detection, FixApplicability, ReportFormat, SeverityLevel
 from sources.errors.usage import UsageError
 from sources.outputs.github.renderer import escape_data, escape_property
+from sources.outputs.json.renderer import JSON_SCHEMA_VERSION
 from sources.outputs.registry import parse_report_target
 from sources.services import Services
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import CLEAN_SOURCE, DIRTY_SOURCE, _project
@@ -221,7 +222,7 @@ def JT_formats_report_artifacts() -> None:
         Assertion(code == 2 and "same destination" in err, "K9 not enforced with --output")
         Assertion.eq(run_main(["check", "--no-log", "--report", "json:-"], root)[0], 2, "K9 not enforced with stdout")
         code, out, _ = run_main(["check", "--no-log", "-o", str(out_dir / "main.txt"), "--report", "json:-"], root)
-        Assertion(code == 84 and json.loads(out)["schema_version"] == 3, "--report - not written to a free stdout")
+        Assertion(code == 84 and json.loads(out)["schema_version"] == JSON_SCHEMA_VERSION, "--report - not written to a free stdout")
         Assertion.eq(run_main(["check", "--no-log", "--report", "r.pdf"], root)[0], 2, "unknown extension accepted")
 
 
@@ -292,7 +293,7 @@ def JT_formats_rulesets() -> None:
         code, out, _ = run_main(["check", "--no-log", "--super-silent", "--ruleset", "linux"], root)
         Assertion(code == 84 and out.startswith("Result: FAILED") and "Rulesets:" not in out, f"header at --super-silent: {out}")
         document: dict = json.loads(run_main(["check", "--no-log", "-f", "json"], root)[1])
-        Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (3, {"c": "jccs:epitech", "make": "jccs:make"}), "default json run")
+        Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (JSON_SCHEMA_VERSION, {"c": "jccs:epitech", "make": "jccs:make"}), "default json run")
         Assertion("jccs:epitech/control_structures/goto" in {item["rule"] for item in document["diagnostics"]}, "rule ID not qualified")
         Assertion("jccs:epitech/control_structures/goto" in document["summary"]["by_rule"], "by_rule not qualified")
         argv: list[str] = ["check", "--no-log", "--ruleset", "linux", "--only", "CLINUX-G1", "--only", "C-C3"]
@@ -315,6 +316,62 @@ def JT_formats_rulesets() -> None:
         Assertion('data-ruleset="jccs:linux"' in page and 'data-ruleset="jccs:epitech"' in page, "html items without their set")
         run_main(["check", "--no-log", "-s", "--ruleset", "linux", "--report", f"html:{page_path}"], root)
         Assertion('name="ruleset"' not in page_path.read_text(encoding="utf-8"), "ruleset filter with one set")
+
+
+def JT_formats_codeclimate() -> None:
+    """
+        `-f codeclimate`: a JSON array of GitLab Code Quality issues (description, check_name, fingerprint, severity,
+        location.path, location.lines.begin), fatal and major mapped to blocker and major, minor to minor; review
+        items only with `--min-severity info`; empty with `--summary-only`; `--report codeclimate:PATH` writes it.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE, "src/ok.c": CLEAN_SOURCE})
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "codeclimate"], root)
+        issues = json.loads(out)
+        Assertion(code == 84 and isinstance(issues, list) and len(issues) == 2, f"issues: {out}")
+        for item in issues:
+            Assertion({"description", "check_name", "fingerprint", "severity", "location"} <= set(item), f"keys: {item}")
+            Assertion(item["location"]["path"] == "src/main.c" and item["location"]["lines"]["begin"] >= 1, f"location: {item}")
+            Assertion(len(item["fingerprint"]) == 32 and item["description"].startswith("C-"), f"fingerprint and description: {item}")
+        Assertion.eq(sorted(item["severity"] for item in issues), ["major", "minor"], "severities")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-f", "codeclimate", "--min-severity", "info"], root)
+        Assertion(len(json.loads(out)) > 2 and "info" in {item["severity"] for item in json.loads(out)}, "review items with --min-severity info")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-f", "codeclimate", "--summary-only"], root)
+        Assertion.eq(json.loads(out), [], "--summary-only")
+        code, _, _ = run_main(["check", "--no-log", "--ci", "-s", "--report", "codeclimate:gl-code-quality.json"], root)
+        Assertion(code == 84 and len(json.loads((root / "gl-code-quality.json").read_text(encoding="utf-8"))) == 2, "--report codeclimate:PATH")
+
+
+def JT_formats_checkstyle() -> None:
+    """
+        `-f checkstyle`: well-formed Checkstyle XML, one `file` per path and one `error` per finding (major `error`,
+        minor `warning`, `source` the qualified rule ID); `.xml` still means junit, the format needs its name.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE, "src/ok.c": CLEAN_SOURCE})
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "checkstyle"], root)
+        document = ElementTree.fromstring(out.split("\n", 1)[1])
+        Assertion(code == 84 and document.tag == "checkstyle" and document.get("version") == "4.3", "root element")
+        files = document.findall("file")
+        Assertion.eq([element.get("name") for element in files], ["src/main.c"], "files")
+        errors = files[0].findall("error")
+        Assertion.eq(sorted(element.get("severity") for element in errors), ["error", "warning"], "severities")
+        Assertion(all(element.get("source", "").startswith("jccs:epitech/") and element.get("line", "0").isdigit() for element in errors), "source and line")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-f", "checkstyle", "--summary-only"], root)
+        Assertion.eq(ElementTree.fromstring(out.split("\n", 1)[1]).findall("file"), [], "--summary-only")
+        Assertion.eq(parse_report_target("r.xml").format, ReportFormat.JUNIT, ".xml is junit")
+        Assertion.eq(parse_report_target("checkstyle:r.xml").format, ReportFormat.CHECKSTYLE, "named checkstyle")
+        Assertion.eq(parse_report_target("codeclimate:r.json").format, ReportFormat.CODECLIMATE, "named codeclimate")
 
 
 # ---------------------------------------------------------------------------

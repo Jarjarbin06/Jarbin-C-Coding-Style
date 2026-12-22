@@ -3,7 +3,7 @@
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md
-Checked: 2026-12-17
+Checked: 2026-12-22
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -173,6 +173,7 @@ raise SomeError(...) -> ... -> application.py:main
   except JccsError          -> application.py:report_error   "jccs: error: <message>" + "hint: <hint>" on stderr
                             -> return error.exit_code
   except KeyboardInterrupt  -> "jccs: interrupted", exit 130
+  except BrokenPipeError    -> silent, stdout pointed at the null device, exit 0 (`jccs ... | head`)
   except Exception          -> ModuleNotFoundError of a module outside OWN_PACKAGES: "jccs: error: the Python module
                                '<name>' is missing: ...", hint MISSING_MODULE_HINT, exit 4 (broken install, 3.6.0)
                             -> else "jccs: internal error: <type>: <message>", exit 1

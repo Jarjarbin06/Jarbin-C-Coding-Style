@@ -3,8 +3,8 @@
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-17
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -227,13 +227,13 @@ Descriptions:
   `test --filter`, the addon test groups of `addons --filter`), then the candidates of the source of the ID
   (`VALUE_SOURCES`), read at completion time with shell commands only (never python or jccs):
 
-  | Source    | Flags                          | Candidates                                                            |
-  |-----------|--------------------------------|-----------------------------------------------------------------------|
-  | `cpus`    | `check`/`watch --parallel`     | `auto`, then 1 to `nproc` (else `getconf _NPROCESSORS_ONLN`, else 1)  |
-  | `journal` | `check --rollback`             | Fix journals of the nearest `.JCCS/` upwards, newest first            |
-  | `git-ref` | `check`/`watch --changed-only` | `git for-each-ref` branches, then tags                                |
-  | `today`   | `history --since`              | `date +%F`                                                            |
-  | `release` | `update --pin`                 | Stable versions of the release source, newest first (network, cached) |
+  | Source    | Flags                                                   | Candidates                                                            |
+  |-----------|---------------------------------------------------------|-----------------------------------------------------------------------|
+  | `cpus`    | `check`/`watch --parallel`                              | `auto`, then 1 to `nproc` (else `getconf _NPROCESSORS_ONLN`, else 1)  |
+  | `journal` | `check --rollback`                                      | Fix journals of the nearest `.JCCS/` upwards, newest first            |
+  | `git-ref` | `check`/`watch --changed-only`, `check --changed-lines` | `git for-each-ref` branches, then tags                                |
+  | `today`   | `history --since`                                       | `date +%F`                                                            |
+  | `release` | `update --pin`                                          | Stable versions of the release source, newest first (network, cached) |
 
   Zsh shows the requirement as the header of the candidates (`_jccs_offer values "<requirement>"`), or with
   `_message` when no candidate matches (`--max-errors`: `-- number >= 0 --`); the `cpus` requirement adds the CPU
@@ -308,7 +308,7 @@ LIMIT:     backup folder names with blanks are not offered (rows are split on bl
            them typed in quotes.
 LIMIT:     `update --pin` is the only completion that uses the network. `release_method` picks the release source
            of `jccs update` at generation time (git checkout: `timeout 2 git ls-remote` of its root, embedded in
-           the script; `build_info.json` source `github-release`: GitHub releases; else PyPI); `RELEASE_ROWS_FUNCTION`
+           the script; `build_info.json` source `github-release` or `archive`: GitHub releases; else PyPI); `RELEASE_ROWS_FUNCTION`
            and `FISH_RELEASE_FUNCTIONS` download with curl or wget (2 s), extract `x.y.z` with grep and sed (a
            GitHub release flagged pre-release with a plain `x.y.z` tag is offered; `GITHUB_TOKEN` is not sent),
            cache the list 10 minutes and a failure 1 minute in `${XDG_CACHE_HOME:-~/.cache}/jccs/releases-<source>`.

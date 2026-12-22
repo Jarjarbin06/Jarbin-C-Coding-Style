@@ -5,8 +5,8 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-17
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
 the outside world.
@@ -164,7 +164,7 @@ argv
  -> subcommands.runner.dispatch -> registry.load_command("check")
  -> subcommands.check.handler.run_check
       read_settings, read_options                         CheckSettings, CheckOptions
-      (integrations.git.repository.changed_files)         --changed-only
+      (integrations.git.repository.changed_files)         --changed-only, --changed-lines
  -> engine.api.check_project
       configs.project.find_project_root, ensure_project_directory
       addons.project.load_project                         ProjectConfig (two phases), AddonSet
@@ -186,12 +186,15 @@ argv
     <- CheckReport
  -> (subcommands.check.fixing.run_fixes)                  --fix, --diff
       (engine.api.remember_run)                           after --fix wrote files: store final pass
+ -> subcommands.check.handler.baseline_report             insights.baseline: --baseline, [jccs] baseline
+ -> subcommands.check.handler.changed_lines_report        insights.changed_lines: --changed-lines
  -> subcommands.check.handler.write_run_status            insights.recorder.write_status: .JCCS/status
  -> engine.api.hide_below                                 --min-severity (outcome unchanged)
  -> subcommands.check.handler.render_check_report         outputs.registry.render_report or terminal renderer
  -> stdout or --output, then write_report_files (--report), _github_files (--ci in GitHub Actions)
  -> subcommands.check.handler._record_history             insights.store.HistoryStore.record
       (insights.snapshot.write_snapshot)                  full runs: <global directory>/projects-3/<id>.json
+ -> (subcommands.check.handler.write_baseline_file)       --baseline-write: insights.baseline.write_baseline
  -> ExitCode returned to application.main
 ```
 

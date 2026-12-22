@@ -149,7 +149,7 @@ def render_rule_text(state: RuleState, style: Style) -> str:
     for check in rule.checks:
         severity = check.severity or rule.severity
         detection: str = (check.detection or rule.detection).value
-        lines.append(f"  {check.id}  {check.kind}  {style.severity(severity.value, severity)}  {detection}" + (f"  fix: {check.fix_kind}" if check.fix_kind else ""))
+        lines.append(f"  {check.id}  {check.kind}  {style.severity(severity.value, severity)}  {detection}" + (f"  fix: {check.fix_kind}{' (unsafe)' if check.fix.value == 'unsafe' else ''}" if check.fix_kind else ""))
         if check.description:
             lines.append(f"      {style.dim(check.description)}")
     other: dict[str, str] = {key: value for key, value in state.configured.items() if key not in rule.arguments}

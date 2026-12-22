@@ -156,6 +156,24 @@ severity, location, review flag and fix. `jccs info --schema` prints the JSON sc
 jccs check --ci --no-log --format json --stdin --stdin-filename src/add.c < buffer.c
 ```
 
+Each entry of `diagnostics` looks like this:
+
+```text
+{
+  "rule": "jccs:epitech/layout_inside_a_function_scope/spaces",
+  "check": "binary_operator",
+  "code": "C-L3:binary_operator",
+  "severity": "minor",
+  "detection": "automatic",
+  "review": false,
+  "message": "operator '+' must have one space on both sides",
+  "path": "src/add.c",
+  "line": 11,
+  "column": 16,
+...
+}
+```
+
 The [report formats reference](../../reference/report-formats.md) describes every field.
 
 ## Troubleshooting

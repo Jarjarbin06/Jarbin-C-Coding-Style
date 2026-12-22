@@ -53,9 +53,15 @@ after the last phase and work on its result.
 first directory that holds a `.JCCS/` directory or a `.git` entry. Without either, the start directory is the root.
 
 On the first run, **JCCS** creates `.JCCS/` at the root, with the project configuration `.JCCS/jccs.ini`, a `rules/`
-directory for custom rules and a `.gitignore` for its local state (logs, fix journals, result cache). Every path in
-a report is relative to that root, and a path outside it is refused with exit code `4`. `jccs --clean` resets the local
-state; see [Cleaning](../guides/cleaning.md).
+directory for custom rules and a `.gitignore` for its local state (logs, fix journals, result cache, the `status`
+file of the last run). Every path in a report is relative to that root, and a path outside it is refused with exit
+code `4`:
+
+```text
+jccs: error: '/etc' is outside the project root '/home/user/my-project'.
+```
+
+`jccs --clean` resets the local state; see [Cleaning](../guides/cleaning.md).
 
 ## File discovery
 
@@ -83,6 +89,7 @@ What you select narrows the **analysed files**, the only files that receive find
 | Positional paths                  | Only files under these paths                      |
 | `include` globs, `--include`      | Only files matching a glob                        |
 | `--changed-only <git-ref>`        | Only files changed since the ref                  |
+| `--changed-lines <git-ref>`       | The same files; only changed lines get findings   |
 | `--stdin` with `--stdin-filename` | Only the buffer, read in place of the file        |
 
 A file that is excluded (`exclude`, `.gitignore`) is gone from the project. A file that is not analysed stays in the
@@ -121,7 +128,8 @@ even when they share a code such as `C-G1`. A file of a language whose ruleset i
 language; [Select rules](../guides/selecting-rules.md#makefiles) shows it for Makefiles.
 
 The frontend also decides whether `--fix` may apply a safe fix to a file: it checks that the fixed file means the same
-thing. Make has no such check, so `--fix` never changes a Makefile.
+thing. The Make frontend reads logical lines, recipes and comments, so a fix of a Makefile may change its line endings
+or blank lines, never a line that make reads; see [Safe fixes](safe-fixes.md).
 
 Other languages come from **addons**: installed packages that bring frontends, rulesets, rules and fixers. An addon
 runs only in the projects that enable it in `[addons] enable`, so installing one never changes the result of another
@@ -158,7 +166,15 @@ more **checks**; a check names a built-in detection routine and its parameters, 
 The active rules are the stable rules of the selected rulesets, plus what `[rules] enable` adds, minus what
 `[rules] disable` removes. `--only`
 replaces this selection for one run. Custom rules from `.JCCS/rules/` are loaded with the built-in ones and follow the
-same format. `jccs rule --list` prints the rules of your version and whether each is active.
+same format. `jccs rule --list` prints the rules of your version, grouped by ruleset and category, and whether each is
+active (`on`):
+
+```text
+jccs:epitech / advanced (c)
+  C-A1    constant_pointers              info   stable     on   Constant pointers
+  C-A3    line_break_at_end_of_file      info   stable     on   Line break at the end of file
+...
+```
 
 Each check runs on the analysed files of the kinds it targets, one file after the other. A check that crashes
 produces one `jccs/internal-error` item on the file it crashed on and stops for the rest of the run; the other checks
@@ -176,6 +192,7 @@ check is a **finding**; a result that needs a human decision is a **review item*
 | Exit code | When                                                   |
 |----------:|--------------------------------------------------------|
 | `1`       | A check crashed, whatever the findings                 |
+| `5`       | The run reached its `--timeout` budget (since 3.6.0)   |
 | `84`      | More counted findings than `max_errors`                |
 | `0`       | Counted findings within `max_errors`                   |
 

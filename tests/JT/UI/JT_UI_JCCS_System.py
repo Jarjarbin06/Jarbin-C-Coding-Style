@@ -131,6 +131,21 @@ def _corrupt_history(env: dict[str, str]) -> Path:
 # ---------------------------------------------------------------------------
 
 
+def JT_system_child_command_compiled() -> None:
+    """
+        A child jccs of the UI is the interpreter with `-I -c` and the entry point; in a compiled binary, the binary
+        itself with the jccs arguments (it takes no Python options).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    python: list[str] = child_command(["test"], executable="/usr/bin/python3", compiled=False)
+    Assertion.eq((python[:3], python[-1]), (["/usr/bin/python3", "-I", "-c"], "test"), "interpreter")
+    Assertion.eq(child_command(["test", "-f", "json"], executable="/opt/jccs", compiled=True), ["/opt/jccs", "test", "-f", "json"], "compiled binary")
+
+
 def JT_system_info_move_keeps_output() -> None:
     """
         The info data moved to sources/setup/info.py (UIJ-07) gives the output of the command: `p` and `o` texts equal

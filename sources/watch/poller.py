@@ -2,9 +2,11 @@ import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sources.analysis.source import detect_file_kind
 from sources.enums import FileKind
+from sources.languages.kinds import OTHER_KIND, assign_kind
 from sources.utils.globs import match_any_glob
 
 
@@ -35,6 +37,11 @@ class Poller:
             Config inputs stat-ed on every poll (absent ones too: their creation is a change).
         input_directories : tuple[Path, ...]
             Directories whose `*.ini` files are config inputs (custom rules).
+        kinds : Any
+            File kinds of the languages of the project (`KindRegistry` with the kinds of its addons), or None for the
+            vanilla kinds: a file of an addon language is polled too.
+        file_kinds : tuple[tuple[str, str], ...]
+            `[files]` entries of the configuration, as (glob, value).
     """
 
     root: Path
@@ -42,6 +49,8 @@ class Poller:
     exclude: tuple[str, ...] = ()
     inputs: tuple[Path, ...] = ()
     input_directories: tuple[Path, ...] = field(default_factory=tuple)
+    kinds: Any = None
+    file_kinds: tuple[tuple[str, str], ...] = ()
 
     def _excluded(self, path: Path) -> bool:
         """
@@ -64,6 +73,29 @@ class Poller:
         except ValueError:
             return False
         return match_any_glob(relative, self.exclude) or any(relative.startswith(pattern.rstrip("/") + "/") for pattern in self.exclude)
+
+    def _source(self, path: Path) -> bool:
+        """
+            Whether a file is a source of the project: a vanilla kind, or with `kinds`, a kind of one of its languages
+            (`assign_kind` on the name and the `[files]` entries; shebang-only files are not polled).
+
+            Parameters
+            ----------
+            path : Path
+                Absolute path.
+
+            Returns
+            ----------
+            bool
+                True when the file is polled.
+        """
+        if self.kinds is None:
+            return detect_file_kind(path.name) != FileKind.OTHER
+        try:
+            relative: str = path.relative_to(self.root).as_posix()
+        except ValueError:
+            relative = path.name
+        return assign_kind(relative, registry=self.kinds, files=self.file_kinds) != OTHER_KIND
 
     def _walk(self, directory: Path, stamps: dict[str, Stamp]) -> None:
         """
@@ -97,7 +129,7 @@ class Poller:
                         if not self._excluded(path):
                             pending.append(path)
                         continue
-                    if not entry.is_file(follow_symlinks=False) or detect_file_kind(entry.name) == FileKind.OTHER or self._excluded(path):
+                    if not entry.is_file(follow_symlinks=False) or not self._source(path) or self._excluded(path):
                         continue
                     info: os.stat_result = entry.stat(follow_symlinks=False)
                 except OSError:

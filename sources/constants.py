@@ -222,7 +222,7 @@ INSTALL_ROOT: Path = Path(__file__).resolve().parents[1]
 BUILD_INFO_FILE: Path = INSTALL_ROOT / "sources" / "build_info.json"
 
 # Release sources a build_info.json may declare.
-RELEASE_SOURCES: frozenset[str] = frozenset({"pypi", "github-release"})
+RELEASE_SOURCES: frozenset[str] = frozenset({"pypi", "github-release", "archive"})
 
 
 # ============================================================
@@ -369,6 +369,9 @@ LEGACY_SNAPSHOT_DIRECTORY_NAME: str = "projects"
 
 # Version of a snapshot file `projects-3/<id>.json` (3: suppressed diagnostics, plan 25, section 7.6).
 SNAPSHOT_SCHEMA_VERSION: int = 3
+
+# Version of a baseline file of `check --baseline-write` (plan 32, TEAM-01).
+BASELINE_SCHEMA_VERSION: int = 1
 
 # Version of the JSON printed by `jccs stats --json` (plan 13, section 8.3; 3: `suppressed` counts, plan 25).
 STATS_SCHEMA_VERSION: int = 3
@@ -730,8 +733,8 @@ BACKUP_ORIGIN_FILE_NAME: str = "origin"
 CACHE_DISABLED: str = "disabled"
 
 # Schema version of `jccs.ini` understood by this JCCS (2: `[limits]`; 3: qualified rule IDs and `[rulesets]`,
-# plan 22; 4: `[suppressions]` and `[rule:<id>] suppressible`, plan 25).
-PROJECT_CONFIG_VERSION: int = 4
+# plan 22; 4: `[suppressions]` and `[rule:<id>] suppressible`, plan 25; 5: `[jccs] baseline`, plan 32).
+PROJECT_CONFIG_VERSION: int = 5
 
 # Oldest `jccs.ini` schema this JCCS reads: 1 and 2 are from JCCS 2.x and are refused with the migration guide
 # (plan 22, SET-11).
@@ -757,6 +760,7 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("explain", ArgumentType.BOOL, default=False, description="Print why each shown diagnostic matters, as with check --explain."),
     ArgumentSpec("group_by", ArgumentType.ENUM, default=GroupBy.FILE.value, choices=tuple(item.value for item in GroupBy), description="Blocks of the text report: one per file, rule or severity (check --group-by)."),
     ArgumentSpec("languages", ArgumentType.LIST, default=(), description="Languages whose files are checked (empty: c, make and every language of the enabled addons)."),
+    ArgumentSpec("baseline", ArgumentType.STR, default="", description="Baseline file of known findings hidden on every check, relative to the project root (check --baseline; --no-baseline ignores it)."),
 )
 
 # Keys of the `[addons]` section of the project (plan 18, section 7.2).
@@ -1368,6 +1372,17 @@ METHOD_GIT: str = "git"
 
 METHOD_RELEASE: str = "github-release"
 
+# Install method of the portable archive `jccs-<version>-linux-x86_64.tar.gz` (plan 33, ARCH-06): a folder with the
+# launcher `bin/jccs` and an embedded CPython in `python/`.
+METHOD_ARCHIVE: str = "archive"
+
+# Launcher of the archive, relative to its folder, and the folder of its embedded CPython (plan 33, section 3).
+ARCHIVE_LAUNCHER: str = "bin/jccs"
+ARCHIVE_PYTHON_DIRECTORY: str = "python"
+
+# Machine names of the archive assets, by `platform.machine()` (plan 33: Linux x86_64 only).
+ARCHIVE_MACHINES: MappingProxyType[str, str] = MappingProxyType({"x86_64": "x86_64", "amd64": "x86_64"})
+
 # PyPI distribution of JCCS (plan 12, DIST-02).
 DISTRIBUTION_NAME: str = "jarbin-c-coding-style"
 
@@ -1419,9 +1434,7 @@ PIN_LATEST: str = "latest"
 
 
 # `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
-UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "baseline",
-)
+UNAVAILABLE_FLAGS: tuple[str, ...] = ()
 
 # Value of `--output` / `--report` meaning standard output.
 STDOUT_PATH: str = "-"
@@ -1500,11 +1513,11 @@ ENTRY_PATTERN: re.Pattern[str] = re.compile(r"^\s*(-\s*)?id:\s*jccs-check\s*(#.*
 # `rev:` line of a repository entry of a pre-commit configuration.
 REV_PATTERN: re.Pattern[str] = re.compile(r"^\s*(-\s*)?rev:\s*['\"]?([^'\"#\s]+)")
 
-# Version of the `info --json` / `--plain` output contract (plan 02, section 6).
-INFO_SCHEMA_VERSION: int = 2
+# Version of the `info --json` / `--plain` output contract (plan 02, section 6; 3: the `cache_key` query, plan 32).
+INFO_SCHEMA_VERSION: int = 3
 
 # Query flags of `info`, in display order (mutually exclusive).
-QUERY_FLAGS: tuple[str, ...] = ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license", "addons")
+QUERY_FLAGS: tuple[str, ...] = ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license", "addons", "cache_key")
 
 # Statuses of an environment check of `info --check-env`.
 STATUS_OK: str = "ok"
@@ -2129,18 +2142,46 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         values=(ValueSpec("git-ref", non_empty_str, requirement="git ref (branch, tag, commit), or :staged for the index"),),
         conflicts=("stdin_filelist",),
     ),
-    # Baseline of known violations.
+    # Findings of the changed lines only (plan 32, TEAM-02).
+    FlagSpec(
+        name="changed_lines",
+        long="--changed-lines",
+        description="Report only the findings on lines added or changed since a git ref, or ':staged' for the index (implies --changed-only).",
+        values=(ValueSpec("git-ref", non_empty_str, requirement="git ref (branch, tag, commit), or :staged for the index"),),
+        conflicts=("changed_only", "stdin_filelist", "stdin", "baseline_write"),
+        since="3.8.0",
+    ),
+    # Baseline of known findings (plan 32, TEAM-01).
     FlagSpec(
         name="baseline",
         long="--baseline",
-        description="Ignore known findings listed in a baseline file.",
+        description="Hide the known findings listed in a baseline file: only new findings are shown, counted and fail the run (default: [jccs] baseline).",
         values=(VALUE_PATH,),
+        conflicts=("baseline_write", "no_baseline", "since_last"),
+        since="3.8.0",
+    ),
+    # Write the baseline file of the run (plan 32, TEAM-01).
+    FlagSpec(
+        name="baseline_write",
+        long="--baseline-write",
+        description="Write every finding of the run to a baseline file (exit code 0 when written); write it again to prune fixed findings.",
+        values=(VALUE_PATH,),
+        conflicts=("stdin", "diff", "rollback"),
+        since="3.8.0",
+    ),
+    # Turn the baseline of the configuration off (plan 32, TEAM-01).
+    FlagSpec(
+        name="no_baseline",
+        long="--no-baseline",
+        description="Ignore the [jccs] baseline file of the project for this run.",
+        conflicts=("baseline_write",),
+        since="3.8.0",
     ),
     # Totals only.
     FlagSpec(
         name="summary_only",
         long="--summary-only",
-        description="Print just the pass/fail summary line."
+        description="Print only the totals: findings by rule, the counts and the result, without the findings themselves (every format)."
     ),
     # Warnings are errors.
     FlagSpec(
@@ -2377,8 +2418,9 @@ WATCH_DEBOUNCE_CAP: float = 2.0
 # Lines read on stdin that stop `watch` (stripped, lower case).
 WATCH_QUIT_WORDS: frozenset[str] = frozenset({"q", "quit"})
 
-# Version of the JSON lines of `watch -f json` (plan 14, section 2.10; 3: `suppressed` of a run, plan 25).
-WATCH_JSON_SCHEMA_VERSION: int = 3
+# Version of the JSON lines of `watch -f json` (plan 14, section 2.10; 3: `suppressed` of a run, plan 25; 4: the
+# embedded report is JSON report schema 4, plan 32).
+WATCH_JSON_SCHEMA_VERSION: int = 4
 
 # Shortest time between two desktop notifications, in seconds; one inside the window is dropped (WATCH-10).
 NOTIFY_MIN_GAP: float = 2.0
@@ -2701,11 +2743,18 @@ INFO_FLAGS: tuple[FlagSpec, ...] = (
         description="Print one line per installed addon: name, version, state for this project, API.",
         since="3.0.0",
     ),
+    # Key of the result cache for CI (plan 32, TEAM-04).
+    FlagSpec(
+        name="cache_key",
+        long="--cache-key",
+        description="Print a key for the CI cache of the result cache: a hash of the JCCS version, the enabled addons and the project configuration.",
+        since="3.8.0",
+    ),
 )
 
 # `info` flags that select what to print, at most one per run; and output styles that cannot be combined.
 INFO_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license", "addons"),
+    ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license", "addons", "cache_key"),
     ("json", "plain"),
 )
 
@@ -3103,7 +3152,7 @@ STATS_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="min_severity",
         long="--min-severity",
-        description="Lowest severity entering the section tables (raised no higher than --fail-on).",
+        description="Lowest severity entering the section tables.",
         values=(ValueSpec("level", SeverityLevel),),
         default=SeverityLevel.INFO,
         since="2.2.0",

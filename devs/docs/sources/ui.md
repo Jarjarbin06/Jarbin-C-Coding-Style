@@ -4,8 +4,8 @@ Code:    sources/ui/, sources/subcommands/ui/
 Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00-coverage.md,
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-21
+         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -108,7 +108,8 @@ when its generation is the newest, then broadcasts `EVENT_REPORT`.
   compares the shown bindings (`bindings_signature`), groups the changes of one refresh, and updates the key widgets
   in place (`_update_keys`), mounting or removing only the difference in count. Bindings with a group fall back to a
   rebuild. `SubTabBar.mark_active` marks the visible sub-tab without a worker when the buttons are already the right
-  ones (`refresh_shell` runs each second); `Banner.show_text` changes styles and text only when they differ.
+  ones (`refresh_shell` runs each second); `Banner.show_text` changes styles and text only when they differ, and shows the text as plain `Text` (messages
+  quote sections such as `[jccs]`, which markup would swallow).
 - A job body gives a warning with `JobContext.notice(text)` (`Job.notice`); `_job_changed` shows it once as a
   warning toast (`_notices_shown`). `CheckBackend.check_body` passes it as `run_check(notice=...)`: the long-run
   warning of `jccs check` shows as a toast while the check runs.
@@ -186,6 +187,9 @@ fork from a thread of the running app (plan 26 §5.3: a fork copies the locks ot
 - `start_forkserver` sets the process-wide `PoolStart.FORKSERVER`: every check of the UI process then starts its
   workers from the server; each worker rebuilds the run (`api.rebuild_run`) and the UI progress (`on_progress`,
   `_job_progress`) is still called in the job thread, by batch.
+- In a binary compiled by Nuitka (`sources/utils/build_info.py:compiled_binary`, plan 33 ARCH-02), `sys.executable`
+  is that binary, which takes jccs arguments and no Python option: `start_forkserver` starts no server and returns
+  `a compiled binary cannot start a forkserver`, so the checks of the UI run serial with the warning below.
 - When the server cannot start, `start_forkserver` sets `PoolStart.SERIAL` (every check runs serial, no crash) and
   `start_check_workers` returns `Checks run on one core: the check workers could not start (<error>).`, kept in
   `UiOptions.pool_warning` and shown as a warning toast at first paint with the other start-up problems
@@ -224,7 +228,8 @@ never call JCCS code in the UI thread for project data.
 - `in_process_body` calls `sources/application.py:main(argv, context.services)`: same entry point, same error output
   as the command line (UIC-06).
 - `test` and `update` (`CHILD_COMMANDS`) run in a child: `children.py:child_command` is `[sys.executable, "-I", "-c",
-  <import of sources.application.run>, *argv]`, never a shell. `run_child` copies the output lines to the job
+  <import of sources.application.run>, *argv]`, never a shell; in a compiled binary (`compiled_binary`), the binary
+  itself with `argv`. `run_child` copies the output lines to the job
   streams; on cancel the watchdog sends `SIGINT`, `SIGTERM`, then `SIGKILL`, `CANCEL_GRACE` (3 s) apart.
 - `ConsoleCompleter` completes from the command specifications (`sources/cli/completion.py:collect_commands`), the
   same data as the shell completion.
@@ -246,6 +251,10 @@ never call JCCS code in the UI thread for project data.
   `overlays/run_panel_controls.py`. A `Control` maps a command or flag (`command`, `flag`) to a screen element, or to
   `CONSOLE_ONLY`. `missing_controls(ROOT_COMMAND)` lists every command and flag without a row (the `ui` command
   itself is skipped): the coverage gate of ui/00 (UIC-05).
+- Console-only rows of plan 32 (3.8.0): `check --baseline`, `--baseline-write`, `--no-baseline` and
+  `--changed-lines` in `overlays/run_panel_controls.py`, `info --cache-key` in `tabs/system/controls.py`.
+  `JT_UI_JCCS_Coverage:CONSOLE_ONLY_FLAGS` lists them. The Run panel has no disabled control left:
+  `overlays/run_panel.py:DISABLED_FLAGS` is empty (the disabled `Baseline` control of K31 is gone).
 
 ## 9. Tabs contract
 
@@ -500,3 +509,5 @@ INVARIANT: a suppressed row is never counted, marked nor fixed from Findings, an
 `--no-suppressions` to every check of the session (`JT_UI_JCCS_Suppressed`).
 INVARIANT: the System > Update confirmation lists the addons of `invalid_addons` for the target version, as `jccs
 update` warns, without importing addon code (`JT_UI_JCCS_System:JT_system_update_confirm_lists_invalid_addons`).
+LIMIT:     a UI check goes through `run_check`, so a `[jccs] baseline` of the project hides its known findings in the
+           UI too; no control shows or turns off the baseline in 3.8.0 (plan 32 §9 item 3).

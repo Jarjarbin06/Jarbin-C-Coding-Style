@@ -1156,6 +1156,8 @@ FAULTS: tuple[Fault, ...] = (
           installer=(*ADD_PACKAGE_CALL, f"textual=={constants.UI_DEPENDENCIES['textual']}")),
     Fault("no_home", "environment.home", "error", LEVEL_HINT, lambda box: box.env.pop("HOME"), "HOME is not set"),
     Fault("global_dir_file", "environment.global_dir", "error", LEVEL_HINT, _global_dir_file, "is a file"),
+    Fault("global_dir_relative", "environment.global_dir", "error", LEVEL_HINT, lambda box: box.env.__setitem__("JCCS_GLOBAL_DIR", "relative/global"),
+          "is not an absolute path"),
     Fault("stdout_latin1", "environment.encoding", "warning", LEVEL_HINT, lambda box: box.env.__setitem__("LANG", "fr_FR.ISO-8859-1"), "not UTF-8"),
     Fault("dumb_terminal", "environment.terminal", "warning", LEVEL_HINT, _dumb_terminal, "TERM=dumb"),
     Fault("prompt_without_jccs", "shell.prompt", "warning", LEVEL_HINT, _prompt_without_jccs, "jccs is not on PATH"),

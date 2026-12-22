@@ -5,10 +5,12 @@ Code:    sources/subcommands/check/, sources/engine/api.py, sources/diagnostics/
          sources/ui/controls.py
 Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
          09-performance.md, 10-integrations.md
-Checked: 2026-12-21
+Checked: 2026-12-22
 Status:  accepted
 Version: 3.8.0
 Prefix:  TEAM-
+
+TEAM-01 to TEAM-04 are implemented in 3.8.0 (section 8); TEAM-05 is accepted and not built.
 
 What makes JCCS usable on an existing project and in a team's CI from the first day: a baseline of the known findings,
 findings limited to the changed lines, the GitLab and Checkstyle report formats, a CI cache key, and the
@@ -18,11 +20,11 @@ findings limited to the changed lines, the GitLab and Checkstyle report formats,
 
 In scope: IDEAS 1.1 (`--baseline`), 2.1 (findings of the changed lines), 2.2 (`codeclimate`), 2.5 (`checkstyle`), 2.4
 (CI cache key) and 3.4 (`.editorconfig`), in that order of priority. Every step is a release on its own: what the
-three days do not reach moves to plan 33 (section 9) unchanged.
+three days do not reach moves to plan 34 (section 9) unchanged.
 
 Out of scope: new languages (they wait for user feedback), French messages (IDEAS 6.2: an upkeep cost per rule), the
 moulinette format (IDEAS 6.1: the official output is not available, only the internal website), `jccs lsp` and
-`jccs format` (plan 33).
+`jccs format` (plan 34).
 
 Reused, not rebuilt:
 
@@ -53,7 +55,7 @@ Reused, not rebuilt:
   "unchanged"` only when `--baseline` is given, never written as new. `JSON_SCHEMA_VERSION` bumped once for 3.8.0.
 - Refused (exit `2`): `--baseline` with `--baseline-write`, `--baseline` with `--since-last`, `--stdin` with
   `--baseline-write`. A missing or invalid baseline file is exit `3` with the path and the reason.
-- UI: console only (UIC-07 list) in 3.8.0; the Findings tab gets it in plan 33.
+- UI: console only (UIC-07 list) in 3.8.0; the Findings tab gets it in plan 34.
 
 ## 3. Findings of the changed lines (TEAM-02, IDEAS 2.1)
 
@@ -114,7 +116,7 @@ Reused, not rebuilt:
 | 1          | TEAM-01 baseline: flags, key, file, filter, reports, tests, docs  | `JT_APPLICATION` baseline tests, docs pages |
 | 1-2        | TEAM-02 changed lines: diff parser, filter, hook and Action docs  | Tests on a scratch git repository           |
 | 2          | TEAM-03 two formats; TEAM-04 cache key and path independence      | Format tests, a copied project served warm  |
-| 3          | TEAM-05 `.editorconfig` if time allows; else moved to plan 33     | Reader tests, conflict notice               |
+| 3          | TEAM-05 `.editorconfig` if time allows; else moved to plan 34     | Reader tests, conflict notice               |
 | 3          | Gate: `make tests`, `make tests-addons`, `make fuzz`, `make bench` | Everything green, both ✘ and ☢ checked      |
 | 3          | Release 3.8.0 (`/release 3.8.0`), addons unchanged                | Published before Thursday                   |
 
@@ -123,15 +125,15 @@ control registry (a new flag needs a control or a console-only row: `JT_UI_JCCS_
 
 ## 8. Decisions
 
-| ID        | Topic         | Decision                                                                                          | Status   |
-|-----------|---------------|---------------------------------------------------------------------------------------------------|----------|
-| `TEAM-01` | Baseline      | Fingerprints of the findings in a JSON file; flags, `[jccs] baseline` key, prune by writing again | accepted |
-| `TEAM-02` | Changed lines | `--changed-lines <ref|:staged>`: span overlap with `git diff -U0`; implies `--changed-only`       | accepted |
-| `TEAM-03` | Formats       | `codeclimate` and `checkstyle` renderers; named formats only, no extension inference              | accepted |
-| `TEAM-04` | CI cache      | `jccs info --cache-key`; result cache independent of the project path (tested)                    | accepted |
-| `TEAM-05` | Editorconfig  | Read when `jccs.ini` is silent; the ruleset wins and the conflict is a notice                     | accepted |
+| ID        | Topic         | Decision                                                                                          | Status      |
+|-----------|---------------|---------------------------------------------------------------------------------------------------|-------------|
+| `TEAM-01` | Baseline      | Fingerprints of the findings in a JSON file; flags, `[jccs] baseline` key, prune by writing again | implemented |
+| `TEAM-02` | Changed lines | `--changed-lines <ref|:staged>`: span overlap with `git diff -U0`; implies `--changed-only`       | implemented |
+| `TEAM-03` | Formats       | `codeclimate` and `checkstyle` renderers; named formats only, no extension inference              | implemented |
+| `TEAM-04` | CI cache      | `jccs info --cache-key`; result cache independent of the project path (tested)                    | implemented |
+| `TEAM-05` | Editorconfig  | Read when `jccs.ini` is silent; the ruleset wins and the conflict is a notice                     | accepted    |
 
-## 9. Plan 33 (after 3.8.0, without the time limit)
+## 9. Plan 34 (after 3.8.0, without the time limit)
 
 Not planned in detail here; the order and the starting points for whoever continues:
 
@@ -156,5 +158,5 @@ LIMIT:     `--changed-lines` does not see a finding caused by a change elsewhere
 
 ## 11. Open questions
 
-1. Should `--baseline-write` keep the entries of findings that a `--changed-lines` run did not analyse? Proposed: the
-   two flags are refused together in 3.8.0.
+1. Should `--baseline-write` keep the entries of findings that a `--changed-lines` run did not analyse? Answered in
+   3.8.0: the two flags are refused together (`--changed-lines` conflicts with `--baseline-write`, exit `2`).

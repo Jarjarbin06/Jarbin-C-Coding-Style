@@ -177,7 +177,7 @@ class UnknownSelectorError(ConfigError):
             None
                 Nothing.
         """
-        super().__init__(f"Unknown rule selector '{selector}'.", suggestion_hint(suggestions), path=path)
+        super().__init__(f"Unknown rule selector '{selector}'.", suggestion_hint([item for item in suggestions if item != selector]), path=path)
         self.selector: str = selector
 
 

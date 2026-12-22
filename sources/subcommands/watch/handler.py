@@ -337,11 +337,11 @@ def _poller(root: Path, arguments: ParsedArguments, services: Services, config: 
     flags: CommandArguments = arguments.command
     return build_poller(root, tuple(services.cwd / Path(operand) for operand in arguments.operands),
                         tuple(Path(pattern).as_posix() for pattern in flags["exclude"].value), config, services,
-                        git_state=flags["changed_only"].is_called)
+                        git_state=flags["changed_only"].is_called, no_addons=bool(arguments.value("no_addons")))
 
 
 def build_poller(root: Path, targets: tuple[Path, ...], exclude: tuple[str, ...], config: ProjectConfig, services: Services, *,
-                 git_state: bool = False) -> Poller:
+                 git_state: bool = False, no_addons: bool = False) -> Poller:
     """
         What is polled (plan 14, section 2.2): sources under the root or the targets, the project config, the custom
         rules, the global config, the root `.gitignore`, and with `git_state` the git HEAD and index. Shared by
@@ -361,6 +361,8 @@ def build_poller(root: Path, targets: tuple[Path, ...], exclude: tuple[str, ...]
             Process seams.
         git_state : bool
             Whether commits and staging are polled (`--changed-only`).
+        no_addons : bool
+            Whether addons are disabled (`--no-addons`): only the vanilla kinds are polled.
 
         Returns
         ----------
@@ -383,7 +385,38 @@ def build_poller(root: Path, targets: tuple[Path, ...], exclude: tuple[str, ...]
         exclude=exclude + config.exclude,
         inputs=tuple(inputs),
         input_directories=(rules,) if rules is not None else (),
+        kinds=_project_kinds(config, services, no_addons),
+        file_kinds=tuple(config.files),
     )
+
+
+def _project_kinds(config: ProjectConfig, services: Services, no_addons: bool) -> Any:
+    """
+        File kinds of the project with its addons (plan 18), so that `watch` and the live mode of `jccs ui` poll the
+        files of addon languages; None (the vanilla kinds) without addons or when they cannot be loaded (the run then
+        reports why).
+
+        Parameters
+        ----------
+        config : ProjectConfig
+            Project config.
+        services : Services
+            Process seams.
+        no_addons : bool
+            Whether addons are disabled.
+
+        Returns
+        ----------
+        Any
+            The `KindRegistry`, or None.
+    """
+    from sources.addons.project import project_addons
+
+    try:
+        addons: Any = project_addons(config, services, no_addons=no_addons)
+        return addons.languages.kinds if len(addons) else None
+    except JccsError:
+        return None
 
 
 def git_state_files(root: Path, services: Services) -> list[Path]:

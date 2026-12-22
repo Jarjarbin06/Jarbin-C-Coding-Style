@@ -205,6 +205,10 @@ jccs doctor --offline
 
 ## 6. Standalone executables
 
+Superseded in 3.8.0 by plan 33 (`33-portable-archive.md`): the standalone form is the portable archive
+`jccs-<version>-linux-x86_64.tar.gz` (an embedded CPython, faster than a compiled binary); this section and DIST-05
+stay as the history of the first design.
+
 Users without Python run a single executable (DIST-05). Recommended tool: PyInstaller.
 
 | Tool        | Advantages                                         | Disadvantages                         |
@@ -390,7 +394,7 @@ image, macOS and Windows binaries, configurable score weights.
 | `DIST-02` | Package identity       | Distribution `jarbin-c-coding-style`, import package `sources`, command `jccs`        | implemented |
 | `DIST-03` | Build stack            | hatchling, `uv build`; `twine check` before upload                                    | partial     |
 | `DIST-04` | Recommended install    | pipx                                                                                  | implemented |
-| `DIST-05` | Standalone executables | PyInstaller, one binary per supported platform, `.sha256` per asset                   | partial     |
+| `DIST-05` | Standalone executables | PyInstaller, one binary per supported platform, `.sha256` per asset                   | superseded  |
 | `DIST-06` | Container image        | GHCR, non-root, version tags                                                          | proposed    |
 | `DIST-07` | Versioning             | Semantic Versioning, beta and rc pre-releases                                         | implemented |
 | `DIST-08` | Self-update            | `jccs update` per install method, channels, pin, rollback, notes                      | implemented |

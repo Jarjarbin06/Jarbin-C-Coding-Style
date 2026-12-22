@@ -19,6 +19,7 @@ from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckOptions, CheckReport, PreparedRun, check_project, prepare_run, rebuild_run, run_spec
 from sources.engine.forecast import RunForecast
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection, build_plan
+from sources.utils.build_info import compiled_binary
 from sources.engine.pool import LoopSpec, RunSpec, loop_spec, make_batches, pool_start, rebuild_loop, resolve_workers, set_pool_start, start_forkserver, usable_cpus
 from sources.engine.runner import RunResult, run_plan
 from sources.enums import Detection, ExitCode, FileKind, Layer, PoolStart, SeverityLevel
@@ -192,6 +193,24 @@ def _forkserver() -> Iterator[None]:
         yield
     finally:
         set_pool_start(PoolStart.FORK)
+
+
+def JT_pool_compiled_binary_serial() -> None:
+    """
+        In a binary compiled by Nuitka, `start_forkserver` starts nothing and the checks of the process run serial: the
+        binary takes jccs arguments, not the Python options a forkserver passes. A test run is not compiled.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    try:
+        Assertion.eq(start_forkserver(FORKSERVER_PRELOAD, compiled=True), "a compiled binary cannot start a forkserver", "reason")
+        Assertion.eq(pool_start(), PoolStart.SERIAL, "serial")
+    finally:
+        set_pool_start(PoolStart.FORK)
+    Assertion(not compiled_binary(), "the test run is not compiled")
 
 
 def _same(serial: RunResult, parallel: RunResult, label: str) -> None:

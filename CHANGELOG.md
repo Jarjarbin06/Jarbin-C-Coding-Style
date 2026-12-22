@@ -5,6 +5,58 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking for JSON readers:** the JSON report `schema_version` is `4` (adds `summary.baseline` and
+  `summary.changed_lines`), `watch -f json` lines are `4` (they embed that report), `jccs info --json` is `3` (adds the
+  `cache_key` query), and new `.JCCS/jccs.ini` files say `version = 5` (adds `baseline`). Older files are still read;
+  `jccs doctor` offers the upgrade.
+- Internal: JCCS knows when it runs as a binary compiled by Nuitka (`compiled_binary`): `jccs ui` then runs its
+  child commands with the binary and its checks on one core, instead of failing on Python options the binary does not
+  take. No change for an install from PyPI or a checkout.
+
+### Added
+
+- A baseline of the known findings, to adopt **JCCS** on an existing project: `jccs check --baseline-write <file>`
+  writes every finding of the run to a JSON file, and `jccs check --baseline <file>` (or `[jccs] baseline` in
+  `.JCCS/jccs.ini`) hides them, so only new findings are shown, counted and fail the run. The summary says how many
+  were hidden and how many are fixed; write the file again to prune them. `--no-baseline` ignores the key for one run.
+  SARIF reports mark each result `new` or `unchanged`.
+- `jccs check --changed-lines <ref>` (or `:staged`) reports only the findings on the lines added or changed since a
+  git ref, for pull requests and pre-commit hooks; the GitHub Action has a `changed-lines` input.
+- Two report formats: `codeclimate` for GitLab Code Quality and `checkstyle` for Jenkins Warnings NG and other CI
+  tools (`-f codeclimate`, `--report checkstyle:<path>`).
+- `jccs info --cache-key` prints a key for the CI cache of the result cache; a project copied to another folder is
+  served from the cache it carries.
+- A portable archive on each GitHub release, `jccs-<version>-linux-x86_64.tar.gz` with its `.sha256`: a folder with
+  **JCCS**, the terminal UI and their own **Python** (CPython 3.15), so nothing else is needed on the machine. Unpack
+  it and run `install.sh`; `jccs info --build` says `source: archive`, and `jccs update` and `--rollback` replace the
+  folder with the archive of another release, checked against its checksum. Every command works from it; addons are
+  not available in it.
+- For maintainers: `make archive` builds and tests the archive (`scripts/build_archive.py`), and the release attaches
+  it after its tests: the JarTest suite run by the embedded Python, the self-test, `jccs doctor`, a feature matrix of
+  every subcommand (`tests/JT/ARCHIVE`), and the same results as the wheel.
+
+### Fixed
+
+- `C-L3` (and the binary operator spacing of the other rulesets) checks the `=` of a declaration with an initialiser,
+  as in `int x=a;`, like an assignment; `--fix` spaces it.
+- `jccs watch` and the live mode of `jccs ui` run again when a file of an addon language changes, such as `*.py`; only
+  C sources, headers and Makefiles started a run.
+- A broken global config (`~/.JCCS-global/config.ini`) is reported on every `jccs check`, also with `--no-history`
+  or `--ci`; it was ignored silently, its `[addons] disable` included.
+- `jccs rule --delete` removes a custom rule file even when that file is the invalid one that stopped every command.
+- `jccs rule --import` of a rule exported from a ruleset says to change its code or to use `rule --duplicate`.
+- `jccs doctor` reports a relative `JCCS_GLOBAL_DIR` as an error, as the other commands refuse it.
+- A closed pipe (`jccs ... | head`) ends the command quietly with exit code `0`, instead of an error or an internal
+  error.
+- `jccs rule --show` marks an unsafe fixer with `(unsafe)`; the `jccs ui` banners keep text in brackets such as
+  `[jccs]`; both crash diagnostics name an addon the same way (`sample 0.1.0`); an unknown rule selector is never
+  suggested as its own correction; the limits verdict no longer says `limits limits exceeded`; the help of
+  `--summary-only` and of `stats --min-severity` matches what they do.
+- For maintainers: the API surface test reads the annotated attributes of classes on **Python** 3.14 and later,
+  where class annotations are evaluated lazily.
+
 ## [3.7.0] - 2026-12-21
 
 Addon API: 1.2

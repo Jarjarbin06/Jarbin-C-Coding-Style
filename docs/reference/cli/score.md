@@ -37,7 +37,7 @@ Project whose last recorded full check is scored.
 Example:
 
 ```bash
-jccs score --root src
+jccs score --root ../other-project
 ```
 
 ## `--json`

@@ -19,8 +19,9 @@ CI to flag a rejected project.
 
 ## Before you start
 
-- The project has a `.JCCS/jccs.ini` with `version = 3` in `[jccs]`. `jccs init` and `jccs check` write that version
-  in every new file; a file of **JCCS** 2.x must be updated first (see [Migrate to JCCS 3](migrating-to-3.md)).
+- The project has a `.JCCS/jccs.ini` with `version = 3` or later in `[jccs]`. `jccs init` and `jccs check` write
+  the current version in every new file; a file of **JCCS** 2.x must be updated first (see
+  [Migrate to JCCS 3](migrating-to-3.md)).
 - You know the difference between a finding and a review item: see
   [Findings and review items](../concepts/findings-and-review-items.md).
 
@@ -84,11 +85,11 @@ then has no `Limits` line.
 
 ## Set your own limits
 
-1. Open `.JCCS/jccs.ini` and check that the `version` key of `[jccs]` says `3`:
+1. Open `.JCCS/jccs.ini` and check that the `version` key of `[jccs]` says `3` or more (new files say `5`):
 
    ```ini
    [jccs]
-   version = 3
+   version = 5
    ```
 
 2. Fill the `[limits]` section, or add it at the end of the file:
@@ -122,12 +123,12 @@ Run the check as usual:
 jccs check
 ```
 
-On a project with 5 `major` and 12 `minor` findings, the output ends like this:
+On a project with 1 `major` and 4 `minor` findings, the output ends like this:
 
 ```text
-Files analysed: 3  |  Findings: 17 (0 fatal, 5 major, 12 minor, 0 info)  |  To review: 0  |  Hidden: 23 below minor
-Result: FAILED (17 finding(s) >= minor exceeded max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3))
-Limits (Epitech TA): REJECTED - fatal 0/0, major 5/0, minor 12/3 (findings/tolerated). Epitech TA would reject this project: major 5/0, minor 12/3.
+Files analysed: 2  |  Findings: 5 (0 fatal, 1 major, 4 minor, 0 info)  |  To review: 0  |  Hidden: 8 below minor
+Result: FAILED (5 finding(s) >= minor exceeded max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 1/0, minor 4/3))
+Limits (Epitech TA): REJECTED - fatal 0/0, major 1/0, minor 4/3 (findings/tolerated). Epitech TA would reject this project: major 1/0, minor 4/3.
 ```
 
 - **`Result:` line:** ends with `<name> limits exceeded (...)` or `<name> limits respected (...)`.
@@ -137,13 +138,13 @@ Limits (Epitech TA): REJECTED - fatal 0/0, major 5/0, minor 12/3 (findings/toler
 When the run is within the limits, the line reads:
 
 ```text
-Limits (Epitech TA): ACCEPTED - fatal 0/0, major 0/0, minor 2/3 (findings/tolerated). Epitech TA would accept this project.
+Limits (Epitech TA): ACCEPTED - fatal 0/0, major 0/0, minor 1/3 (findings/tolerated). Epitech TA would accept this project.
 ```
 
 The verdict can fail a run that `fail_on` alone would pass. With `--fail-on fatal`, the same project gives:
 
 ```text
-Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3))
+Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 1/0, minor 4/3))
 ```
 
 Every report carries the verdict: `run.limits` in JSON, `runs[0].properties.limits` in SARIF, an annotation in the
@@ -154,7 +155,7 @@ Every report carries the verdict: `run.limits` in JSON, `runs[0].properties.limi
 Under `--ci`, `jccs check` prints one line on standard error, whatever the format:
 
 ```text
-jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3
+jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=1/0 minor=4/3
 ```
 
 - **`status`:** `accepted` or `rejected`.
@@ -174,7 +175,12 @@ Or read the JSON report, where `run.limits` is `null` without limits:
 jq -r '.run.limits.status // "none"' jccs.json
 ```
 
-The output is `accepted`, `rejected` or `none`. `run.limits.exceeded` lists the severities over their limit.
+The output is `accepted`, `rejected` or `none`. `run.limits.exceeded` lists the severities over their limit, and
+`run.limits.severities` gives the counts. `jq -c '.run.limits' jccs.json` prints:
+
+```json
+{"name":"Epitech TA","status":"rejected","exceeded":["major","minor"],"severities":{"fatal":{"findings":0,"tolerated":0},"major":{"findings":1,"tolerated":0},"minor":{"findings":4,"tolerated":3}}}
+```
 
 In **GitHub Actions**, `jccs check --ci` also writes:
 
@@ -194,7 +200,12 @@ See [Run JCCS in GitHub Actions](../integrations/ci-github.md#flag-a-rejected-pr
 ## Turn the limits off
 
 Leave every severity key of `[limits]` empty, or remove the section. The `Limits` line, the `--ci` line and the
-report fields then disappear, and only `fail_on` and `max_errors` decide the exit code.
+report fields then disappear, and only `fail_on` and `max_errors` decide the exit code. The same project as above
+then ends with:
+
+```text
+Result: FAILED (5 finding(s) >= minor exceeded max_errors 0)
+```
 
 ## See also
 

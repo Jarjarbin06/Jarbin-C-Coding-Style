@@ -3,10 +3,11 @@
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
-         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
+         devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
-Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
+Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations, HTML, Code Climate and Checkstyle.
 
 ## 1. Responsibility
 
@@ -36,15 +37,19 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 | `report.py`               | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`              |
 | `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`    |
 | `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`              |
+| `terminal/renderer.py`    | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                           |
 | `terminal/style.py`       | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles              |
 | `terminal/progress.py`    | `ProgressLine`: adapter for the progress line of `check` and `--fix` on stderr          |
 | `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)          |
 | `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `shown_diagnostics`, `JSON_SCHEMA_VERSION` |
-| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v3                             |
+| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v4                             |
 | `junit/renderer.py`       | `render_junit`                                                                          |
 | `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                  |
+| `sarif/renderer.py`       | `BASELINE_SUPPRESSION_KIND`, `BASELINE_STATE_KNOWN`, `BASELINE_STATE_NEW`               |
 | `github/renderer.py`      | `render_github`, `escape_data`, `escape_property`                                       |
 | `html/renderer.py`        | `render_html` (one self-contained page)                                                 |
+| `codeclimate/renderer.py` | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)    |
+| `checkstyle/renderer.py`  | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)         |
 
 ## 3. Data flow
 
@@ -61,7 +66,7 @@ outputs.report.ReportView.build          findings / review items split, multi-ch
   |
   +-- --format text --------------> outputs.terminal.renderer.render_text (TextOptions, Style)
   |
-  +-- --format json|junit|sarif|github, --report <format>:<path>
+  +-- --format json|junit|sarif|github|codeclimate|checkstyle, --report <format>:<path>
         |
         v
       outputs.registry.render_report(view, ReportFormat, RenderOptions)
@@ -170,7 +175,8 @@ and `RenderOptions.top`, so a text report file has the console layout.
 
 `parse_report_target` reads `--report [FORMAT:]PATH`: a prefix is a format only when it names one; otherwise the
 format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`). Errors are
-`UsageError` (exit `2`).
+`UsageError` (exit `2`). `codeclimate` and `checkstyle` have no extension entry (`.json` and `.xml` stay `json` and
+`junit`): they need their name, as in `--report codeclimate:gl-code-quality.json` (plan 32, TEAM-03).
 
 ## 6. Formats
 
@@ -230,12 +236,22 @@ fixed line, before the result; it ends with `  (no previous run)` when `SinceLas
 holds the new diagnostics only. `  Suppressed: N` comes before that ending when `SinceLast.suppressed` is not `0`:
 findings of the reference run that a directive now suppresses, not counted as fixed (insights.md, plan 25).
 
+Plan 32 lines, at `LEVEL_NORMAL` and `LEVEL_SILENT`, after the `New/Fixed` line and before the result, each only when
+its summary is set (`insights.md` §6.8, §6.9):
+
+| Line                     | Text                                                                                        |
+|--------------------------|---------------------------------------------------------------------------------------------|
+| `baseline_line`          | `Baseline: <hidden> known finding(s) hidden, <fixed> fixed`, plus                           |
+|                          | ` (run --baseline-write to prune them)` when `BaselineSummary.fixed` is not `0`             |
+| `changed_lines_line`     | `Changed lines: <files> file(s), <lines> line(s) since <ref>` (`staged` for `:staged`),     |
+|                          | plus `  (<hidden> finding(s) outside them)` when `ChangedLinesSummary.hidden` is not `0`    |
+
 ### 6.2 JSON
 
-`sources/outputs/json/renderer.py:json_document` builds the contract v3 object (`schema_version`, `tool`, `run`,
+`sources/outputs/json/renderer.py:json_document` builds the contract v4 object (`schema_version`, `tool`, `run`,
 `summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. `JSON_SCHEMA_VERSION`
-is `3` since 3.5.0 (plan 25 §8), after `2` from 3.0.0 to 3.4.x (plan 22 §7.1): `diagnostics[].rule`,
-`summary.by_rule` and `fixes[].rule` hold qualified rule IDs, and `run.rulesets` (`ReportView.rulesets`, between
+is `4` since 3.8.0 (plan 32), after `3` from 3.5.0 to 3.7.x (plan 25 §8) and `2` from 3.0.0 to 3.4.x (plan 22
+§7.1). Since version 2, `diagnostics[].rule`, `summary.by_rule` and `fixes[].rule` hold qualified rule IDs, and `run.rulesets` (`ReportView.rulesets`, between
 `run.limits` and `run.cache`) is required by the schema. Each
 diagnostic gains an `explanation` object (`rationale`, `advice`, `doc`) only when `ReportView.explanations` has its
 rule (section 4.1); `advice` is `""` when the rule has none. The schema declares `explanation` as an optional
@@ -249,7 +265,11 @@ limits, else `{name, status, exceeded, severities}`; the schema declares it as a
 With `CheckReport.since_last` set, `summary.since_last` is `{reference_run: SinceLast.reference | null, new, fixed}`;
 the schema declares it as an optional property (its three keys required). `json_data` makes diagnostic payloads
 JSON-safe (non-scalars become text). `jccs info` lists the written contract versions in `report_schema_versions`
-(`[3]`, `sources/setup/info.py:REPORT_SCHEMA_VERSIONS`).
+(`[4]`, `sources/setup/info.py:REPORT_SCHEMA_VERSIONS`).
+Version 4 keys (plan 32), optional in the schema, last in `summary`: `summary.baseline` (`{path, hidden, fixed}`,
+`hidden` the number of hidden findings) when `CheckReport.baseline` is set, and `summary.changed_lines`
+(`{ref, files, lines, hidden}`) when `CheckReport.changed_lines` is set; each object has every key required. The
+hidden findings are not in `diagnostics` and not in any `summary` count.
 Version 3 keys (section 4.2), all required by the schema: `run.suppressions` (`ReportView.suppression_run`, after
 `run.languages`, before `run.cache`), `summary.suppressed` (`ReportView.suppression_counts`, after `by_rule`) and
 `diagnostics[].suppressed`, `Suppression.to_dict()` (`kind`, `form`, `scope`, `line`, `column`, `reason`) or `null`.
@@ -303,6 +323,13 @@ result has `suppressions`, after `partialFingerprints`, as SARIF 2.1.0 §3.27.23
 `location.physicalLocation` on the directive (`_physical_location`, `startLine` and `startColumn` only). The run
 `properties` counts come from `ReportView` and leave suppressed results out; a suppressed result has
 `properties.counted` false.
+
+With `CheckReport.baseline` set (plan 32, TEAM-01), `results` also holds the known findings the baseline hid
+(`BaselineSummary.hidden`), merged in the same order. Each of them gets `suppressions` = one object with `kind` =
+`BASELINE_SUPPRESSION_KIND` (`external`), `status` = `accepted` and `justification` = `baseline <path>`
+(`_baseline_suppression`), and every result of the run gets `baselineState`: `BASELINE_STATE_KNOWN` (`unchanged`)
+for a hidden finding, `BASELINE_STATE_NEW` (`new`) for the others. Without a baseline, no result has `baselineState`.
+The run `properties` counts leave the hidden findings out.
 
 Descriptors come from `_rule_descriptor(rule, short)` and `_internal_descriptor(code, short)`. Without `--explain`
 (`short` is `None`) a rule descriptor has `help.text` (the rationale, when the rule has one) and `helpUri` (the
@@ -368,6 +395,33 @@ message, form, scope, directive line, reason). The cards, the rule table, the to
 - Without JavaScript, the `no-js` class on `<html>` hides the controls (`.js-only`) and the file groups stay open.
 - The output is deterministic: no date, and timing only in the embedded JSON with `include_timing`.
 
+### 6.7 Code Climate
+
+`sources/outputs/codeclimate/renderer.py:render_codeclimate` (plan 32, TEAM-03) writes the JSON array GitLab Code
+Quality reads: one issue per shown finding and review item (`view.findings` and `view.review_items`, so review items
+only when `--min-severity info` keeps them), sorted by `Diagnostic.sort_key`; `[]` under `summary_only`. `issue` gives:
+
+| Key           | Value                                                                                   |
+|---------------|-----------------------------------------------------------------------------------------|
+| `type`        | `issue`                                                                                 |
+| `check_name`  | Qualified rule ID                                                                       |
+| `description` | `<code>: <message>` (`ReportView.code`, `ReportView.message`)                           |
+| `categories`  | `[CATEGORY]` (`Style`)                                                                  |
+| `severity`    | `SEVERITY_BY_LEVEL`: fatal `blocker`, major `major`, minor `minor`, info `info`         |
+| `fingerprint` | `Diagnostic.fingerprint`                                                                |
+| `location`    | `path`, `lines.begin` (at least 1), `lines.end` when `end_line` is after `line`         |
+
+Suppressed diagnostics and the findings a baseline or `--changed-lines` hid are not in the array.
+
+### 6.8 Checkstyle
+
+`sources/outputs/checkstyle/renderer.py:render_checkstyle` (plan 32, TEAM-03) writes Checkstyle XML
+(`<checkstyle version="4.3">`, `CHECKSTYLE_VERSION`) with the XML declaration: one `<file name>` per path, sorted, and
+one `<error line column severity message source>` per shown finding and review item, sorted by `Diagnostic.sort_key`.
+`line` and `column` are at least 1; `severity` is `SEVERITY_BY_LEVEL` (fatal and major `error`, minor `warning`, info
+`info`); `message` is `<code>: <message>`; `source` is the qualified rule ID. Text goes through `_text`
+(`INVALID_XML_CHARACTERS` become U+FFFD). Under `summary_only` the root element is empty.
+
 ## 7. Writing
 
 `sources/outputs/report.py:write_atomically` writes text to a temporary file in the target directory, creates the
@@ -379,7 +433,7 @@ by `jccs rule` and `jccs test` for their `--output` files.
 | Change         | Where                                                                                                                                                                           |
 |----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | New format     | `sources/enums.py:ReportFormat` (and `OutputFormat` for `--format`), `<format>/renderer.py`, `RENDERERS`, extension in `FORMAT_BY_EXTENSION` (see `howto/add-output-format.md`) |
-| New JSON field | `json_document` and `report.schema.json` in the same change; every change raises `JSON_SCHEMA_VERSION` once per release (`devs/docs/schemas.md`; `3` since 3.5.0)               |
+| New JSON field | `json_document` and `report.schema.json` in the same change; every change raises `JSON_SCHEMA_VERSION` once per release (`devs/docs/schemas.md`; `4` since 3.8.0)               |
 | New colour     | A method of `terminal/style.py:Style`                                                                                                                                           |
 
 ## 9. Invariants and limits
@@ -433,5 +487,12 @@ LIMIT:     `ReportView.suppressed` is not filtered by `--min-severity`: the text
            section and `summary.suppressed.total` include suppressed diagnostics below `CheckReport.min_severity`.
 LIMIT:     only the text `New` line carries `SinceLast.suppressed`; JSON `summary.since_last` and the HTML since-last
            paragraph do not.
-TODO:      `gitlab`, `checkstyle`, `jsonl` and `markdown` formats are backlog (plan 08, OUT-06).
+TODO:      `jsonl` and `markdown` formats are backlog (plan 08, OUT-06); `codeclimate` (the GitLab format) and
+           `checkstyle` exist since 3.8.0 (sections 6.7, 6.8).
+INVARIANT: without a baseline, no SARIF result has `baselineState`; with one, every result has it
+           (`sarif/renderer.py:_result`; `JT_APPLICATION_JCCS_Baseline:JT_baseline_reports`).
+INVARIANT: the `codeclimate` output is a JSON array and the `checkstyle` output well-formed XML, one entry per shown
+           finding (`JT_APPLICATION_JCCS_Formats:JT_formats_codeclimate`, `JT_formats_checkstyle`).
+LIMIT:     JUnit, GitHub annotations, HTML (outside its embedded JSON), Code Climate and Checkstyle carry no baseline
+           or changed-lines summary; only text, JSON and SARIF do.
 TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).

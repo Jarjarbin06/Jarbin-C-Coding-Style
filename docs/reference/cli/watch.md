@@ -70,7 +70,7 @@ Root directory to analyze.
 Example:
 
 ```bash
-jccs watch --root src
+jccs watch --root ../other-project
 ```
 
 ## `--exclude`
@@ -85,7 +85,7 @@ the values add up.
 Example:
 
 ```bash
-jccs watch --exclude src
+jccs watch --exclude tests build
 ```
 
 ## `--only`
@@ -143,7 +143,7 @@ Use a specific .ini rule config file/dir instead of defaults.
 Example:
 
 ```bash
-jccs watch --config src
+jccs watch --config .JCCS/jccs.ini
 ```
 
 ## `--format`
@@ -239,8 +239,8 @@ jccs watch --changed-only origin/main
 |------------------|---------|-------|
 | `--summary-only` | off     | 2.2.0 |
 
-Print just the pass/fail summary line. Cannot be combined with [`--explain`](#--explain), [`--group-by`](#--group-by),
-[`--top`](#--top).
+Print only the totals: findings by rule, the counts and the result, without the findings themselves (every format).
+Cannot be combined with [`--explain`](#--explain), [`--group-by`](#--group-by), [`--top`](#--top).
 
 Example:
 

@@ -77,6 +77,15 @@ jccs check --ci --report junit:jccs-junit.xml --report json:jccs.json
 
 To check only the files a change touches, add [`--changed-only <ref>`](../reference/cli/check.md#--changed-only),
 where `<ref>` is the base commit of the change. It needs the history of that commit: disable shallow clones.
+`BASE_SHA` here is a variable your job sets to that commit:
+
+```bash
+jccs check --ci --report junit:jccs-junit.xml --report json:jccs.json --changed-only "$BASE_SHA"
+```
+
+Since 3.8.0, [`--changed-lines <ref>`](../reference/cli/check.md#--changed-lines) also leaves out the findings outside
+the changed lines, and a baseline hides the known findings: see
+[Adopt JCCS on an existing project](../guides/adopting.md).
 
 The JUnit report has one test suite per file and one test case per finding and per review item. Counted findings are
 failures (`fatal` ones are errors); review items and findings below `--fail-on` pass, with their text in
@@ -88,6 +97,17 @@ To log the version and build of **JCCS** that ran the check, add:
 
 ```bash
 jccs info --json
+```
+
+The output starts like this:
+
+```text
+{
+  "schema_version": 3,
+  "name": "jccs",
+  "url": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style",
+  "version": "3.7.0",
+...
 ```
 
 ## Cache results between jobs
@@ -107,7 +127,10 @@ workspace that is not wiped). Follow these rules:
   job that runs a pull request from a fork. See [CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs).
 - **Expect one varying field:** the JSON and HTML reports carry `summary.files.cache_hits`, which differs between a
   run with an empty cache and a run with a full one. The other reports and the exit code do not change.
-- **No version in the key:** a cache from another **JCCS** version is cleared on the first run.
+- **Key the cache:** since 3.8.0, `jccs info --cache-key` prints a key that changes with the **JCCS** version, the
+  enabled addons and the project configuration. Use it in the cache key of the service, such as
+  `jccs-$(jccs info --cache-key)`. See [Key the CI cache](../guides/caching.md#key-the-ci-cache). Before 3.8.0, a
+  cache from another **JCCS** version is cleared on the first run, so the key needs no version.
 
 ## Use several cores
 
@@ -131,7 +154,13 @@ code, deep macros) cannot hold the job until the runner kills it without a repor
 jccs check --ci --timeout 300 --report junit:jccs-junit.xml --report json:jccs.json
 ```
 
-The files left get one `jccs/timeout` line each, the findings of the files checked are kept in every report, and the
+The files left get one `jccs/timeout` line each:
+
+```text
+include/demo.h:1:1: info [jccs/timeout] file not analysed: the run reached its time budget of 300 s (--timeout)
+```
+
+The findings of the files checked are kept in every report, and the
 exit code is `5`, which `--exit-zero` keeps. The JSON report says `"status": "timeout"`. A file in progress is never
 interrupted: the check can end a little after its budget. `--timeout` cannot be combined with `--fix`. See
 [Time budget exceeded](../troubleshooting.md#time-budget-exceeded).
@@ -169,7 +198,31 @@ stage('Coding style') {
 ```
 
 The **Warnings Next Generation** plugin can also read `jccs.sarif` with `recordIssues tool: sarif(pattern:
-'jccs.sarif')`.
+'jccs.sarif')`. Since 3.8.0, it can read the Checkstyle report instead, which most **Jenkins** plugins understand:
+
+```text
+stage('Coding style') {
+    steps {
+        sh 'jccs check --ci --exit-zero --report checkstyle:jccs-checkstyle.xml'
+    }
+    post {
+        always {
+            recordIssues tool: checkStyle(pattern: 'jccs-checkstyle.xml')
+        }
+    }
+}
+```
+
+Write `checkstyle:` before the path: a `.xml` path alone gives the JUnit format. Fatal and major findings are
+errors, minor findings warnings. A file of the report looks like this:
+
+```text
+<file name="src/add.c">
+  <error line="12" column="18" severity="warning" message="C-G7: trailing space(s)" source="jccs:epitech/global_scope/trailing_spaces" />
+</file>
+```
+
+See [Report formats](../reference/report-formats.md#checkstyle).
 
 ## Other services
 

@@ -30,7 +30,7 @@ one with `jccs update`.
 
   ```text
   source: git
-  version: 3.0.0
+  version: 3.7.0
   ...
   ```
 
@@ -39,6 +39,7 @@ one with `jccs update`.
 | `git`            | `v*` tags of the `origin` remote | `git fetch --tags`, `git checkout` of the tag, `uv sync`   |
 | `pypi`           | **PyPI**                         | The installer that owns it: **pipx**, **uv** or **pip**    |
 | `github-release` | **GitHub** releases              | Download of the binary, checked against its `.sha256` file |
+| `archive`        | **GitHub** releases              | Download of the archive, checked, then the folder replaced |
 | `unknown`        | Nothing                          | Nothing: update **JCCS** by hand                           |
 
 > [!IMPORTANT]
@@ -63,7 +64,12 @@ It prints one line and changes nothing:
 | `jccs <version> (<method>): no release on the <channel> channel`          | `0`       |
 
 Exit code `10` lets a script react to a new version. Add `--json` for an object with `current`, `latest`,
-`channel`, `pinned`, `install` and `update_available`. A network or **git** failure exits with exit code `4`.
+`channel`, `pinned`, `install` and `update_available`. A network or **git** failure exits with exit code `4`, for
+example on a git checkout that cannot reach its `origin` remote:
+
+```text
+jccs: error: git ls-remote failed: fatal: Could not read from remote repository.
+```
 
 ## Read the release notes
 
@@ -74,7 +80,9 @@ jccs update --notes
 jccs update --notes --pin 2.0.0
 ```
 
-The notes are downloaded from **GitHub**, whatever the install method. `--notes` installs nothing.
+The notes are downloaded from **GitHub**, whatever the install method. The version is first looked up in the release
+list of the install method (`git ls-remote` on a checkout), so `--notes` needs the same network access as `--check`.
+`--notes` installs nothing.
 
 ## Install the update
 
@@ -91,8 +99,21 @@ The notes are downloaded from **GitHub**, whatever the install method. `--notes`
    jccs --version
    ```
 
-Without a terminal (CI, scripts), `jccs update` cannot ask and stops with exit code `2`: add `--yes` (`-y`) to skip
-the question. When the installed version is already the latest, `jccs update` says so and changes nothing.
+Any other answer prints `jccs: update cancelled` and changes nothing. Without a terminal (CI, scripts), `jccs update`
+cannot ask and stops with exit code `2`: add `--yes` (`-y`) to skip the question.
+
+```text
+jccs: error: Cannot prompt for confirmation: standard input is not a terminal.
+hint: Add --yes to update without confirmation.
+```
+
+When the installed version is already the latest, `jccs update` says so and changes nothing, for example
+`jccs 3.7.0 (git) is up to date.`
+
+Since 3.8.0, a [portable archive](../getting-started/installation.md#install-from-the-archive) install is updated
+from the GitHub release: `jccs update` downloads `jccs-<version>-linux-x86_64.tar.gz`, checks it against its
+`.sha256`, unpacks it next to the current folder, then puts it in its place. The old folder is kept for
+`--rollback`. The folder must be writable (`jccs` never uses `sudo`).
 
 Since 2.2.0, the update keeps the optional `[ui]` extra of [`jccs ui`](ui.md) when **Textual** is installed: a
 **PyPI** installation reinstalls `jarbin-c-coding-style[ui]`, and a git checkout runs `uv sync --extra ui`. From
@@ -184,12 +205,18 @@ jccs update --rollback
 
 - The rollback asks for confirmation like an update, and removes the pin.
 - The two versions swap: a second `jccs update --rollback` returns to the newer version.
-- Without a recorded update, it stops with exit code `4`: `Nothing to roll back to`.
+- Without a recorded update, it stops with exit code `4`:
+
+  ```text
+  jccs: error: Nothing to roll back to: no update was recorded.
+  ```
+
 - It works only with the install method used for the update (a `git` update cannot be rolled back after a switch
   to **pipx**).
 
 Channel, pin and previous version are stored per user in `$XDG_STATE_HOME/jccs/update.json` (by default
-`~/.local/state/jccs/update.json`), with the kept binaries of `github-release` updates in `backups/` next to it.
+`~/.local/state/jccs/update.json`), with the kept binaries of `github-release` updates and the kept folders of archive
+updates in `backups/` next to it.
 
 ## See also
 

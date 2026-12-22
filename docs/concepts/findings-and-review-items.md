@@ -27,9 +27,10 @@ need judgement: whether a function does only one thing, whether a name is clear 
 - **Review item:** a question or a likely problem that a person must confirm. Heuristic review items fail the run only
   when you ask for it; manual ones never do.
 
-The text output marks review items with `(to review)` and counts them apart. Most review items are `info`, which
-`jccs check` hides by default (see [Hidden results](#hidden-results)); with `--min-severity info`, the output of
-[First check](../getting-started/first-check.md) looks like this:
+The text output lists review items apart and counts them apart: in a terminal under a `To review (<n>):` heading, and
+in the one-line layout of a pipe or `--ci` with `(to review)` at the end of each line. Most review items are `info`,
+which `jccs check` hides by default (see [Hidden results](#hidden-results)). With `--min-severity info`, the one-line
+output of [First check](../getting-started/first-check.md) looks like this:
 
 ```text
 src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
@@ -63,8 +64,24 @@ Every result has one severity, from lowest to highest:
 | `fatal`  | A hard constraint, or code that cannot be checked properly |
 
 A rule has a severity, and each of its checks can have its own: rule `C-O3` is `major`, but its manual question about
-logical entities is `info`. `jccs rule --show <rule>` prints both. You can change them per project in
-`.JCCS/jccs.ini` with the `severity` and `check.<check_id>.severity` keys of a `[rule:<id>]` section.
+logical entities is `info`. `jccs rule --show <rule>` prints both, the severity of the rule on its `severity:` line
+and the severity and detection of each check under `Checks`:
+
+```bash
+jccs rule --show C-O3
+```
+
+The output ends with these lines:
+
+```text
+Checks:
+  functions_per_file  node_metric  major  automatic
+  non_static_per_file  node_metric  major  automatic
+  logical_entity  manual_review  info  manual
+```
+
+You can change them per project in `.JCCS/jccs.ini` with the `severity` and `check.<check_id>.severity` keys of a
+`[rule:<id>]` section.
 
 ## Detection kinds
 
@@ -102,6 +119,13 @@ detection of every check.
 | `jccs/unused-suppression`  | `info`   | A directive selector that suppresses nothing (`[suppressions] unused`) | At its severity |
 | `jccs/ignored-suppression` | `info`   | A directive the project does not honour                                | Never           |
 
+Internal items are shown at every `--min-severity`. With `max_file_size = 10` in `.JCCS/jccs.ini`, for example, every
+file of [First check](../getting-started/first-check.md) is skipped:
+
+```text
+src/main.c:1:1: info [jccs/file-skipped] file not analysed: larger than 10 bytes
+```
+
 A crashed check, or a frontend that crashed on a file, always gives exit code `1`, whatever the thresholds and even
 with `--exit-zero`: a crash never hides findings behind a success. The other checks and files are still checked. A run
 that reaches the budget of `--timeout` gives exit code `5` the same way, unless a check crashed.
@@ -111,6 +135,8 @@ that reaches the budget of `--timeout` gives exit code `5` the same way, unless 
 A result counts toward failure when all of these hold:
 
 - it is not suppressed by an inline directive (see [Suppress findings](../guides/suppressing-findings.md));
+- it is not a known finding of the baseline, and, with `--changed-lines`, it is on a changed line (since 3.8.0, see
+  [Adopting](../guides/adopting.md));
 - it is not a manual review item, and not `jccs/file-skipped`, `jccs/fix-rejected`, `jccs/ignored-suppression` or
   `jccs/timeout`;
 - it is not a heuristic review item, unless `--strict` is given or `strict_heuristics = true` in `.JCCS/jccs.ini`;
@@ -133,10 +159,17 @@ They leave the terminal output and every report, and the summary counts them ins
 Hiding is a display choice, never a verdict:
 
 - a result that counts toward failure is hidden like any other result below the minimum, and the summary names how
-  many of the hidden results count (`Hidden: 30 below major (12 counted)`); the `Result` line still gives the reason
-  of a failure;
+  many of the hidden results count; the `Result` line still gives the reason of a failure;
 - internal `jccs/*` items are never hidden;
 - the exit code is the same as without hiding.
+
+With `--min-severity major`, the three `minor` findings of [First check](../getting-started/first-check.md) leave the
+output, but the run still fails:
+
+```text
+Files analysed: 3  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 15 below major (3 counted)
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+```
 
 Since 2.2.0, `--since-last` also leaves out the results that the last full run already had, counted ones included:
 the `Result` line can say `FAILED` while no finding is listed. The exit code still judges every result. See
@@ -160,7 +193,19 @@ reference.
 
 Most heuristic checks have the severity `info`, so `--strict` also lowers the threshold to `info`, and refuses another
 `--fail-on`. In `.JCCS/jccs.ini`, set both `strict_heuristics = true` and `fail_on = info` for the same effect.
-`--max-errors` suits progressive adoption: set it to the current count, then lower it as the project improves.
+`--max-errors` suits progressive adoption: set it to the current count, then lower it as the project improves. On
+the project of [First check](../getting-started/first-check.md), `jccs check --max-errors 3` passes:
+
+```text
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0  |  Hidden: 12 below minor
+Result: PASSED (3 finding(s) >= minor within max_errors 3)
+```
+
+With `--strict`, the heuristic review item `C-G9` of the same project counts, and the `Result` line says so:
+
+```text
+Result: FAILED (4 finding(s) >= info (including 1 heuristic review item(s)) exceeded max_errors 0)
+```
 
 ## Grader limits
 

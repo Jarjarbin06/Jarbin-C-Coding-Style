@@ -2,7 +2,7 @@
 
 Code:    bin/jccs, bin/install-launcher.sh, Makefile
 Plans:   devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+Checked: 2026-12-21
 
 The `jccs` command of a source checkout: the POSIX shell launcher and the script that installs it on the `PATH`.
 
@@ -10,7 +10,9 @@ The `jccs` command of a source checkout: the POSIX shell launcher and the script
 
 `bin/` turns a checkout of the repository into a `jccs` command usable from any directory. It does not install
 Python dependencies (`make install` runs `uv sync` first) and is not used by PyPI or GitHub release installs, which
-have their own entry points (plan 12).
+have their own entry points (plan 12). The portable archive of plan 33 has its own `bin/jccs` and `install.sh`,
+written by `scripts/build_archive.py` (`LAUNCHER`, `INSTALLER`; `devs/docs/scripts.md` §9): the same isolated `-I`
+start, with the embedded CPython found next to the launcher.
 
 | File                      | Role                                                                     |
 |---------------------------|--------------------------------------------------------------------------|

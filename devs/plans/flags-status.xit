@@ -28,7 +28,7 @@ jccs check
 [x] --no-log - Disable log file creation
 [x] --show-log - Print the generated log at termination
 [x] -c, --config <path> - Use a specific .ini rule config file/dir instead of defaults
-[x] -f, --format <text|json|junit|sarif|github> - Machine-readable output format for CI parsing/annotations
+[x] -f, --format <text|json|junit|sarif|github|codeclimate|checkstyle> - Machine-readable output format for CI parsing/annotations (codeclimate, checkstyle 3.8.0)
 [x] -o, --output <path> - Write the report to a file instead of stdout
 [x] --report [<format>:]<path> - Write an extra report artifact (text/json/junit/sarif/github/html), repeatable
 [x] --ci - Bundle: no-color, non-interactive, deterministic exit codes (github format, job summary and outputs under GitHub Actions)
@@ -36,7 +36,10 @@ jccs check
 [x] --min-severity <info|minor|major|fatal> - Hide diagnostics below this level from the output and the reports, counted ones too; the verdict, the exit code and the counts do not change (default minor) (2.1.0; hides counted findings since 3.3.0)
 [x] --max-errors <n> - Allow up to N errors before failing (progressive adoption)
 [x] --changed-only <git-ref|:staged> - Scan only files changed vs a git ref, or the staged files (fast PR checks, hooks)
-[ ] --baseline <path> - Ignore known findings listed in a baseline file (refused: needs baselines (plan 06))
+[x] --changed-lines <git-ref|:staged> - Report only the findings on lines added or changed since a git ref, or in the index (3.8.0)
+[x] --baseline <path> - Hide the known findings listed in a baseline file; [jccs] baseline sets it for the project (3.8.0)
+[x] --baseline-write <path> - Write every finding of the run to a baseline file, exit 0 (3.8.0)
+[x] --no-baseline - Ignore the [jccs] baseline file for one run (3.8.0)
 [x] --summary-only - Print just the pass/fail summary line
 [x] --strict - Count heuristic review items toward failure
 [x] --include <glob> ... - Only scan files matching the given glob(s)
@@ -100,6 +103,7 @@ jccs info
 [x] --check-env - Verify runtime dependencies and environment setup
 [x] --license - Print license information
 [x] --addons - Print one line per installed addon: name, version, state, API (3.0.0)
+[x] --cache-key - Print a key for the CI cache of the result cache (3.8.0)
 
 jccs update
 [x] --check - Check for an available update without installing

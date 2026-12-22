@@ -3,8 +3,8 @@
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
          VERSION, STATUS, BADGES, DEPENDS, resources/, .github/workflows/, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
-         devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-21
+         devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -102,6 +102,7 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `bench`                | `uv run python scripts/bench.py`: the benchmark workloads against `tests/bench/baseline.json` (`devs/docs/scripts.md` §7)                               |
 | `bench-update`         | `scripts/bench.py --update`: writes the baseline                                                                                                        |
 | `fuzz`                 | `scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save` (`devs/docs/scripts.md` §8); fails on a failing variant                           |
+| `archive`              | `scripts/build_archive.py --python $(ARCHIVE_PYTHON) --out dist --test`: the portable archive of plan 33, tested (`devs/docs/scripts.md` §9)            |
 | `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                                                    |
 | `clean`                | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                                                         |
 
@@ -116,6 +117,7 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `INSTALL_ADDON_DIRS` | `ADDON_DIRS` without `addons/jccs-sample`            | Addons installed by `install-addons` |
 | `SEED`               | `1`                                                  | First seed of `make fuzz`            |
 | `VARIANTS`           | `5`                                                  | Variants per example of `make fuzz`  |
+| `ARCHIVE_PYTHON`     | `3.15`                                               | CPython embedded by `make archive`   |
 
 Every target prints a coloured start and end line (`YELLOW`, `GREEN`). All targets are `.PHONY`.
 
@@ -202,6 +204,9 @@ User guide: `docs/integrations/ci-github.md`.
 - Inputs reach the scripts only through `env:` variables; no `${{ }}` expression appears inside a `run:` block, so an
   input cannot inject shell code (`JT_APPLICATION_JCCS_Integrations` checks it).
 - `changed-only: auto` passes the pull request base SHA to `--changed-only` on `pull_request` events.
+- `changed-lines` (default `none`, plan 32 TEAM-02): any other value replaces `changed-only` and is passed to
+  `--changed-lines` (`JCCS_CHANGED_LINES`); `auto` gives the pull request base SHA on `pull_request` events, as
+  `changed-only` does (`JT_APPLICATION_JCCS_ChangedLines:JT_changed_lines_action_input`).
 - The step outputs `findings` and `exit_code` come from `$GITHUB_OUTPUT`, written by `jccs check --ci` itself
   (`sources/integrations/ci/github.py:write_github_files`).
 - The exit code is kept until the last step, so the reports are uploaded even when the check fails.

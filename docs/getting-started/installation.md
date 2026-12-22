@@ -2,8 +2,8 @@
 
 [Documentation](../README.md) › [Getting started](README.md) › Installation
 
-Install **JCCS** with **pipx**, or from a checkout of its repository, put the `jccs` command on your `PATH`, and check
-that it works.
+Install **JCCS** with **pipx**, from the portable archive (no **Python** needed), or from a checkout of its repository,
+put the `jccs` command on your `PATH`, and check that it works.
 
 > [!WARNING]
 > **JCCS** supports **Linux** only for now. macOS and Windows are not tested, and the `jccs` launcher does not run on
@@ -14,6 +14,7 @@ that it works.
 - [Before you start](#before-you-start)
 - [Prepare your PATH](#prepare-your-path)
 - [Install with pipx](#install-with-pipx)
+- [Install from the archive](#install-from-the-archive)
 - [Install from a checkout](#install-from-a-checkout)
 - [Check the installation](#check-the-installation)
 - [Install the terminal UI](#install-the-terminal-ui)
@@ -22,10 +23,19 @@ that it works.
 
 ## Before you start
 
-You need **Python** 3.12 or later and **git**. Then, for the method you choose:
+Choose a method:
+
+| Method                                              | For                                                   | Needs                               |
+|-----------------------------------------------------|-------------------------------------------------------|-------------------------------------|
+| [pipx](#install-with-pipx)                          | Most users; addons and `jccs update`                  | **Python** 3.12 or later, **pipx**  |
+| [Archive](#install-from-the-archive)                | A machine without **Python**, or no installer at all  | Linux x86_64, `tar`                 |
+| [Checkout](#install-from-a-checkout)                | The code of a branch, contributors                    | **Python** 3.12+, **git**, **make** |
+
+For pipx or a checkout you need **Python** 3.12 or later. **git** is optional for a pipx install: `jccs` uses it for
+`.gitignore` support and `--changed-only`. Then, for the method you choose:
 
 - **pipx** for [Install with pipx](#install-with-pipx), the recommended method;
-- **make** and a POSIX shell for [Install from a checkout](#install-from-a-checkout).
+- **git**, **make** and **bash** for [Install from a checkout](#install-from-a-checkout).
 
 Check that each one is installed:
 
@@ -69,6 +79,54 @@ pipx install jarbin-c-coding-style
 The output ends with `These apps are now available` and `- jccs`. Continue with
 [Check the installation](#check-the-installation).
 
+## Install from the archive
+
+Since 3.8.0, each release has a portable archive, `jccs-<version>-linux-x86_64.tar.gz`: a folder with **JCCS**, its
+dependencies, the terminal UI and its own **Python**, so nothing else is needed on the machine. It runs as fast as a
+**pipx** install. Addons are not available in it.
+
+1. Download the archive and its checksum from the
+   [releases page](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/releases), into a directory you keep, for
+   example `~/tools`, and check the download:
+
+   ```bash
+   mkdir -p ~/tools && cd ~/tools
+   sha256sum -c jccs-3.8.0-linux-x86_64.tar.gz.sha256
+   ```
+
+2. Unpack it:
+
+   ```bash
+   tar -xzf jccs-3.8.0-linux-x86_64.tar.gz
+   ```
+
+3. Put `jccs` on your `PATH`: `install.sh` links `bin/jccs` into `~/.local/bin`, or `$XDG_BIN_HOME` when it is set
+   (no root):
+
+   ```bash
+   ./jccs-3.8.0-linux-x86_64/install.sh
+   ```
+
+   The output looks like this:
+
+   ```text
+   jccs: linked /home/user/.local/bin/jccs -> /home/user/tools/jccs-3.8.0-linux-x86_64/bin/jccs
+   ```
+
+   When a `jccs` is already there, `install.sh` stops with exit code `1` and leaves it in place; run it again with
+   `--force` to replace it:
+
+   ```text
+   jccs: /home/user/.local/bin/jccs already exists; run ./install.sh --force to replace it
+   ```
+
+   When the directory is not on your `PATH`, a last line gives the `export PATH=...` line to add.
+
+4. Check that `jccs info --build` says `source: archive`.
+
+`jccs update` replaces the folder with the archive of the new release (see [Updating](../guides/updating.md)). To
+uninstall, remove the link `~/.local/bin/jccs` and the folder.
+
 ## Install from a checkout
 
 Use this method to run the code of a branch, or to contribute. The installed `jccs` command runs the code of the
@@ -98,7 +156,7 @@ checkout. Keep the checkout where you clone it.
      editable mode, so they follow the checkout; enable them per project in `[addons] enable`;
    - installs the `jccs` launcher in `~/.local/bin`. The launcher holds the absolute path of the checkout.
 
-   The last line reads `[INSTALL] (Jarbin-C-Coding-Style) Script installed`.
+   The last line reads `[INSTALL] (Jarbin-C-Coding-Style) Package installed`.
 
 > [!IMPORTANT]
 > Moving or deleting the checkout breaks the `jccs` command. If you move it, run `make install` again from the new
@@ -137,7 +195,7 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
      ok    jarbin-toolkit-time     1.0.0.2
      ok    jarbin-toolkit-log      1.0.1.2
      ok    jarbin-toolkit-console  1.0.0.2
-     ok    builtin_rules           45 built-in rules of 3 rulesets load
+     ok    builtin_rules           126 built-in rules of 4 rulesets load
      ok    git                     /usr/bin/git
    ...
    Environment: healthy
@@ -188,12 +246,13 @@ Check that it is installed:
 jccs doctor --offline --only install
 ```
 
-The output ends with these lines:
+The output ends with these lines (the counts depend on the install method; this one is a checkout):
 
 ```text
+  skipped  update                offline
   ok       ui                    textual 8.2.8 installed
 
-Summary: 6 ok, 0 warning, 0 error, 1 skipped.
+Summary: 9 ok, 0 warning, 0 error, 1 skipped.
 ```
 
 Without **Textual**, the line reads `not installed (optional, needed by jccs ui)`, and `jccs ui` stops with exit code
@@ -206,6 +265,9 @@ With **pipx**:
 ```bash
 pipx uninstall jarbin-c-coding-style
 ```
+
+From the archive: remove the link and the folder (`rm ~/.local/bin/jccs`, then the `jccs-<version>-linux-x86_64`
+folder).
 
 From a checkout:
 

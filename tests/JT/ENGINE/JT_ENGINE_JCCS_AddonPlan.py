@@ -217,11 +217,11 @@ def JT_addon_crash_names_the_addon() -> None:
     with _addon_catalog() as catalog:
         plan = build_plan(catalog, ProjectConfig(enable=(ADDON_RULE,)), languages=("c", "make", "fake"))
         bound = next(item for item in plan.rules if item.rule.id == ADDON_RULE)
-        Assertion.eq((bound.addon, bound.addon_issues), ("jccs-fake 1.2.0", "https://example.org/fake/issues"), "bound rule names the addon")
+        Assertion.eq((bound.addon, bound.addon_issues), ("fake 1.2.0", "https://example.org/fake/issues"), "bound rule names the addon")
         diagnostic = _internal_error(bound.checks[0], [build_source_file("a.fake", b"x\n")], RuntimeError("boom"), bound)
-        Assertion.eq(diagnostic.message, f"check '{ADDON_RULE}:{bound.checks[0].check.id}' (addon jccs-fake 1.2.0) crashed: RuntimeError: boom; "
+        Assertion.eq(diagnostic.message, f"check '{ADDON_RULE}:{bound.checks[0].check.id}' (addon fake 1.2.0) crashed: RuntimeError: boom; "
                                          "report it at https://example.org/fake/issues", "message")
-        Assertion.eq(diagnostic.data["addon"], "jccs-fake 1.2.0", "data")
+        Assertion.eq(diagnostic.data["addon"], "fake 1.2.0", "data")
         vanilla = next(item for item in plan.rules if item.rule.package == "jccs")
         Assertion.eq(vanilla.addon, None, "vanilla rule")
         Assertion("addon" not in _internal_error(vanilla.checks[0], [], RuntimeError("x"), vanilla).message, "vanilla message")

@@ -61,7 +61,8 @@ jccs ui ../other-project
 - **With a project:** the UI opens the project on its last tab (else **Overview**) and starts a check.
 - **Without a project:** the UI opens the last project you used, else the **Projects** tab.
 - **A folder without `.JCCS/`:** **Overview** shows `Not set up: <root> has no .JCCS directory.` and no check runs.
-  Press `i` in **Projects**, or use **Project** > **Init**, to set it up.
+  Its **Set up with a preset** and **Check with the defaults** buttons, `i` in **Projects**, or **Project** >
+  **Init** set it up or check it anyway.
 - **An invalid configuration:** the UI still starts, on **Project** > **Configuration**, with the loader message.
   **Overview**, **Findings** and **Fixes** stay disabled until the file is valid.
 - **A configuration from JCCS 2.x:** see [Configurations from JCCS 2.x](#configurations-from-jccs-2x).
@@ -88,6 +89,11 @@ Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 
 From top to bottom:
 
+```text
+ jccs 3.7.0 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System•
+```
+
 | Part              | Shows                                                                                            |
 |-------------------|--------------------------------------------------------------------------------------------------|
 | Header            | Version, project, run number, time and duration, verdict, limits, live mark, `addons off`, check progress, jobs, unread notices |
@@ -97,8 +103,9 @@ From top to bottom:
 | Notification line | The last notice                                                                                  |
 | Footer            | The main keys of the focused screen                                                              |
 
-- **Verdict:** `PASSED <n>`, `FAILED <n>` or `ERROR`, with `(stale)` when the files or the run settings changed
-  since the run. `<n>` is the number of findings that count toward failure.
+- **Verdict:** `PASSED <n>`, `FAILED <n>` or `ERROR` after its symbol (`✘ FAILED 6`), `not checked` before the
+  first run, with `(stale)` when the files or the run settings changed since the run. `<n>` is the number of findings
+  that count toward failure.
 - **Check progress:** while a check runs, the header shows its step and the files done, as `Checking 80/150 files
   (53%)` (steps `Reading`, `Parsing`, `Checking`).
 - **Clicks:** a click on the verdict opens **Overview**, on the live mark toggles live mode, on the check progress or
@@ -127,11 +134,12 @@ nothing is lost.` until you resize the terminal.
 Tabs `1` to `6` are disabled without a project. Each tab is the screen of one or more commands:
 
 - **Projects:** the projects of the [history](history.md) and the projects you opened recently. `a` opens a
-  directory, `n` creates a project, `i` sets up the selected one, `d` forgets its history, and `D` forgets every
-  project after you type `all`.
+  directory, `n` creates a project, `i` sets up the selected one, `d` forgets its history (or removes it from the
+  recent list), `M` shows the missing projects only, and `D` forgets every project after you type `all`.
 - **Overview:** the tiles `fatal`, `major`, `minor`, `info`, `review`, `hidden`, `new` and `fixed` open
   **Findings** filtered on them. `f` fixes every safe fix, `X` exports the report.
-- **Findings:** the table of `jccs check`, with the line `<n> of <m> shown  <h> hidden below <level>  <k> filtered`.
+- **Findings:** the table of `jccs check`, with the line `<n> of <m> shown  <h> hidden below <level>  <k> filtered`,
+  for example `15 of 15 shown  0 hidden below info  0 filtered`.
   <kbd>Enter</kbd> opens the File screen: the source with a gutter, the diagnostics of the file, the fix preview, and
   `o` to open your `$VISUAL` or `$EDITOR` at the line.
 - **Rules:** the settings of `jccs rule`, kept as pending changes until <kbd>Ctrl</kbd>+<kbd>S</kbd> saves them
@@ -142,9 +150,9 @@ Tabs `1` to `6` are disabled without a project. Each tab is the screen of one or
   section, shown by default only for a run with addons whose results cover more than one language.
 - **Project:** the configuration editor has a structured view and a raw view (`t`), checks the file with the same
   loader as `jccs check`, and saves after a diff. `f` switches to the global `config.ini`. The context line shows the
-  schema of the file (`(schema 3)`), and the structured view lists the `[rulesets]` and `[addons]` sections. Below
-  schema 3, the `[jccs]` section offers `U upgrade to schema 3`. In the
-  global file, `[addons] disable` applies to every project on this machine. **Presets** lists the addon presets after
+  schema of the file (`config .JCCS/jccs.ini (schema 5)`), and the structured view lists the `[rulesets]` and
+  `[addons]` sections. Below the current schema, the `[jccs]` section offers `U upgrade to schema <n>`. In the global
+  file, `[addons] disable` applies to every project on this machine. **Presets** lists the addon presets after
   the others, qualified (`python:pep8`, source `addon`) and read-only.
 - **System:** the UI runs `jccs doctor --offline` once per session; a sub-tab that needs attention is marked.
 
@@ -250,7 +258,7 @@ The output of an unknown set looks like this:
 
 ```text
 jccs: error: --ruleset: Unknown ruleset 'bsd'.
-hint: Known rulesets: epitech, gnu, linux.
+hint: Known rulesets: epitech, gnu, linux, make.
 ```
 
 In the Run panel, the Rules section has a **Ruleset** field for each language with several sets. The source of the
@@ -279,13 +287,13 @@ changes: save or revert them first. A set given with `jccs ui --ruleset` still w
 ## The Rules tab
 
 The **Catalogue** tree has three levels: package, ruleset, category. The `jccs` package holds the built-in sets, the
-selected one first and open, the others closed:
+selected one first and open, the others closed. In a 140-column terminal it looks like this:
 
 ```text
-▾ [-] jccs  package (45)  15 hits
+▾ [-] jccs  package (126)  15 hits
 ├ ▾ [x] epitech  Epitech C Coding Style  C- (42)  selected  15 hits
-│ ├ ▾ [x] files_organization  C-O (4)  4 hits
-│ │ ├ ▸ [x] C-O1    Contents of the repository      major  auto stable     builtin         0
+│ ├ ▾ [x] files_organization  C-O (4)  5 hits
+│ │ ├ ▸ [x] C-O1    Contents of the r… major  auto stable     builtin         1
 ...
 ```
 
@@ -312,7 +320,14 @@ machine are changes of the configuration, shown as a diff before they are writte
 
 **Project** > **Addons** shows `jccs addons --list`: one row per installed or enabled addon, with its version, source
 (`installed` or `path`), API, state for the project and summary. The state is `enabled`, `required`, `available`,
-`missing`, `invalid` or `disabled`.
+`missing`, `invalid` or `disabled`:
+
+```text
+ Name        Version  Source     API  State      Summary
+ cpp         1.2.2    installed  1.2  available  C++ Core Guidelines and Google C++
+ python      1.4.0    installed  1.2  available  PEP 8, Google and PEP 257 style che
+ typescript  1.1.1    installed  1.2  available  Google TypeScript Style Guide and T
+```
 
 | Key | Does                                                                                |
 |-----|-------------------------------------------------------------------------------------|
@@ -329,7 +344,9 @@ machine are changes of the configuration, shown as a diff before they are writte
 | `o` | Settings of the selected addon: the `[addon:<name>]` form                           |
 | `D` | Disable the selected addon on this machine, or enable it again                      |
 
-The buttons of the second row do the same; a button that cannot act now is dimmed, with the reason as its tooltip.
+The buttons above the table (**Check**, **Check all**, **Copy JSON**, **Enable**, **Disable**, **Settings**,
+**Machine disable**) and of the test bar (**Test**, **All**, **Rerun failed**, **Export**) do the same; a button that
+cannot act now is dimmed, with the reason as its tooltip.
 
 - **Details:** the right pane shows `jccs addons --show <name>` for the selected addon, then the output of the last
   check. A broken addon shows its error, and the check ends with exit code `3`.
@@ -399,7 +416,7 @@ When the project only checks addon languages and the addons are off, the check i
 **Overview** and **Findings** show the message of `jccs check`:
 
 ```text
-Check refused: No language to check: fake needs an addon (addons are disabled: JCCS_DISABLE_ADDONS). Unset JCCS_DISABLE_ADDONS, or add a vanilla language (c, make) to [jccs] languages. Project > Addons (7) shows why.
+Check refused: No language to check: typescript needs an addon (addons are disabled: JCCS_DISABLE_ADDONS). Unset JCCS_DISABLE_ADDONS, or add a vanilla language (c, make) to [jccs] languages. Project > Addons (7) shows why.
 ```
 
 ## Configurations from JCCS 2.x
@@ -488,13 +505,21 @@ check --summary-only
   <kbd>Ctrl</kbd>+<kbd>S</kbd> saves the output to a file, <kbd>Ctrl</kbd>+<kbd>F</kbd> searches it.
 - **Refused:** `jccs ui` inside the console prints `jccs ui cannot run inside jccs ui.`
 
-`jccs test` and `jccs update` run in a separate **Python** process; every other command runs inside the UI.
+`jccs test` and `jccs update` (except `--check` and `--notes`) run in a separate **Python** process; every other
+command runs inside the UI.
 
 ## Jobs
 
 Each action of the UI is a job: a check, a write, an export, a console command. <kbd>J</kbd> opens the jobs panel,
 with the columns `#`, `State`, `Kind`, `Title`, `Started`, `Time` and `Result`, and the output of the selected job.
-While a job runs, `Result` shows its progress, as `Checking [80/150] 53%`.
+While a job runs, `Result` shows its progress, as `Checking [80/150] 53%`. Right after the start, it looks like this:
+
+```text
+    #  State   Kind    Title                   Started   Time       Result
+ ✕  5  failed  doctor  Doctor --offline        09:39:09  1.0 s      exit 4
+ ✕  4  done    check   Check                   09:39:09  0.45 s     exit 84
+ ✕  3  done    read    Read the history trend  09:39:09  0.0052 s   exit 0
+```
 
 Since 3.6.0, each row starts with a stop button, `✕` (`x` with ASCII symbols). It is bright when a click stops the
 job, and dim when the job has ended or cannot be stopped; one click is enough, with no confirmation. A click on a dim
@@ -594,10 +619,11 @@ Every key is in [Configuration file](../reference/configuration-file.md#ui). The
   `termux-clipboard-set`, or the tmux buffer), then the OSC 52 escape sequence. Without any of them the UI cannot
   tell, and the notice says `Copied` anyway (see
   [Copy does not reach the clipboard](../troubleshooting.md#copy-does-not-reach-the-clipboard)). Large rule payloads
-  (over 64 KiB) are saved to a file instead.
+  (over 64 KiB) are saved to a file instead, and a report over 1 MB is not copied: export it to a file.
 - **tmux:** inside **tmux**, the mouse needs `set -g mouse on` in your `~/.tmux.conf`. The keys work without it.
-- **Run panel:** the Baseline field is shown but disabled, as the flag is not available yet. The panel has no
-  Timeout field: `--timeout` is a time budget for CI runs, and a run of the UI can be cancelled.
+- **Run panel:** the panel has no Baseline field. Since 3.8.0, a run of the UI applies `baseline` of
+  `.JCCS/jccs.ini`, but `--baseline`, `--baseline-write`, `--no-baseline` and `--changed-lines` are `jccs check` flags
+  only. It has no Timeout field either: `--timeout` is a time budget for CI runs, and a run of the UI can be cancelled.
 - **One project at a time:** opening another project closes the current one.
 - **Crash:** the UI restores the terminal, prints `jccs: internal error: the traceback is in <file>`, and exits with
   exit code `1`. The file is `~/.JCCS-global/logs/ui-<time>.log`; **System** > **Logs** lists it.

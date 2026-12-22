@@ -393,6 +393,32 @@ def JT_watch_session_runs() -> None:
         Assertion(err.getvalue() == "", f"no warning: {err.getvalue()}")
 
 
+def JT_watch_poller_addon_kinds() -> None:
+    """
+        With the file kinds of the project's addons, the poller sees the files of an addon language too (a `.smp` file
+        of a fake addon), still ignores other files, and follows a `[files]` entry; without them only vanilla kinds.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import GLOB_STRENGTH
+    from sources.languages.kinds import VANILLA_KINDS, Claim, KindRegistry, KindSpec
+
+    with tempfile.TemporaryDirectory() as directory:
+        root, _ = _project(Path(directory))
+        (root / "tool.smp").write_text("x\n", encoding="utf-8")
+        (root / "notes.txt").write_text("x\n", encoding="utf-8")
+        (root / "data.inc").write_text("x\n", encoding="utf-8")
+        kinds: KindRegistry = KindRegistry((*VANILLA_KINDS, KindSpec("sample:source", "sample", "Sample source", (Claim("*.smp", GLOB_STRENGTH),), "sample")))
+        polled = Poller(root=root, kinds=kinds, file_kinds=(("*.inc", "sample"),)).snapshot()
+        Assertion(str(root / "tool.smp") in polled and str(root / "main.c") in polled, f"addon file not polled: {sorted(polled)}")
+        Assertion(str(root / "data.inc") in polled and str(root / "notes.txt") not in polled, f"[files] entry or other file: {sorted(polled)}")
+        vanilla = Poller(root=root).snapshot()
+        Assertion(str(root / "tool.smp") not in vanilla and str(root / "main.c") in vanilla, f"vanilla poller: {sorted(vanilla)}")
+
+
 def JT_watch_poller_and_loop() -> None:
     """
         The poller sees modified, added and removed source files and config inputs, ignores hidden directories,

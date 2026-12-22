@@ -5,10 +5,12 @@ from sources.ui.controls import Control, all_controls, missing_controls
 from tests.JT.helpers import suite_exit_code
 
 
-# Flags only the console offers (ui/00 UIC-07), by command path.
+# Flags only the console offers (ui/00 UIC-07, plan 32 for the baseline, changed lines and cache key), by command path.
 CONSOLE_ONLY_FLAGS: dict[str, frozenset[str]] = {
-    "check": frozenset({"silent", "super_silent", "extreme_silent", "ci", "exit_zero", "stdin", "stdin_filename", "timeout"}),
+    "check": frozenset({"silent", "super_silent", "extreme_silent", "ci", "exit_zero", "stdin", "stdin_filename", "timeout",
+                        "baseline", "baseline_write", "no_baseline", "changed_lines"}),
     "watch": frozenset({"no_clear"}),
+    "info": frozenset({"cache_key"}),
 }
 
 

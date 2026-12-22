@@ -18,7 +18,7 @@ fix journal lets you undo a run. Read it to know what `--fix` can and cannot do 
 ## Only whitespace and layout
 
 The guiding rule of `--fix` is that a fix which might change what the program does, or surprise its author, is not
-applied. Every fixer of **JCCS** is **safe**: it moves or removes whitespace and line breaks, and nothing else. Typical
+applied. `--fix` applies only **safe** fixes: they move or remove whitespace and line breaks, and nothing else. Typical
 safe fixes:
 
 - trailing spaces and blank lines at the start or end of a file;
@@ -41,7 +41,21 @@ other files. These are never safe fixes: a rename and an include guard are unsaf
 the rest stay findings for you to fix. Manual review items are never fixed; a
 heuristic review item is fixed only when its check declares a fix, like a finding: the indentation level of a line
 (`C-L2`, `CGNU-L2`, `CLINUX-L1`) is one.
-`jccs rule --show <rule>` prints `fix: <kind>` next to each check that has a fix.
+`jccs rule --show <rule>` prints `fix: <fixer>` next to each check that has a fix, safe or unsafe, and
+`jccs rule --show <rule> --json` gives `"fix": "safe"`, `"unsafe"` or `"none"` for each check:
+
+```bash
+jccs rule --show C-F2
+```
+
+The output ends with these lines; `(unsafe)` marks an unsafe fix:
+
+```text
+Checks:
+  snake_case  naming  minor  automatic  fix: rename_identifier (unsafe)
+  verb  naming  info  heuristic
+  meaning  manual_review  info  manual
+```
 
 Some checks have an **unsafe** fix (`fix = unsafe`): it changes tokens, like splitting `import os, sys` in two, or
 inserts a documentation template for you to finish, like the function comment of `CGNU-F3`. `--fix` never applies it;
@@ -147,6 +161,25 @@ UTC timestamp and a short random suffix such as `20261203T143203Z-039414`:
 |-----------------|-----------------------------------------------------------------------------------------------------------------------|
 | `originals/`    | A copy of each file before the fix, at its project path                                                               |
 | `manifest.json` | Per file: path, SHA-256 before and after, rules applied; the files of each fix of several files; the **JCCS** version |
+
+The manifest of the fix of [First fix](../getting-started/first-fix.md) starts like this:
+
+```json
+{
+  "schema_version": 2,
+  "generated_by": "jccs 3.7.0",
+  "created": "2026-12-22T08:35:00.494386Z",
+  "files": [
+    {
+      "path": "src/add.c",
+      "sha256_before": "ff895842a4b4cc28852a1eab6e4b7848f2932dd44cad7a72d8645314632c3750",
+      "sha256_after": "2dc191a4e0599e766f3bac7595e6cbbc81608dd4724dc80c3765a222ef94e97b",
+      "rules": [
+        "jccs:epitech/layout_inside_a_function_scope/spaces"
+      ]
+    },
+...
+```
 
 If the journal cannot be written, no file is rewritten. Each `--fix` run removes the oldest journals so that only the
 most recent ones remain. `.JCCS/.gitignore` keeps the journals out of git.

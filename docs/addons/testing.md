@@ -90,7 +90,7 @@ The group holds the tests `manifest`, `rules`, `primitives`, `fixers` and one `f
 
 | Helper | Checks |
 |---|---|
-| `check_manifest(addon)` | API version, every lazy reference (import and type), package-data folders, no module importing `sources`, `validate_settings` accepts the defaults |
+| `check_manifest(addon)` | API version, every lazy reference (import and type), no vanilla file kind, package-data folders, no module importing `sources`, `validate_settings` accepts the defaults, the `selftest` cases are valid |
 | `check_rules(addon, rules=())` | Every rule file loads, every example passes, fixes reach a fixpoint and are idempotent |
 | `check_primitives(addon, rules=())` | Declarations, bare unique kinds, known languages, the same findings on two runs of the examples |
 | `check_fixers(addon, rules=())` | Bare unique kind, a description, used by a rule of the addon, idempotent on its examples |
@@ -117,12 +117,14 @@ On a copy whose frontend reference names a missing class, `check_manifest(ADDON)
 
 `run_check(files, config, addons, languages, only=())` runs `jccs check` on files held in memory, in a temporary
 project removed afterwards: no cache, no history, no global configuration, no installed addon. It returns a
-`CheckResult`; its `codes` property gives `path:line:rule` of every diagnostic:
+`CheckResult`; its `codes` property gives `path:line:rule` of every diagnostic. The default set of the sample also
+asks to review the file name (`SMP-N1`, a review item on line 1):
 
 ```python
 # Qualified IDs of the rules of the addon.
 KEYWORD_CASE: str = "sample:sample/style/keyword_case"
 LINE_LENGTH: str = "sample:sample/layout/line_length"
+FILE_NAMES: str = "sample:sample/naming/file_names"
 
 # A sample file with two keywords in upper case and a line of 56 columns.
 DIRTY: str = "# Greets the world.\nLET name = \"world\"\nPrint name\nprint \"a line that is far too long for the sample style\"\n"
@@ -130,7 +132,7 @@ DIRTY: str = "# Greets the world.\nLET name = \"world\"\nPrint name\nprint \"a l
 
 def JT_check_default_set() -> None:
     result: CheckResult = run_check({"hello.smp": DIRTY}, addons=(ADDON,))
-    Assertion.eq(result.codes, (f"hello.smp:2:{KEYWORD_CASE}", f"hello.smp:3:{KEYWORD_CASE}", f"hello.smp:4:{LINE_LENGTH}"), "findings")
+    Assertion.eq(result.codes, (f"hello.smp:1:{FILE_NAMES}", f"hello.smp:2:{KEYWORD_CASE}", f"hello.smp:3:{KEYWORD_CASE}", f"hello.smp:4:{LINE_LENGTH}"), "findings")
     Assertion.eq(result.outcome.exit_code, ExitCode.FINDINGS, "exit code")
 ```
 
@@ -145,10 +147,21 @@ def JT_check_default_set() -> None:
 `config` selects rulesets and sets the keys of the addon, like a real project:
 
 ```python
+text: str = "".join(f"print {index}\n" for index in range(1, 6))
 strict: str = "[rulesets]\nsample = strict\n"
 limited: CheckResult = run_check({"a.smp": text}, strict + "\n[addon:sample]\nmax_statements = 3\n", addons=(ADDON,))
 Assertion.eq(limited.codes, (f"a.smp:4:{STATEMENT_COUNT}",), "limit 3")
 Assertion.eq(limited.diagnostics[0].message, "SMS-L1: 5 statements in the file (max 3)", "message")
+```
+
+A diagnostic that an inline directive suppresses is not in `diagnostics`. The `suppressed` property gives these
+diagnostics, and `suppressed_codes` gives `path:line:rule@form` of each, where the form is `jccs` or the tool of a
+[native form](#test-native-suppression-forms). Both need **JCCS** 3.5.0 or later (`api=(1, 2)`):
+
+```python
+result: CheckResult = run_check({"hello.smp": "LET x = 1 # jccs: ignore[SMP-S1] -- old\n"}, addons=(ADDON,), only=("SMP-S1",))
+Assertion.eq(result.codes, (), "nothing left")
+Assertion.eq(result.suppressed_codes, (f"hello.smp:1:{KEYWORD_CASE}@jccs",), "suppressed")
 ```
 
 `run_fix` takes the same arguments, applies the safe fixes with the fixers of the addon and the verifier of its
@@ -159,7 +172,7 @@ frontend, and returns a `FixResult`: the fixed `files`, the `applied` fixes, whe
 result: FixResult = run_fix({"hello.smp": DIRTY}, addons=(ADDON,))
 Assertion.eq(result.files["hello.smp"], DIRTY.replace("LET", "let").replace("Print", "print"), "fixed text")
 Assertion.eq([fix.kind for fix in result.applied], ["lowercase_keyword", "lowercase_keyword"], "applied")
-Assertion.eq([diagnostic.rule_id for diagnostic in result.diagnostics], [LINE_LENGTH], "left")
+Assertion.eq([diagnostic.rule_id for diagnostic in result.diagnostics], [FILE_NAMES, LINE_LENGTH], "left")
 ```
 
 Add `unsafe=True` to apply the unsafe fixes too, as `jccs check --fix --unsafe-fixes` does. It needs **JCCS** 3.4.0
@@ -180,7 +193,14 @@ def JT_tokens_lossless_and_tolerant() -> None:
 ```
 
 `jccs_api.analysis.build_source_file(path, raw, kind=..., language=...)` builds the `SourceFile` that `analyse`
-receives, so a test can call the frontend on any content.
+receives, so a test can call the frontend on any content:
+
+```python
+def JT_keyword_any_case() -> None:
+    source: SourceFile = build_source_file("main.smp", b"LET x = 1\n", kind="sample:source", language="sample")
+    unit: SampleUnit = SampleFrontend().analyse(source, {})
+    Assertion.eq(unit.tokens[0].kind, "keyword", "LET is a keyword")
+```
 
 ## Ship self-test cases
 
@@ -196,6 +216,8 @@ def cases() -> tuple[SelfTestCase, ...]:
 ```
 
 - **`id`:** letters, digits, `_`, `.` and `-`, unique in the addon. The test ID is `addons/<name>/selftest/<id>`.
+  Another character raises `ValueError` when the case is built:
+  `Invalid self-test case id 'bad id': letters, digits, '_', '.' and '-' only.`
 - **`description`:** one line.
 - **`run`:** a function without argument. It returns on success and raises `AssertionError` with a message on
   failure. Import the heavy modules inside it, so that listing the cases stays cheap.
@@ -209,22 +231,26 @@ jccs addons --test sample
 ```
 
 ```text
-[1/9] PASS  addons/sample/manifest  (6.6 ms)
-[2/9] PASS  addons/sample/rules/sample/layout/line_length/good_1  (0.2 ms)
-[3/9] PASS  addons/sample/rules/sample/layout/line_length/bad_1  (0.2 ms)
-[4/9] PASS  addons/sample/rules/sample/style/keyword_case/good_1  (0.2 ms)
-[5/9] FAIL  addons/sample/rules/sample/style/keyword_case/bad_1  (0.8 ms)
-[6/9] PASS  addons/sample/rules/strict/layout/statement_count/good_1  (0.2 ms)
-[7/9] PASS  addons/sample/rules/strict/layout/statement_count/bad_1  (0.3 ms)
-[8/9] PASS  addons/sample/selftest/tokens-lossless  (0.0 ms)
-[9/9] FAIL  addons/sample/selftest/settings-error  (0.0 ms)
+[ 1/13] PASS  addons/sample/manifest  (8.7 ms)
+[ 2/13] PASS  addons/sample/rules/sample/layout/line_length/good_1  (0.3 ms)
+[ 3/13] PASS  addons/sample/rules/sample/layout/line_length/bad_1  (0.3 ms)
+[ 4/13] PASS  addons/sample/rules/sample/naming/file_names/good_1  (0.3 ms)
+[ 5/13] PASS  addons/sample/rules/sample/naming/file_names/bad_1  (0.3 ms)
+[ 6/13] PASS  addons/sample/rules/sample/style/keyword_case/good_1  (0.2 ms)
+[ 7/13] FAIL  addons/sample/rules/sample/style/keyword_case/bad_1  (1.5 ms)
+[ 8/13] PASS  addons/sample/rules/sample/style/no_semicolon/good_1  (0.2 ms)
+[ 9/13] PASS  addons/sample/rules/sample/style/no_semicolon/bad_1  (0.3 ms)
+[10/13] PASS  addons/sample/rules/strict/layout/statement_count/good_1  (0.2 ms)
+[11/13] PASS  addons/sample/rules/strict/layout/statement_count/bad_1  (0.3 ms)
+[12/13] PASS  addons/sample/selftest/tokens-lossless  (0.1 ms)
+[13/13] FAIL  addons/sample/selftest/settings-error  (0.1 ms)
 
 FAIL addons/sample/rules/sample/style/keyword_case/bad_1
     missing main.smp:3:1:case; unexpected main.smp:2:1:case
 FAIL addons/sample/selftest/settings-error
-    statement_limit does not read the key
+    unexpected code sample:E0001
 
-Tests: 7 passed, 2 failed, 0 errors (9 total) in 0.009 s
+Tests: 11 passed, 2 failed, 0 errors (13 total) in 0.013 s
 ```
 
 The exit code is `84` when a test fails, `0` when every test passes. The flags of `jccs test` work the same way:
@@ -236,6 +262,19 @@ The exit code is `84` when a test fails, `0` when every test passes. The flags o
 | `--format json`, `--format junit`   | Report format                                     |
 | `--output <path>`                   | Write the report to a file                        |
 | `--seed <n>`, `--timeout <seconds>` | Random order, time limit per test                 |
+
+List the test IDs of the sample without running them:
+
+```bash
+jccs addons --test --list sample
+```
+
+```text
+addons/sample/manifest
+addons/sample/rules/sample/layout/line_length/good_1
+addons/sample/rules/sample/layout/line_length/bad_1
+...
+```
 
 Run only the self-test cases of the sample:
 
@@ -254,11 +293,12 @@ Tests: 2 passed, 0 failed, 0 errors (2 total) in 0.000 s
 
 When your language honours the suppression comments of another tool (`NativeSuppression`, see
 [Manifest reference](manifest.md#nativesuppression)), give each form example comments. Each one is a test of
-`jccs addons --test`:
+`jccs addons --test`. The **C++** addon gives its `NOLINT` form two examples:
 
 ```python
-NativeSuppression("clang-tidy", "NOLINT", NOLINT_PATTERN, names=CLANG_TIDY_NAMES, case_sensitive=True,
-                  examples=(NativeExample("// NOLINT(google-build-using-namespace, bugprone-x)", ("CPPGOOGLE-S1",)),
+NativeSuppression(CLANG_TIDY_TOOL, "NOLINT", NOLINT_PATTERN, scope=NativeScope.LINE, names=CLANG_TIDY_NAMES,
+                  case_sensitive=True,
+                  examples=(NativeExample("// NOLINT(google-build-using-namespace, bugprone-unknown-check)", ("CPPGOOGLE-S1",)),
                             NativeExample("// NOLINT")))
 ```
 

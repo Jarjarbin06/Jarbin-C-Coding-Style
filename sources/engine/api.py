@@ -218,6 +218,53 @@ class SinceLast:
 
 
 @dataclass(frozen=True, slots=True)
+class BaselineSummary:
+    """
+        What `check --baseline` hid (plan 32, TEAM-01): the known findings of the baseline file found again in the run,
+        and the entries of the file that no longer match a finding.
+        (dataclass)
+
+        Attributes
+        ----------
+        path : str
+            The baseline file, as given (flag) or relative to the project root (`[jccs] baseline`).
+        hidden : tuple[Diagnostic, ...]
+            Findings of the run whose fingerprint is in the file, removed from `result.diagnostics`, sorted.
+        fixed : int
+            Entries of the file that match no finding among the analysed files (fixed or gone).
+    """
+
+    path: str
+    hidden: tuple[Diagnostic, ...]
+    fixed: int
+
+
+@dataclass(frozen=True, slots=True)
+class ChangedLinesSummary:
+    """
+        What `check --changed-lines` kept (plan 32, TEAM-02): the ref, the changed files and lines of the analysed
+        files, and the findings left out because they touch no changed line.
+        (dataclass)
+
+        Attributes
+        ----------
+        ref : str
+            The git ref, or `:staged`.
+        files : int
+            Analysed files with at least one changed line (or new).
+        lines : int
+            Changed lines of those files (every line of a new file).
+        hidden : int
+            Findings removed from `result.diagnostics` because their span overlaps no changed line.
+    """
+
+    ref: str
+    files: int
+    lines: int
+    hidden: int
+
+
+@dataclass(frozen=True, slots=True)
 class CheckReport:
     """
         Everything a `check` run produced, for the output layer.
@@ -262,6 +309,10 @@ class CheckReport:
             How the run used the result cache (plan 09, section 6).
         since_last : SinceLast | None
             Comparison with the last recorded full run (`--since-last`), or None.
+        baseline : BaselineSummary | None
+            Known findings hidden by `--baseline` or `[jccs] baseline`, or None without a baseline.
+        changed_lines : ChangedLinesSummary | None
+            Findings kept by `--changed-lines`, or None without it.
         addons : Any
             `AddonSet` of the run (empty without addons).
         languages : CheckedLanguages | None
@@ -293,6 +344,8 @@ class CheckReport:
     hidden_counted: int = 0
     cache: CacheStatistics = CacheStatistics()
     since_last: SinceLast | None = None
+    baseline: BaselineSummary | None = None
+    changed_lines: ChangedLinesSummary | None = None
     addons: Any = EMPTY_ADDONS
     languages: CheckedLanguages | None = None
     unchecked_files: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))

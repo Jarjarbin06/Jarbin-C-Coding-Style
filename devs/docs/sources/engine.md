@@ -4,8 +4,9 @@ Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md,
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-21
+         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md,
+         devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -25,19 +26,19 @@ of the worker results) import `sources/cache/`. See section 7 for the current ex
 
 ## 2. Files
 
-| File             | Holds                                                                                                                                                                                                                                                                     |
-|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `prepare_run`, `PreparedRun`, `project_context`, `run_spec`, `rebuild_run`, `run_digest`, `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
-| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`                                                                                                                                     |
-| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                                                                                                                    |
-| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`, `CheckSelection`                                                                                                                                                              |
-| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `compile_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics                                                                                                |
-| `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence`                                                                                        |
-| `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                                                                                                                      |
-| `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                                                                                                                    |
-| `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1)                |
-| `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                                                                                                         |
-| `budget.py`      | `RunBudget` (`expired`, `leave`, `reason`, `diagnostics`): the time budget of `check --timeout` (section 3.5.2)                                                                                                                                                           |
+| File             | Holds                                                                                                                                                                                                                                                                                                               |
+|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `BaselineSummary`, `ChangedLinesSummary`, `check_project` (the public entry point), `prepare_run`, `PreparedRun`, `project_context`, `run_spec`, `rebuild_run`, `run_digest`, `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
+| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`                                                                                                                                                                               |
+| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                                                                                                                                                              |
+| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`, `CheckSelection`                                                                                                                                                                                                        |
+| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `compile_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics                                                                                                                                          |
+| `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence`                                                                                                                                  |
+| `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                                                                                                                                                                |
+| `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                                                                                                                                                              |
+| `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1)                                                          |
+| `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                                                                                                                                                   |
+| `budget.py`      | `RunBudget` (`expired`, `leave`, `reason`, `diagnostics`): the time budget of `check --timeout` (section 3.5.2)                                                                                                                                                                                                     |
 
 ## 3. Data flow
 
@@ -129,6 +130,11 @@ passes, plan 30 FIXSPEED-06).
 `since_last` (default None) is a `SinceLast` (`reference`, `new`, `fixed`) set only by
 `sources/insights/since_last.py:compare_since_last` for `check --since-last`, after `hide_below`; the renderers read it
 (`devs/docs/sources/insights.md` §6.6, `outputs.md` §6.1).
+`baseline` (default None) is a `BaselineSummary` (`path`, `hidden`: the hidden findings, `fixed`: the entries that
+match no finding) set only by `sources/insights/baseline.py:apply_baseline` for `check --baseline` or
+`[jccs] baseline`; `changed_lines` (default None) is a `ChangedLinesSummary` (`ref`, `files`, `lines`, `hidden`) set
+only by `sources/insights/changed_lines.py:apply_changed_lines` for `check --changed-lines`. Both run after `--fix`
+and before the status file and `hide_below`, and remove findings from `result.diagnostics` (`insights.md` §6.8, §6.9).
 
 ### 3.1.1 Run forecast
 
@@ -726,7 +732,6 @@ LIMIT:     `check_project` loads the built-in catalog a second time only to writ
 (`api.py:_builtin_rules`, iterated by `ensure_project_directory` only then).
 HACK:      `examples.py` imports `sources/fixers/engine.py`, outside the engine's allowed dependencies (plan 01), to
 verify the fixes of rule examples.
-TODO:      `--baseline` is refused before reaching the engine (plan 02).
 LIMIT:     the budget is asked between files only: one slow file, or the batches running in a pool, can make the run
            end after its budget (`budget.py`, `JT_ENGINE_JCCS_Budget`).
 INVARIANT: with a budget, every file to analyse is analysed or left, never both, and each file left has exactly one

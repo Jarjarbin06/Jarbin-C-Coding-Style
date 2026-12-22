@@ -4,8 +4,8 @@ Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sourc
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
-         devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-16
+         devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -44,6 +44,7 @@ in a package with its own page (section 7). `jccs_api/`, next to it, is the publ
 |----------------------------------------------------------|--------------------------------------------------------------------------------------------|------------------------------|
 | `JccsError` and subclasses                               | `report_error`: message, then one `hint:` per line                                         | `error.exit_code`            |
 | `KeyboardInterrupt`                                      | `jccs: interrupted`                                                                        | `ExitCode.INTERRUPTED` (130) |
+| `BrokenPipeError` (the reader of stdout went away)       | nothing; stdout is pointed at the null device (`_silence_closed_stdout`)                   | `ExitCode.OK` (0)            |
 | `ModuleNotFoundError` of a module outside `OWN_PACKAGES` | `the Python module '<name>' is missing` and `MISSING_MODULE_HINT`, written without `Style` | `ExitCode.ENVIRONMENT` (4)   |
 | any other `Exception`                                    | `jccs: internal error: <type>: <message>` and a hint                                       | `ExitCode.INTERNAL` (1)      |
 
@@ -134,7 +135,7 @@ Shared constants of `jccs doctor` and `jccs init`: `COMPLETION_HEADER`, `COMPLET
 `PRESET_NAME_PATTERN`, `NO_PRESET` (`none`), `DEFAULT_PRESET` (`epitech`), `PRESET_EXTENDS_DEPTH` (`8`) and
 `PRESET_KEYS`. See `devs/docs/sources/configs.md` §6.8 and `devs/docs/sources/setup.md` §6.
 
-Constants of the `jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`3`), `FIXED_SECTIONS` (with `limits` and `watch`),
+Constants of the `jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`5`), `FIXED_SECTIONS` (with `limits` and `watch`),
 `CONFIG_SECTION_SCHEMAS` (`limits` and `watch` need schema `2`, `rulesets`, `addons` and `files` schema `3`),
 `LIMITS_KEYS`, `DEFAULT_LIMITS_NAME` (`limits`), `WATCH_KEYS` (`[watch]`, also in `GLOBAL_SECTIONS`). See
 `devs/docs/sources/configs.md` §6.2 and §6.9.
@@ -147,7 +148,7 @@ and `devs/docs/sources/ui.md`.
 
 Constants of `jccs watch`, in its CLI block: `WATCH_SHARED_FLAGS` (check flags copied into `WATCH_FLAGS`),
 `WATCH_UNAVAILABLE_FLAGS` (`group_by`, `top`), `WATCH_FORMATS` (`text`, `json`), `WATCH_DEFAULT_INTERVAL` (0.5 s),
-`WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`2`),
+`WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`4`),
 and the notification constants `NOTIFY_MIN_GAP` (2 s), `NOTIFY_TIMEOUT` (2 s), `NOTIFY_EXPIRE_MS` (5000) and
 `NOTIFY_MAX_FAILURES` (3). See `devs/docs/sources/watch.md` and `devs/docs/sources/integrations.md`.
 

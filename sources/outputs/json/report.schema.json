@@ -6,7 +6,7 @@
   "type": "object",
   "required": ["schema_version", "tool", "run", "summary", "diagnostics", "fixes", "errors"],
   "properties": {
-    "schema_version": {"const": 3},
+    "schema_version": {"const": 4},
     "tool": {
       "type": "object",
       "required": ["name", "version"],
@@ -137,6 +137,27 @@
             },
             "new": {"type": "integer", "minimum": 0},
             "fixed": {"type": "integer", "minimum": 0}
+          }
+        },
+        "baseline": {
+          "description": "With a baseline (check --baseline or [jccs] baseline): the file, the known findings it hid and its entries that match no finding.",
+          "type": "object",
+          "required": ["path", "hidden", "fixed"],
+          "properties": {
+            "path": {"type": "string"},
+            "hidden": {"type": "integer", "minimum": 0},
+            "fixed": {"type": "integer", "minimum": 0}
+          }
+        },
+        "changed_lines": {
+          "description": "With check --changed-lines: the ref, the changed files and lines analysed, and the findings outside them.",
+          "type": "object",
+          "required": ["ref", "files", "lines", "hidden"],
+          "properties": {
+            "ref": {"type": "string"},
+            "files": {"type": "integer", "minimum": 0},
+            "lines": {"type": "integer", "minimum": 0},
+            "hidden": {"type": "integer", "minimum": 0}
           }
         }
       }

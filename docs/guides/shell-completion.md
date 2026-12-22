@@ -156,12 +156,17 @@ press <kbd>Tab</kbd>, so a new preset is offered without a new script.
 --help                        Print full help documentation and exit
 -v, --version                 Print program name, version, author and exit
 --no-color                    Disable ANSI colors globally, inherited by every subcommand
+--no-addons                   Load no addon, like JCCS_DISABLE_ADDONS=1: only the vanilla languages (c, make) are checked, inherited by every subcommand
 --completion <bash|zsh|fish>  Print a shell completion script to stdout
 --paths                       Print the resolved config, rule and log directories in use
+--clean                       Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand
+--clean-all                   Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation; alone, never with a command
+--restore <project>           Restore the latest --clean-all backup of a project (folder name) into the .JCCS of the current project
+--clean-backups <project>     Remove the --clean-all backups of a project (folder name), or of every project with 'all', after a confirmation
 ```
 
-After a subcommand, **Zsh** lists the flags of the subcommand under `-- options --`, then the global flags it
-inherits (`--help`, `--no-color`, `--clean`...) under `-- global options --`. `jccs explain --` then <kbd>Tab</kbd>:
+After a subcommand, **Zsh** lists the flags of the subcommand under `-- options --`, then the global flags it inherits
+(`--help`, `--no-color`, `--no-addons`, `--clean`) under `-- global options --`. `jccs explain --` then <kbd>Tab</kbd>:
 
 ```text
 -- options --
@@ -171,17 +176,17 @@ inherits (`--help`, `--no-color`, `--clean`...) under `-- global options --`. `j
 --no-examples               Show no example
 -c, --config <path>         Configuration file (or directory) whose values are shown as the effective ones
 -r, --root <path>           Directory where the project discovery starts (default: the current directory)
---ruleset <[language=]set>  Ruleset of a language for the effective values shown and for --list (repeatable): linu
+--ruleset <[language=]set>  Ruleset of a language for the effective values shown and for --list (repeatable): linux, or c=linux
 -- global options --
 --help       Print full help documentation and exit
 --no-color   Disable ANSI colors globally, inherited by every subcommand
+--no-addons  Load no addon, like JCCS_DISABLE_ADDONS=1: only the vanilla languages (c, make) are checked, inherited by every subcommand
 --clean      Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand
---clean-all  Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirm
 ```
 
-`jccs watch -` then <kbd>Tab</kbd> in **Zsh** lists three groups: `-- options --` holds the flags of `jccs watch`
-itself (`--interval`, `--debounce`, `--notify`...), `-- check options --` the flags it shares with `jccs check`
-(`--root`, `--fail-on`, `--group-by`...), and `-- global options --` the global flags. **Bash** and **fish** list
+`jccs watch -` then <kbd>Tab</kbd> in **Zsh** lists three groups: `-- options --` holds the flags of `jccs watch` itself
+(`--interval`, `--debounce`, `--notify`...), `-- check options --` the flags it shares with `jccs check` (`--root`,
+`--fail-on`, `--group-by`...), and `-- global options --` the global flags (`-h` included). **Bash** and **fish** list
 every flag together.
 
 `jccs rule --show C-F` then <kbd>Tab</kbd> in **Zsh** lists each rule by its code and its qualified ID:
@@ -198,13 +203,28 @@ C-F7, jccs:epitech/functions/structures_as_parameters      Structures as paramet
 C-F8, jccs:epitech/functions/comments_inside_a_function    Comments inside a function
 ```
 
-`jccs check --ruleset ` then <kbd>Tab</kbd> in **Zsh** offers each ruleset, alone or with its language:
+`jccs check --ruleset ` then <kbd>Tab</kbd> in **Zsh** offers each ruleset, alone or with its language. With the
+`cpp`, `python` and `typescript` [addons](#addons) installed:
 
 ```text
 -- ruleset --
-epitech, c=epitech  c: Epitech C Coding Style
-gnu, c=gnu          c: GNU Coding Standards
-linux, c=linux      c: Linux kernel coding style
+epitech, c=epitech         c: Epitech C Coding Style
+gnu, c=gnu                 c: GNU Coding Standards
+linux, c=linux             c: Linux kernel coding style
+make, make=make            make: Makefile rules of the Epitech C Coding Style
+core, cpp=core             cpp: C++ Core Guidelines (checkable subset)
+google, cpp=google         cpp: Google C++ Style Guide
+pep257, python=pep257      python: PEP 257 Docstring Conventions
+pep8, python=pep8          python: PEP 8
+```
+
+A ruleset name that several languages share, such as `google`, is listed once. Type the language to see all of
+them: `jccs check --ruleset typescript=` then <kbd>Tab</kbd>:
+
+```text
+-- ruleset --
+core, typescript=core      typescript: TypeScript team guidance (Coding guidelines, Do's and Don'ts, More on Functions)
+google, typescript=google  typescript: Google TypeScript Style Guide
 ```
 
 After `--only`, completion also offers the groups of rules, such as `jccs:epitech/functions`, with their number of

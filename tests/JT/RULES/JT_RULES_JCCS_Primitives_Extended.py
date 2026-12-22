@@ -101,6 +101,21 @@ def JT_spacing_pointer_contexts() -> None:
     Assertion.eq(_keys("[check:x]\nkind = spacing\nclasses = binary_operator\n", {"a.c": source}), [], "valid multiplication reported")
 
 
+def JT_spacing_initializer_equals() -> None:
+    """
+        The `=` of a declaration with an initialiser is a binary operator for spacing, like an assignment; spaced
+        initialisers, scalar or braced, are not reported.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    check: str = "[check:x]\nkind = spacing\nclasses = binary_operator\n"
+    Assertion.eq(len(_keys(check, {"a.c": b"int f(int a)\n{\n    int x=a;\n\n    return x;\n}\n"})), 1, "initialiser = without spaces")
+    Assertion.eq(_keys(check, {"a.c": b"int f(int a)\n{\n    int x = a;\n    int t[2] = {1, 2};\n\n    return x + t[0];\n}\n"}), [], "spaced initialisers")
+
+
 def JT_spacing_comments_and_directives() -> None:
     """
         Several spaces before a comment or inside a directive are accepted; tabs never are.

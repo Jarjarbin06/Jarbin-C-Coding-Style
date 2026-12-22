@@ -1,8 +1,8 @@
 # Add an output format
 
 Code:    sources/outputs/, sources/enums.py, sources/subcommands/check/handler.py
-Plans:   devs/plans/08-output-and-reporting.md
-Checked: 2026-12-10
+Plans:   devs/plans/08-output-and-reporting.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 Recipe for a new report format of `jccs check`, usable with `--format` and/or `--report [FORMAT:]PATH`.
 
@@ -17,7 +17,9 @@ Recipe for a new report format of `jccs check`, usable with `--format` and/or `-
    produces deterministic output.
 3. Register it in `sources/outputs/registry.py:RENDERERS`, mapping `RenderOptions` to its keyword arguments
    (`summary_only`, `include_timing`, `max_annotations`).
-4. When the format has a usual extension, add it to `sources/outputs/registry.py:FORMAT_BY_EXTENSION`.
+4. When the format has a usual extension that no other format uses, add it to
+   `sources/outputs/registry.py:FORMAT_BY_EXTENSION`. `codeclimate` (`.json`) and `checkstyle` (`.xml`) have none:
+   the extension stays `json` and `junit`, and the format is named (`--report codeclimate:<path>`).
 5. No handler change: `sources/subcommands/check/handler.py:render_check_report` sends every non-text `--format` to
    `sources/outputs/registry.py:render_report`, and `write_report_files` does the same for `--report`.
 6. Document the contract in `devs/plans/08-output-and-reporting.md` (section 6) and in the user reference.

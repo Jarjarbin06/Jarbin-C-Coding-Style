@@ -5,6 +5,8 @@ from pathlib import PurePath
 from sources.constants import LEVEL_NORMAL
 from sources.enums import GroupBy, ReportFormat
 from sources.errors.usage import UsageError
+from sources.outputs.checkstyle.renderer import render_checkstyle
+from sources.outputs.codeclimate.renderer import render_codeclimate
 from sources.outputs.github.renderer import render_github
 from sources.outputs.html.renderer import render_html
 from sources.outputs.json.renderer import render_json
@@ -84,6 +86,8 @@ RENDERERS: dict[ReportFormat, Callable[[ReportView, RenderOptions], str]] = {
     ReportFormat.SARIF: lambda view, options: render_sarif(view, summary_only=options.summary_only),
     ReportFormat.GITHUB: lambda view, options: render_github(view, summary_only=options.summary_only, max_annotations=options.max_annotations),
     ReportFormat.HTML: lambda view, options: render_html(view, include_timing=options.include_timing, summary_only=options.summary_only),
+    ReportFormat.CODECLIMATE: lambda view, options: render_codeclimate(view, summary_only=options.summary_only),
+    ReportFormat.CHECKSTYLE: lambda view, options: render_checkstyle(view, summary_only=options.summary_only),
 }
 
 

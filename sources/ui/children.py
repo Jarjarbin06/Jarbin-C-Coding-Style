@@ -11,15 +11,17 @@ from pathlib import Path
 from sources.constants import INSTALL_ROOT
 from sources.enums import ExitCode
 from sources.ui.jobs import JobContext, JobResult
+from sources.utils.build_info import compiled_binary
 
 
 # Seconds between the signals of a cancel: SIGINT, then SIGTERM, then SIGKILL (ui/09 UIS-04).
 CANCEL_GRACE: float = 3.0
 
 
-def child_command(argv: Sequence[str], home: Path = INSTALL_ROOT, executable: str = sys.executable) -> list[str]:
+def child_command(argv: Sequence[str], home: Path = INSTALL_ROOT, executable: str = sys.executable, compiled: bool | None = None) -> list[str]:
     """
-        Command line of a child jccs interpreter (ui/02 UIJ-02): the command `bin/jccs` builds, never a shell.
+        Command line of a child jccs interpreter (ui/02 UIJ-02): the command `bin/jccs` builds, never a shell. In a
+        compiled binary (`compiled_binary`), the binary itself with the jccs arguments: it takes no Python options.
 
         Parameters
         ----------
@@ -28,13 +30,17 @@ def child_command(argv: Sequence[str], home: Path = INSTALL_ROOT, executable: st
         home : Path
             Installation root put on the module path.
         executable : str
-            Python interpreter.
+            Python interpreter, or the compiled binary.
+        compiled : bool | None
+            Whether JCCS runs as a compiled binary (None: `compiled_binary()`).
 
         Returns
         ----------
         list[str]
             The command.
     """
+    if compiled_binary() if compiled is None else compiled:
+        return [executable, *argv]
     code: str = f"import sys; sys.path.insert(0, {str(home)!r}); from sources.application import run; run()"
     return [executable, "-I", "-c", code, *argv]
 

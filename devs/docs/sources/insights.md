@@ -3,12 +3,13 @@
 Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
-the last-full-run snapshot of the global directory, the statistics `jccs stats` builds from that snapshot, and the
-badge of `jccs score`.
+the last-full-run snapshot of the global directory, the statistics `jccs stats` builds from that snapshot, the
+badge of `jccs score`, and the two filters of a finished check: the baseline of known findings and the findings of the
+changed lines.
 
 ## 1. Responsibility
 
@@ -17,22 +18,28 @@ grade, the one-line status file `.JCCS/status`, one row per recorded run in the 
 `<global directory>/history-3.sqlite`, the snapshot of the last full run of each project in
 `<global directory>/projects-3/<id>.json`, the statistics tables of `jccs stats` and the score of `jccs score`, both
 built from that snapshot only, the SVG badge and shields.io object of a score, and the comparison of
-`check --since-last` with that snapshot. It also holds the JSON payloads and read helpers of `history`, `stats` and
-`score`, shared by those commands and by the Insights tab of `jccs ui` (section 9).
+`check --since-last` with that snapshot, the baseline file of `check --baseline` / `--baseline-write` and the
+`--changed-lines` filter (sections 6.8 and 6.9). It also holds the JSON payloads and read helpers of `history`,
+`stats` and `score`, shared by those commands and by the Insights tab of `jccs ui` (section 9).
 
 - It imports `sources/constants.py`, `sources/enums.py`, `sources/errors/environment.py`,
-  `sources/errors/usage.py:UsageError` (`history_view.py:parse_since`),
-  `sources/diagnostics/model.py:Diagnostic`, `sources/engine/outcome.py:counts_toward_failure`,
-  `sources/engine/api.py` (`CheckReport`, `SinceLast`, `analysis_settings`, `effective_min_severity`),
-  `sources/engine/incremental.py:PlanSigner` and
+  `sources/errors/usage.py:UsageError` (`history_view.py:parse_since`), `sources/errors/config.py:ConfigError`
+  (`baseline.py:read_baseline`), `sources/diagnostics/model.py:Diagnostic`,
+  `sources/engine/outcome.py` (`counts_toward_failure`, `describe_outcome`),
+  `sources/engine/api.py` (`CheckReport`, `SinceLast`, `BaselineSummary`, `ChangedLinesSummary`, `analysis_settings`,
+  `effective_min_severity`), `sources/engine/incremental.py:PlanSigner`,
+  `sources/outputs/report.py:write_atomically` (`baseline.py:write_baseline`),
+  `sources/integrations/git/repository.py:ChangedLines` (`changed_lines.py`) and
   `sources/utils/git.py:git_run`; nothing else of `sources/`.
 - It MUST NOT change a run: the score, the status and the history row are computed after the outcome and never feed
-  the exit code.
+  the exit code. The baseline and the changed lines are the exception by design: they remove findings and compute
+  the outcome again on the kept ones (sections 6.8 and 6.9).
 - It MUST NOT create the JCCS directory; `write_status` writes into an existing `.JCCS/` only.
 - Only `HistoryStore.open_writer` and `snapshot.py:write_snapshot` create the global directory; readers never
   create, write or migrate the store or a snapshot.
 - Callers: `sources/subcommands/check/handler.py` (score, status, recording, snapshot, `read_snapshot` and
-  `compare_since_last` for `--since-last`),
+  `compare_since_last` for `--since-last`, `apply_baseline`, `read_baseline`, `write_baseline`,
+  `apply_changed_lines`),
   `sources/subcommands/history/handler.py` (`history_view.py`, `forget_projects`),
   `sources/subcommands/stats/handler.py` and `render.py` (`read_snapshot`, statistics, `describe_run`,
   `stats_payload`), `sources/subcommands/score/handler.py` (`read_snapshot`, `snapshot_score`, `trend_reference`,
@@ -40,26 +47,29 @@ built from that snapshot only, the SVG badge and shields.io object of a score, a
 
 ## 2. Files
 
-| File              | Holds                                                                                                         |
-|-------------------|---------------------------------------------------------------------------------------------------------------|
-| `__init__.py`     | Empty                                                                                                         |
-| `score.py`        | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`, `ScoreCounts`, `Score`, `grade_of`, `compute_score`  |
-| `score.py`        | `count_diagnostics`, `count_code_lines`, `score_files`                                                        |
-| `score.py`        | `LOCAL_DAY_FORMAT`, `trend_reference`, `other_rulesets`, `local_day`, `score_payload` (`jccs score`)          |
-| `stats.py`        | `INTERNAL_RULESET`, `StatsRow`, `SectionStats`, `ProjectStats`                                                |
-| `stats.py`        | `density`, `directory_of`, `rule_ruleset`, `rule_category`, `default_sections`, `build_stats`                 |
-| `stats.py`        | `stats_payload` (`jccs stats --json`)                                                                         |
-| `snapshot.py`     | `SnapshotDiagnostic`, `Snapshot`, `snapshot_path`, `build_snapshot`, `write_snapshot`, `read_snapshot`        |
-| `snapshot.py`     | `delete_snapshots`, `snapshot_counts`, `snapshot_score`, `describe_run`                                       |
-| `badge.py`        | `ADVANCES`, `text_width`, `badge_message`, `render_badge`, `shields_payload`                                  |
-| `recorder.py`     | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
-| `recorder.py`     | `utc_timestamp`, `git_metadata`, `selection_signature`, `run_rulesets`, `build_run`                           |
-| `store.py`        | `GLOBAL_DIRECTORY_NAME`, `global_directory`, `legacy_history_file`, `project_id`                              |
-| `store.py`        | `SCHEMA_VERSION`, `SCHEMA_STATEMENTS`, `MIGRATIONS`, `RunRecord`, `StoredRun`, `ProjectEntry`, `HistoryStore` |
-| `store.py`        | `forget_projects` (`history --forget` without its prompt)                                                     |
-| `history_view.py` | `FULL_SCOPES`, `ALL_SCOPES`, `local_time`, `parse_since`, `load_runs`                                         |
-| `history_view.py` | `run_payload`, `comparable`, `rulesets_text`, `deltas`, `history_payload`, `forget_result` (`jccs history`)   |
-| `since_last.py`   | `compare_since_last`: new and fixed diagnostics against a snapshot (`check --since-last`)                     |
+| File               | Holds                                                                                                         |
+|--------------------|---------------------------------------------------------------------------------------------------------------|
+| `__init__.py`      | Empty                                                                                                         |
+| `score.py`         | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`, `ScoreCounts`, `Score`, `grade_of`, `compute_score`  |
+| `score.py`         | `count_diagnostics`, `count_code_lines`, `score_files`                                                        |
+| `score.py`         | `LOCAL_DAY_FORMAT`, `trend_reference`, `other_rulesets`, `local_day`, `score_payload` (`jccs score`)          |
+| `stats.py`         | `INTERNAL_RULESET`, `StatsRow`, `SectionStats`, `ProjectStats`                                                |
+| `stats.py`         | `density`, `directory_of`, `rule_ruleset`, `rule_category`, `default_sections`, `build_stats`                 |
+| `stats.py`         | `stats_payload` (`jccs stats --json`)                                                                         |
+| `snapshot.py`      | `SnapshotDiagnostic`, `Snapshot`, `snapshot_path`, `build_snapshot`, `write_snapshot`, `read_snapshot`        |
+| `snapshot.py`      | `delete_snapshots`, `snapshot_counts`, `snapshot_score`, `describe_run`                                       |
+| `badge.py`         | `ADVANCES`, `text_width`, `badge_message`, `render_badge`, `shields_payload`                                  |
+| `recorder.py`      | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
+| `recorder.py`      | `utc_timestamp`, `git_metadata`, `selection_signature`, `run_rulesets`, `build_run`                           |
+| `store.py`         | `GLOBAL_DIRECTORY_NAME`, `global_directory`, `legacy_history_file`, `project_id`                              |
+| `store.py`         | `SCHEMA_VERSION`, `SCHEMA_STATEMENTS`, `MIGRATIONS`, `RunRecord`, `StoredRun`, `ProjectEntry`, `HistoryStore` |
+| `store.py`         | `forget_projects` (`history --forget` without its prompt)                                                     |
+| `history_view.py`  | `FULL_SCOPES`, `ALL_SCOPES`, `local_time`, `parse_since`, `load_runs`                                         |
+| `history_view.py`  | `run_payload`, `comparable`, `rulesets_text`, `deltas`, `history_payload`, `forget_result` (`jccs history`)   |
+| `since_last.py`    | `compare_since_last`: new and fixed diagnostics against a snapshot (`check --since-last`)                     |
+| `baseline.py`      | `ENTRY_KEYS`, `RECOMPUTED_EXITS`, `hideable`, `baseline_document`, `render_baseline`, `write_baseline`        |
+| `baseline.py`      | `read_baseline`, `apply_baseline` (`check --baseline`, `--baseline-write`, `[jccs] baseline`)                 |
+| `changed_lines.py` | `project_changes`, `touches_change`, `apply_changed_lines` (`check --changed-lines`)                          |
 
 ## 3. Score
 
@@ -416,6 +426,65 @@ Rows written without sets (`'{}'`) compare equal to each other only. The addons 
 runs are comparable: they only add the notes of `history` and `check --since-last`. `run_payload` (`history --json`)
 adds `addons` only for a run with addons.
 
+### 6.8 Baseline
+
+`baseline.py` implements the baseline of plan 32 (TEAM-01). A baseline file lists the known findings of a project;
+a run with it hides them, so only the new findings are shown, counted and fail the run.
+
+`hideable(report, item)` decides which findings a baseline may hold and hide: never a review item, a finding without
+fingerprint, an internal `jccs/*` diagnostic (`INTERNAL_CODE_PREFIX`), a `fatal` finding, or a finding of a rule whose
+catalog entry says `suppressible = False`. Suppressed findings are in `report.result.suppressed`, not in
+`report.result.diagnostics`, so they never reach the file.
+
+File (`BASELINE_SCHEMA_VERSION` `1`, `devs/docs/schemas.md`):
+
+| Key              | Value                                                                                        |
+|------------------|----------------------------------------------------------------------------------------------|
+| `schema_version` | `BASELINE_SCHEMA_VERSION`                                                                    |
+| `jccs_version`   | `PROGRAM_VERSION` of the writer                                                              |
+| `created`        | UTC time of the write, `YYYY-MM-DDTHH:MM:SSZ`                                                |
+| `findings`       | One object per hideable finding: `fingerprint`, `rule` (qualified ID), `path` (`ENTRY_KEYS`) |
+
+| Function                                         | Behaviour                                                                |
+|--------------------------------------------------|--------------------------------------------------------------------------|
+| `baseline_document(report)`                      | The content, entries sorted by path, rule, then fingerprint              |
+| `render_baseline(document)`                      | JSON text with one entry per line, so a diff of the file is readable     |
+| `write_baseline(path, report)`                   | `write_atomically`; `OSError` becomes `ProjectEnvironmentError` (exit 4) |
+| `read_baseline(path, shown)`                     | `(fingerprint, rule, path)` per entry; a missing, unreadable or invalid  |
+|                                                  | file or an unknown `schema_version` raises `ConfigError` (exit 3)        |
+| `apply_baseline(report, entries, path, partial)` | Hides one finding per entry with its fingerprint; sets                   |
+|                                                  | `CheckReport.baseline` (`BaselineSummary`)                               |
+
+`apply_baseline` counts the entries per fingerprint (`collections.Counter`): two identical entries hide two findings,
+a third identical finding is new. The entries left over are `BaselineSummary.fixed`; on a partial run
+(`run_scope` is not `full`), only the left-over entries of an analysed file and of a rule of the plan count as fixed.
+When it hid a finding and the exit code is in `RECOMPUTED_EXITS` (`OK`, `FINDINGS`), it computes the outcome again
+with `describe_outcome` on the kept findings; a crash or a time budget cut keeps its own exit code.
+
+The check handler calls it in `baseline_report` (subcommands.md §4.1): the flag path is relative to the working
+directory, the `[jccs] baseline` key relative to the project root (`configs.md`), and nothing applies while
+`--baseline-write` writes a new file. `write_baseline_file` writes the report before the filters (`recorded`), so a
+`--fix --baseline-write` run prunes the fixed findings.
+
+### 6.9 Changed lines
+
+`changed_lines.py` implements `check --changed-lines <ref|:staged>` (plan 32, TEAM-02). The lines come from
+`sources/integrations/git/repository.py:changed_lines` (`integrations.md`), relative to the work tree root.
+
+| Function                                    | Behaviour                                                                  |
+|---------------------------------------------|----------------------------------------------------------------------------|
+| `project_changes(report, changes)`          | Lines and new files relative to the project root; files outside the        |
+|                                             | project are dropped (the project may be a subfolder of the work tree)      |
+| `touches_change(item, lines, new_files)`    | True when the file is new, or when the span `line` to `end_line` overlaps  |
+|                                             | a changed line                                                             |
+| `apply_changed_lines(report, changes, ref)` | Keeps the findings that touch a change; sets `CheckReport.changed_lines`   |
+|                                             | (`ChangedLinesSummary`: `ref`, `files`, `lines`, `hidden`)                 |
+
+`ChangedLinesSummary.files` counts the analysed files with a changed line or new; `lines` sums their changed lines,
+every line of a new file (`_line_count`). The outcome is computed again as in `apply_baseline`, with the same
+`RECOMPUTED_EXITS`. The file selection itself is `--changed-only` with the same ref: `read_options` passes
+`changed_files` of the ref as `restrict_to` (subcommands.md §4.1).
+
 ## 7. Statistics
 
 ### 7.1 Model
@@ -496,6 +565,12 @@ The text and `--graph` renderings live in `sources/subcommands/stats/render.py` 
 subcommands.check.handler.run_check
   -> engine.api.check_project                                CheckReport
   -> (subcommands.check.fixing.run_fixes)                    post-fix CheckReport
+  -> subcommands.check.handler.baseline_report               --baseline, [jccs] baseline
+       -> insights.baseline.read_baseline                    entries, ConfigError
+       -> insights.baseline.apply_baseline                   CheckReport.baseline
+  -> subcommands.check.handler.changed_lines_report          --changed-lines
+       -> integrations.git.repository.changed_lines          ChangedLines
+       -> insights.changed_lines.apply_changed_lines         CheckReport.changed_lines
   -> subcommands.check.handler.write_run_status              skipped with --ci, --diff, --stdin
        -> subcommands.check.handler.run_scope                RunScope
        -> subcommands.check.handler.report_score
@@ -507,7 +582,7 @@ subcommands.check.handler.run_check
        -> insights.recorder.write_status                     <root>/.JCCS/status
   -> engine.api.hide_below                                   --min-severity (after the status)
   -> outputs, --report, GitHub files
-  -> subcommands.check.handler._record_history               report before hide_below
+  -> subcommands.check.handler._record_history               report before the baseline and hide_below
        -> insights.store.global_directory                    None: stop silently
        -> configs.project.load_global_config                 <global directory>/config.ini
        -> configs.project.history_settings                   (enabled, limit)
@@ -522,6 +597,8 @@ subcommands.check.handler.run_check
             -> insights.score.count_code_lines
             -> engine.outcome.counts_toward_failure
        -> insights.snapshot.write_snapshot                   <global directory>/projects-3/<id>.json
+  -> subcommands.check.handler.write_baseline_file           --baseline-write, report before the filters
+       -> insights.baseline.write_baseline                   baseline file, exit 0
 
 integrations.shell.status.read_segment  <- .JCCS/status  (jccs prompt --status, shell snippets)
 subcommands.history.handler.run_history <- insights.history_view.load_runs -> HistoryStore.open_reader
@@ -651,3 +728,13 @@ LIMIT:     `jccs ui` lists the stats sections of `sources/constants.py:STATS_SEC
 `language`.
 INVARIANT: the JSON of `history`, `stats` and `score` and the copies of the Insights tab of `jccs ui` come from the
 same payload functions (`history_payload`, `stats_payload`, `score_payload`).
+INVARIANT: a baseline hides exactly one finding per entry with its fingerprint, and only hideable findings
+           (`baseline.py:apply_baseline`, `hideable`; `JT_APPLICATION_JCCS_Baseline`).
+INVARIANT: the history row and the snapshot are not changed by a baseline nor by `--changed-lines`: `_record_history`
+           records the report before `baseline_report` (`recorded`).
+LIMIT:     the status file is written after the two filters (`write_run_status`), so the prompt counts new findings.
+INVARIANT: `--changed-lines` never hides a finding whose span overlaps a changed line, nor a finding of a new file
+           (`changed_lines.py:touches_change`; `JT_APPLICATION_JCCS_ChangedLines`).
+LIMIT:     a finding whose normalised line text changed is new for the baseline (its fingerprint changed).
+LIMIT:     `--changed-lines` does not see a finding caused by a change elsewhere when its own span is unchanged.
+LIMIT:     `--baseline-write` writes nothing for a run that crashed or hit its time budget (exit `1` or `5` kept).

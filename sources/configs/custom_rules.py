@@ -648,6 +648,14 @@ def import_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog], 
             The target exists, or a file cannot be read or written.
     """
     imported: ImportedRule = read_import(source)
+    code: str = imported.rule.code
+    if custom_prefix and code != imported.rule.id and not code.startswith(custom_prefix):
+        raise RuleDefinitionError(
+            f"Code '{code}' of '{source.name}' does not start with '{custom_prefix}', the prefix of the custom rules.",
+            f"A rule exported from a ruleset keeps its code: give it a code that starts with '{custom_prefix}' in the file, "
+            f"or copy the rule with: jccs rule --duplicate {code}",
+            path=str(source),
+        )
     target: Path = custom_file(rules_directory, imported.category, imported.name)
     require_new(target)
     catalog: RuleCatalog = load_catalog()

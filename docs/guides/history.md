@@ -36,8 +36,8 @@ Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Sup
   3.0.0, the ruleset of each language. It never holds source code nor finding messages.
 - A run is **full** when it checks the whole project, and **partial** when it is limited by paths, `--changed-only`,
   `--stdin-filelist`, `--only` or `--include`. `jccs history` shows the full runs unless you ask for every run.
-- These runs are not recorded: `--no-history`, `--ci`, `--stdin`, `--fix --diff`, `--no-suppressions`, and runs that
-  end with an error.
+- These runs are not recorded: `--no-history`, `--ci`, `--stdin`, `--fix --diff`, `--no-suppressions`,
+  `--no-addons` (or `JCCS_DISABLE_ADDONS`), and runs that end with an error.
 - The runs of [`jccs watch`](watch.md) are never recorded, and never replace the snapshot below.
 - Each project keeps its last 500 runs; older ones are removed.
 - A recorded full run also replaces the project's snapshot, `~/.JCCS-global/projects-3/<id>.json`, which
@@ -88,6 +88,27 @@ Choose the rows:
 | `jccs history --since 2026-11-01`  | The runs since that date, from midnight            |
 | `jccs history -r ~/other-project`  | The runs of another project                        |
 
+With `--all-scopes`, the Scope column shows the partial runs, here a run of `jccs check main.c`:
+
+```bash
+jccs history --all-scopes --limit 2
+```
+
+```text
+jccs history  /home/user/demo  (all runs, newest first)
+
+Date              Version  Scope    Files  Fatal  Major  Minor  Info  Counted  Supp.  Score  Delta  Commit
+2026-12-22 09:35  3.7.0    partial      1      0      0      0     4        0      1  100 A     +0  457c383
+2026-12-22 09:35  3.7.0    full         1      0      0      0     4        0      1  100 A      -  457c383
+```
+
+A value of `--since` that is neither a date nor a duration stops with exit code `2`:
+
+```text
+jccs: error: Invalid --since value '3x'.
+hint: Give a date (2026-11-01) or a duration (30m, 12h, 7d, 2w).
+```
+
 ## Draw a chart
 
 `--graph` draws one column per run, oldest on the left:
@@ -123,6 +144,16 @@ info   ██
        2026-12-10
 ```
 
+```bash
+jccs history --graph --metric score
+```
+
+```text
+score  2 full runs  max 100  min 91  last 100
+▁█
+2026-12-22
+```
+
 The chart is as wide as your terminal: with more runs than columns, it shows the newest ones. When the output is not
 UTF-8, it uses ASCII characters instead of blocks.
 
@@ -139,10 +170,10 @@ jccs history
 ```text
 jccs history  /home/user/demo  (full runs, newest first)
 
-Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Score  Delta  Commit
-2026-12-10 22:52  3.0.0    full       2      0      0      0    12        0  100 A      -  ec350a4
-2026-12-10 22:52  3.0.0    full       2      0      0      1     9        1  91 A      -1  ec350a4
-2026-12-10 22:52  3.0.0    full       2      0      0      2     9        2  83 B       -  ec350a4
+Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Supp.  Score  Delta  Commit
+2026-12-22 09:34  3.7.0    full       1      0      0      0     7        0      0  100 A      -  457c383
+2026-12-22 09:34  3.7.0    full       1      0      0      0     4        0      0  100 A     -1  457c383
+2026-12-22 09:34  3.7.0    full       1      0      0      1     4        1      0  91 A       -  b92f878
 
 Runs are compared only with the same rulesets (Delta -): c=linux; c=epitech, make=make.
 ```
@@ -155,11 +186,19 @@ Runs are compared only with the same rulesets (Delta -): c=linux; c=epitech, mak
   ```text
   counted  1 full runs  max 0  min 0  last 0
   ▄
-  2026-12-10
+  2026-12-22
   2 run(s) with other rulesets left out; the chart shows the runs with c=linux.
   ```
 
 - **Score:** the trend of [`jccs score`](score.md) also compares runs with the same rulesets only.
+- **Addons:** when the rows used other [addon](addons.md) versions, a second note lists them, newest first. After a
+  project enables the `python` addon, a run with it follows runs without addons:
+
+  ```text
+  Runs are compared only with the same rulesets (Delta -): c=epitech, make=make, python=pep8; c=epitech, make=make.
+
+  Runs used other addons: python 1.4.0; none.
+  ```
 
 ## List every project
 

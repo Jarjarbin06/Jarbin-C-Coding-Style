@@ -14,6 +14,7 @@ choose what to fix first.
 - [See the statistics](#see-the-statistics)
 - [Choose the sections](#choose-the-sections)
 - [See the findings per ruleset](#see-the-findings-per-ruleset)
+- [See the findings per language](#see-the-findings-per-language)
 - [Show every row](#show-every-row)
 - [Draw bars](#draw-bars)
 - [Know what to run next](#know-what-to-run-next)
@@ -43,7 +44,8 @@ A `jccs check` replaces the snapshot only when the run is both full and recorded
 | `jccs check`, whole project, exit code `0` or `84`                            | Replaced            |
 | Limited by paths, `--changed-only`, `--stdin-filelist`, `--only`, `--include` | Kept (partial run)  |
 | Full run with another ruleset (`--ruleset linux`)                             | Replaced            |
-| `--no-history`, `--ci`, `--stdin`, `--fix --diff`, `--no-suppressions`       | Kept (not recorded) |
+| `--no-history`, `--ci`, `--stdin`, `--fix --diff`, `--no-suppressions`        | Kept (not recorded) |
+| `--no-addons`, `JCCS_DISABLE_ADDONS`                                          | Kept (not recorded) |
 | Ends with another exit code (`1`, `2`, `3`, `4`, `130`)                       | Kept                |
 | `history = false` in `.JCCS/jccs.ini` or `~/.JCCS-global/config.ini`          | Never written       |
 
@@ -90,59 +92,57 @@ jccs stats
 The output looks like this:
 
 ```text
-jccs stats  /home/user/demo  (last check 2026-12-10 14:11, jccs 3.4.0)
+jccs stats  /home/user/demo  (last check 2026-12-22 09:36, jccs 3.7.0)
 
 Totals
   files            4
-  lines of code    49          non-blank lines
-  diagnostics      52          fatal 0  major 2  minor 19  info 31
-  failing          21          at or above minor: these make jccs check fail
-  to review        31          heuristic or manual checks: never fail, read them by hand
-  score            29/100 (F)  of the recorded check, 100 is best
+  lines of code    42          non-blank lines
+  diagnostics      32          fatal 0  major 1  minor 11  info 20
+  failing          12          at or above minor: these make jccs check fail
+  to review        20          heuristic or manual checks: never fail, read them by hand
+  suppressed       4           hidden by inline directives: never fail, not in the totals above
+  score            42/100 (F)  of the recorded check, 100 is best
 
-Density            428.57      failing findings per 1000 lines of code (lower is better)
-Fixable            17 of 52 diagnostics have a safe fix; jccs check --fix applies them
+Density            285.71      failing findings per 1000 lines of code (lower is better)
+Fixable            9 of 32 diagnostics have a safe fix; jccs check --fix applies them
 
-Top rules                           failing  all
-  C-L3     Spaces                         7    7
-  C-L6     Blank lines                    4    4
-  C-G2     Separation of functions        2    2
-  C-L4     Curly brackets                 2    2
-  C-F2     Naming functions               1   11
-  C-F3     Number of columns              1    1
-  C-G1     File header                    1    1
-  C-G7     Trailing spaces                1    1
-  C-H2     Include guard                  1    1
-  C-L2     Indentation                    1    1
-  ... 6 rules without failing findings (--all-rows)
+Top rules                           failing  all  suppressed
+  C-L3     Spaces                         6    6           0
+  C-F2     Naming functions               1    3           3
+  C-G1     File header                    1    1           0
+  C-G2     Separation of functions        1    1           0
+  C-H2     Include guard                  1    1           0
+  C-L4     Curly brackets                 1    1           0
+  C-L6     Blank lines                    1    1           0
+  ... 7 rules without failing findings (--all-rows)
 
-Top files            failing  all  per kLOC
-  src/utils.c             13   28    619.05
-  src/main.c               5    9    357.14
-  src/utils.h              2    8    666.67
-  tests/test_main.c        1    7     90.91
+Top files      failing  all  per kLOC
+  src/utils.c        8   15    421.05
+  src/utils.h        3    7   1500.00
+  src/main.c         1    5     90.91
+  ... 1 file without failing findings (--all-rows)
 
 Categories                        failing  all
-  layout_inside_a_function_scope       14   14
-  global_scope                          4    6
-  functions                             2   17
+  layout_inside_a_function_scope        8    8
+  global_scope                          2    3
+  functions                             1    7
   header_files                          1    2
   ... 2 categories without failing findings (--all-rows)
 
 Directories  failing  all  per kLOC
-  src             20   45    526.32
-  tests            1    7     90.91
+  src             12   27    375.00
+  ... 1 folder without failing findings (--all-rows)
 
 Severities  failing  all
   fatal           0    0
-  major           2    2
-  minor          19   19
-  info            0   31  below minor: never fails
+  major           1    1
+  minor          11   11
+  info            0   20  below minor: never fails
 
 Next
   jccs explain C-L3       why the rule with most failing findings exists and how to fix it
   jccs check src/utils.c  the findings of the file with most failing findings
-  jccs check --fix        apply the 17 safe fixes
+  jccs check --fix        apply the 9 safe fixes
   jccs history --graph    how these numbers changed over time
 ```
 
@@ -177,28 +177,32 @@ the failure level is marked `below <level>: never fails`.
 Since 3.5.0, the findings that [inline directives](suppressing-findings.md) suppress are counted apart: they are
 in no other total, in no **failing** or **all** column, and not in the density. When the check had some, the totals
 get a `suppressed` line and the Rules section a **suppressed** column. A rule whose findings are all suppressed comes
-after the others:
+after the others. In the demo project, a directive of `src/utils.c` suppresses rules `C-F2` and `C-G7`:
 
 ```bash
-jccs stats --by rule --all-rows
+jccs stats --by rule --all-rows --top 20
 ```
 
 The output shows, among the totals and the rules:
 
 ```text
-  to review        4           heuristic or manual checks: never fail, read them by hand
-  suppressed       2           hidden by inline directives: never fail, not in the totals above
+  to review        20          heuristic or manual checks: never fail, read them by hand
+  suppressed       4           hidden by inline directives: never fail, not in the totals above
 ...
 Top rules                            failing  all  suppressed
-  C-F1     Coherence of functions          0    1           0
-  C-G9     Constant values                 0    1           0
-  C-O3     File coherence                  0    1           0
-  C-O4     Naming files and folders        0    1           0
-  C-F2     Naming functions                0    0           2
+  C-L3     Spaces                          6    6           0
+  C-F2     Naming functions                1    3           3
+...
+  C-H1     Content                         0    1           0
+  C-G7     Trailing spaces                 0    0           1
 ```
 
 The column counts the suppressed findings at or above `--min-severity`. With `--graph`, a rule row ends with
-`2 suppressed` instead.
+`3 suppressed` instead:
+
+```text
+  C-F2  Naming functions  ███████░░░░░░░░░░░░░                      1 of 3  3 suppressed
+```
 
 ## Choose the sections
 
@@ -210,6 +214,7 @@ The column counts the suppressed findings at or above `--min-severity`. With `--
 | `file`      | Top files   | File: path, failing, all, per kLOC          |
 | `category`  | Categories  | Category of rules                           |
 | `ruleset`   | Rulesets    | Ruleset of the rules (since 3.0.0)          |
+| `language`  | Languages   | Language of the checked file (since 3.0.0)  |
 | `directory` | Directories | First folder of the path, with its per kLOC |
 | `severity`  | Severities  | Severity: `fatal`, `major`, `minor`, `info` |
 
@@ -224,18 +229,18 @@ The output looks like this:
 
 ```text
 ...
-Top rules                           failing  all
-  C-L3     Spaces                         7    7
-  C-L6     Blank lines                    4    4
-  C-G2     Separation of functions        2    2
-  ... 7 more (--top)
-  ... 6 rules without failing findings (--all-rows)
+Top rules                    failing  all  suppressed
+  C-L3     Spaces                  6    6           0
+  C-F2     Naming functions        1    3           3
+  C-G1     File header             1    1           0
+  ... 4 more (--top)
+  ... 7 rules without failing findings (--all-rows)
 
 Top files      failing  all  per kLOC
-  src/utils.c       13   28    619.05
-  src/main.c         5    9    357.14
-  src/utils.h        2    8    666.67
-  ... 1 more (--top)
+  src/utils.c        8   15    421.05
+  src/utils.h        3    7   1500.00
+  src/main.c         1    5     90.91
+  ... 1 file without failing findings (--all-rows)
 ...
 ```
 
@@ -256,13 +261,33 @@ jccs stats --by ruleset
 ```text
 ...
 Rulesets        failing  all
-  jccs:epitech       21   52
+  jccs:epitech       12   32
   project             1    1
 ...
 ```
 
 The Categories section reads the category from the qualified rule ID: `jccs:epitech/global_scope/trailing_spaces` and
 `project:global_scope/trailing_spaces` both count under `global_scope`.
+
+## See the findings per language
+
+The Languages section counts the findings of each language: `c`, `make`, or the language of an
+[addon](addons.md). Without `--by`, it shows only when the check used addons and found diagnostics in more than one
+language. A project with C files and the `python` addon enabled gives:
+
+```bash
+jccs stats --by language
+```
+
+```text
+...
+Languages  failing  all
+  python         5   14
+  c              4   12
+...
+```
+
+A diagnostic recorded without its language, in a snapshot of an earlier version, counts under `unknown`.
 
 ## Show every row
 
@@ -278,26 +303,26 @@ The output looks like this:
 
 ```text
 ...
-Top rules                           failing  all
-  C-L3     Spaces                         7    7
-  C-L6     Blank lines                    4    4
-  C-G2     Separation of functions        2    2
-  C-L4     Curly brackets                 2    2
-  C-F2     Naming functions               1   11
-  C-F3     Number of columns              1    1
-  C-G1     File header                    1    1
-  C-G7     Trailing spaces                1    1
-  C-H2     Include guard                  1    1
-  C-L2     Indentation                    1    1
-  ... 6 more (--top)
+Top rules                            failing  all  suppressed
+  C-L3     Spaces                          6    6           0
+  C-F2     Naming functions                1    3           3
+  C-G1     File header                     1    1           0
+  C-G2     Separation of functions         1    1           0
+  C-H2     Include guard                   1    1           0
+  C-L4     Curly brackets                  1    1           0
+  C-L6     Blank lines                     1    1           0
+  C-O4     Naming files and folders        0    6           0
+  C-F1     Coherence of functions          0    4           0
+  C-O3     File coherence                  0    4           0
+  ... 4 more (--top)
 
 Categories                        failing  all
-  layout_inside_a_function_scope       14   14
-  global_scope                          4    6
-  functions                             2   17
+  layout_inside_a_function_scope        8    8
+  global_scope                          2    3
+  functions                             1    7
   header_files                          1    2
   files_organization                    0   10
-  advanced                              0    3
+  advanced                              0    2
 ...
 ```
 
@@ -318,16 +343,16 @@ The output looks like this, on a terminal 100 columns wide:
 Bars: █ failing  ░ not failing, scaled on the largest row of each section
 
 Top files
-  src/utils.c        ███████████████████░░░░░░░░░░░░░░░░░░░░░  13 of 28  619.05 per kLOC
-  src/main.c         ███████░░░░░░                               5 of 9  357.14 per kLOC
-  src/utils.h        ███░░░░░░░░                                 2 of 8  666.67 per kLOC
-  tests/test_main.c  █░░░░░░░░░                                  1 of 7  90.91 per kLOC
+  src/utils.c  █████████████████████░░░░░░░░░░░░░░░░░░░  8 of 15  421.05 per kLOC
+  src/utils.h  ████████░░░░░░░░░░░                        3 of 7  1500.00 per kLOC
+  src/main.c   ███░░░░░░░░░░                              1 of 5  90.91 per kLOC
+  ... 1 file without failing findings (--all-rows)
 
 Severities
   fatal                                              0 of 0
-  major  ███                                         2 of 2
-  minor  █████████████████████████                 19 of 19
-  info   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0 of 31  below minor: never fails
+  major  ██                                          1 of 1
+  minor  ██████████████████████                    11 of 11
+  info   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0 of 20  below minor: never fails
 ...
 ```
 
@@ -383,26 +408,26 @@ The output looks like this:
 
 ```text
 ...
-  failing          2           at or above major: these make jccs check fail
-  to review        31          heuristic or manual checks: never fail, read them by hand
-  score            29/100 (F)  of the recorded check, 100 is best
+  failing          1           at or above major: these make jccs check fail
+  to review        20          heuristic or manual checks: never fail, read them by hand
+  suppressed       4           hidden by inline directives: never fail, not in the totals above
+  score            42/100 (F)  of the recorded check, 100 is best
 
-Density            40.82       failing findings per 1000 lines of code (lower is better)
-Fixable            17 of 52 diagnostics have a safe fix; jccs check --fix applies them
+Density            23.81       failing findings per 1000 lines of code (lower is better)
+Fixable            9 of 32 diagnostics have a safe fix; jccs check --fix applies them
 
-Top rules                     failing  all
-  C-F3     Number of columns        1    1
-  C-H2     Include guard            1    1
-  ... 14 rules without failing findings (--all-rows)
+Top rules                 failing  all  suppressed
+  C-H2     Include guard        1    1           0
+  ... 13 rules without failing findings (--all-rows)
 
 Next
-  jccs explain C-F3       why the rule with most failing findings exists and how to fix it
-  jccs check src/utils.c  the findings of the file with most failing findings
-  jccs check --fix        apply the 17 safe fixes
+  jccs explain C-H2       why the rule with most failing findings exists and how to fix it
+  jccs check src/utils.h  the findings of the file with most failing findings
+  jccs check --fix        apply the 9 safe fixes
   jccs history --graph    how these numbers changed over time
 ```
 
-The score stays the one of the recorded check. With `--fail-on info`, the 31 `info` diagnostics of the demo project
+The score stays the one of the recorded check. With `--fail-on info`, the 20 `info` diagnostics of the demo project
 still do not fail: they are review items, and the recorded check was not strict.
 
 ## Use the statistics in scripts
@@ -417,21 +442,21 @@ jccs stats --json --by rule --by directory --top 2
 {
   "schema_version": 3,
   "project": {
-    "id": "c60d144727438d2d",
+    "id": "3f2723bb18279690",
     "root": "/home/user/demo"
   },
   "source": "last",
   "run": {
-    "id": 79,
-    "started_at": "2026-12-15T15:15:06Z",
+    "id": 19,
+    "started_at": "2026-12-22T08:36:11Z",
     "version": "3.7.0",
     "scope": "full",
     "selection": "b9ecb51c57430c50",
     "fail_on": "minor",
     "strict": false,
-    "exit_code": 0,
-    "score": 100,
-    "grade": "A",
+    "exit_code": 84,
+    "score": 42,
+    "grade": "F",
     "rulesets": {
       "c": "jccs:epitech",
       "make": "jccs:make"
@@ -439,52 +464,58 @@ jccs stats --json --by rule --by directory --top 2
   },
   "fail_on": "minor",
   "totals": {
-    "files": 1,
-    "lines": 11,
-    "diagnostics": 4,
-    "counted": 0,
-    "review": 4,
+    "files": 4,
+    "lines": 42,
+    "diagnostics": 32,
+    "counted": 12,
+    "review": 20,
     "fatal": 0,
-    "major": 0,
-    "minor": 0,
-    "info": 4,
-    "suppressed": 2
+    "major": 1,
+    "minor": 11,
+    "info": 20,
+    "suppressed": 4
   },
-  "density": 0.0,
+  "density": 285.71,
   "fixable": {
-    "count": 0,
-    "share": 0.0
+    "count": 9,
+    "share": 0.2812
   },
   "sections": {
     "rule": [
       {
-        "name": "C-F1",
-        "rule_id": "jccs:epitech/functions/coherence_of_functions",
-        "title": "Coherence of functions",
-        "counted": 0,
-        "total": 1,
+        "name": "C-L3",
+        "rule_id": "jccs:epitech/layout_inside_a_function_scope/spaces",
+        "title": "Spaces",
+        "counted": 6,
+        "total": 6,
         "suppressed": 0
       },
       {
-        "name": "C-G9",
-        "rule_id": "jccs:epitech/global_scope/constant_values",
-        "title": "Constant values",
-        "counted": 0,
-        "total": 1,
-        "suppressed": 0
+        "name": "C-F2",
+        "rule_id": "jccs:epitech/functions/naming_functions",
+        "title": "Naming functions",
+        "counted": 1,
+        "total": 3,
+        "suppressed": 3
       }
     ],
     "directory": [
       {
         "name": "src",
+        "counted": 12,
+        "total": 27,
+        "density": 375.0
+      },
+      {
+        "name": "tests",
         "counted": 0,
-        "total": 4,
+        "total": 5,
         "density": 0.0
       }
     ]
   },
   "truncated": {
-    "rule": 3,
+    "rule": 12,
     "directory": 0
   }
 }
@@ -507,11 +538,12 @@ The `run` object also holds `selection` (signature of the rule selection), `stri
 and, since 3.0.0, `rulesets`. In the JSON output, a failing finding is `counted` and all diagnostics are `total`. Rule
 rows add the qualified `rule_id`, `title` (`""` when the snapshot has no title) and `suppressed`; file and directory
 rows add `density` (`null` when the file has no line). Directory rows name the files at the root `.`, where the text
-shows `(root)`. Ruleset rows are `{"name": "jccs:epitech", "counted": 21, "total": 52}`.
+shows `(root)`. Ruleset and language rows hold only `name`, `counted` and `total`:
+`{"name": "jccs:epitech", "counted": 12, "total": 32}`.
 
 The JSON output always keeps every row, as with `--all-rows`: rows without failing findings are never left out, so
 `truncated` counts them too. Only the sections selected by `--by` are present. Without `--by`, every section is
-present, except `ruleset` when the results come from a single ruleset.
+present, except `ruleset` when the results come from a single ruleset, and `language` as in the text output.
 
 Since 3.0.0, `rule_id` is a qualified ID, `run` holds `rulesets`, and the `ruleset` section is new. Since 3.5.0,
 `schema_version` is `3`: `totals.suppressed` and the `suppressed` of each rule row are new.

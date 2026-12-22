@@ -1,3 +1,4 @@
+import os
 import sys
 import traceback
 from collections.abc import Sequence
@@ -89,6 +90,31 @@ def _report_renamed_configs(services: Services) -> None:
         services.stderr.write(f"{PROGRAM_NAME}: notice: renamed {path.with_name(LEGACY_CONFIG_FILE_NAME)} to {path.name} (JCCS 3.2.0); commit the rename.\n")
 
 
+def _silence_closed_stdout(services: Services) -> None:
+    """
+        The reader of standard output went away (`jccs ... | head`): point the process stdout at the null device, so
+        that the final flush of the interpreter raises nothing, and print nothing.
+
+        Parameters
+        ----------
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if services.stdout is not sys.stdout:
+        return
+    try:
+        devnull: int = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
+    except (OSError, ValueError):
+        pass
+
+
 def main(argv: Sequence[str] | None = None, services: Services | None = None) -> int:
     """
         Process entry point: parse the command line, dispatch it, and turn every error into its exit code. This
@@ -118,6 +144,9 @@ def main(argv: Sequence[str] | None = None, services: Services | None = None) ->
     except KeyboardInterrupt:
         services.stderr.write(f"{PROGRAM_NAME}: interrupted\n")
         return int(ExitCode.INTERRUPTED)
+    except BrokenPipeError:
+        _silence_closed_stdout(services)
+        return int(ExitCode.OK)
     except Exception as error:
         if isinstance(error, ModuleNotFoundError) and error.name is not None and error.name.split(".")[0] not in OWN_PACKAGES:
             # Written without the style module: it may be the one missing.

@@ -196,7 +196,7 @@ def _describe(item: Any) -> dict[str, Any]:
             target: Any = value.fget if isinstance(value, property) else value.__func__ if isinstance(value, classmethod | staticmethod) else value
             kind: str = "property" if isinstance(value, property) else "method" if callable(target) else "attribute"
             members[name] = f"{kind} {_signature(target)}".strip() if kind != "attribute" else "attribute"
-        for name, annotation in sorted(vars(item).get("__annotations__", {}).items()):
+        for name in sorted(inspect.get_annotations(item)):
             if not name.startswith("_"):
                 members.setdefault(name, "attribute")
         description: dict[str, Any] = {"kind": "class", "bases": [f"{base.__module__}.{base.__qualname__}" for base in item.__bases__], "members": members}

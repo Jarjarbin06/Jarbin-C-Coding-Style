@@ -671,8 +671,9 @@ def JT_run_panel_reset_all() -> None:
 
 def JT_run_panel_disabled_controls() -> None:
     """
-        Baseline is shown disabled with its reason (K31); the panel has no Timeout field (`--timeout` is console-only
-        since 3.6.0, UIC-07); `Changed since` is disabled outside git (ui/10 E11).
+        No Advanced control is shown disabled since 3.8.0 (the baseline is console-only, plan 32, TEAM-01); the panel
+        has no Timeout field (`--timeout` is console-only since 3.6.0, UIC-07); `Changed since` is disabled outside git
+        (ui/10 E11).
 
         Returns
         ----------
@@ -692,7 +693,7 @@ def JT_run_panel_disabled_controls() -> None:
             changed: Any = panel.query_one("#scope-changed")
             return disabled, changed.disabled, str(changed.tooltip)
         disabled, changed, tooltip = run_pilot(app, scenario)
-        Assertion.eq(disabled, [("Baseline", True)], "disabled advanced controls")
+        Assertion.eq(disabled, [], "disabled advanced controls")
         Assertion(changed and ("Not a git work tree" in tooltip or "git is not installed" in tooltip), f"changed scope: {changed} {tooltip}")
 
 

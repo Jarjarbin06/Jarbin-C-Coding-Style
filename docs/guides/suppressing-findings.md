@@ -22,7 +22,8 @@ configuration instead ([Select rules](selecting-rules.md)).
 ## Before you start
 
 - **JCCS** 3.5.0 or later (`jccs --version`).
-- A `[suppressions]` section in `.JCCS/jccs.ini` needs `version = 4` in its `[jccs]` section.
+- A `[suppressions]` section in `.JCCS/jccs.ini` needs `version = 4` or later in its `[jccs]` section. Files written
+  since 3.8.0 say `version = 5`.
 
 > [!WARNING]
 > The Epitech graders ignore comments: a directive never removes a penalty. The `epitech` preset of `jccs init` sets
@@ -73,11 +74,22 @@ starts with the word `JCCS` is a plain comment.
 | `ignore-file`  | The whole file; the directive stands before the first line of code                  |
 
 ```c
-int table[] = {1,2,3}; // jccs: ignore[C-L3] -- copied from the specification
+static const int TABLE[] = {1,2,3}; // jccs: ignore[C-L3] -- specification
 
-/* jccs: ignore-begin[C-L3, C-V1] -- generated table */
+/* jccs: ignore-begin[C-L3] -- generated table */
+static const int OTHER[] = {4,5,6};
+/* jccs: ignore-end[C-L3] */
+```
+
+`jccs check --show-suppressed` names the scope of the directive that covers each finding:
+
+```text
+Suppressed findings (4):
+src/tables.c:8:30: minor [C-L3:comma] no space before a comma and one space after it  [jccs line, line 8: specification]
+src/tables.c:8:32: minor [C-L3:comma] no space before a comma and one space after it  [jccs line, line 8: specification]
+src/tables.c:11:30: minor [C-L3:comma] no space before a comma and one space after it  [jccs block, line 10: generated table]
+src/tables.c:11:32: minor [C-L3:comma] no space before a comma and one space after it  [jccs block, line 10: generated table]
 ...
-/* jccs: ignore-end[C-L3, C-V1] */
 ```
 
 - A finding is covered when the line where it is reported is in the scope: a function-length finding is suppressed
@@ -96,10 +108,22 @@ Selectors name rules of the file's language, separated by commas:
 | Qualified rule ID  | `jccs:epitech/functions/number_of_lines`  |
 | Any, with a check  | `C-L3:binary_operator`                    |
 
-- Wildcards and globs are refused (`C-F*`, `*`): a directive names each rule it suppresses.
+- Wildcards and globs are refused (`C-F*`, `*`): a directive names each rule it suppresses. The directive is
+  reported and suppresses nothing:
+
+  ```text
+  src/table.c:8:22: minor [jccs/invalid-suppression] selector 'C-F*' uses a wildcard (name each rule: wildcards and globs are refused)
+  src/table.c:9:12: minor [C-F2:snake_case] function name 'lookupValue' is not in snake_case
+  ```
+
 - A rule that is not active in this run (another ruleset, `--only`) is accepted and does nothing, so the same file
   can be checked with several configurations.
-- `fatal` rules, internal `jccs/` codes and rules a project marks `suppressible = false` are never suppressed.
+- `fatal` rules, internal `jccs/` codes and rules a project marks `suppressible = false` are never suppressed. A
+  directive that names one is reported, here `// jccs: ignore[C-G10] -- needed` after an `asm` statement:
+
+  ```text
+  t.c:10:33: minor [jccs/invalid-suppression] rule 'C-G10' cannot be suppressed inline (fatal or suppressible = false)
+  ```
 
 ## See what is suppressed
 
@@ -148,7 +172,7 @@ The `[suppressions]` section of `.JCCS/jccs.ini` decides what the project honour
 
 ```ini
 [jccs]
-version = 4
+version = 5
 
 [suppressions]
 policy = require-reason
@@ -166,6 +190,16 @@ unused = info
   `jccs/invalid-suppression`. Comments of other tools carry no reason, so none is honoured.
 - **`forbid`:** no directive is honoured; each one is reported as `jccs/ignored-suppression`, which never counts.
 - **Per rule:** `suppressible = false` in a `[rule:<id>]` section keeps that rule from ever being suppressed.
+
+With `policy = require-reason`, the directive of this page without its reason gives:
+
+```text
+src/table.c:8:4: minor [jccs/invalid-suppression] this project requires a reason ([suppressions] policy = require-reason) (add ` -- <reason>`)
+src/table.c:9:12: minor [C-F2:snake_case] function name 'lookupValue' is not in snake_case
+...
+Suppressed: 0 inline (invalid: 1)
+Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
+```
 
 The presets of `jccs init` set the section: `epitech` uses `forbid` (the graders ignore comments), `linux` and `gnu`
 use `require-reason`, the presets of the official addons use `allow`.
@@ -203,6 +237,28 @@ rule that checks the same thing:
 - A comment without a rule list (`# noqa`, `// NOLINT`, `/* eslint-disable */`) is recognised and never honoured:
   it is reported as `jccs/ignored-suppression`.
 - Choose the tools with `native`: `native = noqa` honours `noqa` only, `native = none` turns them all off.
+
+In a project of the `python:pep8` preset, a `noqa` comment on a long line of `settings.py` suppresses rule
+`PYPEP8-E501`:
+
+```python
+"""Settings."""
+
+URL = "https://example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"  # noqa: E501
+```
+
+`jccs check --show-suppressed` gives:
+
+```text
+Addons: python 1.4.0
+
+Suppressed findings (1):
+settings.py:3:80: minor [PYPEP8-E501] line too long (112 > 79 characters)  [noqa line, line 3]
+
+Files analysed: 1  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Suppressed: 1 inline
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
+```
 
 The README of each addon lists its forms exactly: [jccs-python](../../addons/jccs-python/README.md),
 [jccs-cpp](../../addons/jccs-cpp/README.md), [jccs-typescript](../../addons/jccs-typescript/README.md).
@@ -264,3 +320,4 @@ These diagnostics are never suppressible, and `jccs/ignored-suppression` never c
 - [Configuration file](../reference/configuration-file.md): the `[suppressions]` section and `suppressible`
 - [Fix findings](fixing.md): the unsafe fixes, the diff and the fix journal
 - [Report formats](../reference/report-formats.md): the suppressions in JSON, SARIF, JUnit and HTML
+- [Adopt JCCS on an existing project](adopting.md): hide every known finding at once with a baseline

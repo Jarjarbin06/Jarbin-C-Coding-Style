@@ -3,7 +3,7 @@
 Code:    sources/watch/
 Plans:   devs/plans/14-watch-and-shell.md, devs/plans/02-cli-specification.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/05-live-mode.md, devs/plans/25-inline-suppression.md
-Checked: 2026-12-15
+Checked: 2026-12-22
 
 The session of `jccs watch`: what is polled, the loop and its debounce, one run, the frames, the JSON lines, the
 report files, the `--on-change` hook and the alternate screen.
@@ -64,7 +64,7 @@ WatchSession.stop -> stop JSON line | Screen.stop (normal screen, last frame)
 | Input                    | How                                                                                  |
 |--------------------------|--------------------------------------------------------------------------------------|
 | `targets` (or the root)  | A file is stat-ed; a directory is walked with `os.scandir`                           |
-| Walked entries           | Kept when `detect_file_kind` is not `FileKind.OTHER` (C, header, Makefile)           |
+| Walked entries           | Kept by `_source`: `assign_kind` with the addon `kinds` and `[files]`, else vanilla  |
 | `inputs`                 | Stat-ed on every poll; an absent file is `(-1, -1)`, so its creation is a change     |
 | `input_directories`      | Every `*.ini` under them (`rglob`), stat-ed                                          |
 
@@ -186,7 +186,8 @@ With `-f json` (`WatchSession.json_lines`), `_render` writes one object per run 
 | `stop`  | `schema_version`, `runs`                                                                                                   |
 
 `report` is the `check -f json` document of the shown report (`check_report_view`, `render_report`). The schema
-version is `WATCH_JSON_SCHEMA_VERSION` (`3`: `suppressed` of a `run` line, plan 25).
+version is `WATCH_JSON_SCHEMA_VERSION` (`3`: `suppressed` of a `run` line, plan 25; `4`: the embedded report is the
+JSON report `4`, plan 32).
 
 ### 7.3 Report files and hook
 

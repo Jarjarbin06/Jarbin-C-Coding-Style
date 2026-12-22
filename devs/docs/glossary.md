@@ -6,8 +6,9 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
-         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md
-Checked: 2026-12-21
+         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md,
+         devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -90,34 +91,39 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 3. Results
 
-| Term          | Meaning                                                                                           | Defined by                                               |
-|---------------|---------------------------------------------------------------------------------------------------|----------------------------------------------------------|
-| diagnostic    | One reported result: rule, check, severity, message, location, data                               | `sources/diagnostics/model.py:Diagnostic`                |
-| finding       | A diagnostic that is not a review item                                                            | `sources/outputs/report.py:ReportView.findings`          |
-| review item   | A diagnostic flagged `review` (heuristic, manual or uncertain); never counted by default          | `Diagnostic.review`                                      |
-| severity      | `info`, `minor`, `major`, `fatal`                                                                 | `sources/enums.py:SeverityLevel`                         |
-| internal code | `jccs/*` diagnostic about JCCS itself (crash, encoding, skipped file, rejected fix)               | `sources/diagnostics/model.py`                           |
-| counted       | Counts toward failure: severity at or above `fail_on`, not review, not informational              | `sources/engine/outcome.py:counts_toward_failure`        |
-| outcome       | Exit code of a check run and its reason                                                           | `sources/engine/outcome.py:Outcome`                      |
-| fingerprint   | Hash of rule, path, normalised line text and occurrence; ignores line numbers                     | `sources/diagnostics/fingerprint.py:compute_fingerprint` |
-| check report  | Everything a check run produced, for the outputs                                                  | `sources/engine/api.py:CheckReport`                      |
-| hidden        | Diagnostic removed from the outputs by `--min-severity`; never counted, never `jccs/*`            | `sources/engine/api.py:hide_below`                       |
-| group         | Block of the text report: one file, rule or severity, chosen by `--group-by`                      | `sources/enums.py:GroupBy`                               |
-| top groups    | The N groups with the most counted findings, then review items, kept by `--top`                   | `sources/outputs/terminal/renderer.py:_ranked`           |
-| since last    | Comparison with the snapshot of the last full run: new and fixed counts (`--since-last`)          | `sources/engine/api.py:SinceLast`                        |
-| reference run | Last recorded full run that `--since-last` compares with; None without a snapshot                 | `sources/insights/since_last.py:compare_since_last`      |
-| report view   | Read-only view of a report shared by the renderers                                                | `sources/outputs/report.py:ReportView`                   |
-| renderer      | Pure function from a report view to text, one per format                                          | `sources/outputs/registry.py:RENDERERS`                  |
-| report target | One `--report [FORMAT:]PATH` artifact                                                             | `sources/outputs/registry.py:ReportTarget`               |
-| limits        | `[limits]`: findings tolerated per severity by an external grader; schema 2                       | `sources/configs/project.py:SeverityLimits`              |
-| grader        | The external judge the limits model, such as the Epitech automated tests (TA)                     | `[limits] name`, `DEFAULT_LIMITS_NAME`                   |
-| TA            | Epitech automated tests; the `epitech` preset names its limits `Epitech TA`                       | `sources/configs/presets/epitech.ini`                    |
-| verdict       | `accepted` or `rejected`: a run compared with the limits, every severity counted                  | `sources/engine/outcome.py:LimitsVerdict`                |
-| schema        | `[jccs] version` of `jccs.ini`: `1` or `2`; a section may need a later one                        | `sources/constants.py:CONFIG_SECTION_SCHEMAS`            |
-| directive     | A `jccs: <verb>[<selectors>] -- <reason>` comment that suppresses findings of its scope (plan 25) | `sources/diagnostics/directives.py:Directive`            |
-| native form   | A suppression comment of another tool an addon declares (`# noqa: E501`, `// NOLINT(...)`)        | `jccs_api/addon.py:NativeSuppression`                    |
-| suppressed    | A diagnostic a directive covers: kept in `RunResult.suppressed`, never counted nor fixed          | `sources/diagnostics/model.py:Suppression`               |
-| hygiene code  | `jccs/invalid-`, `unused-` or `ignored-suppression`: a diagnostic about a directive               | `sources/constants.py:SUPPRESSION_HYGIENE_CODES`         |
+| Term          | Meaning                                                                                               | Defined by                                                   |
+|---------------|-------------------------------------------------------------------------------------------------------|--------------------------------------------------------------|
+| diagnostic    | One reported result: rule, check, severity, message, location, data                                   | `sources/diagnostics/model.py:Diagnostic`                    |
+| finding       | A diagnostic that is not a review item                                                                | `sources/outputs/report.py:ReportView.findings`              |
+| review item   | A diagnostic flagged `review` (heuristic, manual or uncertain); never counted by default              | `Diagnostic.review`                                          |
+| severity      | `info`, `minor`, `major`, `fatal`                                                                     | `sources/enums.py:SeverityLevel`                             |
+| internal code | `jccs/*` diagnostic about JCCS itself (crash, encoding, skipped file, rejected fix)                   | `sources/diagnostics/model.py`                               |
+| counted       | Counts toward failure: severity at or above `fail_on`, not review, not informational                  | `sources/engine/outcome.py:counts_toward_failure`            |
+| outcome       | Exit code of a check run and its reason                                                               | `sources/engine/outcome.py:Outcome`                          |
+| fingerprint   | Hash of rule, path, normalised line text and occurrence; ignores line numbers                         | `sources/diagnostics/fingerprint.py:compute_fingerprint`     |
+| check report  | Everything a check run produced, for the outputs                                                      | `sources/engine/api.py:CheckReport`                          |
+| hidden        | Diagnostic removed from the outputs by `--min-severity`; never counted, never `jccs/*`                | `sources/engine/api.py:hide_below`                           |
+| group         | Block of the text report: one file, rule or severity, chosen by `--group-by`                          | `sources/enums.py:GroupBy`                                   |
+| top groups    | The N groups with the most counted findings, then review items, kept by `--top`                       | `sources/outputs/terminal/renderer.py:_ranked`               |
+| since last    | Comparison with the snapshot of the last full run: new and fixed counts (`--since-last`)              | `sources/engine/api.py:SinceLast`                            |
+| reference run | Last recorded full run that `--since-last` compares with; None without a snapshot                     | `sources/insights/since_last.py:compare_since_last`          |
+| report view   | Read-only view of a report shared by the renderers                                                    | `sources/outputs/report.py:ReportView`                       |
+| renderer      | Pure function from a report view to text, one per format                                              | `sources/outputs/registry.py:RENDERERS`                      |
+| report target | One `--report [FORMAT:]PATH` artifact                                                                 | `sources/outputs/registry.py:ReportTarget`                   |
+| limits        | `[limits]`: findings tolerated per severity by an external grader; schema 2                           | `sources/configs/project.py:SeverityLimits`                  |
+| grader        | The external judge the limits model, such as the Epitech automated tests (TA)                         | `[limits] name`, `DEFAULT_LIMITS_NAME`                       |
+| TA            | Epitech automated tests; the `epitech` preset names its limits `Epitech TA`                           | `sources/configs/presets/epitech.ini`                        |
+| verdict       | `accepted` or `rejected`: a run compared with the limits, every severity counted                      | `sources/engine/outcome.py:LimitsVerdict`                    |
+| schema        | `[jccs] version` of `jccs.ini`: `3` to `5` (`1` and `2` refused); a section may need a later one      | `sources/constants.py:CONFIG_SECTION_SCHEMAS`                |
+| directive     | A `jccs: <verb>[<selectors>] -- <reason>` comment that suppresses findings of its scope (plan 25)     | `sources/diagnostics/directives.py:Directive`                |
+| native form   | A suppression comment of another tool an addon declares (`# noqa: E501`, `// NOLINT(...)`)            | `jccs_api/addon.py:NativeSuppression`                        |
+| suppressed    | A diagnostic a directive covers: kept in `RunResult.suppressed`, never counted nor fixed              | `sources/diagnostics/model.py:Suppression`                   |
+| hygiene code  | `jccs/invalid-`, `unused-` or `ignored-suppression`: a diagnostic about a directive                   | `sources/constants.py:SUPPRESSION_HYGIENE_CODES`             |
+| baseline      | JSON file of known findings (fingerprint, rule, path); `--baseline` hides them, once per entry        | `sources/insights/baseline.py:apply_baseline`                |
+| known finding | Finding whose fingerprint is in the baseline: hidden, not counted, SARIF `baselineState: unchanged`   | `sources/engine/api.py:BaselineSummary`                      |
+| changed lines | Lines added or changed since a git ref (`git diff -U0`); `--changed-lines` keeps the findings on them | `sources/integrations/git/repository.py:ChangedLines`        |
+| Code Climate  | JSON array of issues read by GitLab Code Quality (`--format codeclimate`)                             | `sources/outputs/codeclimate/renderer.py:render_codeclimate` |
+| Checkstyle    | XML report of the Checkstyle tool, read by Jenkins Warnings NG (`--format checkstyle`)                | `sources/outputs/checkstyle/renderer.py:render_checkstyle`   |
 
 ## 4. Fixes
 
@@ -141,6 +147,7 @@ One line per term used in the code, with the symbol that defines it.
 | multi-file fix      | Fix whose edits also change other files (`Edit.path`); verified per file, applied and rolled back whole    | `sources/fixers/model.py:Fix.extra_edits`               |
 | fix group           | Multi-file fixes of a pass linked by the files they share; verified and applied at once (plan 30)          | `sources/fixers/engine.py:_multi_groups`                |
 | fuzz case           | A failing variant of the fuzzer saved with its files and `case.json`; replayed by `JT_FIXERS_JCCS_Fuzz`    | `tests/JT/FIXERS/fuzz_cases/`                           |
+| portable archive    | Release folder with an embedded CPython, `jccs-<version>-linux-x86_64.tar.gz`; build source `archive`      | `scripts/build_archive.py`                              |
 | bench workload      | Fixed benchmark run (check or `--fix`) compared with its median and digest in the baseline                 | `scripts/bench.py:WORKLOADS`                            |
 
 ## 5. Commands and environment
@@ -160,16 +167,17 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 6. Result cache
 
-| Term               | Meaning                                                                                  | Defined by                                        |
-|--------------------|------------------------------------------------------------------------------------------|---------------------------------------------------|
-| result cache       | SQLite file reusing names, facts and diagnostics of unchanged files between runs         | `sources/cache/store.py:CacheStore`               |
-| engine fingerprint | Hash of every file of the installed `sources/`, the version and the cache schema version | `sources/cache/fingerprint.py:engine_fingerprint` |
-| type hash          | Hash of the typedef names of the whole project                                           | `sources/engine/incremental.py:_type_hash`        |
-| plan signature     | Hash of the cached checks that run on a file, the layer and the analysis settings        | `sources/engine/incremental.py:PlanSigner`        |
-| file key           | Hash of path, content, type hash, plan signature and dependency digest of a file         | `sources/engine/incremental.py:_file_keys`        |
-| cache hit          | Analysed file whose stored entry has the same file key; its diagnostics are reused       | `sources/engine/incremental.py:CacheStatistics`   |
-| plan digest        | Hash of the analysis settings and every check of the plan, for the selection signature   | `PlanSigner.plan_digest`                          |
-| fresh check        | Check never cached, run on every analysed file at each run (spans files, unstable text)  | `PlanSigner.fresh`, `FILE_SET_CHECKS`             |
+| Term               | Meaning                                                                                                   | Defined by                                        |
+|--------------------|-----------------------------------------------------------------------------------------------------------|---------------------------------------------------|
+| result cache       | SQLite file reusing names, facts and diagnostics of unchanged files between runs                          | `sources/cache/store.py:CacheStore`               |
+| engine fingerprint | Hash of every file of the installed `sources/`, the version and the cache schema version                  | `sources/cache/fingerprint.py:engine_fingerprint` |
+| type hash          | Hash of the typedef names of the whole project                                                            | `sources/engine/incremental.py:_type_hash`        |
+| plan signature     | Hash of the cached checks that run on a file, the layer and the analysis settings                         | `sources/engine/incremental.py:PlanSigner`        |
+| file key           | Hash of path, content, type hash, plan signature and dependency digest of a file                          | `sources/engine/incremental.py:_file_keys`        |
+| cache hit          | Analysed file whose stored entry has the same file key; its diagnostics are reused                        | `sources/engine/incremental.py:CacheStatistics`   |
+| plan digest        | Hash of the analysis settings and every check of the plan, for the selection signature                    | `PlanSigner.plan_digest`                          |
+| fresh check        | Check never cached, run on every analysed file at each run (spans files, unstable text)                   | `PlanSigner.fresh`, `FILE_SET_CHECKS`             |
+| cache key          | `info --cache-key`: hash of the version, engine, enabled addons and project configuration, for a CI cache | `sources/setup/info.py:cache_key`                 |
 
 ## 7. Insights, statistics, history and prompt
 

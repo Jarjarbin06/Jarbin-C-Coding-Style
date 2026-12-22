@@ -974,7 +974,10 @@ def _environment_checks(context: DoctorContext) -> list[CheckResult]:
     else:
         folder: Path = Path(value)
         parent: Path = folder.parent
-        if folder.exists() and not folder.is_dir():
+        if not folder.is_absolute():
+            results.append(_result("environment.global_dir", DoctorStatus.ERROR, f"{GLOBAL_DIRECTORY_VARIABLE}={value} is not an absolute path",
+                                   f"point {GLOBAL_DIRECTORY_VARIABLE} to an absolute path, or unset it", path=value))
+        elif folder.exists() and not folder.is_dir():
             results.append(_result("environment.global_dir", DoctorStatus.ERROR, f"{GLOBAL_DIRECTORY_VARIABLE}={value} is a file, not a directory",
                                    f"point {GLOBAL_DIRECTORY_VARIABLE} to a directory, or unset it", path=value))
         elif not folder.exists() and not os.access(parent, os.W_OK | os.X_OK):

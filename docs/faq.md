@@ -38,16 +38,51 @@ of the document it follows. `jccs rule --show <rule>` prints them on its `epitec
 jccs rule --show C-L3
 ```
 
+The output starts like this; `v8` is the version of the document:
+
+```text
+C-L3 - Spaces
+id: jccs:epitech/layout_inside_a_function_scope/spaces
+...
+epitech: C-L3 (v8, banana: full)
+```
+
 The [rule reference](reference/rules/README.md) lists every rule of the current version. `jccs info` prints the
-number of rules and checks your installation has.
+number of rules and checks your installation has, and `jccs info --rules-count` details them:
+
+```bash
+jccs info --rules-count
+```
+
+The output starts like this:
+
+```text
+categories: 9
+rules: 126 (126 built-in, 0 custom)
+checks: 240 (130 fixable)
+...
+```
 
 ## Other coding styles
 
 Since 3.0.0, **JCCS** checks C against one ruleset per run: the **Epitech C Coding Style** (`epitech`, the default),
 the **Linux** kernel coding style (`linux`) or the **GNU Coding Standards** (`gnu`). The `linux` and `gnu` rulesets
 cover their whole guide: the same categories as the **Epitech C Coding Style**, plus syntax and naming. Each rule
-prints the section of its guide on a `guide:` line of `jccs rule --show`, and `jccs rule --list-rulesets` prints how
-many rules each ruleset has.
+prints the section of its guide on a `guide:` line of `jccs rule --show`, such as
+`guide: 2) Breaking long lines and strings` for `CLINUX-F1`, and `jccs rule --list-rulesets` prints how many rules
+each ruleset has:
+
+```bash
+jccs rule --list-rulesets
+```
+
+The output starts like this:
+
+```text
+RULESET       LANGUAGE  PREFIX  RULES  STATE
+jccs:epitech  c         C-         42  selected, default
+...
+```
 
 What a checker cannot decide, such as whether a name is meaningful, becomes an `info` review item: a question for you
 to answer. Review items are hidden by default; `jccs check --min-severity info` shows them. See
@@ -57,8 +92,10 @@ Makefiles are checked by their own ruleset, `make`, only while C uses `epitech`:
 nothing about Makefiles. See [Makefiles](guides/selecting-rules.md#makefiles) to check them with another ruleset.
 
 Other languages than C and Makefiles come from addons, packages named `jccs-<name>` that a project enables in
-`[addons] enable`. **JCCS** itself ships none. See [Use addons](guides/addons.md). To add a language or a style
-yourself, write an addon from the sample addon of the repository: see [Write addons](addons/README.md).
+`[addons] enable`. The official addons (`jccs-cpp`, `jccs-python`, `jccs-typescript`) live in the repository of
+**JCCS** but are separate packages: the `jarbin-c-coding-style` package itself contains none. See
+[Use addons](guides/addons.md). To add a language or a style yourself, write an addon from the sample addon of the
+repository: see [Write addons](addons/README.md).
 
 ## Supported platforms and Python
 
@@ -70,8 +107,9 @@ yourself, write an addon from the sample addon of the repository: see [Write add
 | `make` and `bash`  | Only for a checkout install: `make install` creates the environment     |
 | **uv**             | Only for a checkout install; `make install` installs it if missing      |
 
-**JCCS** supports **Linux** only. macOS is not tested yet, the launcher does not run on native **Windows**, and no
-binary release exists yet.
+**JCCS** supports **Linux** only. macOS is not tested yet, and the launcher does not run on native **Windows**. Since
+3.8.0, each release also has a portable archive for **Linux** x86_64 with its own **Python**: see
+[Install from the archive](getting-started/installation.md#install-from-the-archive).
 
 ## Licence
 
@@ -82,6 +120,15 @@ text is in [LICENSE](../LICENSE). To print the licence and the path of that file
 jccs info --license
 ```
 
+The output starts like this; the last line gives the path of the file in your installation:
+
+```text
+GPL-3.0-or-later
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes with ABSOLUTELY NO WARRANTY.
+Full text: https://www.gnu.org/licenses/gpl-3.0.html
+...
+```
+
 ## Files written without fix
 
 `jccs check` never changes your sources without `--fix` or `--rollback`. It does write these files:
@@ -89,9 +136,13 @@ jccs info --license
 | File                                        | When                                                 |
 |---------------------------------------------|------------------------------------------------------|
 | `.JCCS/`, `.JCCS/jccs.ini`, `.JCCS/rules/`  | First run in a project, when `.JCCS/` does not exist |
+| `.JCCS/.gitignore`                          | First run in a project                               |
 | `.JCCS/logs/`                               | Every run, unless `--no-log`                         |
+| `.JCCS/status`                              | Every run, except `--ci`, `--stdin`, `--fix --diff`  |
+| History in `~/.JCCS-global/`                | Every full run, without `--no-history` or `--ci`     |
 | `.JCCS/cache/`                              | Every run, unless the cache is off (since 2.1.0)     |
 | Report files                                | `--output` and `--report`                            |
+| The baseline file                           | `--baseline-write <path>` (since 3.8.0)              |
 | GitHub job summary and outputs              | `--ci` inside **GitHub Actions**                     |
 
 `jccs rule` changes `.JCCS/jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
@@ -104,15 +155,16 @@ no `--fix`.
 ## What to commit from .JCCS
 
 Commit `.JCCS/jccs.ini` and `.JCCS/rules/`: they hold the settings and custom rules every member of the project
-shares. The `.JCCS/.gitignore` that **JCCS** creates keeps the local state out of git: run logs, fix journals and
-cache.
+shares. Since 3.8.0, commit the [baseline](guides/adopting.md) file too, such as `.JCCS/baseline.json`, when the
+project uses one. The `.JCCS/.gitignore` that **JCCS** creates keeps the local state out of git: run logs, fix
+journals and cache.
 
 ## Offline use
 
 `jccs check`, `jccs watch`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network. Only
-`jccs update` contacts the release server, so **JCCS** works on a machine without network access once it is
-installed. In [`jccs ui`](guides/ui.md), only **System** > **Update** and the update check of **System** > **Doctor**
-(without **Offline**) use the network.
+`jccs update` and the update check of `jccs doctor` contact the release server (`jccs doctor --offline` skips it), so
+**JCCS** works on a machine without network access once it is installed. In [`jccs ui`](guides/ui.md), only
+**System** > **Update** and the update check of **System** > **Doctor** (without **Offline**) use the network.
 
 ## Reporting a bug
 
@@ -136,5 +188,5 @@ and add it to the report.
 
 - [Troubleshooting](troubleshooting.md): error messages, their cause and their fix
 - [Findings and review items](concepts/findings-and-review-items.md): what the results mean and what fails a run
-- [Installation](getting-started/installation.md): install **JCCS** from the checkout
+- [Installation](getting-started/installation.md): install **JCCS** with **pipx**, from the archive or from a checkout
 - [Rules](reference/rules/README.md): every ruleset, its rules and the item of the guide each rule covers

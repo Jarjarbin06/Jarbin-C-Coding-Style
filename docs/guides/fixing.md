@@ -35,7 +35,7 @@ jccs check --fix --diff
 The output looks like this:
 
 ```diff
-jccs: 1 file(s) would change; 5 finding(s) >= minor exceeded max_errors 0
+jccs: 1 file(s) would change; 4 finding(s) >= minor exceeded max_errors 0
 --- a/src/main.c
 +++ b/src/main.c
 @@ -7,14 +7,15 @@
@@ -76,7 +76,7 @@ jccs: 1 file(s) would change; 5 finding(s) >= minor exceeded max_errors 0
 
    ```text
    Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 11 below minor
-   Fixed: 5 fix(es) in 1 file(s)
+   Fixed: 4 fix(es) in 1 file(s)
    Result: PASSED (0 finding(s) >= minor within max_errors 0)
    ```
 
@@ -120,24 +120,26 @@ jccs check --fix -i
 
 The output looks like this:
 
+In the project of [Preview the fixes](#preview-the-fixes), the first question is:
+
 ```text
-src/main.c:10:18 [C-L3] no space before a comma and one space after it
+src/main.c:10:14 [C-L3] no space before a comma and one space after it
 --- a/src/main.c
 +++ b/src/main.c
 @@ -7,7 +7,7 @@
 
- #include "utils.h"
+ #include "demo.h"
 
--int main(int argc,char **argv)
-+int main(int argc, char **argv)
+-int add(int a,int b)
++int add(int a, int b)
  {
-     int sum = add(argc,2);
-
+ →   return a+b;
+ }
 Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help
 ```
 
 Each question shows the location, the rule and the message, then the change of this fix alone with 3 lines of
-context. The questions go to standard error; the report stays on standard output.
+context; a tab shows as `→`. The questions go to standard error; the report stays on standard output.
 
 | Answer | Effect                                                         |
 |--------|----------------------------------------------------------------|
@@ -147,6 +149,17 @@ context. The questions go to standard error; the report stays on standard output
 | `A`    | Apply this fix and every remaining fix of every file           |
 | `q`    | Stop asking; the fixes accepted so far are written             |
 | `?`    | Print the help of the answers                                  |
+
+`?` prints:
+
+```text
+y: apply this fix
+n: skip this fix (its finding stays)
+a: apply this fix and every remaining fix of this file
+A: apply this fix and every remaining fix of every file
+q: stop asking; the fixes accepted so far are written
+?: print this help
+```
 
 - **Order:** files in path order, then fixes in their order in the file. A fix that fails the verification alone is
   never asked.
@@ -183,18 +196,36 @@ Before it rewrites a file, `jccs check --fix` saves the original in a fix journa
 
    ```text
    restored src/main.c
-   jccs: rollback of 20261203T143319Z-e9e1bd: 1 restored, 0 already original, 0 kept
+   jccs: rollback of 20261222T084735Z-d2b8b0: 1 restored, 0 already original, 0 kept
    ```
 
 2. To restore an older journal, give its ID. List the IDs with `ls .JCCS/fix-journal`, or read the ID of a fix in
    the `--verbose` output of `jccs check --fix`:
 
+   ```text
+   jccs: info: fix journal: 20261222T084735Z-d2b8b0 (undo with: jccs check --rollback 20261222T084735Z-d2b8b0)
+   ```
+
+   Then restore it:
+
    ```bash
-   jccs check --rollback 20261203T143319Z-e9e1bd
+   jccs check --rollback 20261222T084735Z-d2b8b0
    ```
 
 A file you edited after the fix is not overwritten: it is reported as `kept (modified since the fix)` and the
-rollback exits with exit code `4`. A file already back to its original content is counted as `already original`.
+rollback exits with exit code `4`. A file already back to its original content is counted as `already original`:
+
+```text
+kept src/main.c (modified since the fix)
+jccs: rollback of 20261222T084740Z-e13cf9: 0 restored, 0 already original, 1 kept
+```
+
+An unknown ID also exits with exit code `4`, and the hint lists the journals:
+
+```text
+jccs: error: No fix journal 'nosuch'.
+hint: Available journals: 20261222T084740Z-e13cf9, 20261222T084735Z-d2b8b0 (or 'latest').
+```
 
 **JCCS** keeps the most recent journals only and deletes the oldest when it writes a new one. `.JCCS/.gitignore`
 lists `fix-journal/`, so journals are never committed.
@@ -210,6 +241,13 @@ jccs check --fix --no-backup
 > [!CAUTION]
 > `--no-backup` writes no fix journal: `jccs check --rollback` cannot undo the run. Only **git** or your own backup
 > can bring the original files back.
+
+In a project where every fix ran with `--no-backup`, `jccs check --rollback latest` stops with exit code `4`:
+
+```text
+jccs: error: No fix journal in '/home/user/project/.JCCS/fix-journal'.
+hint: Journals are written by check --fix (unless --no-backup).
+```
 
 ## Apply unsafe fixes
 
@@ -398,7 +436,7 @@ jccs check --fix --unsafe-fixes
 ```
 
 ```text
-Addons: python 1.0.0
+Addons: python 1.4.0
 
 Files analysed: 1  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
 Fixed: 1 fix(es) in 1 file(s), 1 unsafe
@@ -679,7 +717,10 @@ without `--unsafe-fixes`, names, include guards, missing comments and the Epitec
   Undo your edit, or restore that file from git, then run the rollback again.
 - **Files not rewritten:** symbolic links, files outside the project root and files changed during the run are left
   as they are. Each one is reported on standard error, and the run exits with exit code `4`.
-- **Standard input:** `--stdin` content cannot be rewritten; use `jccs check --stdin --fix --diff`.
+- **A link named on the command line:** `jccs check --fix link.c`, where `link.c` points to `real/main.c` in the
+  project, checks and fixes `real/main.c`, the file the link points to; the link itself is never rewritten.
+- **Standard input:** `--stdin` content cannot be rewritten (exit code `2`); use
+  `jccs check --stdin --stdin-filename <path> --fix --diff`.
 - **CI:** with `--ci`, `--fix` prints a notice, since it rewrites files in the CI workspace.
 
 ## See also

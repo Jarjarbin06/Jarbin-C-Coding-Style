@@ -11,6 +11,7 @@
 #   make tests-doctor-install            (opt-in: jccs doctor on each install method, offline)
 #   make bench / bench-update            (benchmark workloads against tests/bench/baseline.json / write it)
 #   make fuzz                            (fuzz the fixers on mutated rule examples; SEED=, VARIANTS=)
+#   make archive                         (portable archive jccs-<version>-linux-x86_64.tar.gz in dist/, tested)
 # ============================================================
 
 # ------------------------------------------------------------
@@ -152,6 +153,18 @@ fuzz:
 	@echo -e "$(GREEN) [FUZZ] ($(SCRIPT_NAME)) Every variant passed$(NC)"
 
 # ------------------------------------------------------------
+# PORTABLE ARCHIVE (plan 33)
+# ------------------------------------------------------------
+
+# CPython embedded in the archive (override: make archive ARCHIVE_PYTHON=3.14).
+ARCHIVE_PYTHON	?= 3.15
+
+archive:
+	@echo -e "$(YELLOW) [ARCHIVE] ($(SCRIPT_NAME)) Building and testing the portable archive (CPython $(ARCHIVE_PYTHON))$(NC)"
+	@$(UV) run python scripts/build_archive.py --python $(ARCHIVE_PYTHON) --out dist --test
+	@echo -e "$(GREEN) [ARCHIVE] ($(SCRIPT_NAME)) Archive built and tested in dist/$(NC)"
+
+# ------------------------------------------------------------
 # DOCUMENTATION
 # ------------------------------------------------------------
 
@@ -182,5 +195,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall install-addons install-bin uninstall-bin \
-	tests tests-addons tests-doctor-install bench bench-update fuzz docs \
+	tests tests-addons tests-doctor-install bench bench-update fuzz archive docs \
 	clean

@@ -73,8 +73,8 @@ class BoundRule:
         exclude : tuple[str, ...]
             Never check files matching these globs.
         addon : str | None
-            Distribution and version of the addon of the rule or of one of its primitives (`jccs-sample 0.1.0`), named
-            when a check crashes (plan 18, section 9.3); None for vanilla code.
+            Name and version of the addon of the rule or of one of its primitives (`sample 0.1.0`, as
+            `jccs/analysis-error` names it), named when a check crashes (plan 18, section 9.3); None for vanilla code.
         addon_issues : str | None
             Where to report a crash of that addon (`issues` of its manifest), or None.
     """
@@ -689,7 +689,7 @@ def _with_addon(bound: BoundRule, catalog: RuleCatalog) -> BoundRule:
     for name in names:
         addon: Any = addons.get(name)
         if addon is not None:
-            return replace(bound, addon=addon.candidate.label, addon_issues=addon.manifest.issues)
+            return replace(bound, addon=f"{name} {addon.candidate.version}", addon_issues=addon.manifest.issues)
     return bound
 
 def build_plan(

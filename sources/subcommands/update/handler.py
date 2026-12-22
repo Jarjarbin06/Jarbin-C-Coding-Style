@@ -10,6 +10,7 @@ from sources.constants import (
     INSTALL_ROOT,
     INSTALLER_PIPX,
     INSTALLER_UV,
+    METHOD_ARCHIVE,
     METHOD_GIT,
     METHOD_RELEASE,
     PIN_LATEST,
@@ -414,7 +415,7 @@ def _rollback(context: UpdateContext, as_json: bool, assume_yes: bool) -> ExitCo
     invalid: frozenset[str] = _warn_conflicts(context, previous.version)
     failed: tuple[str, ...] = restore(context.target, previous, runner=context.runner, environment=context.environment, addons=context.addons)
     entries, line = _addons_kept(context, previous.version, failed, invalid)
-    reference: str = previous.reference if context.target.method == METHOD_RELEASE else ""
+    reference: str = previous.reference if context.target.method in (METHOD_RELEASE, METHOD_ARCHIVE) else ""
     if context.target.method == METHOD_GIT:
         reference = run_git(context.target.location, "rev-parse", "HEAD", environment=context.environment).decode().strip()
     context.state.previous = PreviousInstall(context.current.text, context.target.method, reference)

@@ -192,6 +192,9 @@ def JT_history_settings() -> None:
         code, _, err = _run(["check"], root, env)
         Assertion(code == 84 and "global config ignored" in err, f"invalid global config: {err!r}")
         Assertion.eq(len(_runs(store, root)), 2, "run not recorded with an ignored global config")
+        for flag in ("--no-history", "--ci"):
+            _, _, err = _run(["check", flag], root, env)
+            Assertion.eq(err.count("global config ignored"), 1, f"warning with {flag}: {err!r}")
         (store / "config.ini").unlink()
         for _ in range(12):
             _run(["check", "-s"], root, env)

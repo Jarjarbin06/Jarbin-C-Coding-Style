@@ -4,8 +4,8 @@ Code:    sources/setup/
 Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-17
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
 the domain side of `jccs doctor`; the planning and file operations of `jccs init`: steps, backups, atomic writes,
@@ -62,6 +62,7 @@ results, asks for the confirmation and applies the repairs (`devs/docs/sources/s
 | `info.py`         | `EnvironmentCheck`, `environment_checks`, `info_summary`, `info_value`, `rules_count`, `config_path`, `license_info`                            |
 | `info.py`         | `flatten`, `render_plain`, `REPORT_SCHEMA_VERSIONS`, `SUMMARY_KEYS`                                                                             |
 | `info.py`         | `addon_rows`, `addon_checks`                                                                                                                    |
+| `info.py`         | `cache_key`, `_project_inputs`, `CACHE_KEY_LENGTH`, `CACHE_KEY_ADDON_STATES` (`info --cache-key`, plan 32)                                      |
 | `addons.py`       | `project_requirements`, `installed_statuses`, `usable_manifests`, `required_chain`, `addon_presets`, `completion_addons`                        |
 
 Model (`doctor.py`, frozen slotted dataclasses):
@@ -388,8 +389,15 @@ stops before the first write when the `signature` differs from the reviewed plan
   `custom` from the `RuleDefinition` properties), and three mappings sorted by name: `by_ruleset`, rules per
   qualified set (`RuleDefinition.qualified_set`, custom rules under `PROJECT_PACKAGE`); `by_package`, rules per
   `RuleDefinition.package` (`jccs`, `project`); `by_language`, rules per `RuleDefinition.language` (plan 21 §8).
-- `REPORT_SCHEMA_VERSIONS` is `(3,)`: the JSON report contract versions this program writes, listed as
-  `report_schema_versions` (plan 22 §7.1; version 3 since 3.5.0, plan 25 §8).
+- `REPORT_SCHEMA_VERSIONS` is `(4,)`: the JSON report contract versions this program writes, listed as
+  `report_schema_versions` (plan 22 §7.1; version 3 since 3.5.0, plan 25 §8; version 4 since 3.8.0, plan 32).
+- `cache_key(services, no_addons=)` is `info --cache-key` (plan 32, TEAM-04): the first `CACHE_KEY_LENGTH` (32)
+  hexadecimal characters of a sha256 over `PROGRAM_VERSION`, `sources/cache/fingerprint.py:engine_fingerprint`, the
+  name and version of each `addon_rows` row whose state is in `CACHE_KEY_ADDON_STATES` (`enabled`, `required`), and
+  `_project_inputs` of the project root (`find_project_root` of the working directory). `_project_inputs(root)` lists
+  `.JCCS/jccs.ini` and every file of its custom rules folder (`[paths] rules_dir`, default `rules`, read with a
+  lenient `configparser`; `__pycache__` skipped), as `(path relative to the root, bytes)` sorted, so the key never
+  holds an absolute path. The key is not in `SUMMARY_KEYS`: `info --json` without a query flag does not compute it.
 - `environment_checks(services, dependencies=)` gives the `EnvironmentCheck` lines of `info --check-env` (plan 08
   §8): Python version, pinned dependencies (`RUNTIME_DEPENDENCIES`) and built-in rule catalog fail (`STATUS_FAIL`);
   git and the project config only warn (`STATUS_WARN`).
@@ -473,3 +481,6 @@ LIMIT:     `pipx inject` takes no pin for JCCS itself: pip may upgrade JCCS when
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
 LIMIT:     `hooks.py` holds its own `GIT_SETUP_TIMEOUT` (5 s) while `doctor.py` uses a literal 2 s.
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test for `doctor --json` (plan 16 §4.5).
+INVARIANT: `info --cache-key` gives the same key for a copy of the project in another folder, and another key when
+           `.JCCS/jccs.ini` or a custom rule file changes (`JT_APPLICATION_JCCS_Info:JT_info_cache_key`).
+LIMIT:     the cache key hashes the configuration files as bytes: a comment edit in `jccs.ini` changes the key.

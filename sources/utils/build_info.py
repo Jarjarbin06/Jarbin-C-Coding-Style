@@ -16,6 +16,19 @@ UNKNOWN: str = "unknown"
 GIT_TIMEOUT: float = 5.0
 
 
+def compiled_binary() -> bool:
+    """
+        Whether JCCS runs as a binary compiled by Nuitka (each compiled module has the global `__compiled__`): then
+        `sys.executable` is that binary, which takes jccs arguments, not Python options.
+
+        Returns
+        ----------
+        bool
+            True in a compiled binary.
+    """
+    return "__compiled__" in globals()
+
+
 @dataclass(frozen=True, slots=True)
 class BuildInfo:
     """
@@ -25,7 +38,7 @@ class BuildInfo:
         Attributes
         ----------
         source : str
-            "git", "pypi", "github-release" or "unknown".
+            "git", "pypi", "github-release", "archive" or "unknown".
         version : str
             Version of the release (the program version for a git checkout).
         date : str
@@ -155,7 +168,7 @@ def write_build_info(path: Path, *, source: str, version: str, date: str, commit
         path : Path
             Destination.
         source : str
-            "pypi" or "github-release".
+            "pypi", "github-release" or "archive".
         version : str
             Released version.
         date : str

@@ -2,8 +2,9 @@
 
 [Documentation](README.md)
 
-**JCCS** checks that C sources follow the **Epitech C Coding Style**, or your own rules, and fixes the safe cases.
-This page is the entry point: start with the section that matches what you need.
+**JCCS** checks that C sources follow the **Epitech C Coding Style**, the **Linux** kernel coding style, the **GNU
+Coding Standards** or your own rules, checks other languages through addons, and fixes the safe cases. This page is
+the entry point: start with the section that matches what you need.
 
 > [!NOTE]
 > **JCCS** is an unofficial tool. Its results are advisory and may differ from the official Epitech checker.
@@ -44,6 +45,7 @@ How-to guides, one task per page.
 | [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Suppressions](guides/suppressing-findings.md)    | Mark one finding as intended with a comment in the code     |
+| [Adopting](guides/adopting.md)                    | Hide known findings and check only the changed lines        |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
 | [Migrating to 3](guides/migrating-to-3.md)        | Update a project, its scripts and CI from **JCCS** 2.x      |
 | [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |

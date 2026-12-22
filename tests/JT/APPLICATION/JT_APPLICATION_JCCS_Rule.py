@@ -154,6 +154,67 @@ def JT_rule_list_show_search() -> None:
         Assertion.eq(run_main(["rule", "--show", "C-F4", "--category", "x"], root)[0], 2, "--category accepted with --show")
 
 
+def JT_rule_show_unsafe_fix() -> None:
+    """
+        `rule --show` marks an unsafe fixer with `(unsafe)` in text, as `--json` says `"fix": "unsafe"`; a safe fixer
+        has no mark.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory)
+        _, out, _ = run_main(["rule", "--show", "C-F2"], root)
+        Assertion("fix: rename_identifier (unsafe)" in out, f"unsafe fixer not marked: {out}")
+        _, out, _ = run_main(["rule", "--show", "C-G7"], root)
+        Assertion("fix: strip_trailing_whitespace" in out and "(unsafe)" not in out, f"safe fixer marked: {out}")
+
+
+def JT_rule_delete_invalid_file() -> None:
+    """
+        `rule --delete` removes a custom rule file even when that file is invalid and stops every other command (exit
+        0, the reason quoted); an invalid file is not deleted when another rule is named (exit 3).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory)
+        Assertion.eq(run_main(["rule", "--create", "team", "no_todo"], root)[0], 0, "create")
+        Assertion.eq(run_main(["rule", "--create", "team", "other"], root)[0], 0, "create other")
+        path: Path = root / ".JCCS" / "rules" / "team" / "no_todo.ini"
+        path.write_text(path.read_text(encoding="utf-8").replace("\napplies_to =", "\napplies_to = c, h, make\n; applies_to ="), encoding="utf-8")
+        code, _, err = run_main(["rule", "--delete", "project:team/other"], root)
+        Assertion(code == 3 and "several languages" in err, f"other rule deleted through a broken file: {code} {err}")
+        code, out, _ = run_main(["rule", "--delete", "project:team/no_todo"], root)
+        Assertion(code == 0 and "(it was invalid: applies_to names files of several languages (c, make))" in out and not path.exists(), f"{code} {out}")
+
+
+def JT_rule_import_exported_builtin() -> None:
+    """
+        Importing a rule exported from a ruleset stops with exit 3 and a hint naming the custom prefix and
+        `rule --duplicate`; with a code of the custom prefix, it imports.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory)
+        Assertion.eq(run_main(["rule", "--export", "C-F4", "f.ini"], root)[0], 0, "export")
+        code, _, err = run_main(["rule", "--import", "f.ini"], root)
+        Assertion(code == 3 and "rule --duplicate C-F4" in err and "'PRJ-'" in err, f"{code} {err}")
+        exported: Path = root / "f.ini"
+        exported.write_text(exported.read_text(encoding="utf-8").replace("ref = C-F4", "ref = PRJ-F4"), encoding="utf-8")
+        code, _, err = run_main(["rule", "--import", "f.ini"], root)
+        Assertion.eq(code, 0, f"import with a custom code: {err}")
+
+
 def JT_rule_list_rulesets() -> None:
     """
         --list-rulesets lists every set of every language (`make` for Makefiles included), in text and JSON, with the

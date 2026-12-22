@@ -130,7 +130,7 @@ def JT_suppressions_json() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(directory, {"main.c": SUPPRESSED_SOURCE})
         document: dict[str, Any] = json.loads(run_main([*CHECK, "-f", "json"], root)[1])
-        Assertion.eq((document["schema_version"], JSON_SCHEMA_VERSION), (3, 3), "schema version")
+        Assertion.eq(document["schema_version"], JSON_SCHEMA_VERSION, "schema version")
         Assertion.eq(document["run"]["suppressions"], {"policy": "allow", "native": "all", "honoured": True}, "run.suppressions")
         Assertion.eq(document["summary"]["suppressed"], {"total": 1, "by_form": {"jccs": 1}, "unused": 0, "invalid": 0, "ignored": 0}, "summary.suppressed")
         Assertion(SUPPRESSED_CODE not in _codes(document) and all(item["suppressed"] is None for item in document["diagnostics"]), "default diagnostics")

@@ -49,7 +49,7 @@ project.
    | Name              | `jccs: check file`                                                        |
    | Group             | `External Tools`                                                          |
    | Program           | `/home/user/.local/bin/jccs`                                              |
-   | Arguments         | `check --ci --cache .JCCS/cache --no-log $FilePathRelativeToProjectRoot$` |
+   | Arguments         | `check --ci --no-log $FilePathRelativeToProjectRoot$`                     |
    | Working directory | `$ProjectFileDir$`                                                        |
 
 4. Under **Advanced Options**:
@@ -97,7 +97,7 @@ A **File Watcher** runs a command each time a file of a given type changes and i
    | File type               | `C/C++`                                                                   |
    | Scope                   | `Project Files`                                                           |
    | Program                 | `/home/user/.local/bin/jccs`                                              |
-   | Arguments               | `check --ci --cache .JCCS/cache --no-log $FilePathRelativeToProjectRoot$` |
+   | Arguments               | `check --ci --no-log $FilePathRelativeToProjectRoot$`                     |
    | Output paths to refresh | Empty                                                                     |
    | Working directory       | `$ProjectFileDir$`                                                        |
 

@@ -3,7 +3,7 @@
 Code:    sources/utils/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/08-output-and-reporting.md,
          devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-07
+Checked: 2026-12-21
 
 Small helpers shared by several packages: path globs, version constraints, the run log, the git runner, build
 information and JSON schema validation.
@@ -18,23 +18,23 @@ information and JSON schema validation.
 
 ## 2. Files
 
-| File            | Holds                                                                 |
-|-----------------|-----------------------------------------------------------------------|
-| `globs.py`      | `compile_glob`, `match_glob`, `match_any_glob`                        |
-| `versions.py`   | `parse_version`, `check_constraint`                                   |
-| `logging.py`    | `RunLog`                                                              |
-| `git.py`        | `git_run`, `git_environment`, `GIT_ENVIRONMENT`                       |
-| `build_info.py` | `BuildInfo`, `collect_build_info`, `write_build_info`, `INSTALL_ROOT` |
-| `schema.py`     | `schema_errors`                                                       |
+| File            | Holds                                                                                    |
+|-----------------|------------------------------------------------------------------------------------------|
+| `globs.py`      | `compile_glob`, `match_glob`, `match_any_glob`                                           |
+| `versions.py`   | `parse_version`, `check_constraint`                                                      |
+| `logging.py`    | `RunLog`                                                                                 |
+| `git.py`        | `git_run`, `git_environment`, `GIT_ENVIRONMENT`                                          |
+| `build_info.py` | `BuildInfo`, `collect_build_info`, `write_build_info`, `compiled_binary`, `INSTALL_ROOT` |
+| `schema.py`     | `schema_errors`                                                                          |
 
-| File            | Used by                                                                                                     |
-|-----------------|-------------------------------------------------------------------------------------------------------------|
-| `globs.py`      | `engine/api.py`, `engine/plan.py`, `engine/scanner.py`, `rules/primitives/repository.py`                    |
-| `versions.py`   | `configs/project.py`, `engine/plan.py`                                                                      |
-| `logging.py`    | `subcommands/check/handler.py`                                                                              |
-| `git.py`        | `integrations/git/repository.py`, `engine/scanner.py`, `subcommands/check/fixing.py`, `utils/build_info.py` |
-| `build_info.py` | `subcommands/info`, `subcommands/test`, `subcommands/update`, `scripts/write_build_info.py`                 |
-| `schema.py`     | `selftest/cases.py`, `tests/` (report schema contract)                                                      |
+| File            | Used by                                                                                                                         |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------------|
+| `globs.py`      | `engine/api.py`, `engine/plan.py`, `engine/scanner.py`, `rules/primitives/repository.py`                                        |
+| `versions.py`   | `configs/project.py`, `engine/plan.py`                                                                                          |
+| `logging.py`    | `subcommands/check/handler.py`                                                                                                  |
+| `git.py`        | `integrations/git/repository.py`, `engine/scanner.py`, `subcommands/check/fixing.py`, `utils/build_info.py`                     |
+| `build_info.py` | `subcommands/info`, `subcommands/test`, `subcommands/update`, `scripts/write_build_info.py`, `ui/children.py`, `engine/pool.py` |
+| `schema.py`     | `selftest/cases.py`, `tests/` (report schema contract)                                                                          |
 
 ## 3. globs.py
 
@@ -93,6 +93,11 @@ pre-release labels are parsed elsewhere (`sources/integrations/update/releases.p
 Runtime fields (implementation, Python version, platform) are always filled. `write_build_info` writes the file for
 the release pipeline (see `devs/docs/scripts.md`). `INSTALL_ROOT` is the directory that holds `sources/`, also used
 as the root of the JarTest suite and of git updates.
+
+`compiled_binary()` tells whether JCCS runs as a binary compiled by Nuitka: each compiled module has the global
+`__compiled__`. Then `sys.executable` is that binary, which takes jccs arguments and no Python option, so
+`sources/ui/children.py:child_command` runs the binary itself and `sources/engine/pool.py:start_forkserver` starts no
+server (plan 33, ARCH-02). It is always false in a Python install, the archive of plan 33 included.
 
 ## 8. schema.py
 

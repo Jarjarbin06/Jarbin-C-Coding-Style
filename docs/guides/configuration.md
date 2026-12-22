@@ -17,6 +17,7 @@ every team member uses the same settings.
 - [Change rule arguments](#change-rule-arguments)
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
+- [Hide the known findings](#hide-the-known-findings)
 - [Choose the report layout](#choose-the-report-layout)
 - [Set watch defaults](#set-watch-defaults)
 - [Set your UI preferences](#set-your-ui-preferences)
@@ -47,9 +48,10 @@ The directory then holds:
 └── rules/          Custom rules, <category>/<name>.ini
 ```
 
-The generated `jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[history]` and
-`[limits]` with its default value, then one commented `[rule:<id>]` block per built-in rule of every ruleset with its
-arguments and defaults. Uncomment and edit what you need.
+The generated `jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[addons]`, `[history]`,
+`[limits]`, `[watch]` and `[suppressions]` with its default value. Then come one commented `[rule:<id>]` block per
+built-in rule of every ruleset with its arguments and defaults, and commented `[override:<glob>]`, `[files]` and
+`[addon:<name>]` examples. Uncomment and edit what you need.
 Commit `.JCCS/jccs.ini` and `.JCCS/rules/` with your code.
 
 Since 2.2.0, `jccs init` creates the same directory on purpose, from the built-in `epitech` preset unless you name
@@ -57,8 +59,9 @@ another one with `--preset <name>`: the built-in `linux` or `gnu` (each selects 
 preset is a set of values and comments, built-in or written by your team, for any key of the file. The file is then
 edited like any other. See [Set up a project](init.md#use-a-preset).
 
-Files written since 3.0.0 say `version = 3` in `[jccs]`. A file of **JCCS** 2.x (`version = 1` or `2`) stops every
-command with exit code `3`: update it as [Migrate to JCCS 3](migrating-to-3.md) shows.
+Files written since 3.8.0 say `version = 5` in `[jccs]` (`4` since 3.5.0, `3` since 3.0.0). A file of **JCCS** 2.x
+(`version = 1` or `2`) stops every command with exit code `3`: update it as [Migrate to JCCS 3](migrating-to-3.md)
+shows.
 
 **JCCS** looks for the project root from the working directory upwards: the first directory that holds `.JCCS/` or
 `.git` is the root. The search stops at the root of the git repository, so a `.JCCS/` above it is never used.
@@ -121,8 +124,14 @@ info =
 
 Each value is the number of findings of that severity tolerated; an empty value means no limit. A severity over its
 limit makes `jccs check` exit with `84`, whatever `fail_on` and `max_errors`, and the output ends with a
-`Limits (Epitech TA): ACCEPTED` or `REJECTED` line. [Compare with grader limits](limits.md) covers the verdict, the
-reports and CI.
+`Limits (Epitech TA): ACCEPTED` or `REJECTED` line:
+
+```text
+Result: FAILED (1 finding(s) >= minor exceeded max_errors 0; Epitech TA limits respected (fatal 0/0, major 0/0, minor 1/3))
+Limits (Epitech TA): ACCEPTED - fatal 0/0, major 0/0, minor 1/3 (findings/tolerated). Epitech TA would accept this project.
+```
+
+[Compare with grader limits](limits.md) covers the verdict, the reports and CI.
 
 ## Choose the ruleset
 
@@ -146,13 +155,24 @@ Since 3.0.0, addons bring other languages. A project enables the addons it needs
 
 ```ini
 [jccs]
-languages = c, make, fake
+languages = c, make, python
 
 [addons]
-enable = fake>=1.0
+enable = python>=1.0
 
-[addon:fake]
-width = 120
+[addon:python]
+target_version = 3.10
+```
+
+`jccs addons --show <name>` lists the `[addon:<name>]` keys of an addon. The run then names the addons it loaded:
+
+```text
+Addons: python 1.4.0
+
+a.py:1:1: minor [PYPEP8-P801] missing docstring in public module 'a.py'
+a.py:1:2: minor [PYPEP8-E225] missing whitespace around operator '='
+main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
+...
 ```
 
 `[files]` gives a language to files whose name does not tell it, or `none` to keep them out of every language:
@@ -181,6 +201,12 @@ and keeps the rest of the file as it is:
 
 ```bash
 jccs rule --set C-C1 max_depth 4
+```
+
+It prints the section it wrote, under the qualified rule ID, and the file:
+
+```text
+[rule:jccs:epitech/control_structures/conditional_branching] max_depth = 4  (/home/user/project/.JCCS/jccs.ini)
 ```
 
 A `[rule:<id>]` section also accepts universal keys:
@@ -234,6 +260,20 @@ cache_dir = .JCCS/cache
 
 [Speed up checks with the cache](caching.md) explains what invalidates the cache and how to use it in CI.
 
+## Hide the known findings
+
+Since 3.8.0, `baseline` in `[jccs]` names a baseline file, relative to the project root. Every `jccs check` of the
+project then hides the findings the file lists, so only new findings count:
+
+```ini
+[jccs]
+baseline = .JCCS/baseline.json
+```
+
+Write the file with `jccs check --baseline-write .JCCS/baseline.json` and commit it. `--baseline <path>` replaces the
+key for one run, and `--no-baseline` ignores it. [Adopt JCCS on an existing project](adopting.md) explains the whole
+workflow.
+
 ## Choose the report layout
 
 Since 2.2.0, `group_by` in `[jccs]` sets the blocks of the text report of `jccs check` and `jccs watch`: one per
@@ -284,7 +324,24 @@ The UI reads the file when it starts, and again on <kbd>Ctrl</kbd>+<kbd>R</kbd>.
 
 `jccs --paths` prints the locations **JCCS** uses for the project of the working directory. `jccs info --config-path`
 prints the same list, and `jccs info --config-path --plain` prints it as `config_path.<key>=<path>` lines for
-scripts.
+scripts:
+
+```bash
+jccs info --config-path --plain
+```
+
+The output looks like this:
+
+```text
+config_path.root=/home/user/project
+config_path.jccs_directory=/home/user/project/.JCCS
+config_path.config=/home/user/project/.JCCS/jccs.ini
+config_path.custom_rules=/home/user/project/.JCCS/rules
+config_path.builtin_rules=/home/user/Jarbin-C-Coding-Style/sources/rules/sets
+config_path.logs=/home/user/project/.JCCS/logs
+config_path.fix_journal=/home/user/project/.JCCS/fix-journal
+config_path.cache=/home/user/project/.JCCS/cache
+```
 
 | Key              | Location                                  |
 |------------------|-------------------------------------------|
@@ -349,6 +406,8 @@ Command-line flags apply to one run and never change the file. The configuration
 | `--cache <dir>`                     | Turns the cache on in `<dir>`, even under `--ci`               |
 | `--no-cache`                        | Turns the cache off: no read, no write                         |
 | `--group-by <key>`                  | Replaces `group_by`                                            |
+| `--baseline <path>`                 | Replaces `baseline`                                            |
+| `--no-baseline`                     | Ignores `baseline` for this run                                |
 | `--no-addons`                       | Loads none of the addons of `[addons] enable`                  |
 
 For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`
@@ -356,6 +415,18 @@ findings:
 
 ```bash
 jccs check --fail-on major --exclude tests
+```
+
+The `minor` finding is still shown, but no longer fails the run:
+
+```text
+main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
+
+Findings by rule:
+  C-G1     1  File header
+
+Files analysed: 1  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Result: PASSED (0 finding(s) >= major within max_errors 0)
 ```
 
 `--config` accepts a file, or a directory holding `jccs.ini` or `.JCCS/jccs.ini`. A relative `rules_dir` in that

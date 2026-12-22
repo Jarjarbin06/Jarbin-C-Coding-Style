@@ -42,7 +42,7 @@ Directory to set up (default: the current directory; no upward search).
 Example:
 
 ```bash
-jccs init --root src
+jccs init --root ../other-project
 ```
 
 ## `--preset`
@@ -57,7 +57,7 @@ for the built-in defaults. Cannot be combined with [`--list-presets`](#--list-pr
 Example:
 
 ```bash
-jccs init --preset team
+jccs init --preset epitech
 ```
 
 ## `--list-presets`
@@ -89,7 +89,7 @@ Replace an edited jccs.ini, a foreign git hook or a foreign completion file, aft
 Example:
 
 ```bash
-jccs init --preset team --force
+jccs init --preset epitech --force
 ```
 
 ## `--hooks`

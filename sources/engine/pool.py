@@ -28,6 +28,7 @@ from sources.engine.runner import FileLoop, analysis_error_of, build_file_loop, 
 from sources.enums import Layer, PoolStart, SeverityLevel
 from sources.errors.internal import CacheCodecError, PoolRebuildError
 from sources.languages.frontend import LanguageFrontend
+from sources.utils.build_info import compiled_binary
 from sources.languages.view import ContextView
 
 
@@ -217,7 +218,7 @@ def pool_start() -> PoolStart:
     return _START
 
 
-def start_forkserver(modules: Iterable[str]) -> str | None:
+def start_forkserver(modules: Iterable[str], compiled: bool | None = None) -> str | None:
     """
         Start the `forkserver` of this process with `modules` imported in it, and make every later pool use it
         (plan 26, section 5.3). Called by `jccs ui` before its threads start: a worker is then a fork of a
@@ -228,6 +229,9 @@ def start_forkserver(modules: Iterable[str]) -> str | None:
         ----------
         modules : Iterable[str]
             Modules the server imports once.
+        compiled : bool | None
+            Whether JCCS runs as a compiled binary (None: `compiled_binary()`): its `sys.executable` cannot start a
+            `forkserver` (it takes jccs arguments, not Python options), so the checks of the process run serial.
 
         Returns
         ----------
@@ -236,6 +240,9 @@ def start_forkserver(modules: Iterable[str]) -> str | None:
     """
     if not sys.platform.startswith("linux"):
         return None
+    if compiled_binary() if compiled is None else compiled:
+        set_pool_start(PoolStart.SERIAL)
+        return "a compiled binary cannot start a forkserver"
     try:
         from multiprocessing import forkserver
 
