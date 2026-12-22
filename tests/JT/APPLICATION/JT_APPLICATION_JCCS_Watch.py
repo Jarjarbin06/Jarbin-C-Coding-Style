@@ -419,6 +419,32 @@ def JT_watch_poller_addon_kinds() -> None:
         Assertion(str(root / "tool.smp") not in vanilla and str(root / "main.c") in vanilla, f"vanilla poller: {sorted(vanilla)}")
 
 
+def JT_watch_poller_shebang_files() -> None:
+    """
+        A file without extension whose first line is the shebang a language claims is polled (plan 36, POLISH-05); a
+        file without extension and without that shebang, and a file with an extension, are not read for it.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import GLOB_STRENGTH, SHEBANG_STRENGTH
+    from sources.languages.kinds import VANILLA_KINDS, Claim, KindRegistry, KindSpec
+
+    with tempfile.TemporaryDirectory() as directory:
+        root, _ = _project(Path(directory))
+        (root / "bin").mkdir()
+        (root / "bin" / "tool").write_text("#!/usr/bin/env sample\nx\n", encoding="utf-8")
+        (root / "bin" / "other").write_text("#!/bin/sh\nx\n", encoding="utf-8")
+        (root / "bin" / "run.sh").write_text("#!/usr/bin/env sample\nx\n", encoding="utf-8")
+        claims: tuple[Claim, ...] = (Claim("*.smp", GLOB_STRENGTH), Claim("sample", SHEBANG_STRENGTH))
+        kinds: KindRegistry = KindRegistry((*VANILLA_KINDS, KindSpec("sample:source", "sample", "Sample source", claims, "sample")))
+        polled = Poller(root=root, kinds=kinds).snapshot()
+        Assertion(str(root / "bin" / "tool") in polled, f"shebang file not polled: {sorted(polled)}")
+        Assertion(str(root / "bin" / "other") not in polled and str(root / "bin" / "run.sh") not in polled, f"other files polled: {sorted(polled)}")
+
+
 def JT_watch_poller_and_loop() -> None:
     """
         The poller sees modified, added and removed source files and config inputs, ignores hidden directories,

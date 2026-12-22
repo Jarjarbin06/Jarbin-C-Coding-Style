@@ -5,6 +5,61 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ## [Unreleased]
 
+### Changed
+
+- `.JCCS/jccs.ini` schema `6` (`[jccs] editorconfig`); files of schema `3` to `5` still load, and `jccs doctor`
+  offers to update them. Rule files of schema `6` (the `editorconfig` keys of `[argument:*]`); every built-in rule
+  file is schema `6`, and schemas `2` to `5` still load.
+
+### API
+
+- Revision `3` (addon API 1.3): rule files of schema 6. No new name; an addon whose rule files use the new keys
+  requires `(1, 3)`.
+
+### Added
+
+- `.editorconfig` support: a rule argument may declare an `.editorconfig` property and the bounds its standard allows
+  (`[argument:<name>] editorconfig`, `editorconfig.min`, `editorconfig.max`). `CLINUX-F1` takes `max_line_length`
+  from 80 to 100; `[rule:<id>]` and `--override` still win, a value out of bounds or different between files of
+  one language keeps the ruleset value with one warning, and `[jccs] editorconfig = false` turns it off.
+
+- `JCCS_DEBUG_CACHE=1` explains on standard error each file the result cache missed, with the reason (`no entry`,
+  `entry of another key`...), then how many files were served and how many entries were pruned.
+- Benchmark workloads `mixed-check-400-warm` and `mixed-check-400-warm-p4`: a second check of an unchanged C and
+  Python project must serve every file from the cache.
+- `make corpus` and `make corpus-update` (maintainers): a real-world corpus gate that checks pinned open-source
+  projects (lua, cJSON, kilo, a CPython stdlib subset, fmt, ky) and compares crashes, parse errors, findings and time
+  with `tests/corpus/baseline.json`. It runs by hand before each release.
+- Workflow `Quality gates` (`.github/workflows/quality.yml`) on pull requests to `main`: the benchmark workloads, the
+  fixer fuzzer and the corpus, results compared exactly, timings with a wide tolerance for the runner.
+- Linux ruleset: CLINUX-A2 `sizeof_field` gets an unsafe fix, `sizeof(((struct s *)0)->f)` becoming
+  `sizeof_field(struct s, f)` when the macro is known; the CLINUX-A1 `array` fix also takes a `sizeof` of a type,
+  `kzalloc(n * sizeof(struct s), g)` becoming `kzalloc_objs(struct s, n, g)`.
+
+- `jccs ui`: the Run panel takes a baseline file, `No baseline` and `Changed lines` since a ref; **Findings** lists
+  the known findings of the baseline with `K` (dimmed, `known`), the Overview gets a `KNOWN` tile, and Project >
+  Maintenance writes the baseline (`w`).
+
+### Fixed
+
+- `jccs watch` and the live mode of `jccs ui` now notice a change to a file without extension that an addon language
+  recognises by its shebang (`bin/tool` starting with `#!/usr/bin/env python3`).
+- The zsh, bash and fish completion of `--ruleset` offers a ruleset name that several languages share (`google`) as
+  `<language>=<set>`, once per language, instead of one bare name that `--ruleset` refuses as ambiguous.
+- The progress line also covers the two waits before the files are checked: `Configuring` (configuration, addons,
+  rules, plan) and `Building context` (decoding the files of the project).
+- A warm check of a project with many findings served only part of the files from the result cache (853 then 1 563
+  of 2 174 on the JCCS repository): the size limits of the cache deleted the entries the run had just written. The
+  entries a run reads or writes are now kept; a second run of an unchanged project serves every file.
+- Recording a run in the history wrote its snapshot with the slow streaming JSON encoder: about 4 s on 134 000
+  findings, now a fraction of a second. A warm check of the JCCS repository went from 14-16 s to 11 s.
+- The C parser reads a call argument that is only a type (`offsetof(struct s, f)`, `va_arg(ap, int)`, a macro given
+  a known typedef) instead of giving up on the region: fewer `jccs/syntax-error` regions on real code (5 fewer in
+  lua), and the rules now check the code of those regions.
+- The end of a check (`Finishing` in the progress line) analysed again every file that may hold a `jccs:` directive
+  to read its comments, and built every finding twice: about 10 s on the JCCS repository, now under 1 s. The
+  directives are read while the file is analysed for its checks, in the worker processes too.
+
 ## [3.8.0] - 2026-12-22
 
 Addon API: 1.2

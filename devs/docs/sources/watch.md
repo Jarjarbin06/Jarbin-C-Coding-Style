@@ -68,6 +68,10 @@ WatchSession.stop -> stop JSON line | Screen.stop (normal screen, last frame)
 | `inputs`                 | Stat-ed on every poll; an absent file is `(-1, -1)`, so its creation is a change     |
 | `input_directories`      | Every `*.ini` under them (`rglob`), stat-ed                                          |
 
+A walked file without extension that `assign_kind` puts in `other` is read for its first `SHEBANG_HEAD_BYTES` (256)
+when a kind of `kinds` has a shebang claim (`_has_shebang_claims`), and kept when its shebang makes it a source (plan
+36, POLISH-05): the `jccs ui` live mode uses the same poller (`build_poller`).
+
 - The walk skips names starting with `.` (so `.git` and `.JCCS` are never entered) and does not follow symlinks
   (`is_dir` and `is_file` with `follow_symlinks=False`).
 - `_excluded` prunes a directory or skips a file whose root-relative path matches an `exclude` glob

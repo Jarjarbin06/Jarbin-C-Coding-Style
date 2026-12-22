@@ -86,6 +86,8 @@ class ConfigValues:
             Where each of these sets comes from: `ui --ruleset`, `config` or `default`.
         ruleset_choices : Mapping[str, tuple[str, ...]]
             Sets of each language (values of the Ruleset fields, ui/04 section 3.3).
+        baseline : str
+            `[jccs] baseline`, "" for none (the placeholder of the Baseline field, plan 36 POLISH-03).
     """
 
     include: tuple[str, ...] = ()
@@ -109,6 +111,7 @@ class ConfigValues:
     rulesets: Mapping[str, str] = field(default_factory=dict)
     ruleset_sources: Mapping[str, str] = field(default_factory=dict)
     ruleset_choices: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    baseline: str = ""
 
     def source_of(self, name: str) -> str:
         """
@@ -196,6 +199,13 @@ class RunSettings:
             Explanations in exports, None for `[jccs] explain`.
         summary_only : bool
             Totals only (`--summary-only`).
+        baseline : str | None
+            Baseline file of the run (`--baseline`), relative to the project root; None follows `[jccs] baseline`
+            (plan 36, POLISH-03).
+        no_baseline : bool
+            Whether the run ignores `[jccs] baseline` (`--no-baseline`).
+        changed_lines : str | None
+            Git ref or `:staged` of `--changed-lines`: only the findings of the lines changed since it; None for all.
     """
 
     scope: str = SCOPE_WHOLE
@@ -226,6 +236,9 @@ class RunSettings:
     top: int | None = None
     explain: bool | None = None
     summary_only: bool = False
+    baseline: str | None = None
+    no_baseline: bool = False
+    changed_lines: str | None = None
 
     # ------------------------------------------------------------------ conversions
 
@@ -546,6 +559,12 @@ class RunSettings:
             argv += ["-R", selector]
         for rule_id, argument, value in self.overrides:
             argv += ["-S", rule_id, argument, value]
+        if self.no_baseline:
+            argv.append("--no-baseline")
+        elif self.baseline:
+            argv += ["--baseline", self.baseline]
+        if self.changed_lines:
+            argv += ["--changed-lines", self.changed_lines]
         if self.strict:
             argv.append("--strict")
         elif self.fail_on is not None:
@@ -692,6 +711,14 @@ class RunSettings:
             problems["min_severity"] = f"Unknown severity {self.min_severity}."
         if self.group_by not in GROUP_MODES:
             problems["group_by"] = f"Unknown group mode {self.group_by}."
+        if self.changed_lines is not None and not self.changed_lines.strip():
+            problems["changed_lines"] = "Enter a git ref, or clear Changed lines since."
+        elif self.changed_lines and self.scope in (SCOPE_CHANGED, SCOPE_LIST):
+            problems["changed_lines"] = "Changed lines since cannot be used with the Changed since or list scope."
+        if self.baseline is not None and not self.no_baseline and not self.baseline.strip():
+            problems["baseline"] = "Enter a baseline file, or clear the field."
+        elif self.baseline and not self.no_baseline and self.since_last:
+            problems["baseline"] = "A baseline file cannot be used with Since last."
         return problems
 
 
@@ -734,7 +761,7 @@ def _coerce(name: str, raw: Any, current: Any) -> Any:
         if not isinstance(raw, (list, tuple)):
             raise TypeError(name)
         return tuple(str(item) for item in raw)
-    if name in ("fail_on", "changed_ref", "list_file", "cache_dir"):
+    if name in ("fail_on", "changed_ref", "list_file", "cache_dir", "baseline", "changed_lines"):
         if raw is None:
             return None
         if not isinstance(raw, str):
@@ -1110,7 +1137,9 @@ def summary(settings: RunSettings, section: str, config: ConfigValues | None = N
     log: str = f"run log {settings.log_format}" if settings.run_log else "no run log"
     trace: str = "" if settings.trace == "off" else f", trace {settings.trace}"
     parallel: str = "" if settings.parallel is None else f", {settings.parallel} worker{'s' if settings.parallel != 1 else ''}"
-    return f"{cache}, {history}, {log}{trace}{parallel}"
+    baseline: str = ", no baseline" if settings.no_baseline else f", baseline {settings.baseline}" if settings.baseline else ""
+    changed: str = f", lines changed since {settings.changed_lines}" if settings.changed_lines else ""
+    return f"{cache}, {history}, {log}{trace}{parallel}{baseline}{changed}"
 
 
 def section_of(name: str) -> str:

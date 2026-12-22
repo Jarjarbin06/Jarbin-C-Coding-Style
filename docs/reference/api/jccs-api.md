@@ -332,11 +332,12 @@ Members:
 ## `API_REVISION`
 
 ```text
-API_REVISION: int = 2
+API_REVISION: int = 3
 ```
 
 Constant. Additions made to API_VERSION since its first release; incremented with every new public name. 2: native
-suppression forms and their examples.
+suppression forms and their examples. 3: rule files of schema 6, the `editorconfig` keys of `[argument:*]`: an addon
+whose rule files use them requires (1, 3).
 
 ## `API_VERSION`
 

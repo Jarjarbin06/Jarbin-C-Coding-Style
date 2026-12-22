@@ -309,6 +309,8 @@ class ProjectConfig:
         baseline : str
             Baseline file of known findings hidden on every check, relative to the project root, or "" for none
             (plan 32, TEAM-01).
+        editorconfig : bool
+            Whether `.editorconfig` sets the rule arguments that declare a property (plan 36, POLISH-04).
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
         rules_dir : str
@@ -363,6 +365,7 @@ class ProjectConfig:
     explain: bool = False
     group_by: str = "file"
     baseline: str = ""
+    editorconfig: bool = True
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
@@ -1632,6 +1635,7 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         explain=values["explain"],
         group_by=values["group_by"],
         baseline=values["baseline"],
+        editorconfig=values["editorconfig"],
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),

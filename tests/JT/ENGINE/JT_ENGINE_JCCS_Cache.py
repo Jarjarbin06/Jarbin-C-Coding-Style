@@ -301,6 +301,40 @@ def JT_store_pruning() -> None:
 # Fingerprint
 # ---------------------------------------------------------------------------
 
+def JT_store_pruning_keeps_the_run() -> None:
+    """
+        `close()` never prunes an entry the store read or wrote: a run whose results exceed the limits keeps them all,
+        and the next run prunes only the entries it did not use (plan 36, POLISH-01).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    saved: tuple[tuple[str, str, int, int], ...] = store_module.CACHE_ROW_SIZES
+    try:
+        store_module.CACHE_ROW_SIZES = ((saved[0][0], saved[0][1], 2, 10_000), (saved[1][0], saved[1][1], 2, 10_000))
+        with tempfile.TemporaryDirectory() as directory:
+            cache: Path = Path(directory)
+            with CacheStore.open(cache, ENGINE) as store:
+                for index in range(4):
+                    store.put_file(f"f{index}.c", "key", [{"i": index}])
+            Assertion.eq(store.pruned, 0, "entries of the run pruned")
+            with CacheStore.open(cache, ENGINE) as store:
+                Assertion.eq([store.get_file(f"f{index}.c", "key") is not None for index in range(4)], [True] * 4, "entries of the last run lost")
+            with CacheStore.open(cache, ENGINE) as store:
+                Assertion(store.get_file("f1.c", "key") is not None, "f1.c missing")
+                store.put_file("g.c", "key", [])
+            Assertion.eq(store.pruned, 3, "unused entries beyond the limit kept")
+            with CacheStore.open(cache, ENGINE) as store:
+                kept: list[str] = [name for name in ("f0.c", "f1.c", "f2.c", "f3.c", "g.c") if store.get_file(name, "key") is not None]
+                Assertion.eq(store.stored_key("g.c"), "key", "stored key of an entry")
+                Assertion.eq(store.stored_key("f0.c"), None, "stored key of a pruned entry")
+            Assertion.eq(kept, ["f1.c", "g.c"], "the entries used by the run were not the ones kept")
+    finally:
+        store_module.CACHE_ROW_SIZES = saved
+
+
 def JT_fingerprint() -> None:
     """
         The engine fingerprint is stable, ignores byte code and changes with any file of the package.

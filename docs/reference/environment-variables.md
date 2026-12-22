@@ -47,9 +47,10 @@ output being a terminal and on `--ci`: see [Report formats](report-formats.md#te
 
 ## Debugging
 
-| Variable     | Value               | Used by      | Default | Effect                                                             |
-|--------------|---------------------|--------------|---------|--------------------------------------------------------------------|
-| `JCCS_DEBUG` | Any non-empty value | All commands | Not set | An internal error (exit code `1`) also prints the Python traceback |
+| Variable           | Value               | Used by      | Default | Effect                                                                    |
+|--------------------|---------------------|--------------|---------|---------------------------------------------------------------------------|
+| `JCCS_DEBUG`       | Any non-empty value | All commands | Not set | An internal error (exit code `1`) also prints the Python traceback        |
+| `JCCS_DEBUG_CACHE` | `1`                 | `jccs check` | Not set | Standard error explains each file the result cache missed (3.9.0)         |
 
 Without it, an internal error prints one line and a hint:
 
@@ -60,6 +61,23 @@ hint: set JCCS_DEBUG=1 to print the traceback, and please report the issue.
 
 `JCCS_DEBUG` has no effect on a crash inside one rule check: that crash becomes a `jccs/internal-error` diagnostic of
 the report.
+
+`JCCS_DEBUG_CACHE=1` shows why a check analysed files again instead of reusing the
+[result cache](configuration-file.md#jccs). Here `src/main.c` was edited and `src/extra.c` is new since the last run:
+
+```text
+jccs: cache: miss src/extra.c: no entry
+jccs: cache: miss src/main.c: entry of another key
+jccs: cache: 1 of 3 files served, 2 missed
+jccs: cache: 0 rows pruned on save
+```
+
+| Reason                  | Meaning                                                                                  |
+|-------------------------|------------------------------------------------------------------------------------------|
+| `no entry`              | The file was never stored: a new file, or the first run after a cache reset              |
+| `entry of another key`  | The file, a header it includes, the rules or their settings changed since it was stored |
+| `entry unreadable`      | The stored entry is damaged; the file is checked and stored again                        |
+| `no key (...)`          | The file is never cached: skipped, or its addon gives no stable settings                 |
 
 ## GitHub Actions
 

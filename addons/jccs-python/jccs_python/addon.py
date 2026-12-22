@@ -38,7 +38,7 @@ NATIVE_SUPPRESSIONS: tuple[NativeSuppression, ...] = (
 # The manifest.
 ADDON: Addon = Addon(
     name=ADDON_NAME,
-    api=(1, 2),
+    api=(1, 3),
     title="Python",
     summary="PEP 8, Google and PEP 257 style checks for Python sources.",
     homepage="https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/tree/main/addons/jccs-python",

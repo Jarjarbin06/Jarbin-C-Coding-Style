@@ -16,6 +16,7 @@
     ║   Findings          i                   Show or hide info findings                                                                                   ║
     ║   Findings          v                   Show or hide review items                                                                                    ║
     ║   Findings          u                   Show or hide suppressed findings                                                                             ║
+    ║   Findings          K                   Show or hide the known findings of the baseline                                                              ║
     ║   Findings          <                   Lower the minimum severity                                                                                   ║
     ║   Findings          >                   Raise the minimum severity                                                                                   ║
     ║   Findings          n                   New since the last full run                                                                                  ║
@@ -23,8 +24,8 @@
     ║   Findings          t                   Keep the N largest groups                                                                                    ║
     ║   Findings          Space               Fold or unfold a group                                                                                       ║
     ║   Findings          z                   Fold every group                                                                                             ║
-    ║   Findings          Z                   Unfold every group                                                                                           ║
-    ║   Findings          m                   Mark or unmark the row                                                                                   ▅▅  ║
+    ║   Findings          Z                   Unfold every group                                                                                       ▇▇  ║
+    ║   Findings          m                   Mark or unmark the row                                                                                       ║
     ║   Findings          Ctrl+A              Mark every shown row                                                                                         ║
     ║   Findings          f                   Fix the selection or the marked rows                                                                         ║
     ║   Findings          X                   Export the report                                                                                            ║
@@ -42,7 +43,6 @@
     ║   Lists and tables  G, End              Last row                                                                                                     ║
     ║   Lists and tables  Ctrl+D              Half page down                                                                                               ║
     ║   Lists and tables  Ctrl+U              Half page up                                                                                                 ║
-    ║   Lists and tables  PgDn                Page down                                                                                                    ║
     ║                                                                                                                                                      ║ered
  why╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝ly
  return or a call to a helper function that handles the shared cleanup.

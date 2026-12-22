@@ -102,6 +102,9 @@ class Workload:
             Whether the unsafe fixes are applied too.
         parallel : int
             Worker count (1: one process).
+        warm : bool
+            Whether the timed check is the second of two with the result cache (plan 36, POLISH-01): the first run
+            fills the cache, untimed; the timed one must serve every file from it.
     """
 
     name: str
@@ -110,6 +113,7 @@ class Workload:
     fix: bool = False
     unsafe: bool = False
     parallel: int = 1
+    warm: bool = False
 
 
 # The workloads, in run order.
@@ -117,6 +121,8 @@ WORKLOADS: tuple[Workload, ...] = (
     Workload("c-check-20", "c", 20),
     Workload("c-check-400", "c", 400),
     Workload("c-check-400-p4", "c", 400, parallel=4),
+    Workload("mixed-check-400-warm", "mixed", 400, warm=True),
+    Workload("mixed-check-400-warm-p4", "mixed", 400, parallel=4, warm=True),
     Workload("c-fix-200", "c", 200, fix=True),
     Workload("c-fix-100-unsafe", "c", 100, fix=True, unsafe=True),
     Workload("python-check-100", "python", 100),
@@ -128,7 +134,7 @@ WORKLOADS: tuple[Workload, ...] = (
 )
 
 # Addon that checks each language besides C (a workload whose addon is missing is skipped).
-ADDON_MODULES: dict[str, str] = {"python": "jccs_python", "cpp": "jccs_cpp", "typescript": "jccs_typescript"}
+ADDON_MODULES: dict[str, str] = {"python": "jccs_python", "cpp": "jccs_cpp", "typescript": "jccs_typescript", "mixed": "jccs_python"}
 
 
 # Project configuration of a generated project of an addon language (the addon is enabled and its language checked).
@@ -227,12 +233,44 @@ def generate_typescript(root: Path, count: int) -> None:
     _git_init(root, "typescript")
 
 
+def generate_mixed(root: Path, count: int) -> None:
+    """
+        Mixed project: the C project of `generate_project` with `count` C files, and a Python package of `count / 8`
+        modules, the python addon enabled and both languages checked (the warm workloads, plan 36 POLISH-01).
+
+        Parameters
+        ----------
+        root : Path
+            Empty directory.
+        count : int
+            Number of C files.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    generate_project(root, count)
+    package: Path = root / "pkg"
+    package.mkdir()
+    (package / "__init__.py").write_text('"""Package of the benchmark."""\n', encoding="utf-8")
+    modules: int = max(1, count // 8)
+    for index in range(modules):
+        (package / f"mod_{index}.py").write_text(PYTHON_TEMPLATE.format(index=index, other=(index + 1) % modules), encoding="utf-8")
+    (root / ".JCCS").mkdir(exist_ok=True)
+    (root / ".JCCS" / "jccs.ini").write_text(MIXED_CONFIG, encoding="utf-8")
+
+
+# Project configuration of the mixed project: C and Python checked, the python addon enabled.
+MIXED_CONFIG: str = "[jccs]\nversion = 3\nlanguages = c, python\n\n[addons]\nenable = python\n"
+
 # Generator of each language.
 GENERATORS: dict[str, Callable[[Path, int], None]] = {
     "c": generate_project,
     "python": generate_python,
     "cpp": generate_cpp,
     "typescript": generate_typescript,
+    "mixed": generate_mixed,
 }
 
 
@@ -262,7 +300,7 @@ def available(workload: Workload) -> bool:
 
 def run_once(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]]:
     """
-        One cold run of a workload on its generated project.
+        One run of a workload on its generated project: cold, or the second of two with the cache (`warm`).
 
         Parameters
         ----------
@@ -280,11 +318,16 @@ def run_once(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]
         result: dict[str, Any] = run_fix(root, workload.unsafe, workload.parallel)
         counts: dict[str, Any] = {key: result[key] for key in ("passes", "converged", "applied", "rejected", "left")}
         return float(result["fix_seconds"]), str(result["digest"]), counts
-    options: CheckOptions = CheckOptions(use_cache=False, create_project_directory=False, parallel=workload.parallel)
+    options: CheckOptions = CheckOptions(use_cache=workload.warm, create_project_directory=False, parallel=workload.parallel)
+    if workload.warm:
+        check_project(root, options)
     started: float = time.perf_counter()
     report: CheckReport = check_project(root, options)
     elapsed: float = time.perf_counter() - started
-    return elapsed, diagnostics_digest(report), {"files": len(report.result.files_analyzed), "diagnostics": len(report.result.diagnostics)}
+    counts: dict[str, Any] = {"files": len(report.result.files_analyzed), "diagnostics": len(report.result.diagnostics)}
+    if workload.warm:
+        counts["cache_hits"] = report.cache.hits
+    return elapsed, diagnostics_digest(report), counts
 
 
 def measure(workload: Workload, repeat: int) -> dict[str, Any]:
@@ -345,6 +388,8 @@ def compare(name: str, result: dict[str, Any], baseline: dict[str, Any] | None, 
     """
     if str(result["digest"]).startswith("unstable:"):
         return "FAIL", f"{name}: two runs gave different results ({result['digest']})"
+    if "cache_hits" in result and result["cache_hits"] != result["files"]:
+        return "FAIL", f"{name}: the warm run served {result['cache_hits']} of {result['files']} files from the cache"
     if baseline is None:
         return "NEW", f"{name}: no baseline (run with --update)"
     if result["digest"] != baseline.get("digest"):
@@ -409,7 +454,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if arguments.list:
         for workload in WORKLOADS:
             print(f"{workload.name}: {workload.language}, {workload.files} unit(s), {'fix' if workload.fix else 'check'}"
-                  f"{' --unsafe-fixes' if workload.unsafe else ''}, -p {workload.parallel}")
+                  f"{' --unsafe-fixes' if workload.unsafe else ''}, -p {workload.parallel}{', warm cache' if workload.warm else ''}")
         return 0
     known: dict[str, Workload] = {workload.name: workload for workload in WORKLOADS}
     unknown: list[str] = [name for name in arguments.only or () if name not in known]

@@ -25,6 +25,9 @@ from sources.errors.config import ProjectConfigError
 # Kind of a suppression written in the file (plan 25, section 7.2).
 INLINE_KIND: str = "inline"
 
+# Key of the directives read in a project, in `ProjectContext._memo` (plan 36, POLISH-02).
+DIRECTIVES_MEMO_KEY: str = "suppression:directives"
+
 # Narrowest scope first: a finding covered by several directives records the narrowest one (plan 25, section 7.1).
 SCOPE_ORDER: dict[SuppressionScope, int] = {SuppressionScope.LINE: 0, SuppressionScope.NEXT_LINE: 1, SuppressionScope.BLOCK: 2, SuppressionScope.FILE: 3}
 
@@ -271,6 +274,9 @@ def file_directives(project: Any, path: str) -> DirectiveFile:
     """
     if not may_hold_directives(project, path):
         return NO_DIRECTIVES
+    memo: dict[str, DirectiveFile] | None = _directive_memo(project)
+    if memo is not None and path in memo:
+        return memo[path]
     source: Any = project.files[path]
     registry: Any = project.languages
     markers: tuple[str, ...] = registry.comment_markers(source.language) if registry is not None else VANILLA_COMMENT_MARKERS.get(source.language, ())
@@ -284,7 +290,57 @@ def file_directives(project: Any, path: str) -> DirectiveFile:
     vocabulary: Any = getattr(frontend, "vocabulary", None)
     comment_kinds: frozenset[str] = vocabulary.token_kinds_of("comment") if vocabulary is not None else frozenset({"comment"})
     trivia_kinds: frozenset[str] = frozenset(str(kind) for kind in vocabulary.trivia_kinds) if vocabulary is not None else frozenset()
-    return read_directives(source, tokens, comment_kinds, trivia_kinds, markers, forms)
+    found: DirectiveFile = read_directives(source, tokens, comment_kinds, trivia_kinds, markers, forms)
+    if memo is not None:
+        memo[path] = found
+    return found
+
+
+def _directive_memo(project: Any) -> dict[str, DirectiveFile] | None:
+    """
+        Directives already read in a project, by path (plan 36, POLISH-02): read while the file's analysis is in
+        memory, during the checks, so that the finishing of the run never analyses a file again for its comments.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project (any object without `_memo` keeps nothing).
+
+        Returns
+        ----------
+        dict[str, DirectiveFile] | None
+            The memo, or None.
+    """
+    memo: Any = getattr(project, "_memo", None)
+    return memo.setdefault(DIRECTIVES_MEMO_KEY, {}) if isinstance(memo, dict) else None
+
+
+def remember_directives(project: Any, path: str, found: DirectiveFile | None = None) -> DirectiveFile | None:
+    """
+        Read the directives of a file now, or keep directives read elsewhere (a worker process), so that
+        `file_directives` returns them without reading the file again (plan 36, POLISH-02).
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project.
+        path : str
+            Relative POSIX path.
+        found : DirectiveFile | None
+            Directives read by a worker, or None to read them here.
+
+        Returns
+        ----------
+        DirectiveFile | None
+            The directives, or None when the file surely holds none (nothing is kept).
+    """
+    if found is None:
+        read: DirectiveFile = file_directives(project, path)
+        return None if read is NO_DIRECTIVES else read
+    memo: dict[str, DirectiveFile] | None = _directive_memo(project)
+    if memo is not None:
+        memo[path] = found
+    return found
 
 
 def _hygiene(code: str, severity: SeverityLevel, path: str, line: int, column: int, end_column: int, message: str, data: Mapping[str, Any]) -> Diagnostic:

@@ -394,8 +394,8 @@ DUMB_TERMINALS: frozenset[str] = frozenset({"", "dumb"})
 
 # Rule file schema written by this JCCS (`rule --create`); schema 3 adds `[rule] advice`, schema 4 adds
 # `[rule] rulesets` and the `[standard]` section (plan 03, section 6.7), schema 5 adds `where.field.<name>` and
-# `where.min_lines` (3.4.0).
-RULE_SCHEMA_VERSION: str = "5"
+# `where.min_lines` (3.4.0), schema 6 adds the `editorconfig` keys of `[argument:*]` (3.9.0, plan 36 POLISH-04).
+RULE_SCHEMA_VERSION: str = "6"
 
 # Version of the JSON of `rule --validate --json`; 2 adds `notes` (3.0.0, devs/docs/schemas.md).
 RULE_VALIDATE_SCHEMA_VERSION: int = 2
@@ -404,7 +404,7 @@ RULE_VALIDATE_SCHEMA_VERSION: int = 2
 RULESETS_JSON_SCHEMA_VERSION: int = 1
 
 # Rule file schemas this JCCS reads.
-SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", "3", "4", RULE_SCHEMA_VERSION)
+SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", "3", "4", "5", RULE_SCHEMA_VERSION)
 
 # `[rule]` keys added by a schema, with the first schema that accepts them.
 RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3, "rulesets": 4, "language": 4, "requires": 4}
@@ -528,7 +528,23 @@ RULE_KEYS: frozenset[str] = frozenset({
 })
 
 # Keys of an `[argument:*]` section.
-ARGUMENT_KEYS: frozenset[str] = frozenset({"type", "default", "min", "max", "choices", "item_type", "description"})
+ARGUMENT_KEYS: frozenset[str] = frozenset({
+    "type", "default", "min", "max", "choices", "item_type", "description", "editorconfig", "editorconfig.min", "editorconfig.max",
+})
+
+# `[argument:*]` keys added by a schema, with the first schema that accepts them.
+ARGUMENT_KEY_SCHEMAS: dict[str, int] = {"editorconfig": 6, "editorconfig.min": 6, "editorconfig.max": 6}
+
+# Name of the editor settings file read by the checks (plan 36, POLISH-04).
+EDITORCONFIG_FILE_NAME: str = ".editorconfig"
+
+# `.editorconfig` properties a rule argument may take its value from, with the argument type each needs
+# (`[argument:<name>] editorconfig = <property>`, plan 36 POLISH-04).
+EDITORCONFIG_PROPERTY_TYPES: dict[str, str] = {
+    "indent_size": "int", "tab_width": "int", "max_line_length": "int",
+    "trim_trailing_whitespace": "bool", "insert_final_newline": "bool",
+    "indent_style": "enum", "end_of_line": "enum",
+}
 
 # Keys every `[check:*]` section accepts, whatever its primitive.
 CHECK_GENERIC_KEYS: frozenset[str] = frozenset({
@@ -733,8 +749,9 @@ BACKUP_ORIGIN_FILE_NAME: str = "origin"
 CACHE_DISABLED: str = "disabled"
 
 # Schema version of `jccs.ini` understood by this JCCS (2: `[limits]`; 3: qualified rule IDs and `[rulesets]`,
-# plan 22; 4: `[suppressions]` and `[rule:<id>] suppressible`, plan 25; 5: `[jccs] baseline`, plan 32).
-PROJECT_CONFIG_VERSION: int = 5
+# plan 22; 4: `[suppressions]` and `[rule:<id>] suppressible`, plan 25; 5: `[jccs] baseline`, plan 32; 6: `[jccs]
+# editorconfig`, plan 36).
+PROJECT_CONFIG_VERSION: int = 6
 
 # Oldest `jccs.ini` schema this JCCS reads: 1 and 2 are from JCCS 2.x and are refused with the migration guide
 # (plan 22, SET-11).
@@ -761,6 +778,7 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("group_by", ArgumentType.ENUM, default=GroupBy.FILE.value, choices=tuple(item.value for item in GroupBy), description="Blocks of the text report: one per file, rule or severity (check --group-by)."),
     ArgumentSpec("languages", ArgumentType.LIST, default=(), description="Languages whose files are checked (empty: c, make and every language of the enabled addons)."),
     ArgumentSpec("baseline", ArgumentType.STR, default="", description="Baseline file of known findings hidden on every check, relative to the project root (check --baseline; --no-baseline ignores it)."),
+    ArgumentSpec("editorconfig", ArgumentType.BOOL, default=True, description="Let .editorconfig set the rule arguments that declare it, within the bounds of their ruleset."),
 )
 
 # Keys of the `[addons]` section of the project (plan 18, section 7.2).
@@ -1032,6 +1050,10 @@ CACHE_SCHEMA_VERSION: int = 2
 # Name of the database file inside the cache directory.
 CACHE_FILE_NAME: str = "cache.sqlite"
 
+# Environment variable that traces the result cache of a check on stderr when set to 1: one line per missed file with
+# the reason, a summary, and the rows pruned on save (plan 36, POLISH-01).
+DEBUG_CACHE_VARIABLE: str = "JCCS_DEBUG_CACHE"
+
 # Most `facts` entries kept by the LRU pruning (two per file version: lexical names and file facts).
 CACHE_MAX_FACT_ENTRIES: int = 50_000
 
@@ -1211,13 +1233,16 @@ DO_WHILE_CLOSING: tuple[str, ...] = ("}", "while", "(", "0", ")")
 # Longest time given to git to list the files of a repository, in seconds.
 GIT_TIMEOUT: float = 30.0
 
-# Steps of the progress of a check (`sources/engine/progress.py`), in run order: the files of the project are loaded
-# from disk, hashed and looked up in the result cache, the C files are read (tokens and typedef names) then parsed, the
+# Steps of the progress of a check (`sources/engine/progress.py`), in run order: the configuration, the addons, the
+# rules and the plan are prepared, the files of the project are loaded from disk, hashed and looked up in the result
+# cache, the project context is built from the files, the C files are read (tokens and typedef names) then parsed, the
 # cached results are read, every file to analyse is checked (with workers, their results are then collected), the new
 # results are saved in the cache, the checks that span files (project rules) run, the findings are finished
 # (suppressions, fingerprints), the report is written and the run is recorded in the history.
+PROGRESS_CONFIGURING: str = "Configuring"
 PROGRESS_LOADING: str = "Loading"
 PROGRESS_INDEXING: str = "Indexing"
+PROGRESS_CONTEXT: str = "Building context"
 PROGRESS_READING: str = "Reading"
 PROGRESS_PARSING: str = "Parsing"
 PROGRESS_CACHE_READ: str = "Reading cache"
@@ -1235,6 +1260,13 @@ PROGRESS_CHECK_UNIT: str = "check"
 PROGRESS_FINDING_UNIT: str = "finding"
 PROGRESS_REPORT_UNIT: str = "report"
 PROGRESS_RUN_UNIT: str = "run"
+PROGRESS_STEP_UNIT: str = "step"
+
+# Steps of PROGRESS_CONFIGURING: configuration and addons, rule catalog, plan, then the files to load (plan 36).
+CONFIGURING_STEPS: int = 3
+
+# Files decoded between two progress updates of PROGRESS_CONTEXT.
+CONTEXT_BATCH: int = 100
 
 # Findings fingerprinted between two progress updates of PROGRESS_FINISHING (a report per finding would cost more than
 # the step).
@@ -1733,6 +1765,7 @@ PRESET_STAGED: str = "Staged files"
 RUN_ANALYSIS_FIELDS: tuple[str, ...] = (
     "scope", "paths", "changed_ref", "list_paths", "list_nul", "include", "exclude", "rulesets", "only", "overrides",
     "fail_on", "strict", "max_errors", "cache", "cache_dir", "record_history", "run_log", "log_format", "show_log", "trace",
+    "baseline", "no_baseline", "changed_lines",
 )
 
 # Fields applied to the shown report at once, without a run (ui/04 UIK-01).
@@ -1746,7 +1779,7 @@ RUN_SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "overrides": ("overrides",),
     "outcome": ("fail_on", "strict", "max_errors"),
     "display": RUN_DISPLAY_FIELDS,
-    "advanced": ("cache", "record_history", "run_log", "log_format", "show_log", "trace", "parallel"),
+    "advanced": ("cache", "record_history", "run_log", "log_format", "show_log", "trace", "parallel", "baseline", "no_baseline", "changed_lines"),
 }
 
 # Built-in run presets (ui/04 section 2.5): name and the fields they set.

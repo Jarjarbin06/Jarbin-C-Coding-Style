@@ -5,7 +5,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md
+         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
@@ -179,8 +179,11 @@ groups of multi-file fixes (unit
 `run_fixes(progress=)` (not with `--interactive`) and erases the line before the fix summary.
 
 Steps of a check, in run order (`PROGRESS_*` in `sources/constants.py`), each with its count and where it is reported:
-`Loading` (`scanner.load_files`, every `LOAD_BATCH` files), `Indexing` (`incremental.load_project`: hashes, then the two
-cache lookups of the C files, every `INDEX_BATCH`), `Reading` and `Parsing` (`analysis/project.py`, cache misses only),
+`Configuring` (`api.prepare_run`, unit `step`: 0 before the configuration, 1 before the rule catalog, 2 before the
+plan, `CONFIGURING_STEPS` (3) before the files; plan 36, POLISH-05), `Loading` (`scanner.load_files`, every `LOAD_BATCH`
+files), `Indexing` (`incremental.load_project`: hashes, then the two cache lookups of the C files, every
+`INDEX_BATCH`), `Building context` (`analysis/project.py:build_project_context`, every `CONTEXT_BATCH` files decoded,
+plan 36), `Reading` and `Parsing` (`analysis/project.py`, cache misses only),
 `Reading cache` (`run_with_cache`, every `CACHE_READ_BATCH`), `Checking` (from 0 when `execute_plan` starts),
 `Collecting results` (`pool._merge`, every `MERGE_BATCH`), `Saving cache` (`_store_files`), `Checking project rules`
 (the checks of `spans_files`, unit `check`), `Finishing` (`apply_suppressions` per file, then `assign_fingerprints`
@@ -251,8 +254,8 @@ set and the custom rules (`RuleCatalog.load(..., custom_prefix=config.custom_pre
    (`ActivePlan.check_enabled_for`).
 3. Rules whose `requires_jccs` does not match `PROGRAM_VERSION` are skipped with a warning.
 4. `supersedes` disables the superseded rule with a warning; `conflicts_with` raises `ProjectConfigError`.
-5. Each rule is bound (`_bind_rule`): effective arguments (defaults, config, `--override`), check parameters
-   (`sources/rules/loader.py:bind_parameters`), effective severity and detection.
+5. Each rule is bound (`_bind_rule`): effective arguments (defaults, `.editorconfig`, config, `--override`), check
+   parameters (`sources/rules/loader.py:bind_parameters`), effective severity and detection.
 6. `ActivePlan.layer` is the highest analysis layer used by any check; `ActivePlan.language_layer(language)` the
    highest layer of the active and dormant rules of one language (`RuleDefinition.language`).
 
@@ -266,6 +269,23 @@ did not load (disabled for the run or on the machine). For them:
   `selector '<s>' matches no loaded rule; ignored while the addon(s) <names> are not loaded`; a 2.x ID is still
   refused;
 - a selector of a custom rule that `RuleCatalog.left_out` lists (it needs a disabled addon) is ignored.
+
+Editorconfig arguments (plan 36, POLISH-04): once the files are loaded, `api.prepare_run` calls
+`api._with_editorconfig` when `[jccs] editorconfig` is on. `engine/editorconfig.py:editorconfig_arguments` looks at the
+active and dormant rules whose definition has bindings (`RuleDefinition.editorconfig`); without such a rule, or
+without any `.editorconfig` among the files and at the root, it returns at once. Otherwise it reads, with
+`configs/editorconfig.py:EditorconfigReader`, the property of every file of the rule's language (the language of a
+file comes from `assign_kind`, as for `_language_files`) and skips the arguments of `plan.fixed_arguments` (set by
+`[rule:<id>]` or `--override`). One value for all the files that set the property, accepted by the binding (an int
+within `editorconfig.min`/`.max`, a bool, an enum choice), becomes a raw value; different values or a refused value
+give one notice. With a value or a notice, `build_plan` runs again with `editorconfig=` (the lowest layer of
+`_effective_arguments`, above the defaults) and `notices=` (first in `ActivePlan.warnings`, printed as
+`jccs: warning:`), and the suppression context is built again. The values change the bound arguments, so the plan
+signature and the result cache keys follow them.
+
+LIMIT:     one value per argument and run: the files of one language that disagree keep the ruleset value.
+LIMIT:     only the arguments a rule file binds are read; no built-in rule binds `indent_style` or the other properties
+           yet (the rulesets impose them).
 
 `sources/engine/plan.py:config_rulesets` accepts a `[rulesets]` key of an addon language and a set qualified by an
 addon (`devs/docs/sources/rules.md`).
@@ -349,8 +369,9 @@ without `on_forecast`. `CheckReport.workers` records the count; `run_plan(worker
 
 `execute_plan(workers=N)` with N > 1, more than one file and per-file work calls `run_pool`; otherwise it runs the
 serial loop. Both call `runner.check_file(loop, source, failures, skip, lost)` per file, the body of the serial loop
-(analysis, `_file_diagnostics`, the per-file checks), on the run state `runner.FileLoop` (plan, project, selected
-checks, `per_file`, `analysed`, `file_diagnostics`, layers).
+(analysis, `_file_diagnostics`, the per-file checks, then the inline directives of the file when `FileLoop.directives`
+is set: `diagnostics.md` §5), on the run state `runner.FileLoop` (plan, project, selected checks, `per_file`,
+`analysed`, `file_diagnostics`, layers, `kept`, `directives`).
 
 ```text
 run_pool(loop, sources, workers, on_file)
@@ -365,11 +386,13 @@ run_pool(loop, sources, workers, on_file)
   ProcessPoolExecutor(min(workers, batches), mp_context=get_context("fork"), initializer=_initialize_worker)
     worker: _run_batch(paths) -> check_file per path (each drops its analysis when done) -> BatchResult
             (diagnostics as codec dicts tagged with their check index, failed paths, encoded
-             jccs/analysis-error per path, checks run, first crashing path per check, paths)
+             jccs/analysis-error per path, checks run, first crashing path per check, paths, and the
+             DirectiveFile of each path that may hold a directive)
   parent, in completion order: on_file(batch paths)
   _STATE = None
   _merge: per path in path order, drop the findings of a crashed check after its first crashing path,
           set data.files of its jccs/internal-error to that path + every later file of the check
+  remember_directives of every BatchResult.directives in the parent project
   -> PoolResult(diagnostics, failed, analysis_errors, ran, crashed, broken)
 execute_plan: spanning checks (parent), analysis errors in path order, pool error, then finish_diagnostics
 ```
@@ -591,6 +614,13 @@ when they are not `VANILLA_LANGUAGES`), `files=` (`[files]` entries) and one `ad
 `[addon:<name>]` section (keys sorted, values by `repr`). `remember_run` and the history (`insights.md` §6.3) pass
 the checked languages of the report through `checked_of(report)`. `open_cache` hashes the enabled addons into the
 store fingerprint (`cache.md` §3.3, ADD-11): built-in and addon rules have no per-rule source hash.
+
+Miss trace: when `JCCS_DEBUG_CACHE` is `1` (`sources/constants.py:DEBUG_CACHE_VARIABLE`), `check_project` passes
+`api._cache_trace(services)` as `run_with_cache(trace=)`. It writes `jccs: cache: <text>` lines on stderr: one per
+missed file with the reason of `incremental._miss_reason` (`no key (skipped file)`, `no key (no content hash)`,
+`no key (no stable hints or addon dependency digest)`, `no entry`, `entry of another key`, `entry unreadable`), then
+`<hits> of <total> files served, <misses> missed`, and after `CacheStore.close()` the rows pruned on save
+(`CacheStore.pruned`) with the store problem, if any. The fix passes (`fixers/engine.py:_Passes`) pass no trace.
 
 Fresh checks are never cached and run on every analysed file at every run (`PlanSigner.fresh`): the checks of
 `FILE_SET_CHECKS` (`spans_files`), whose findings for one file depend on the other files analysed in the same run

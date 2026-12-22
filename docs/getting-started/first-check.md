@@ -124,8 +124,10 @@ is done and before anything else is printed. Every step that can take a while ha
 
 | Step                     | Counts                                                     |
 |--------------------------|------------------------------------------------------------|
+| `Configuring`            | Configuration and addons, rules, plan (3 steps)            |
 | `Loading`                | Files read from disk                                       |
 | `Indexing`               | Files hashed and looked up in the result cache             |
+| `Building context`       | Files decoded and sorted by language for the project       |
 | `Reading`, `Parsing`     | C files read then parsed, the ones the cache does not know |
 | `Reading cache`          | Files whose results are looked up in the cache             |
 | `Checking`               | Files of the checked languages (see below)                 |

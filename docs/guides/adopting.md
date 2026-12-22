@@ -224,8 +224,8 @@ fails on new findings only. To also judge a pull request on its own lines, add `
   changed. A renamed file makes its findings new too.
 - **Effects at a distance:** `--changed-lines` does not report a finding whose own lines did not change, even when the
   change caused it, such as a prototype edited in a header that makes a call wrong elsewhere.
-- **Console only:** `--baseline`, `--baseline-write`, `--no-baseline` and `--changed-lines` are flags of `jccs check`.
-  The run panel of `jccs ui` has no field for them, and `jccs watch` applies no baseline.
+- **Watch:** `jccs watch` applies no baseline. `jccs ui` has fields for the four flags since 3.9.0: see
+  [Known findings of a baseline](ui.md#known-findings-of-a-baseline).
 
 ## See also
 

@@ -658,7 +658,7 @@ LIMIT:     nerd-font glyphs in the prompt preview render only with a Nerd Font, 
 LIMIT:     `SystemBackend` imports `summary`, `doctor_context`, `apply_repairs`, `write_repair_log`, `render_text` and
            `render_json` of `sources/subcommands/doctor/handler.py`, `matches`, `TestCase` and `TestResult` of
            `sources/subcommands/test/runner.py`, the renderers of `sources/subcommands/test/render.py` and
-           `run_update` (`devs/docs/sources/ui.md` §16).
+           `run_update` (`devs/docs/sources/ui.md` §17).
 TODO:      UIS-05: `update --check` and `update --notes` of the Update sub-tab run in the UI process, as `read` jobs
            (`SystemBackend.update_read_body` calls `run_update` with the backend fetcher); only update, pin and
            rollback run in a child (`update_child_body`).

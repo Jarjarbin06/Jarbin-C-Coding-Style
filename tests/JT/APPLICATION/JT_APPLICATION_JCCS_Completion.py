@@ -21,6 +21,7 @@ from sources.cli.completion import (
     builtin_rule_details,
     builtin_ruleset_rows,
     collect_commands,
+    ruleset_candidates,
     generate_completion,
     jartest_groups,
 )
@@ -139,6 +140,13 @@ def JT_completion_generation() -> None:
     Assertion.eq(no_code.words, ("jccs:epitech/extensions/language_extensions",), "rule without a code")
     Assertion.eq([(name, language) for name, language, _ in builtin_ruleset_rows()], [("epitech", "c"), ("gnu", "c"), ("linux", "c"), ("make", "make")], "ruleset names")
     Assertion.eq(builtin_code_prefixes(), ["C-", "CGNU-", "CLINUX-"], "code prefixes listed once")
+    shared = ruleset_candidates([("epitech", "c", "E"), ("google", "python", "G"), ("google", "cpp", "G")])
+    Assertion.eq([words for words, _, _ in shared], [("epitech", "c=epitech"), ("python=google",), ("cpp=google",)],
+                 "a shared ruleset name is offered once per language, never bare (plan 36, POLISH-05)")
+    addon_sets: CompletionAddons = CompletionAddons(rulesets=(("google", "python", "Google style"), ("google", "cpp", "Google C++ style")))
+    for shell in ("bash", "zsh", "fish"):
+        script: str = generate_completion(ROOT_COMMAND, Shell(shell), addon_sets)
+        Assertion("python=google" in script and "cpp=google" in script, f"{shell}: qualified shared ruleset missing")
     Assertion.eq([rule.code for rule in rules].count("C-G1"), 1, "code shared by two languages offered once")
     Assertion(RuleCompletion("jccs:make/global_scope/file_header", "jccs:make/global_scope/file_header", "File header") in rules, "rule of the make set missing")
     fail_on = next(flag for flag in check.flags if "--fail-on" in flag.tokens)

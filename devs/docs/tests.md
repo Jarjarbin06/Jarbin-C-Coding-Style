@@ -169,6 +169,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Schema4`             | `[rule] language`, `requires`, `[standard]`, qualified `kind`, schemas 2 and 3                                                                                       |
 | `Selectors`           | `jccs:*`, `project:*`, `language:<name>`, unselected sets, unknown language                                                                                          |
 | `PrimitiveLanguages`  | Defaults of `languages`, generic primitives, layer per target, vocabulary of an addon language, refusals, `fix = safe` without verifier                              |
+| `Editorconfig`        | Plan 36 POLISH-04: editorconfig globs, the reader (nearer files, `root = true`), schema 6 `editorconfig` keys and refusals                                           |
 
 The registry and schema 4 groups of plan 21 §9:
 
@@ -416,6 +417,7 @@ notice is printed; a script or `-c` alone: nothing) and pass when the shell is n
 | `Suppressions`        | Plan 25 reports: `--show-suppressed` text section and `Suppressed:` line, `--no-suppressions` and its conflict (exit 2), JSON schema 3 keys validated against the schema, SARIF `suppressions`, JUnit skipped testcases, GitHub and HTML, `policy = forbid`                                    |
 | `SuppressionInsights` | Plan 25 through `run_main`: `history` `Supp.` column and JSON `suppressed`, snapshot without reasons, `stats` suppressed total and column, `--since-last` and `watch` Suppressed counts, `explain` of the three directive codes and `Suppressible:`, `rule --show` and `--json` `suppressible` |
 | `Baseline`            | Plan 32 TEAM-01: `--baseline-write` file, known findings hidden, fixed count and prune, partial run, `[jccs] baseline` and `--no-baseline`, refusals (exit 2, 3), JSON `summary.baseline` and SARIF `baselineState`, `--fix`, once per entry                                                   |
+| `Editorconfig`        | Plan 36 POLISH-04: `.editorconfig` sets CLINUX-F1 within 80..100, out-of-range and disagreeing warnings, `[rule:<id>]` and `--override` win, `editorconfig = false`, cache key                                                                                                                 |
 | `UpdateNotice`        | Plan 35: background check start rules (fake starter, lock, interval, CI, pin, variable, setting), `record_check` with a fake network, first-call question, notice line once a day and its exclusions, `JCCS_NO_UPDATE_CHECK`, test services never check                                        |
 | `ChangedLines`        | Plan 32 TEAM-02: `parse_unified_zero`, span overlap, `--changed-lines` in a scratch git repository, refusals (exit 2, 4), composition with `--baseline`, `action.yml` input `changed-lines`                                                                                                    |
 
@@ -575,6 +577,7 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | `System`        | Doctor, update (fake network, child install, restart), self-test, info, shell, logs; update notice banner and header mark                                                                                                             |
 | `Parity`        | Same files and outputs as the command line for check, fix all, rule toggle, init, export, forget, console                                                                                                                             |
 | `Addons`        | Project > Addons (list, check, test, export, enable, disable, settings, machine disable), `addons off`, addon rules, Language Select, E135 to E140, presets                                                                           |
+| `Baseline`      | Plan 36 POLISH-03: Run panel baseline, no-baseline and changed-lines fields (argv, refusals, summary, saved), `ReportModel.known` and the Known toggle, `ProjectBackend.write_baseline`                                               |
 | `Suppressed`    | Plan 25 in the UI: `ReportModel.suppressed`, since-last `suppressed` and banner, Findings toggle `u` and `suppressed <n>` tile, `directive:` detail line, no mark on a suppressed row, `jccs ui --no-suppressions`                    |
 | `Accessibility` | Monochrome states as text, visible focus on every tab, a key for every mouse action, keyboard-only tour, ASCII symbol set (ui/11 §7.4)                                                                                                |
 | `Cases`         | Common cases of `devs/plans/ui/10-common-cases.md` (UIQ-10): start-up variants, concurrent checks and cancels, Ctrl+C, resize with a modal, crash log, JCCS 2 configuration, addon crash banner; every case ID covered                |

@@ -31,15 +31,23 @@ integration definitions and version records.
 `.github/workflows/notify-profile.yml` (`Notify profile`) runs on a push to the default branch that changes `VERSION`,
 `STATUS`, `BADGES` or `DEPENDS`: it calls the reusable workflow `notify-profile.yml` of the `Jarjarbin06/Jarjarbin06`
 repository with the `PROFILE_DISPATCH_TOKEN` secret, so that the profile README of the owner reads those files again.
-Three workflows run on every pull request to `main` and on each push to it, in parallel, one test command each, so
-that one run can be cancelled without the others; Python 3.12 comes through `uv`. A failing or erroring test fails
-the job, and a new push cancels the previous run of the same workflow.
+Four workflows run on every pull request to `main` and on each push to it, in parallel, one test command each (the
+quality gates one job each), so that one run can be cancelled without the others; Python 3.12 comes through `uv`. A
+failing or erroring test fails the job, and a new push cancels the previous run of the same workflow.
 
 | Workflow                                     | Name                   | Job                         | Runs                                                     |
 |----------------------------------------------|------------------------|-----------------------------|----------------------------------------------------------|
 | `.github/workflows/tests.yml`                | `Tests`                | `make tests`                | `make tests`, with zsh and fish for the completion tests |
 | `.github/workflows/tests-addons.yml`         | `Addon tests`          | `make tests-addons`         | `make tests-addons`                                      |
 | `.github/workflows/tests-doctor-install.yml` | `Doctor install tests` | `make tests-doctor-install` | `uv tool install pipx`, then `make tests-doctor-install` |
+| `.github/workflows/quality.yml`              | `Quality gates`        | `benchmark workloads`       | `scripts/bench.py --tolerance $CI_TIME_TOLERANCE` (20)   |
+|                                              |                        | `fixer fuzzer`              | `make fuzz`                                              |
+|                                              |                        | `real-world corpus`         | `scripts/corpus.py --tolerance $CI_TIME_TOLERANCE` (20)  |
+
+The baselines of the benchmark and the corpus hold the timings of the maintainer's machine: on a runner, the quality
+gates compare the results exactly (digests, crashes, parse errors, failing variants) and accept any time up to 20
+times the baseline. The real time budgets stay those of `make bench` and `make corpus`, run by hand before a release.
+Each quality job installs the official addons (`make install-addons`) so that their workloads and projects run.
 
 No test job is a required check of `main` (ruleset `Main protection`), so a cancelled run does not block a merge.
 
@@ -102,6 +110,8 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `bench`                | `uv run python scripts/bench.py`: the benchmark workloads against `tests/bench/baseline.json` (`devs/docs/scripts.md` §7)                               |
 | `bench-update`         | `scripts/bench.py --update`: writes the baseline                                                                                                        |
 | `fuzz`                 | `scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save` (`devs/docs/scripts.md` §8); fails on a failing variant                           |
+| `corpus`               | `scripts/corpus.py` (`devs/docs/scripts.md` §10): pinned corpus of `tests/corpus/projects.toml`; fails on a crash, a new parse error, a slow project    |
+| `corpus-update`        | `scripts/corpus.py --update`: writes `tests/corpus/baseline.json`                                                                                       |
 | `archive`              | `scripts/build_archive.py --python $(ARCHIVE_PYTHON) --out dist --test`: the portable archive of plan 33, tested (`devs/docs/scripts.md` §9)            |
 | `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                                                    |
 | `clean`                | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                                                         |

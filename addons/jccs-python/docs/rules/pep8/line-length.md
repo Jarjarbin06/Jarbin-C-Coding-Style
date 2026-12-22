@@ -13,7 +13,7 @@ Every line is at most 79 characters long. A long URL alone in a comment or in a 
 line are exempt, as pycodestyle does.
 
 Short lines let several files sit side by side and keep code review tools from wrapping. PEP 8 allows a team to agree on
-up to 99 characters: set max_line_length in [rule:PYPEP8-E501].
+up to 99 characters: set max_line_length in [rule:PYPEP8-E501], or max_line_length in .editorconfig.
 
 | Property      | Value                                |
 |---------------|--------------------------------------|
@@ -36,7 +36,7 @@ Arguments:
 
 | Argument | Type | Default | Effect |
 |---|---|---|---|
-| `max_line_length` | `int` | `79` | Longest code line, in characters (PEP 8 allows up to 99 for a team that agrees) |
+| `max_line_length` | `int` | `79` | Longest code line, in characters (PEP 8 allows up to 99 for a team that agrees); `.editorconfig` `max_line_length` may set it, 79 to 99 |
 
 Code that follows the rule:
 

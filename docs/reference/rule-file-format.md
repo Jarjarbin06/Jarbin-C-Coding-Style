@@ -70,7 +70,7 @@ Required. Metadata of the rule.
 
 | Key              | Type                               | Default                    | Effect                                                     |
 |------------------|------------------------------------|----------------------------|------------------------------------------------------------|
-| `schema`         | `2`, `3`, `4` or `5`               | required                   | Schema version; any other value is refused                 |
+| `schema`         | `2` to `6`                         | required                   | Schema version; any other value is refused                 |
 | `id`             | `<category>/<name>`                | required                   | Must match the file location                               |
 | `code`           | text                               | `[epitech] ref`, else `id` | Code shown in reports                                      |
 | `title`          | text                               | `<name>`, capitalised      | Short title in lists and reports                           |
@@ -153,15 +153,18 @@ Optional, repeatable. A typed value that users can change in `[rule:<id>]` of th
 [configuration file](configuration-file.md#ruleid) or with [`--override`](cli/check.md#--override). `<name>` is
 snake_case.
 
-| Key           | Type                            | Default  | Effect                                                                   |
-|---------------|---------------------------------|----------|--------------------------------------------------------------------------|
-| `type`        | one of the argument types below | required | Type of the value                                                        |
-| `default`     | value of that type              | required | Value when nobody changes it; may be empty for `str`, `list`, `word_set` |
-| `min`         | number                          | empty    | Smallest accepted number (`int`, `float`, their lists)                   |
-| `max`         | number                          | empty    | Largest accepted number                                                  |
-| `choices`     | list                            | empty    | Accepted values; required for `enum`, also applied to list items         |
-| `item_type`   | argument type                   | `str`    | Type of each item of a `list`                                            |
-| `description` | text                            | empty    | Shown by `jccs rule --show`                                              |
+| Key                | Type                            | Default  | Effect                                                                   |
+|--------------------|---------------------------------|----------|--------------------------------------------------------------------------|
+| `type`             | one of the argument types below | required | Type of the value                                                        |
+| `default`          | value of that type              | required | Value when nobody changes it; may be empty for `str`, `list`, `word_set` |
+| `min`              | number                          | empty    | Smallest accepted number (`int`, `float`, their lists)                   |
+| `max`              | number                          | empty    | Largest accepted number                                                  |
+| `choices`          | list                            | empty    | Accepted values; required for `enum`, also applied to list items         |
+| `item_type`        | argument type                   | `str`    | Type of each item of a `list`                                            |
+| `description`      | text                            | empty    | Shown by `jccs rule --show`                                              |
+| `editorconfig`     | `.editorconfig` property        | empty    | Property that may set the value (schema 6, since 3.9.0)                  |
+| `editorconfig.min` | number                          | empty    | Smallest value taken from `.editorconfig` (`int` arguments)              |
+| `editorconfig.max` | number                          | empty    | Largest value taken from `.editorconfig` (`int` arguments)               |
 
 | Type       | Value                                                                                           |
 |------------|-------------------------------------------------------------------------------------------------|
@@ -176,6 +179,32 @@ snake_case.
 | `path`     | Non-empty path, relative to the directory of the defining file                                  |
 | `template` | Multi-line text with `{name}` placeholders; `{{` and `}}` are literal braces                    |
 | `word_set` | Words, lowercased; or `file:<path>`, one word per line, `#` comments, relative to the rule file |
+
+An argument with `editorconfig` takes the value the project's `.editorconfig` files give to the files of the rule's
+language, when `[rule:<id>]` and `--override` leave it alone and the value lies within `editorconfig.min` and
+`editorconfig.max`; otherwise it keeps its value and the run prints a warning (see
+[Use .editorconfig](../guides/configuration.md#use-editorconfig)). Give the bounds the standard of the rule allows:
+
+| Property                   | Argument type |
+|----------------------------|---------------|
+| `max_line_length`          | `int`         |
+| `indent_size`              | `int`         |
+| `tab_width`                | `int`         |
+| `insert_final_newline`     | `bool`        |
+| `trim_trailing_whitespace` | `bool`        |
+| `indent_style`             | `enum`        |
+| `end_of_line`              | `enum`        |
+
+```ini
+[argument:max_line_length]
+type = int
+default = 79
+min = 1
+description = Longest code line, in characters.
+editorconfig = max_line_length
+editorconfig.min = 79
+editorconfig.max = 99
+```
 
 ## `[check:<id>]`
 
@@ -383,10 +412,14 @@ table below the first one.
 
 | Problem                                                                         | Example message                                                                                                            |
 |---------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------|
-| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schemas 2, 3, 4, 5.)`                                                            |
-| `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 5'.)`                                                                     |
-| `rulesets`, `language`, `requires` or `[standard]` in a schema 2 or 3 file      | `The key 'language' needs schema 4. (Set 'schema = 5'.)`                                                                   |
-| `where.field.<name>` or `where.min_lines` in a file older than schema 5         | `The key 'where.min_lines' needs schema 5. (Set 'schema = 5'.)`                                                            |
+| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schemas 2, 3, 4, 5, 6.)`                                                         |
+| `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 6'.)`                                                                     |
+| `rulesets`, `language`, `requires` or `[standard]` in a schema 2 or 3 file      | `The key 'language' needs schema 4. (Set 'schema = 6'.)`                                                                   |
+| `where.field.<name>` or `where.min_lines` in a file older than schema 5         | `The key 'where.min_lines' needs schema 5. (Set 'schema = 6'.)`                                                            |
+| `editorconfig` keys in a file older than schema 6                               | `The key 'editorconfig' needs schema 6. (Set 'schema = 6'.)`                                                               |
+| Unknown `.editorconfig` property                                                | `Unknown .editorconfig property 'line_width' for argument 'width'.`                                                        |
+| Property of another type than the argument                                      | `The .editorconfig property 'insert_final_newline' needs an argument of type bool, not int.`                               |
+| `editorconfig.min` or `.max` outside `min` and `max`                            | `The editorconfig bounds of argument 'width' lie outside its own bounds.`                                                  |
 | Unknown `language`                                                              | `Unknown language 'rust'. (Languages: c, make.)`                                                                           |
 | `applies_to` naming a kind of another language                                  | `File kind 'make' in applies_to belongs to language make, not c.`                                                          |
 | `requires` naming a package that is not loaded, or a version it does not match  | `The rule requires python>=2.0, but python 1.4.0 is loaded.`                                                               |
@@ -453,7 +486,7 @@ The built-in rule `jccs:epitech/functions/number_of_lines` (`C-F4`), as shipped 
 
 ```ini
 [rule]
-schema = 5
+schema = 6
 id = functions/number_of_lines
 title = Number of lines
 summary = The body of a function is as short as possible and does not exceed 20 lines.

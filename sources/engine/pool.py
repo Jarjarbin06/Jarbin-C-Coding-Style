@@ -25,6 +25,7 @@ from sources.constants import (
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.budget import RunBudget
 from sources.engine.plan import CheckSelection
+from sources.diagnostics.suppression import remember_directives
 from sources.engine.runner import FileLoop, analysis_error_of, build_file_loop, check_file
 from sources.enums import Layer, PoolStart, SeverityLevel
 from sources.errors.internal import CacheCodecError, PoolRebuildError
@@ -61,6 +62,9 @@ class BatchResult:
             Per check that crashed in the batch: the first path, in path order, it crashed on.
         paths : tuple[str, ...]
             Paths of the batch, done.
+        directives : tuple[tuple[str, Any], ...]
+            Per path that may hold one: its inline directives, read while its analysis was in memory
+            (`FileLoop.directives`, plan 36 POLISH-02).
     """
 
     files: tuple[tuple[str, tuple[tuple[int, Any], ...]], ...]
@@ -69,6 +73,7 @@ class BatchResult:
     ran: tuple[int, ...]
     crashes: tuple[tuple[int, str], ...]
     paths: tuple[str, ...]
+    directives: tuple[tuple[str, Any], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -586,7 +591,10 @@ def _check_batch(loop: FileLoop, paths: tuple[str, ...], crashes_seen: dict[int,
             error: Diagnostic | None = analysis_error_of(project, project.files[path], failures)
             if error is not None:
                 errors.append((path, _pack(error)))
-    return BatchResult(tuple(files), tuple(failures), tuple(errors), tuple(sorted(ran)), tuple(crashes.items()), paths)
+    found: tuple[tuple[str, Any], ...] = ()
+    if loop.directives:
+        found = tuple((path, directives) for path in paths if (directives := remember_directives(project, path)) is not None)
+    return BatchResult(tuple(files), tuple(failures), tuple(errors), tuple(sorted(ran)), tuple(crashes.items()), paths, found)
 
 
 def _run_batch(paths: tuple[str, ...]) -> BatchResult:
@@ -966,6 +974,9 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
             on_file(checked.paths)
     diagnostics, first = _merge(loop, sources, results, step)
     errors: dict[str, Diagnostic] = {path: _unpack(packed) for result in results for path, packed in result.analysis_errors}
+    for result in results:
+        for path, directives in result.directives:
+            remember_directives(loop.project, path, directives)
     return PoolResult(
         tuple(diagnostics),
         frozenset(path for result in results for path in result.failed),

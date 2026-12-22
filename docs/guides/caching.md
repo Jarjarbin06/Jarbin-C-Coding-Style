@@ -45,7 +45,9 @@ prototypes, typedefs, calls, includes). It stores no copy of your sources.
   without it. Only the time changes.
 - **Local state:** `.JCCS/.gitignore` lists `cache/`, so the cache is never committed. The cache directory is never
   analysed.
-- **Bounded size:** the oldest entries are removed when the cache grows, so it never needs cleaning.
+- **Bounded size:** the oldest entries are removed when the cache grows, so it never needs cleaning. The entries of
+  the last run are always kept: since 3.9.0, a project with many findings no longer loses half of its cache on each
+  run.
 - **After a fix:** `--fix` checks its own work without the cache on disk, then stores the final result. The next
   `jccs check` is served from the cache. The fix journal is not affected. Since 3.7.0, the passes of a fix keep a
   cache of their own in memory, so each pass analyses again only the files it changed and the files that depend on
@@ -211,6 +213,20 @@ The directory checks of rule `C-O4` are never cached; they are fast and run ever
 
 The cache keeps one result per file. Switching between two rule selections, such as a run with `--only` and a full
 run, analyses the files again each time.
+
+To see which files were analysed again, and why, set
+[`JCCS_DEBUG_CACHE=1`](../reference/environment-variables.md#debugging):
+
+```bash
+JCCS_DEBUG_CACHE=1 jccs check
+```
+
+```text
+jccs: cache: miss src/extra.c: no entry
+jccs: cache: miss src/main.c: entry of another key
+jccs: cache: 1 of 3 files served, 2 missed
+jccs: cache: 0 rows pruned on save
+```
 
 ## Read-only or damaged cache
 

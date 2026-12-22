@@ -6,6 +6,15 @@ independently of JCCS.
 
 ## [Unreleased]
 
+### Changed
+
+- Needs JCCS 3.9.0 or later (addon API 1.3): PYPEP8-E501 is a schema 6 rule file.
+
+### Added
+
+- PYPEP8-E501 takes `max_line_length` from `.editorconfig`, from 79 to 99 characters as PEP 8 allows a team; a value
+  in `[rule:PYPEP8-E501]` still wins.
+
 ## [1.4.0] - 2026-12-21
 
 ### Added

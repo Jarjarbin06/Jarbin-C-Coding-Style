@@ -2,8 +2,8 @@
 
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
-         devs/plans/20-language-frontends.md, devs/plans/30-fix-speed.md
-Checked: 2026-12-21
+         devs/plans/20-language-frontends.md, devs/plans/30-fix-speed.md, devs/plans/36-speed-and-review.md
+Checked: 2026-12-22
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -126,6 +126,11 @@ Directives are never expanded or evaluated: both branches of an `#if` are parsed
   (`Parser._parse_opaque_call`).
 - Typedef names decide declarations versus expressions (`parser.py:is_type_name`): project typedefs, standard names
   (`STANDARD_TYPE_NAMES`) and the `_t` suffix (`TYPE_SUFFIX_PATTERN`).
+- A call argument that is only a type is a `TYPE_NAME` node (`Parser._parse_argument`, plan 36 POLISH-08): macros such
+  as `offsetof(struct s, f)`, `va_arg(ap, int)`, `sizeof_field(struct s, f)`. The argument must start with a type
+  keyword (`_starts_type_name`) or a known typedef or standard name (not the `_t` suffix alone, which a variable may
+  carry), and the type must end at `,` or `)`; otherwise the parser goes back to the start of the argument, drops the
+  errors of the attempt and reads an expression (`point_t * 2` with a typedef `point_t` stays a product).
 - Error recovery (`Parser._recover`): a region it cannot parse becomes an `ERROR` node that ends after a balanced
   `{...}` block or a top-level `;`, and parsing resumes. Errors created inside a region that is retried are discarded
   through `_error_marks`, so only the final `ERROR` nodes remain.

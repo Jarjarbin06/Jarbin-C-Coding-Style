@@ -438,7 +438,28 @@ The detail pane of a suppressed row gives the reason `suppressed: never counted,
 `Control` rows `show_suppressed` and `no_suppressions` of `tabs/findings/controls.py` (scope `findings.suppressed`)
 cover the `check` flags for `JT_UI_JCCS_Coverage`; `--show-suppressed` is the toggle, not a run setting.
 
-## 14. Tests
+## 14. Baseline and changed lines (plan 36, POLISH-03)
+
+| Point          | Code                                                                       | Behaviour                                                      |
+|----------------|----------------------------------------------------------------------------|----------------------------------------------------------------|
+| Run settings   | `run_settings.py:RunSettings.baseline`, `no_baseline`, `changed_lines`     | `to_argv`: `--no-baseline`, else `--baseline <file>`;          |
+|                |                                                                            | `--changed-lines <ref>`; analysis fields (stale report)        |
+| Validation     | `RunSettings.errors`                                                       | Changed lines refused with the `changed` and `list` scopes; a  |
+|                |                                                                            | baseline file refused with Since last; empty fields refused    |
+| Run panel      | `overlays/run_panel.py`, Advanced: `#baseline`, `#no-baseline`,            | `ConfigValues.baseline` is the placeholder; the ref picker     |
+|                | `#changed-lines`, `#changed-lines-pick`                                    | (`_pick_ref("changed-lines")`) is the one of Changed since     |
+| Report model   | `backend/check.py:ReportModel.known`, `baseline`, `FindingRow.known`       | Rows of `report.baseline.hidden` at or above the minimum, with |
+|                |                                                                            | indexes after those of `suppressed`; never in `rows`/`shown`   |
+| Findings       | `ViewFilters.known`, `candidate_rows`, `Pane.action_toggle_known`          | `K` (`findings.toggle_known`), tile `known <n>`; severity cell |
+|                |                                                                            | `dim italic`, `known` in the New column, detail reason         |
+| Overview       | `tabs/overview/pane.py`, tile `known` of `SEVERITY_TILES`                  | Shown when the run has a baseline; click: Findings, Known on   |
+| Maintenance    | `tabs/project/maintenance.py:action_write_baseline`,                       | `w`; `[jccs] baseline` or an `InputModal` path, a confirmation,|
+|                | `backend/project.py:ProjectBackend.write_baseline`                         | then a full `check_project` and `insights/baseline.py:write_baseline` |
+
+The `baseline`, `no_baseline`, `changed_lines` and `baseline_write` rows of the control registry name these controls;
+none of the four flags is console only any more (`JT_UI_JCCS_Coverage`).
+
+## 15. Tests
 
 - `tests/JT/UI/` (`JT_UI` area, `devs/docs/tests.md` §5.8): Textual pilots (`helpers.py:run_pilot`) with fake
   executors, clocks, child launchers and backends; parity groups compare files and outputs with the command line;
@@ -447,7 +468,7 @@ cover the `check` flags for `JT_UI_JCCS_Coverage`; `--show-suppressed` is the to
 - `JT_UI_JCCS_System:JT_system_update_notice_banner`: the header mark and the System banner with and without a newer
   release in the update state.
 
-## 15. Extension points
+## 16. Extension points
 
 | Change                  | Where                                                                                                                    |
 |-------------------------|--------------------------------------------------------------------------------------------------------------------------|
@@ -458,7 +479,7 @@ cover the `check` flags for `JT_UI_JCCS_Coverage`; `--show-suppressed` is the to
 | New tab                 | `TAB_PACKAGES`, `TAB_INFO`, a package with `pane.py`, `keys.py`, `controls.py`, a style file                             |
 | New theme               | `themes.py:_VALUES` (and `_DARK`), with every role of `_ROLES`                                                           |
 
-## 16. Invariants and limits
+## 17. Invariants and limits
 
 INVARIANT: only `sources/subcommands/ui/handler.py:run_ui` imports `sources.ui`; other commands never import Textual
 (`JT_APPLICATION_JCCS_Ui:JT_ui_lazy_import`).

@@ -111,7 +111,7 @@ Run settings.
 
 | Key                 | Type                              | Default       | Effect                                                                    |
 |---------------------|-----------------------------------|---------------|---------------------------------------------------------------------------|
-| `version`           | integer, `3` to `5`               | `5`           | Schema version of the file; `1` and `2` are from **JCCS** 2.x and refused |
+| `version`           | integer, `3` to `6`               | `6`           | Schema version of the file; `1` and `2` are from **JCCS** 2.x and refused |
 | `min_jccs_version`  | version, e.g. `2.0.0`             | not set       | An older **JCCS** refuses to check the project                            |
 | `include`           | list of globs                     | empty         | Only matching files are analysed; every file stays in the project context |
 | `exclude`           | list of globs                     | empty         | Matching files are removed from the project entirely                      |
@@ -127,11 +127,15 @@ Run settings.
 | `group_by`          | `file`, `rule`, `severity`        | `file`        | Blocks of the text report, as `jccs check --group-by`; since 2.2.0        |
 | `languages`         | list of languages                 | empty         | Only the files of these languages are checked; since 3.0.0                |
 | `baseline`          | path                              | not set       | Baseline file applied to every `jccs check`; since 3.8.0                  |
+| `editorconfig`      | boolean                           | `true`        | `.editorconfig` sets the rule arguments that allow it; since 3.9.0        |
 
 - **`version`:** **JCCS** 3.0.0 reads schema 3 only: rule IDs changed, so a 2.x file is never read with a guessed
   meaning. See [Schema versions](#schema-versions).
 - **`include`:** files outside the globs are still read, so project-wide rules see them, but they get no
   diagnostic.
+- **`editorconfig`:** a rule argument that declares an `.editorconfig` property takes the value of the
+  `.editorconfig` files, within the bounds of its ruleset, unless [`[rule:<id>]`](#ruleid) sets it. See
+  [Use .editorconfig](../guides/configuration.md#use-editorconfig).
 - **`exclude`:** excluded files are neither analysed nor read. The `.git` and `.JCCS` directories are always
   excluded.
 - **`max_file_size`:** each skipped file gets one `jccs/file-skipped` diagnostic of severity `info`.
@@ -264,7 +268,7 @@ unused = minor
 
 ## Schema versions
 
-`version` in `[jccs]` names the schema of the file. **JCCS** 3.8.0 reads schemas 3 to 5.
+`version` in `[jccs]` names the schema of the file. **JCCS** 3.9.0 reads schemas 3 to 6.
 
 | `version` | Since | Adds                                                                                        |
 |----------:|-------|---------------------------------------------------------------------------------------------|
@@ -273,12 +277,13 @@ unused = minor
 | `3`       | 3.0.0 | Qualified rule IDs, [`[rulesets]`](#rulesets), `custom_prefix` in [`[rules]`](#rules), `languages`, [`[addons]`](#addons), [`[addon:<name>]`](#addonname), [`[files]`](#files) |
 | `4`       | 3.5.0 | [`[suppressions]`](#suppressions), `suppressible` in [`[rule:<id>]`](#ruleid)               |
 | `5`       | 3.8.0 | `baseline` in [`[jccs]`](#jccs)                                                             |
+| `6`       | 3.9.0 | `editorconfig` in [`[jccs]`](#jccs)                                                         |
 
-- Files written by `jccs check` and `jccs init` since 3.8.0 say `version = 5` (`version = 4` since 3.5.0,
-  `version = 3` since 3.0.0). A file without `version` is read as the current schema.
+- Files written by `jccs check` and `jccs init` since 3.9.0 say `version = 6` (`version = 5` since 3.8.0,
+  `version = 4` since 3.5.0, `version = 3` since 3.0.0). A file without `version` is read as the current schema.
 - A `version = 1` or `version = 2` file stops every command with exit code `3`: its rule IDs are the 2.x ones.
-- A `[suppressions]` section in a `version = 3` file is refused: set `version = 4` or `5`. A newer schema than 5 is
-  refused.
+- A `[suppressions]` section in a `version = 3` file is refused: set `version = 4` or later. A newer schema than 6
+  is refused.
 
 To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
 [Migrate to JCCS 3](../guides/migrating-to-3.md) explains:

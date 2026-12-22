@@ -433,7 +433,7 @@ start the real `jccs test`, so the suite never recurses.
 | `JT_UI_JCCS_Project.py`                      | plan `08-project-and-setup.md`; plan 17 §5.1; `00-coverage.md` §4.1, §4.7                            |
 | `JT_UI_JCCS_Addons.py`                       | plan `08-project-and-setup.md` §9; `10-common-cases.md` §13; plan 18 §6.3                            |
 | `JT_UI_JCCS_Suppressed.py`                   | plan 25 §7.4, §11                                                                                    |
-| `JT_UI_JCCS_Clipboard.py`                    | plan 17 LIMIT on OSC 52; `devs/docs/sources/ui.md` §16 (copies)                                      |
+| `JT_UI_JCCS_Clipboard.py`                    | plan 17 LIMIT on OSC 52; `devs/docs/sources/ui.md` §17 (copies)                                      |
 | `JT_UI_JCCS_System.py`                       | plan `09-system.md`; `00-coverage.md` §4.7                                                           |
 | `JT_UI_JCCS_Writes.py`                       | plan 17 §9, UI-07, UI-08 and the write INVARIANTs of §16                                             |
 | `JT_UI_JCCS_Parity.py`                       | `00-coverage.md` §5, UIC-06; `02-jobs-and-backend.md` §10 and its parity INVARIANT                   |

@@ -24,13 +24,18 @@ CACHE_SCHEMA: tuple[str, ...] = (
     "CREATE INDEX files_last_used ON files (last_used)",
 )
 
-# Statement deleting the least recently used rows of a table beyond an entry count or a byte size
-# ({table} and {size} are filled in; parameters: entries, bytes).
+# Statement deleting the least recently used rows of a table beyond an entry count or a byte size, among the rows
+# last used before a time ({table} and {size} are filled in; parameters: entries, bytes, time in nanoseconds). The rows
+# a run read or wrote are never deleted by that run, so a project whose results exceed the limits keeps them all
+# (plan 36, POLISH-01: the limits pruned the entries of the run that had just written them).
 CACHE_PRUNE_STATEMENT: str = (
     "DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM ("
-    "SELECT rowid, ROW_NUMBER() OVER recent AS position, SUM({size}) OVER recent AS total FROM {table} "
-    "WINDOW recent AS (ORDER BY last_used DESC, rowid DESC)) WHERE position > ? OR total > ?)"
+    "SELECT rowid, last_used, ROW_NUMBER() OVER recent AS position, SUM({size}) OVER recent AS total FROM {table} "
+    "WINDOW recent AS (ORDER BY last_used DESC, rowid DESC)) WHERE (position > ? OR total > ?) AND last_used < ?)"
 )
+
+# `last_used` limit of `compact_database`, which runs outside a run: every row may be pruned.
+PRUNE_EVERY_ROW: int = 2 ** 63 - 1
 
 
 def _connect(path: Path, *, read_only: bool) -> sqlite3.Connection:
@@ -200,11 +205,15 @@ class CacheStore:
             `get_file` calls that found nothing usable.
         dropped : int
             `put_*` calls refused because the data is not JSON-compatible.
+        opened : int
+            Time the store was opened (nanoseconds): rows used since then are never pruned by `close()`.
+        pruned : int
+            Rows `close()` deleted to keep the limits (`CACHE_ROW_SIZES`).
     """
 
     __slots__ = (
         "path", "engine", "read_only", "problem", "fact_hits", "fact_misses", "file_hits", "file_misses", "dropped",
-        "_connection", "_facts", "_files", "_touched_facts", "_touched_files",
+        "opened", "pruned", "_connection", "_facts", "_files", "_touched_facts", "_touched_files",
     )
 
     def __init__(self, connection: sqlite3.Connection | None, path: Path, engine: str, *, read_only: bool, problem: str | None = None) -> None:
@@ -238,6 +247,8 @@ class CacheStore:
         self.file_hits: int = 0
         self.file_misses: int = 0
         self.dropped: int = 0
+        self.opened: int = time.time_ns()
+        self.pruned: int = 0
         self._connection: sqlite3.Connection | None = connection
         self._facts: dict[str, tuple[str, int]] = {}
         self._files: dict[str, tuple[str, str, int]] = {}
@@ -498,6 +509,25 @@ class CacheStore:
         self._touched_files[path] = time.time_ns()
         return value
 
+    def stored_key(self, path: str) -> str | None:
+        """
+            Key of the entry of a file, whatever its data (the miss trace of `JCCS_DEBUG_CACHE`, plan 36 POLISH-01).
+
+            Parameters
+            ----------
+            path : str
+                File, relative POSIX path.
+
+            Returns
+            ----------
+            str | None
+                The key, or None without an entry.
+        """
+        if path in self._files:
+            return self._files[path][0]
+        row: tuple[Any, ...] | None = self._select("SELECT key FROM files WHERE path = ?", (path,))
+        return str(row[0]) if row is not None else None
+
     def put_file(self, path: str, key: str, items: list[dict[str, Any]]) -> None:
         """
             Store the encoded diagnostics of a file, replacing its previous entry (written by `close()`).
@@ -525,7 +555,7 @@ class CacheStore:
     def close(self) -> None:
         """
             Write the new entries and the use times in one transaction, prune the least recently used entries
-            beyond the limits, and close the database. A failure (lock, full disk...) loses the new entries and is
+            beyond the limits (never one this store read or wrote), and close the database. A failure (lock, full disk...) loses the new entries and is
             recorded in `problem`; it never raises. Calling it again does nothing.
 
             Returns
@@ -573,7 +603,7 @@ class CacheStore:
             connection.executemany("INSERT OR REPLACE INTO facts (key, data, last_used) VALUES (?, ?, ?)", [(key, text, stamp) for key, (text, stamp) in self._facts.items()])
             connection.executemany("INSERT OR REPLACE INTO files (path, key, data, last_used) VALUES (?, ?, ?, ?)", [(path, key, text, stamp) for path, (key, text, stamp) in self._files.items()])
             for table, size, entries, size_limit in CACHE_ROW_SIZES:
-                connection.execute(CACHE_PRUNE_STATEMENT.format(table=table, size=size), (entries, size_limit))
+                self.pruned += connection.execute(CACHE_PRUNE_STATEMENT.format(table=table, size=size), (entries, size_limit, self.opened)).rowcount
             connection.execute("COMMIT")
         except BaseException:
             connection.execute("ROLLBACK")
@@ -682,7 +712,7 @@ def compact_database(path: Path) -> None:
             if {"facts", "files"} <= tables:
                 connection.execute("BEGIN IMMEDIATE")
                 for table, size, entries, size_limit in CACHE_ROW_SIZES:
-                    connection.execute(CACHE_PRUNE_STATEMENT.format(table=table, size=size), (entries, size_limit))
+                    connection.execute(CACHE_PRUNE_STATEMENT.format(table=table, size=size), (entries, size_limit, PRUNE_EVERY_ROW))
                 connection.execute("COMMIT")
             connection.execute("PRAGMA auto_vacuum = INCREMENTAL")
             connection.execute("VACUUM")

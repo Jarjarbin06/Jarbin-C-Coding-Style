@@ -22,10 +22,15 @@ from sources.configs.project import (
 )
 from sources.constants import (
     CACHE_FILE_NAME,
+    CONFIGURING_STEPS,
+    DEBUG_CACHE_VARIABLE,
     INTERNAL_CODE_PREFIX,
     OTHER_KIND,
+    PROGRAM_NAME,
     PROGRESS_CHECKING,
+    PROGRESS_CONFIGURING,
     PROGRESS_FILE_UNIT,
+    PROGRESS_STEP_UNIT,
     PROJECT_DIRECTORY_NAME,
     SEVERITY_RANK,
     VANILLA_LANGUAGES,
@@ -36,9 +41,10 @@ from sources.diagnostics.suppression import build_context
 from sources.engine.budget import RunBudget
 from sources.engine.forecast import RunForecast, estimate_run
 from sources.engine.progress import CheckProgress, StepCallback
+from sources.engine.editorconfig import editorconfig_arguments
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
-from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
+from sources.engine.plan import ActivePlan, build_plan, fixed_arguments, with_ruleset_flags
 from sources.engine.pool import RunSpec, pool_start, resolve_workers
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files, read_project_files
@@ -904,6 +910,58 @@ class PreparedRun:
     project_files: Mapping[str, str] | None
 
 
+def _with_editorconfig(plan: ActivePlan, catalog: RuleCatalog, config: ProjectConfig, settings: CheckOptions, addons: AddonSet, languages: CheckedLanguages,
+                       root: Path, contents: Mapping[str, bytes], registry: Any) -> ActivePlan:
+    """
+        The plan with the rule arguments `.editorconfig` sets (plan 36, POLISH-04): built again only when a value or a
+        notice comes out, with the notices first among its warnings.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The plan built without `.editorconfig`.
+        catalog : RuleCatalog
+            Known rules.
+        config : ProjectConfig
+            Project config.
+        settings : CheckOptions
+            Options of the run (`--only`, `--override`, `--no-suppressions`).
+        addons : AddonSet
+            Addons of the run.
+        languages : CheckedLanguages
+            Checked languages.
+        root : Path
+            Project root.
+        contents : Mapping[str, bytes]
+            Loaded files (their first bytes decide shebang claims).
+        registry : Any
+            Language registry of the run, None for the vanilla languages.
+
+        Returns
+        ----------
+        ActivePlan
+            The plan.
+    """
+    from sources.languages.kinds import assign_kind
+    from sources.languages.registry import VANILLA_LANGUAGES as VANILLA_REGISTRY
+
+    kinds: Any = (registry if registry is not None else VANILLA_REGISTRY).kinds
+    checked: tuple[str, ...] = tuple(languages.checked)
+    entries: tuple[tuple[str, str], ...] = tuple(config.files)
+
+    def language_of(path: str) -> str:
+        kind: str = assign_kind(path, contents.get(path, b"")[:256], registry=kinds, languages=checked, files=entries)
+        return "" if kind == OTHER_KIND else str(kinds.language_of(kind))
+
+    values, notices = editorconfig_arguments(plan, root, contents, language_of, fixed_arguments(catalog, config, settings.argument_overrides))
+    if not values and not notices:
+        return plan
+    rebuilt: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides, primitives=addons.primitives,
+                                     languages=languages.checked, editorconfig=values, notices=notices)
+    return replace(rebuilt, suppressions=build_context(catalog, rebuilt, config, honoured=not settings.no_suppressions,
+                                                       registry=addons.languages if len(addons) else None))
+
+
 def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = None, step: StepCallback | None = None) -> PreparedRun:
     """
         First part of a check, up to the project context: find the root, create `.JCCS` if asked, load the config,
@@ -938,6 +996,8 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
     """
     if not start.is_dir():
         raise ProjectEnvironmentError(f"Project directory '{start}' does not exist.")
+    if step is not None:
+        step(PROGRESS_CONFIGURING, 0, CONFIGURING_STEPS, unit=PROGRESS_STEP_UNIT)
     root: Path = find_project_root(start)
     directory: Path | None
     if settings.create_project_directory:
@@ -952,7 +1012,11 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
     config, addons = load_project_with_addons(directory, services, config_file=config_file, no_addons=settings.no_addons)
     languages: CheckedLanguages = checked_languages(config, addons, disabled_reason(services.env, settings.no_addons, addons))
     custom: Path | None = config.custom_rules_directory
+    if step is not None:
+        step(PROGRESS_CONFIGURING, 1, CONFIGURING_STEPS, unit=PROGRESS_STEP_UNIT)
     catalog: RuleCatalog = RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix, addons=addons)
+    if step is not None:
+        step(PROGRESS_CONFIGURING, 2, CONFIGURING_STEPS, unit=PROGRESS_STEP_UNIT)
     config = with_ruleset_flags(config, catalog, settings.rulesets)
     plan: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides, primitives=addons.primitives,
                                   languages=languages.checked)
@@ -960,6 +1024,8 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
         raise ProjectConfigError("No active rule.", "Check the [rules] selection of the config and --only.", path=config.source)
     plan = replace(plan, suppressions=build_context(catalog, plan, config, honoured=not settings.no_suppressions,
                                                 registry=addons.languages if len(addons) else None))
+    if step is not None:
+        step(PROGRESS_CONFIGURING, CONFIGURING_STEPS, CONFIGURING_STEPS, unit=PROGRESS_STEP_UNIT)
     if watch is not None:
         watch.lap("configure")
     exclude: tuple[str, ...] = config.exclude + settings.exclude
@@ -976,6 +1042,8 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
         watch.lap("discover")
     skipped: dict[str, str] = {path: reason for path, reason in loaded.skipped.items() if path != buffered}
     registry: Any = addons.languages if len(addons) else None
+    if config.editorconfig:
+        plan = _with_editorconfig(plan, catalog, config, settings, addons, languages, root, contents, registry)
     project_files: Mapping[str, str] | None = read_project_files(root, registry.project_files(languages.checked)) if registry is not None else None
     return PreparedRun(root, services, config, addons, languages, catalog, plan, include, cache_directory, paths, contents, buffered, skipped, registry,
                        project_files)
@@ -1101,6 +1169,27 @@ def rebuild_run(spec: RunSpec) -> tuple[ActivePlan, ProjectContext]:
     return prepared.plan, project
 
 
+def _cache_trace(services: Any) -> Callable[[str], None] | None:
+    """
+        Writer of the result cache trace when `JCCS_DEBUG_CACHE` is `1` (plan 36, POLISH-01): each line goes to stderr
+        as `jccs: cache: <text>`.
+
+        Parameters
+        ----------
+        services : Any
+            Process seams (environment, stderr).
+
+        Returns
+        ----------
+        Callable[[str], None] | None
+            The writer, or None when the variable is not `1`.
+    """
+    if services.env.get(DEBUG_CACHE_VARIABLE) != "1":
+        return None
+    stream: Any = services.stderr
+    return lambda text: print(f"{PROGRAM_NAME}: cache: {text}", file=stream, flush=True)
+
+
 def check_project(start: Path, options: CheckOptions | None = None) -> CheckReport:
     """
         Check a project end to end: find the root, create `.JCCS` if needed, load the config and the rules,
@@ -1152,6 +1241,7 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     plan: ActivePlan = prepared.plan
     store, problem = open_cache(cache_directory, writable=settings.buffer is None, addons=prepared.addons)
     statistics: CacheStatistics = CacheStatistics(cache_directory, problem=problem)
+    trace: Callable[[str], None] | None = _cache_trace(prepared.services)
     try:
         workers: int = 1
         if buffered is None and (settings.on_forecast is not None or settings.parallel is None):
@@ -1176,12 +1266,14 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         hits: int = 0
         if store is not None and cached is not None:
             result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild, budget,
-                                          step)
+                                          step, trace)
         else:
             result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget, step)
     finally:
         if store is not None:
             store.close()
+            if trace is not None:
+                trace(f"{store.pruned} rows pruned on save" + (f" ({store.problem})" if store.problem else ""))
     if store is not None:
         statistics = CacheStatistics(cache_directory, True, not store.read_only, store.problem, hits, len(result.files_analyzed) - hits)
     else:

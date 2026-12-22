@@ -23,7 +23,7 @@ configuration instead ([Select rules](selecting-rules.md)).
 
 - **JCCS** 3.5.0 or later (`jccs --version`).
 - A `[suppressions]` section in `.JCCS/jccs.ini` needs `version = 4` or later in its `[jccs]` section. Files written
-  since 3.8.0 say `version = 5`.
+  since 3.9.0 say `version = 6`.
 
 > [!WARNING]
 > The Epitech graders ignore comments: a directive never removes a penalty. The `epitech` preset of `jccs init` sets
@@ -172,7 +172,7 @@ The `[suppressions]` section of `.JCCS/jccs.ini` decides what the project honour
 
 ```ini
 [jccs]
-version = 5
+version = 6
 
 [suppressions]
 policy = require-reason

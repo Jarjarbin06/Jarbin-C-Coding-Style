@@ -15,9 +15,9 @@
   ║   Findings          i                   Show or hide info findings       ║
   ║   Findings          v                   Show or hide review items        ║
   ║   Findings          u                   Show or hide suppressed findi    ║
-  ║   Findings          <                   Lower the minimum severity       ║
-  ║   Findings          >                   Raise the minimum severity       ║▇▇
-  ║                                                              ▉           ║ed
+  ║   Findings          K                   Show or hide the known findin    ║
+  ║   Findings          <                   Lower the minimum severity       ║▇▇
+  ║                                                       ▎                  ║ed
  w║                                                                          ║d
  t╚══════════════════════════════════════════════════════════════════════════╝y
 

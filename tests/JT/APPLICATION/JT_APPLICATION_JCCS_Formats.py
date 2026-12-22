@@ -115,6 +115,8 @@ def JT_formats_fingerprint_single_pass() -> None:
     Assertion.eq(assigned[3].fingerprint, compute_fingerprint("a/b", "src/a.c", "goto end;", 2), "occurrence not counted across lines")
     Assertion.eq(assigned[7].fingerprint, compute_fingerprint("a/b", "src/b.c", "", 1), "occurrence on an empty line")
     Assertion.eq(assign_fingerprints([], line_text), (), "empty input")
+    Assertion(all(after.message is before.message and after.data is before.data and after.suppressed is before.suppressed
+                  for after, before in zip(assigned, items)), "message, data or suppression built again (plan 36, POLISH-02)")
 
 
 def JT_formats_report_targets() -> None:

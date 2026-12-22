@@ -366,6 +366,9 @@ stays `counted: false`.
 | `delete_snapshots(dir, ids)`    | Removes the files of `ids`, or every `*.json` with `None`; ignores `OSError`                |
 | `SnapshotDiagnostic.counts`     | Whether it counts with another `fail_on`, with the rules of `counts_toward_failure`         |
 
+`write_snapshot` encodes the document with one `json.dumps` (the C encoder) and writes the text: `json.dump` streams
+through the Python encoder, about 4 s on 134 000 findings (plan 36, POLISH-01).
+
 - `write_snapshot` raises `HistoryStoreError` on `OSError`; `_record_history` turns it into the warning
   `history snapshot not written: <reason>`.
 - `read_snapshot` raises `HistoryStoreError` (exit `4`) for a newer `schema_version` (hint `Update JCCS.`) and for an

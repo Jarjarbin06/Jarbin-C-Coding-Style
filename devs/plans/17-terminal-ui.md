@@ -102,7 +102,7 @@ argv -> cli.parser -> subcommands.ui.handler.run_ui -> ui.app.run_app -> ui.app.
 
 Dependency rule: only `sources/subcommands/ui/handler.py` imports `sources.ui`, inside `run_ui`. No other module
 imports `textual` (INVARIANT, PERF-07 import budget). `sources/ui/` reaches JCCS code through `sources/ui/backend/`,
-so tests replace the backend (section 14); the direct imports left are listed in `devs/docs/sources/ui.md` §16.
+so tests replace the backend (section 14); the direct imports left are listed in `devs/docs/sources/ui.md` §17.
 
 ### 3.2 Threading model
 

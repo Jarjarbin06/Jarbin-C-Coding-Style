@@ -218,6 +218,32 @@ def JT_parser_casts_calls_members() -> None:
     Assertion.eq([item.fields["operator"] for item in _kinds(tree, NodeKind.MEMBER_EXPRESSION)], ["->", "."], "invalid member accesses")
 
 
+def JT_parser_type_arguments() -> None:
+    """
+        A call argument that is only a type is a TYPE_NAME (`offsetof(struct s, f)`, `va_arg(ap, int)`, a known
+        typedef; plan 36, POLISH-08); an identifier with the `_t` suffix that is no known typedef, a typedef name that
+        starts an expression and a cast stay expressions.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: str = (
+        "void f(int n)\n{\n    a = offsetof(struct s, f);\n    b = va_arg(ap, unsigned long *);\n    c = objs(point_t, n);\n"
+        "    d = g(count_t, (int)n, point_t * 2);\n}\n"
+    )
+    tree, errors = _parse(source, ("point_t",))
+    Assertion.eq(len(errors), 0, "type arguments produced errors")
+    calls: dict[str, list[NodeKind]] = {call.name: [item.kind for item in call.fields["arguments"]] for call in _kinds(tree, NodeKind.CALL_EXPRESSION)}
+    Assertion.eq(calls["offsetof"], [NodeKind.TYPE_NAME, NodeKind.IDENTIFIER], "offsetof arguments")
+    Assertion.eq(calls["va_arg"], [NodeKind.IDENTIFIER, NodeKind.TYPE_NAME], "va_arg arguments")
+    Assertion.eq(calls["objs"], [NodeKind.TYPE_NAME, NodeKind.IDENTIFIER], "typedef argument")
+    Assertion.eq(calls["g"], [NodeKind.IDENTIFIER, NodeKind.CAST_EXPRESSION, NodeKind.BINARY_EXPRESSION], "expressions read as types")
+    pointer: Node = _kinds(tree, NodeKind.CALL_EXPRESSION)[1].fields["arguments"][1]
+    Assertion.eq(pointer.fields["pointer_depth"], 1, "pointer of a type argument")
+
+
 def JT_parser_positions() -> None:
     """
         Node positions come from their first and last tokens.

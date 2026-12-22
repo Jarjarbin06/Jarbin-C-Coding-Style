@@ -122,8 +122,8 @@ of the input does not stop it. Stop it with a signal.
 when a file is added, removed or changed among:
 
 - the source files under the project root, or under the paths you gave: C sources, headers, `Makefile` files, and
-  the files of the [addon](addons.md) languages of the project, such as `*.py` (a file recognised only by its
-  shebang line is not watched);
+  the files of the [addon](addons.md) languages of the project, such as `*.py`, and since 3.9.0 a file without
+  extension that a language recognises by its shebang line (`#!/usr/bin/env python3`);
 - the project configuration `.JCCS/jccs.ini`, or the file given with `-c`;
 - the custom rules, every `*.ini` file under `.JCCS/rules/`;
 - the global configuration `~/.JCCS-global/config.ini`;

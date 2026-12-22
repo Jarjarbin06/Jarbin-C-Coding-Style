@@ -130,6 +130,15 @@ ARRAY_SIZE_HEADERS: frozenset[str] = frozenset({"linux/kernel.h", "linux/array_s
 # Name of the kernel macro `kernel_macros` writes for `sizeof(a) / sizeof(a[0])` (V-26).
 ARRAY_SIZE_MACRO: str = "ARRAY_SIZE"
 
+# Check of CLINUX-A2 whose `sizeof(((struct s *)0)->f)` `kernel_macros` rewrites (V-27).
+SIZEOF_FIELD_CHECK: str = "sizeof_field"
+
+# Name of the kernel macro `kernel_macros` writes for `sizeof(((struct s *)0)->f)` (V-27).
+SIZEOF_FIELD_MACRO: str = "sizeof_field"
+
+# Headers that define sizeof_field (`kernel_macros`, V-27).
+SIZEOF_FIELD_HEADERS: frozenset[str] = frozenset({"linux/stddef.h"})
+
 # Callee of the allocators whose `sizeof(struct s)` argument `kernel_alloc` rewrites (CLINUX-A1 `structure_name`).
 SIZED_ALLOCATOR: re.Pattern[str] = re.compile(r"(?:kv?|v)[mz]alloc")
 
@@ -1290,10 +1299,10 @@ class KernelAlloc(Fixer):
         CLINUX-A1 `array` (V-19, a review item fix too): `kzalloc(n * sizeof(*p), g)` becomes
         `kzalloc_objs(*p, n, g)` (and `kmalloc` becomes `kmalloc_objs`), the allocators the message names. Only for a
         size that is a product of exactly two factors, one of them a `sizeof` of a plain object expression (a name, a
-        dereference, a member or an element). Left alone: a `sizeof` of a type name (the C parser of JCCS does not read
-        a type as a macro argument, so the health proof cannot hold), the other allocators, a call without exactly two
-        arguments, a comment, a splice or a directive inside, an unparsed region. Proof: no new parse error
-        (`health`).
+        dereference, a member or an element) or of a type name (`kzalloc(n * sizeof(struct s), g)` becomes
+        `kzalloc_objs(struct s, n, g)`: the C parser reads a type as a macro argument since 3.9.0, plan 36 POLISH-08).
+        Left alone: the other allocators, a call without exactly two arguments, a comment, a splice or a directive
+        inside, an unparsed region. Proof: no new parse error (`health`).
         (Fixer)
     """
 
@@ -1522,7 +1531,7 @@ class KernelAlloc(Fixer):
         if count.kind is NodeKind.BINARY_EXPRESSION and count.fields.get("operator") in ("*", "/", "%"):
             return None
         written: Node | None = size.fields.get("type") or unparenthesized(size.fields.get("value"))
-        if written is None or size.fields.get("operator") != "sizeof" or not self._object(written):
+        if written is None or size.fields.get("operator") != "sizeof" or not (written.kind is NodeKind.TYPE_NAME or self._object(written)):
             return None
         text: str = context.source.text
         parts: list[str] = [text[node.start_offset:node.end_offset] for node in (written, count, arguments[1])]
@@ -2415,8 +2424,12 @@ class KernelMacros(Fixer):
         see it (a parameter, a local of any block of the function or a file-scope name), as an array that is not a
         parameter (a parameter array is a pointer). Left alone: a file where ARRAY_SIZE is not known (neither used, nor
         a macro of the project, nor defined by `<linux/kernel.h>` or `<linux/array_size.h>` included directly or
-        through project headers), a comment, a splice or a directive inside, an unparsed region. Proof: no new parse
-        error (`health`).
+        through project headers), a comment, a splice or a directive inside, an unparsed region.
+        CLINUX-A2 `sizeof_field` (V-27, plan 36 POLISH-08): write `sizeof_field(struct s, f)` for
+        `sizeof(((struct s *)0)->f)`, a `struct` or `union` named without a body, cast from the literal `0`. Left alone:
+        a file where sizeof_field is not known (neither used, nor a macro of the project, nor defined by
+        `<linux/stddef.h>`), a comment, a splice or a directive inside, an unparsed region. Proof: no new parse error
+        (`health`).
         (Fixer)
     """
 
@@ -2495,6 +2508,8 @@ class KernelMacros(Fixer):
         location = context.diagnostic.location
         if unit is None:
             return ()
+        if context.diagnostic.check_id == SIZEOF_FIELD_CHECK:
+            return self._field_size(unit, context)
         for division in nodes_at(unit, location.line, location.column, NodeKind.BINARY_EXPRESSION):
             name: str | None = self._array_name(division)
             if name is None or division.first is None or division.last is None:
@@ -2509,6 +2524,46 @@ class KernelMacros(Fixer):
                 return ()
             return (Edit(division.first.offset, division.last.end_offset, f"{ARRAY_SIZE_MACRO}({name})"),)
         return ()
+
+    @staticmethod
+    def _field_size(unit: CUnit, context: FixContext) -> tuple[Edit, ...]:
+        """
+            The edit of `sizeof_field` (V-27, see class description).
+
+            Parameters
+            ----------
+            unit : CUnit
+                The file.
+            context : FixContext
+                File, diagnostic and check parameters.
+
+            Returns
+            ----------
+            tuple[Edit, ...]
+                The edit, or nothing.
+        """
+        location = context.diagnostic.location
+        size: Node | None = node_at(unit, location.line, location.column, NodeKind.SIZEOF_EXPRESSION)
+        member: Node | None = unparenthesized(size.fields.get("value")) if size is not None and size.fields.get("operator") == "sizeof" else None
+        if size is None or member is None or member.kind is not NodeKind.MEMBER_EXPRESSION or member.fields.get("operator") != "->" or not member.fields.get("field"):
+            return ()
+        cast: Node | None = unparenthesized(member.fields.get("value"))
+        if cast is None or cast.kind is not NodeKind.CAST_EXPRESSION:
+            return ()
+        written: Node | None = cast.fields.get("type")
+        zero: Node | None = unparenthesized(cast.fields.get("value"))
+        record: Node | None = written.children[0] if written is not None and written.children else None
+        if written is None or record is None or written.fields.get("pointer_depth") != 1 or record.kind not in RECORD_SPECIFIERS or record.fields.get("has_body"):
+            return ()
+        if zero is None or zero.kind is not NodeKind.NUMBER_LITERAL or zero.fields.get("value") != "0" or not record.fields.get("name"):
+            return ()
+        if size.first is None or size.last is None or has_trivia_between(unit, size.first, size.last) or unit.in_error(size.first.offset):
+            return ()
+        known: bool = SIZEOF_FIELD_MACRO in macro_names(context) or any(token.text == SIZEOF_FIELD_MACRO for token in unit.tokens)
+        if not known and not reaches_header(context, SIZEOF_FIELD_HEADERS):
+            return ()
+        text: str = context.source.text[record.start_offset:record.end_offset]
+        return (Edit(size.first.offset, size.last.end_offset, f"{SIZEOF_FIELD_MACRO}({text}, {member.fields['field']})"),)
 
 
 class AddStatic(Fixer):

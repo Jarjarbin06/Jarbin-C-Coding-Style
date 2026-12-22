@@ -1,11 +1,11 @@
  jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
  0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
  Configuration  Init  Presets  Maintenance  Paths  Addons
- project ~/demo   config .JCCS/jccs.ini (schema 5)   global
+ project ~/demo   config .JCCS/jccs.ini (schema 6)   global
  File: (•) Project  ( ) Global (f)      Raw (t)       -c file... (c)         Dif
 ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  │ [jccs]
 ▊ [jccs]                  ▎  │ Key                 Value           Default
-▊ [paths]                 ▎  │  version            5  (read-only)  5
+▊ [paths]                 ▎  │  version            6  (read-only)  6
 ▊ [rules]                 ▎  │  min_jccs_version   not set         not set
 ▊ [rulesets]              ▎  │  include            not set         not set
 ▊ [addons]                ▎  │  exclude            not set         not set
@@ -13,7 +13,7 @@
 ▊ [limits]                ▎  │  use_gitignore      true            true
 ▊ [watch]                 ▎  │  fail_on            minor           minor
 ▊ [suppressions]          ▎  │  max_errors         0               0
-▊                         ▎  │  strict_heuristics  false           false
+▊                         ▎  │  strict_heuristics  false           false      ▄▄
 ▊                         ▎  │  cache              true            true
 ▊                         ▎  │  cache_dir          .JCCS/cache     .JCCS/cache
 ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  │  history            true            true

@@ -2505,6 +2505,38 @@ class ProjectBackend:
             return f"nothing to clean in {root}"
         return f"cleaned {root}: " + ", ".join(str(path.relative_to(root)) if path.is_relative_to(root) else str(path) for path in removed)
 
+    def write_baseline(self, root: Path, target: str) -> str:
+        """
+            `check --baseline-write <target>` (plan 36, POLISH-03): a full check of the project without baseline, then
+            every finding a baseline may hold written to the file; a crashed or timed-out run writes nothing.
+
+            Parameters
+            ----------
+            root : Path
+                Project root.
+            target : str
+                Baseline file, relative to the root.
+
+            Returns
+            ----------
+            str
+                `baseline written to <target>: <n> finding(s)`.
+
+            Raises
+            ----------
+            RuntimeError
+                The check crashed: no file is written.
+        """
+        from sources.engine.api import CheckOptions, check_project
+        from sources.enums import ExitCode
+        from sources.insights.baseline import write_baseline
+
+        report: Any = check_project(root, CheckOptions())
+        if report.outcome.exit_code in (ExitCode.INTERNAL, ExitCode.TIMEOUT):
+            raise RuntimeError(f"the check did not finish ({report.outcome.reason}): {target} is not written")
+        count: int = write_baseline(root / target, report)
+        return f"baseline written to {target}: {count} finding(s)"
+
     def clean_all(self, root: Path) -> str:
         """
             `--clean-all` once confirmed (plan 05 section 10): `backup_project` then `remove_project_directory`; a

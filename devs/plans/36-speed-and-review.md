@@ -54,6 +54,16 @@ only 854 to 1 562 files from the result cache; the others were checked again, ab
   JarTest of the `ENGINE` group runs twice on a mixed C and Python project and asserts it; `make bench` gets a warm
   workload whose baseline records the hits.
 
+Result (2026-12-22): implemented. The trace showed `no entry` for the missed files: the files table held about 60 MB
+for 134 000 findings, above `CACHE_MAX_FILE_BYTES` (32 MiB), and the pruning of `CacheStore.close()` deleted the
+least recently used rows, among them those the run had just written. The pruning now skips every row the run read or
+wrote (`CacheStore.opened`); `JCCS_DEBUG_CACHE=1` gives the trace. The same profile showed `write_snapshot` (history)
+spending about 4 s in the streaming `json.dump`: it now writes one `json.dumps`. A warm run of the repository serves
+2 174 of 2 174 files and takes 11 s (was 14 to 16 s); the rest is decoding the cached findings, `Finishing`
+(POLISH-02) and the report. Tests: `JT_store_pruning_keeps_the_run`, `JT_incremental_warm_run_serves_every_file`
+(serial and `-p 4`, mixed C and Python), `JT_incremental_debug_cache_trace`; bench workloads `mixed-check-400-warm`
+and `mixed-check-400-warm-p4`.
+
 ## 3. End of a cold run (POLISH-02)
 
 Measured on 2026-12-22 on the same repository without cache: `Finishing` reads the suppression directives of every
@@ -69,6 +79,14 @@ analysed file for about 9 s, then `assign_fingerprints` takes 0.8 s for 133 000 
 - Done when: the cold run of the JCCS repository spends less than 2 s in `Finishing`; the fingerprints and the report
   digest are identical before and after (`make bench` digests unchanged).
 
+Result (2026-12-22): implemented. `Finishing` of a cold run of the repository went from 10.5 s to under 1 s (pool of
+12 workers). The directives are read while each file's analysis is in memory (`FileLoop.directives`,
+`remember_directives`, `BatchResult.directives` from the workers) and `apply_suppressions` reads them from
+`ProjectContext._memo`; `assign_fingerprints` copies each diagnostic with `Diagnostic.with_fingerprint`, without
+`__post_init__`. The report of the repository is identical (diagnostics, fingerprints, suppressions) and every bench
+digest is unchanged. Tests: `JT_suppression_directives_read_with_the_checks` (serial and pool), the identity check
+of `JT_formats_fingerprint_single_pass`.
+
 ## 4. Baseline and changed lines in `jccs ui` (POLISH-03)
 
 3.8.0 applies `[jccs] baseline` to the runs of `jccs ui` but offers nothing else (plan 32, UIC-07 rows).
@@ -82,6 +100,12 @@ analysed file for about 9 s, then `assign_fingerprints` takes 0.8 s for 133 000 
   a confirmation that names how many findings it will hold.
 - The console-only rows of these flags leave `CONSOLE_ONLY_FLAGS` (UIC-07) for controls; `JT_UI_JCCS_Coverage` keeps
   the registry honest.
+
+Result (2026-12-22): implemented. The known-findings key is `K`, not `k`: `k` moves the cursor up in every list.
+Maintenance writes the baseline with `w` (`b` restores a backup); the write is a full `check_project` without baseline
+and `insights/baseline.py:write_baseline`. Known rows never count (`counted` false). Tests: `JT_UI_JCCS_Baseline`,
+`JT_UI_JCCS_Coverage` (the four flags left `CONSOLE_ONLY_FLAGS`), 22 visual snapshots regenerated (schema 6 in the
+Project header, the Maintenance button and key, the Help rows).
 
 ## 5. `.editorconfig` (POLISH-04, TEAM-05)
 
@@ -98,6 +122,15 @@ As decided in plan 32 section 6:
 - Reader: `sources/configs/editorconfig.py`, an INI-like parser with the editorconfig globs (`*`, `**`, `?`, `[...]`,
   `{a,b}`, `{1..9}`); no new dependency. The values read are part of the analysis settings of the cache key.
 
+Result (2026-12-22): implemented in the scope the user chose on 2026-12-22, "rule-declared ranges", because every
+built-in ruleset imposes the values the plan listed: a rule argument declares the property and the bounds its
+standard allows (`[argument:<name>] editorconfig`, `editorconfig.min`, `editorconfig.max`, rule schema 6), and only
+those arguments read `.editorconfig`. CLINUX-F1 `max_columns` takes `max_line_length` from 80 to 100, PYPEP8-E501 from
+79 to 99 (jccs-python, which then requires API 1.3). `[rule:<id>]` and `--override` win; an out-of-bounds value or
+files of one language that disagree keep the ruleset value with one warning; `[jccs] editorconfig = false` turns it
+off. One value per argument and run (the plan is per run). Schemas: `jccs.ini` 6, rule files 6 (every built-in rule
+file moved to 6), API revision 3 (no new name). Tests: `JT_RULES_JCCS_Editorconfig`, `JT_APPLICATION_JCCS_Editorconfig`.
+
 ## 6. Leftovers of 3.8.0 (POLISH-05)
 
 - `jccs watch` and the live mode poll the files an addon language recognises by their shebang only (a `bin/tool`
@@ -108,6 +141,12 @@ As decided in plan 32 section 6:
 - The progress line covers the two last waits that can pass a second on a large project: the loading of the
   configuration, rules and addons (`Loading` starts at 0 before `prepare_run` reads the config), and the assembly of the
   project context after `Indexing` (counted per file in `build_project_context`).
+
+Result (2026-12-22): implemented. The poller reads the first 256 bytes of a file without extension when a kind has a
+shebang claim. `ruleset_candidates` offers a shared set name only as `<language>=<set>`, in every shell. The progress
+uses a new `Configuring` step (unit `step`, 3 steps) rather than starting `Loading` at 0, so that each step keeps one
+unit, and `Building context` counts the files decoded by `build_project_context`. Tests:
+`JT_watch_poller_shebang_files`, the completion test, `JT_progress_check_project_steps`.
 
 ## 7. Review comments with fix suggestions (POLISH-06, IDEAS 2.3)
 
@@ -143,6 +182,16 @@ As decided in plan 32 section 6:
 - It unblocks V-27 (`sizeof_field`) and the `sizeof(type)` form of V-19 (plan 28 TODO lines), and makes the cast and
   spacing rules exact on casts; each rule that changes gets examples, and `make fuzz` runs on the C fixers.
 
+Result (2026-12-22): implemented, narrower than planned. The parser already read type names in `sizeof`, `_Alignof`,
+casts and compound literals (`_starts_type_name` with the typedef names of the project); what was missing was a type
+as a call argument, which only macros take. `Parser._parse_argument` reads such an argument as a `TYPE_NAME` when it
+starts with a type keyword or a known typedef and ends at `,` or `)`, else it goes back and reads an expression. No
+new node kind, so no addon API change: `TYPE_NAME` already existed and C nodes are not part of `jccs_api`. V-27
+(`sizeof_field`) and the `sizeof(type)` form of V-19 are implemented. Corpus: lua 59 to 54 parse errors, new findings
+in the regions now parsed (C-V3 on `cast(int*, x)`, as on a cast); the other parse errors of the corpus come from
+`extern "C"` blocks under `#ifdef __cplusplus` and from macros that expand to a return type
+(`CJSON_PUBLIC(char *) name(...)`), left for a later plan.
+
 ## 10. Real-world corpus gate (POLISH-09, IDEAS 1.3)
 
 - `scripts/corpus.py` with `make corpus`: shallow clones of a pinned list of open-source projects (`tests/corpus/
@@ -154,6 +203,11 @@ As decided in plan 32 section 6:
   baseline fails. `make corpus-update` writes the baseline.
 - Only digests and counts are stored, never code. Network needed: run by hand before `/release` (a new row of the
   release skill and of `devs/RELEASING.md`), never in `make tests`. Budget: under 5 minutes.
+
+Result (2026-12-22): implemented. Six projects (lua 5.5.1, cJSON 1.7.19, kilo, CPython 3.15.3 `Lib/json`,
+`Lib/email`, `Lib/collections`, fmt 12.2.1, ky 2.3.0), about 95 000 lines, 33 s with the clones. The changed digest is
+`REVIEW`, not a failure. Release row J7c (skill and `devs/RELEASING.md`). The first baseline records 110 parse errors
+of the C and C++ parsers on valid code (lua 59, cJSON 36, fmt 14, CPython 1): input for POLISH-08.
 
 ## 11. Order of work
 
@@ -174,17 +228,17 @@ registry when a format changes (JSON report: `summary` of the review report is a
 
 ## 12. Decisions
 
-| ID          | Topic            | Decision                                                                                | Status   |
-|-------------|------------------|-----------------------------------------------------------------------------------------|----------|
-| `POLISH-01` | Cache misses     | Trace the reason of each miss, fix the cause; a warm run serves every unchanged file    | accepted |
-| `POLISH-02` | Cold finishing   | Read directives only where a marker can be; build fingerprinted diagnostics once        | accepted |
-| `POLISH-03` | UI               | Baseline and changed lines in the Run panel, Findings `Known`, Maintenance write        | accepted |
-| `POLISH-04` | Editorconfig     | TEAM-05 as planned: read when `jccs.ini` is silent, ruleset wins with a notice          | accepted |
-| `POLISH-05` | Leftovers        | Shebang files in watch, zsh ruleset completion, progress of config and context          | accepted |
-| `POLISH-06` | Review           | `review:` report of fixes inside the changed lines; Action input; GitLab job            | accepted |
-| `POLISH-07` | HTML history     | Inline SVG charts of the last 50 runs in the HTML report                                | accepted |
-| `POLISH-08` | C type names     | `TYPE_NAME` nodes at `(` with known typedefs; API revision +1                           | accepted |
-| `POLISH-09` | Corpus           | Pinned open-source projects, digests and timings, by hand before each release          | accepted |
+| ID          | Topic          | Decision                                                                             | Status      |
+|-------------|----------------|--------------------------------------------------------------------------------------|-------------|
+| `POLISH-01` | Cache misses   | Trace the reason of each miss, fix the cause; a warm run serves every unchanged file | implemented |
+| `POLISH-02` | Cold finishing | Read directives only where a marker can be; build fingerprinted diagnostics once     | implemented |
+| `POLISH-03` | UI             | Baseline and changed lines in the Run panel, Findings `Known`, Maintenance write     | implemented |
+| `POLISH-04` | Editorconfig   | Rule-declared bounds: an argument names its property; CLINUX-F1 and PYPEP8-E501      | implemented |
+| `POLISH-05` | Leftovers      | Shebang files in watch, zsh ruleset completion, progress of config and context       | implemented |
+| `POLISH-06` | Review         | `review:` report of fixes inside the changed lines; Action input; GitLab job         | accepted    |
+| `POLISH-07` | HTML history   | Inline SVG charts of the last 50 runs in the HTML report                             | accepted    |
+| `POLISH-08` | C type names   | `TYPE_NAME` call arguments with known typedefs; no API change (section 9)            | implemented |
+| `POLISH-09` | Corpus         | Pinned open-source projects, digests and timings, by hand before each release        | implemented |
 
 ## 13. Invariants and limits
 

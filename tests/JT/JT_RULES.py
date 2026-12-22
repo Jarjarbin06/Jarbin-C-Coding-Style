@@ -18,6 +18,7 @@ from .RULES.JT_RULES_JCCS_Registry import JTT_JCCS_RULES_Registry
 from .RULES.JT_RULES_JCCS_Schema4 import JTT_JCCS_RULES_Schema4
 from .RULES.JT_RULES_JCCS_Selectors import JTT_JCCS_RULES_Selectors
 from .RULES.JT_RULES_JCCS_PrimitiveLanguages import JTT_JCCS_RULES_PrimitiveLanguages
+from .RULES.JT_RULES_JCCS_Editorconfig import JTT_JCCS_RULES_Editorconfig
 
 
 # ---------------------------------------------------------------------------

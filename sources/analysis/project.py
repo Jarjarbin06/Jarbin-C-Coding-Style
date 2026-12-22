@@ -11,7 +11,7 @@ from sources.analysis.facts import CallFact, FileFacts, FunctionFact, IncludeFac
 from sources.analysis.source import SourceFile, build_source_file
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, build_unit, lex_unit
-from sources.constants import KEPT_UNITS_MEMO_KEY, PROGRESS_PARSING, PROGRESS_READING
+from sources.constants import CONTEXT_BATCH, KEPT_UNITS_MEMO_KEY, PROGRESS_CONTEXT, PROGRESS_PARSING, PROGRESS_READING
 from sources.enums import FileKind
 from sources.errors.config import ConfigError
 
@@ -896,8 +896,9 @@ def build_project_context(
         project_files : Mapping[str, str] | None
             Text of the declared project files, by relative path (`sources/engine/scanner.py:read_project_files`).
         progress : Callable[[str, int, int], None] | None
-            Called with (`PROGRESS_READING` or `PROGRESS_PARSING`, files done, files of the step) after each C/H file
-            lexed, then parsed; a step with no file to process is not reported.
+            Called with (`PROGRESS_CONTEXT`, files done, files) every `CONTEXT_BATCH` files decoded and detected (plan
+            36, POLISH-05), then with (`PROGRESS_READING` or `PROGRESS_PARSING`, files done, files of the step) after
+            each C/H file lexed, then parsed; a step with no file to process is not reported.
         known_files : Mapping[str, SourceFile] | None
             Files already loaded by path, used as they are instead of being decoded and detected again; they must come
             from the same content, `[files]` entries, languages and checked languages (the fix verification replaces
@@ -920,7 +921,12 @@ def build_project_context(
     known_facts: Mapping[str, FileFacts] = facts or {}
     known_names: Mapping[str, frozenset[str]] = lexical_names or {}
     files: dict[str, SourceFile] = {}
-    for path in sorted(set(contents) | set(skipped or {})):
+    every: list[str] = sorted(set(contents) | set(skipped or {}))
+    if progress is not None and every:
+        progress(PROGRESS_CONTEXT, 0, len(every))
+    for done, path in enumerate(every, 1):
+        if progress is not None and (done % CONTEXT_BATCH == 0 or done == len(every)):
+            progress(PROGRESS_CONTEXT, done, len(every))
         loaded: SourceFile | None = (known_files or {}).get(path)
         if loaded is not None:
             files[path] = loaded

@@ -9,8 +9,9 @@ from textual.widgets import Button, Checkbox, DataTable, Static
 from sources.constants import EVENT_CONFIG, NOT_SET_UP_KEY, RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.backend.project import BackupRow, MaintenanceState
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState
-from sources.ui.modals.dialogs import TypedConfirmModal
+from sources.ui.modals.dialogs import InputModal, TypedConfirmModal
 from sources.ui.shell.tab import textual_bindings
+from sources.ui.tabs.findings.model import current_model
 from sources.ui.tabs.project.common import plain
 from sources.ui.tabs.project.keys import MAINTENANCE_KEYS
 from sources.ui.text import home_relative, plural, size
@@ -22,6 +23,9 @@ if TYPE_CHECKING:
 # Reload tag of the fix journals and logs after a clean (ui/08 section 7.2): the project tabs reload their data, no
 # check runs.
 CLEAN_RELOADS: frozenset[str] = frozenset({RELOAD_PROJECT})
+
+# Reload tags of a baseline write: the next check reads the new file (plan 36, POLISH-03).
+BASELINE_RELOADS: frozenset[str] = frozenset({RELOAD_PROJECT})
 
 
 class MaintenanceView(Vertical):
@@ -84,6 +88,7 @@ class MaintenanceView(Vertical):
         with Horizontal(classes="maintenance-bar"):
             yield Static("", markup=False, id="maintenance-title")
             yield Button("Clean (c)", id="maintenance-clean", compact=True)
+            yield Button("Baseline (w)", id="maintenance-baseline", compact=True)
             yield Button("Back up and remove (C)", id="maintenance-clean-all", compact=True, variant="error")
         yield Static("", markup=False, id="maintenance-entries")
         with Horizontal(classes="maintenance-bar"):
@@ -282,7 +287,7 @@ class MaintenanceView(Vertical):
         """
         event.stop()
         actions: dict[str, Any] = {
-            "maintenance-clean": self.action_clean, "maintenance-clean-all": self.action_clean_all,
+            "maintenance-clean": self.action_clean, "maintenance-clean-all": self.action_clean_all, "maintenance-baseline": self.action_write_baseline,
             "maintenance-restore": self.action_restore, "maintenance-delete": self.action_delete_backups,
             "maintenance-delete-all": self.action_delete_all_backups,
         }
@@ -327,6 +332,39 @@ class MaintenanceView(Vertical):
                 self.jccs.show_error(f"{title} failed", message.replace("jccs: error: ", ""), log=True)
             self.load()
         self.jccs.submit(JobSpec(JobKind.MAINTENANCE, title, argv, backend.body(lambda context: work()), cwd=root, on_done=done, reloads=reloads))
+
+    def action_write_baseline(self) -> None:
+        """
+            `w`: `check --baseline-write` to `[jccs] baseline` (or a path asked), after a confirmation that says what
+            the file will hold (plan 36, POLISH-03).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        root: Path | None = self.jccs.session.root
+        if root is None:
+            self.jccs.toast("Open a project first.", "warning")
+            return
+        report: Any = self.jccs.session.analysed
+        configured: str = str(report.config.baseline or "") if report is not None else ""
+        backend: Any = self.jccs.backend.project
+        model: Any = current_model(self.jccs)
+        shown: str = f"the current report shows {len(model.rows) + len(model.known)} finding(s)" if model is not None else "no report yet"
+
+        def write(target: str | None) -> None:
+            if not target:
+                return
+            body: str = (f"A full check of the project, without baseline, then every finding it gives (except the internal ones) written to "
+                         f"{target} ({shown}). An existing file is replaced.")
+            self.jccs.confirm(f"Write the baseline {target}?", body, "Write",
+                              lambda: self._job("Write baseline", ("check", "--baseline-write", target), lambda: backend.write_baseline(root, target), BASELINE_RELOADS))
+        if configured:
+            write(configured)
+            return
+        self.jccs.push_screen(InputModal("Write baseline", "Baseline file, relative to the project root", ".JCCS/baseline.json",
+                                         validate=lambda text: None if text.strip() else "Enter a path."), lambda value: write(value.strip() if value else None))
 
     def action_clean(self) -> None:
         """
