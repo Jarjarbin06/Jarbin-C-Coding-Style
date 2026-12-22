@@ -111,7 +111,9 @@ hint: Give a date (2026-11-01) or a duration (30m, 12h, 7d, 2w).
 
 ## Draw a chart
 
-`--graph` draws one column per run, oldest on the left:
+Since 3.9.0, the [HTML report](../reference/report-formats.md#html) of `jccs check --report html:<file>` draws the
+findings per severity and the score of the last 50 full runs. In the terminal, `--graph` draws one column per run,
+oldest on the left:
 
 ```bash
 jccs history --graph

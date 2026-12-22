@@ -134,6 +134,8 @@ class ReportFormat(StrEnum):
             Code Climate JSON read by GitLab Code Quality.
         CHECKSTYLE : str
             Checkstyle XML.
+        REVIEW : str
+            Fix suggestions inside the changed lines, for a pull request review (`--report` only, plan 36).
     """
 
     # Flat text lines.
@@ -152,6 +154,8 @@ class ReportFormat(StrEnum):
     CODECLIMATE = "codeclimate"
     # Checkstyle XML.
     CHECKSTYLE = "checkstyle"
+    # Fix suggestions of a pull request review (needs --changed-lines).
+    REVIEW = "review"
 
 
 class SelfTestFormat(StrEnum):

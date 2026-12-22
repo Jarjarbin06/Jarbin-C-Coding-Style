@@ -18,6 +18,7 @@ contract: `jccs check --ci`, a JUnit report, since 3.8.0 a **Code Quality** repo
 - [Detect a rejected project](#detect-a-rejected-project)
 - [Cache results between pipelines](#cache-results-between-pipelines)
 - [Use several cores](#use-several-cores)
+- [Post fix suggestions](#post-fix-suggestions)
 - [Check the result](#check-the-result)
 - [See also](#see-also)
 
@@ -265,6 +266,37 @@ Since 3.3.0, `jccs check` checks a large project in several worker processes, on
   ```
 
 On a **Docker** executor, the `cpus` setting of the runner is such a quota.
+
+## Post fix suggestions
+
+Since 3.9.0, a merge request job can post the fixes of the findings on its changed lines as discussions with
+suggestions, which the author applies with **Apply suggestion**. `jccs check` writes the
+[review report](../reference/report-formats.md#review), then the poster that ships with **JCCS** sends it to the
+merge request:
+
+```yaml
+jccs-review:
+  image: python:3.12
+  variables:
+    GIT_DEPTH: "0"
+    JCCS_VERSION: "3.9.0"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  before_script:
+    - pip install "jarbin-c-coding-style==$JCCS_VERSION"
+  script:
+    - jccs check --ci --exit-zero --changed-lines "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --report review:jccs-review.json
+    - python -m sources.integrations.review.post gitlab jccs-review.json
+```
+
+- **Token:** the job token cannot always write discussions. Create a project access token with the `api` scope and
+  the `Developer` role, store it as a masked CI/CD variable named `JCCS_REVIEW_TOKEN`; the poster uses it before
+  `CI_JOB_TOKEN`.
+- **One discussion per fix,** on the first line it replaces, with a `suggestion:-0+N` block that covers its lines.
+- **Next pipelines:** the notes of the findings still there are updated, those of the findings that are gone are
+  deleted, new ones are added. Notes without the hidden JCCS marker are never touched.
+- **Limit:** at most 30 discussions per pipeline; one note counts the others.
+- A refused request prints why on standard error and does not fail the job.
 
 ## Check the result
 

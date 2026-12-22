@@ -61,6 +61,7 @@ in the same change.
 | Update notice block           | `BLOCK_VERSION`                                  | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   |
 | Git hook script               | `HOOK_VERSION`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 | `jccs ui` state file          | `STATE_SCHEMA`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| Review report                 | `REVIEW_SCHEMA_VERSION`                          | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   |
 | Addon API                     | `API_VERSION`                                    | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 
 ## 3. Command outputs
@@ -195,6 +196,15 @@ Constants: `sources/subcommands/test/render.py:TEST_REPORT_VERSION` (`test --for
 | 2.0.0      | `test --format json` | `1`     | First version                                                                 |
 | 2.0.0      | `update --json`      | `1`     | First version                                                                 |
 | 3.1.0      | `test --format json` | `2`     | Status `skipped` and `summary.skipped` (also the version of `--list -f json`) |
+
+### 3.13 Review report
+
+Constant: `sources/constants.py:REVIEW_SCHEMA_VERSION`. Versions: the `review:` report of `check --report` (plan 36,
+POLISH-06), read by `sources/integrations/review/post.py`.
+
+| Release | Version | Change        |
+|---------|---------|---------------|
+| 3.9.0   | `1`     | First version |
 
 ## 4. Files
 

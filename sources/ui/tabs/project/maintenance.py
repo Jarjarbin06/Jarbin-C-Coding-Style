@@ -88,7 +88,7 @@ class MaintenanceView(Vertical):
         with Horizontal(classes="maintenance-bar"):
             yield Static("", markup=False, id="maintenance-title")
             yield Button("Clean (c)", id="maintenance-clean", compact=True)
-            yield Button("Baseline (w)", id="maintenance-baseline", compact=True)
+            yield Button("Baseline (B)", id="maintenance-baseline", compact=True)
             yield Button("Back up and remove (C)", id="maintenance-clean-all", compact=True, variant="error")
         yield Static("", markup=False, id="maintenance-entries")
         with Horizontal(classes="maintenance-bar"):
@@ -335,7 +335,7 @@ class MaintenanceView(Vertical):
 
     def action_write_baseline(self) -> None:
         """
-            `w`: `check --baseline-write` to `[jccs] baseline` (or a path asked), after a confirmation that says what
+            `B`: `check --baseline-write` to `[jccs] baseline` (or a path asked), after a confirmation that says what
             the file will hold (plan 36, POLISH-03).
 
             Returns

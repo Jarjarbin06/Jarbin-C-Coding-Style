@@ -184,7 +184,7 @@ def JT_changed_lines_with_baseline() -> None:
         Assertion("known finding(s) hidden, 0 fixed" in out and "Changed lines: " in out, f"summary: {out}")
 
 
-def _action_arguments(changed_only: str, changed_lines: str, event: str) -> list[str]:
+def _action_arguments(changed_only: str, changed_lines: str, event: str, review: str = "false") -> list[str]:
     """
         Arguments the `jccs` step of the GitHub Action passes, run with a fake `jccs` that prints them.
 
@@ -196,6 +196,8 @@ def _action_arguments(changed_only: str, changed_lines: str, event: str) -> list
             Input `changed-lines`.
         event : str
             `github.event_name`.
+        review : str
+            Input `review` (plan 36, POLISH-06).
 
         Returns
         ----------
@@ -215,7 +217,8 @@ def _action_arguments(changed_only: str, changed_lines: str, event: str) -> list
         fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
         fake.chmod(0o755)
         env: dict[str, str] = {"PATH": f"{directory}:{os.environ.get('PATH', '')}", "GITHUB_ENV": str(Path(directory) / "env"), "JCCS_ROOT": ".",
-                               "JCCS_CHANGED_ONLY": changed_only, "JCCS_CHANGED_LINES": changed_lines, "JCCS_EVENT": event, "JCCS_PR_BASE": "abc123"}
+                               "JCCS_CHANGED_ONLY": changed_only, "JCCS_CHANGED_LINES": changed_lines, "JCCS_EVENT": event, "JCCS_PR_BASE": "abc123",
+                               "JCCS_REVIEW": review}
         for name in ("JCCS_PATHS", "JCCS_CONFIG", "JCCS_FAIL_ON_INPUT", "JCCS_MAX_ERRORS_INPUT", "JCCS_MAX_ANNOTATIONS", "JCCS_SARIF", "JCCS_EXIT_ZERO"):
             env[name] = ""
         result: subprocess.CompletedProcess[str] = subprocess.run(["bash", "-c", "\n".join(body)], env=env, capture_output=True, text=True, check=False)

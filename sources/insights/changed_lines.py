@@ -1,5 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from sources.diagnostics.model import Diagnostic
@@ -105,7 +106,7 @@ def apply_changed_lines(report: CheckReport, changes: ChangedLines, ref: str) ->
         outcome = describe_outcome(kept, fail_on=report.fail_on, max_errors=report.max_errors, strict_heuristics=report.strict_heuristics,
                                    limits=report.config.limits)
     return replace(report, result=replace(report.result, diagnostics=kept), outcome=outcome,
-                   changed_lines=ChangedLinesSummary(ref, len(files), count, hidden))
+                   changed_lines=ChangedLinesSummary(ref, len(files), count, hidden, MappingProxyType(lines), new_files))
 
 
 def _line_count(report: CheckReport, path: str) -> int:

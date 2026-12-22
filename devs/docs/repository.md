@@ -217,6 +217,11 @@ User guide: `docs/integrations/ci-github.md`.
 - `changed-lines` (default `none`, plan 32 TEAM-02): any other value replaces `changed-only` and is passed to
   `--changed-lines` (`JCCS_CHANGED_LINES`); `auto` gives the pull request base SHA on `pull_request` events, as
   `changed-only` does (`JT_APPLICATION_JCCS_ChangedLines:JT_changed_lines_action_input`).
+- `review` (default `false`, plan 36 POLISH-06): on `pull_request` events, adds `--report review:jccs-review.json`
+  and `--changed-lines` (the pull request base unless `changed-lines` names a ref), then the step
+  `Post review suggestions` runs `python "$GITHUB_ACTION_PATH/sources/integrations/review/post.py" github` with the
+  `token` input (default `github.token`) as `GITHUB_TOKEN`; `jccs-review.json` joins the uploaded reports
+  (`JT_APPLICATION_JCCS_Review:JT_review_action_input`).
 - The step outputs `findings` and `exit_code` come from `$GITHUB_OUTPUT`, written by `jccs check --ci` itself
   (`sources/integrations/ci/github.py:write_github_files`).
 - The exit code is kept until the last step, so the reports are uploaded even when the check fails.

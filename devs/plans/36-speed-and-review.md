@@ -7,7 +7,7 @@ Code:    sources/engine/incremental.py, sources/cache/, sources/engine/runner.py
 Plans:   09-performance.md, 25-inline-suppression.md, 26-check-speed.md, 28-fix-coverage.md, 30-fix-speed.md,
          32-team-adoption.md, 35-update-notice.md
 Checked: 2026-12-22
-Status:  accepted
+Status:  implemented
 Version: 3.9.0
 Prefix:  POLISH-
 
@@ -102,7 +102,7 @@ of `JT_formats_fingerprint_single_pass`.
   the registry honest.
 
 Result (2026-12-22): implemented. The known-findings key is `K`, not `k`: `k` moves the cursor up in every list.
-Maintenance writes the baseline with `w` (`b` restores a backup); the write is a full `check_project` without baseline
+Maintenance writes the baseline with `B` (`b` restores a backup, `w` toggles the live mode); the write is a full `check_project` without baseline
 and `insights/baseline.py:write_baseline`. Known rows never count (`counted` false). Tests: `JT_UI_JCCS_Baseline`,
 `JT_UI_JCCS_Coverage` (the four flags left `CONSOLE_ONLY_FLAGS`), 22 visual snapshots regenerated (schema 6 in the
 Project header, the Maintenance button and key, the Help rows).
@@ -163,6 +163,13 @@ unit, and `Building context` counts the files decoded by `build_project_context`
   the body): its comments are updated, or removed when their finding is gone.
 - `docs/integrations/ci-trust.md` documents the token permissions and why a fork pull request gets no review.
 
+Result (2026-12-22): implemented. `--report review:<path>` (a `ReportFormat`, not a `--format`) needs
+`--changed-lines` and refuses `--fix`; the suggestions are the pass-1 fixes of the shown findings, each proved alone
+by a `FixSession` whose decisions are all `skipped`, kept when every edited line is changed. The poster
+`sources/integrations/review/post.py` uses the standard library only, so the Action runs it by path and GitLab with
+`python -m`; a refused post (fork) exits `0` with a message. The limit lives in the report (`comment_limit`). Tests:
+`JT_APPLICATION_JCCS_Review` (fake GitHub and GitLab APIs), the Action simulation.
+
 ## 8. HTML report with history (POLISH-07, IDEAS 6.4)
 
 - The HTML report (`-f html`, `--report html:<path>`) gains a `History` section when the history of the project holds
@@ -172,6 +179,11 @@ unit, and `Building context` counts the files decoded by `build_project_context`
 - Hover titles give the run, its date and the values; the section links each run to its `jccs history` line.
 - `--no-history` and a project without history omit the section; `--ci` keeps it only when the history directory is
   given by `JCCS_GLOBAL_DIR` (a CI cache).
+
+Result (2026-12-22): implemented, with one change: the third chart shows the five rules with the most findings of
+the current run, not over the 50 runs, because the history store keeps totals per run, not per rule (a per-rule
+history would be a new store schema). The run being written is not in the charts: it is recorded after the report.
+Test: `JT_formats_html_history`.
 
 ## 9. Type names in the C parser (POLISH-08, IDEAS 1.6)
 
@@ -235,8 +247,8 @@ registry when a format changes (JSON report: `summary` of the review report is a
 | `POLISH-03` | UI             | Baseline and changed lines in the Run panel, Findings `Known`, Maintenance write     | implemented |
 | `POLISH-04` | Editorconfig   | Rule-declared bounds: an argument names its property; CLINUX-F1 and PYPEP8-E501      | implemented |
 | `POLISH-05` | Leftovers      | Shebang files in watch, zsh ruleset completion, progress of config and context       | implemented |
-| `POLISH-06` | Review         | `review:` report of fixes inside the changed lines; Action input; GitLab job         | accepted    |
-| `POLISH-07` | HTML history   | Inline SVG charts of the last 50 runs in the HTML report                             | accepted    |
+| `POLISH-06` | Review         | `review:` report of fixes inside the changed lines; Action input; GitLab job         | implemented |
+| `POLISH-07` | HTML history   | Inline SVG charts of the last 50 runs in the HTML report                             | implemented |
 | `POLISH-08` | C type names   | `TYPE_NAME` call arguments with known typedefs; no API change (section 9)            | implemented |
 | `POLISH-09` | Corpus         | Pinned open-source projects, digests and timings, by hand before each release        | implemented |
 

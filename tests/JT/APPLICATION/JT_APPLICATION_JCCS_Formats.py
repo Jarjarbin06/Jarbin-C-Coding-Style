@@ -256,6 +256,61 @@ def JT_formats_html_page() -> None:
         Assertion('id="items"' not in target.read_text(encoding="utf-8"), "--summary-only kept the item list")
 
 
+def _run_with_history(argv: list[str], root: Path, history: Path) -> tuple[int, str]:
+    """
+        Run `jccs` with a global directory (the history) and in-memory streams.
+
+        Parameters
+        ----------
+        argv : list[str]
+            Arguments.
+        root : Path
+            Working directory.
+        history : Path
+            Global directory (`JCCS_GLOBAL_DIR`).
+
+        Returns
+        ----------
+        tuple[int, str]
+            Exit code and stderr.
+    """
+    stderr: io.StringIO = io.StringIO()
+    services: Services = Services(io.StringIO(), io.StringIO(), stderr, {"JCCS_GLOBAL_DIR": str(history)}, root, addon_candidates=())
+    return main(argv, services), stderr.getvalue()
+
+
+def JT_formats_html_history() -> None:
+    """
+        The HTML report gets a History section (plan 36, POLISH-07) once the project has two recorded full runs: an SVG
+        line per severity and one for the score, a point per run with a hover title, the top rules of this run, no
+        script; without history (`--no-history`, one run, `--ci` without `JCCS_GLOBAL_DIR`) there is none.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as reports:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE})
+        history: Path = Path(reports) / "global"
+        target: Path = Path(reports) / "r.html"
+        flags: list[str] = ["check", "--no-log", "--no-cache", "-s"]
+        _run_with_history(flags, root, history)
+        _run_with_history([*flags, "--report", f"html:{target}"], root, history)
+        Assertion('id="history-title"' not in target.read_text(encoding="utf-8"), "history with one recorded run")
+        _run_with_history([*flags, "--report", f"html:{target}"], root, history)
+        page: str = target.read_text(encoding="utf-8")
+        HTMLParser().feed(page)
+        section: str = page[page.index('id="history-title"'):page.index("</section>", page.index('id="history-title"'))]
+        Assertion.eq(section.count("<polyline"), 5, "a line per severity and one for the score")
+        Assertion.eq(section.count('<circle class="score"'), 2, "a score point per recorded run")
+        Assertion("<title>run #1, " in section and "Top " in section and "<script" not in section, f"section: {section[:300]}")
+        _run_with_history([*flags, "--no-history", "--report", f"html:{target}"], root, history)
+        Assertion('id="history-title"' not in target.read_text(encoding="utf-8"), "history with --no-history")
+        Assertion.eq(run_main([*flags, "--ci", "--report", f"html:{target}"], root)[0], 84, "ci run")
+        Assertion('id="history-title"' not in target.read_text(encoding="utf-8"), "history under --ci without JCCS_GLOBAL_DIR")
+
+
 def JT_formats_ci_github_actions() -> None:
     """
         `--ci` selects the github format under GitHub Actions, unless --format is given.

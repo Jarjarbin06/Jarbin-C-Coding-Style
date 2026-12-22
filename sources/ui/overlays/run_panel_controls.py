@@ -21,7 +21,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("check", "max_errors", "run_panel.outcome", "Outcome: Max errors"),
     Control("check", "changed_only", "run_panel.scope", "Scope: Changed since <ref>, ref picker with :staged"),
     Control("check", "baseline", "run_panel.advanced.baseline", "Advanced: Baseline file of the run; Findings Known toggle (K), Overview KNOWN tile (plan 36)"),
-    Control("check", "baseline_write", "project.maintenance.write_baseline", "Project > Maintenance: Write baseline (w), to [jccs] baseline or a path asked (plan 36)"),
+    Control("check", "baseline_write", "project.maintenance.write_baseline", "Project > Maintenance: Baseline (B), to [jccs] baseline or a path asked (plan 36)"),
     Control("check", "changed_lines", "run_panel.advanced.changed_lines", "Advanced: Changed lines since <ref>, ref picker with :staged (plan 36)"),
     Control("check", "no_baseline", "run_panel.advanced.no_baseline", "Advanced: No baseline (plan 36)"),
     Control("check", "parallel", "run_panel.advanced.parallel", "Advanced: Parallel workers, auto or a number >= 1 (-p, --parallel)"),

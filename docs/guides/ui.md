@@ -464,7 +464,7 @@ Since 3.9.0, the [baseline](adopting.md) and the changed lines of `jccs check` h
   counted`. A known finding can still be fixed.
 - **Overview:** the `KNOWN` tile counts them, next to `NEW`, when the run has a baseline; a click opens them in
   **Findings**.
-- **Project > Maintenance:** `Baseline (w)` writes the baseline (`check --baseline-write`) to `[jccs] baseline`, or
+- **Project > Maintenance:** `Baseline (B)` writes the baseline (`check --baseline-write`) to `[jccs] baseline`, or
   to a file it asks for, after a confirmation that says what the file will hold.
 
 ## Fix files

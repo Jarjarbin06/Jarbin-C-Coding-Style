@@ -453,7 +453,7 @@ cover the `check` flags for `JT_UI_JCCS_Coverage`; `--show-suppressed` is the to
 | Findings       | `ViewFilters.known`, `candidate_rows`, `Pane.action_toggle_known`          | `K` (`findings.toggle_known`), tile `known <n>`; severity cell |
 |                |                                                                            | `dim italic`, `known` in the New column, detail reason         |
 | Overview       | `tabs/overview/pane.py`, tile `known` of `SEVERITY_TILES`                  | Shown when the run has a baseline; click: Findings, Known on   |
-| Maintenance    | `tabs/project/maintenance.py:action_write_baseline`,                       | `w`; `[jccs] baseline` or an `InputModal` path, a confirmation,|
+| Maintenance    | `tabs/project/maintenance.py:action_write_baseline`,                       | `B`; `[jccs] baseline` or an `InputModal` path, a confirmation,|
 |                | `backend/project.py:ProjectBackend.write_baseline`                         | then a full `check_project` and `insights/baseline.py:write_baseline` |
 
 The `baseline`, `no_baseline`, `changed_lines` and `baseline_write` rows of the control registry name these controls;

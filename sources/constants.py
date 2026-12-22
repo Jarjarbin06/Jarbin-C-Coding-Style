@@ -1044,6 +1044,18 @@ LIST_VALUE_INDENT: str = "    "
 # ============================================================
 
 
+# Recorded runs the History section of the HTML report shows (plan 36, POLISH-07).
+HTML_HISTORY_RUNS: int = 50
+
+# Version of the `review:` report of `check --report` (plan 36, POLISH-06).
+REVIEW_SCHEMA_VERSION: int = 1
+
+# Hidden text that marks the review comments of JCCS, so that a later run updates or removes them.
+REVIEW_MARKER: str = "jccs-review"
+
+# Most review comments one run posts; the other suggestions are summed up in the review body.
+REVIEW_COMMENT_LIMIT: int = 30
+
 # Version of the database layout and of the encoded entries; any change of either must increase it.
 CACHE_SCHEMA_VERSION: int = 2
 

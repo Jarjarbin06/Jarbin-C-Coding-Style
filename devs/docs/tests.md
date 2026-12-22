@@ -420,6 +420,7 @@ notice is printed; a script or `-c` alone: nothing) and pass when the shell is n
 | `Editorconfig`        | Plan 36 POLISH-04: `.editorconfig` sets CLINUX-F1 within 80..100, out-of-range and disagreeing warnings, `[rule:<id>]` and `--override` win, `editorconfig = false`, cache key                                                                                                                 |
 | `UpdateNotice`        | Plan 35: background check start rules (fake starter, lock, interval, CI, pin, variable, setting), `record_check` with a fake network, first-call question, notice line once a day and its exclusions, `JCCS_NO_UPDATE_CHECK`, test services never check                                        |
 | `ChangedLines`        | Plan 32 TEAM-02: `parse_unified_zero`, span overlap, `--changed-lines` in a scratch git repository, refusals (exit 2, 4), composition with `--baseline`, `action.yml` input `changed-lines`                                                                                                    |
+| `Review`              | Plan 36 POLISH-06: `--report review:` suggestions in a scratch git repository (changed lines only, work tree paths), refusals (exit 2), `line_span`, the poster on fake GitHub and GitLab APIs (new, updated, deleted, limit, fork), `action.yml` input `review`                               |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
 

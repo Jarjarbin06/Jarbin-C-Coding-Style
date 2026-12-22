@@ -50,6 +50,7 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 | `html/renderer.py`        | `render_html` (one self-contained page)                                                 |
 | `codeclimate/renderer.py` | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)    |
 | `checkstyle/renderer.py`  | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)         |
+| `review/renderer.py`      | `render_review`, `review_document` (`--report review:` only, plan 36 POLISH-06)         |
 
 ## 3. Data flow
 
@@ -177,6 +178,12 @@ and `RenderOptions.top`, so a text report file has the console layout.
 format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`). Errors are
 `UsageError` (exit `2`). `codeclimate` and `checkstyle` have no extension entry (`.json` and `.xml` stay `json` and
 `junit`): they need their name, as in `--report codeclimate:gl-code-quality.json` (plan 32, TEAM-03).
+
+`review` (plan 36, POLISH-06) is a `ReportFormat` but no `OutputFormat`: only `--report review:<path>` writes it.
+`check/handler.py:read_settings` refuses it without `--changed-lines` (`UsageError`) and with `--fix`
+(`ConflictingFlagsError`). The renderer serialises `CheckReport.review`, the suggestions the handler computes with
+`sources/integrations/review/suggest.py:review_suggestions` right after `changed_lines_report`, only when a review
+target is asked (`devs/docs/sources/integrations.md`, review).
 
 ## 6. Formats
 
@@ -393,7 +400,15 @@ message, form, scope, directive line, reason). The cards, the rule table, the to
   by moving the existing articles, expand and collapse, card and rule-code shortcuts, table sorting, copy, theme
   (kept in `localStorage`, guarded by `try`), JSON download, and opening every dropdown before printing.
 - Without JavaScript, the `no-js` class on `<html>` hides the controls (`.js-only`) and the file groups stay open.
-- The output is deterministic: no date, and timing only in the embedded JSON with `include_timing`.
+- The output is deterministic: no date, and timing only in the embedded JSON with `include_timing`. The History
+  section shows the dates of the recorded runs, which come from the history, not from the clock.
+- History (plan 36, POLISH-07): `_history_section` draws, when `ReportView.history` holds at least two runs, two
+  `_line_chart` SVGs (a polyline per severity, the score from 0 to 100; a `<circle>` per run with a `<title>`) and
+  `_top_rules_chart` (the `HISTORY_TOP_RULES` codes with the most findings of this run: the history store keeps totals
+  per run, not per rule). Sizes come from the `CHART_*` constants; colours from the CSS variables of the theme.
+  `check/handler.py:html_history` fills `ReportView.history` only for an `html` target: the last `HTML_HISTORY_RUNS`
+  full runs of `HistoryStore.runs` (read-only, `immutable`), oldest first, none with `--no-history`, `[history]`
+  off, or `--ci` without `JCCS_GLOBAL_DIR`; an unreadable store gives none.
 
 ### 6.7 Code Climate
 

@@ -9,6 +9,7 @@ from sources.outputs.checkstyle.renderer import render_checkstyle
 from sources.outputs.codeclimate.renderer import render_codeclimate
 from sources.outputs.github.renderer import render_github
 from sources.outputs.html.renderer import render_html
+from sources.outputs.review.renderer import render_review
 from sources.outputs.json.renderer import render_json
 from sources.outputs.junit.renderer import render_junit
 from sources.outputs.report import ReportView
@@ -88,6 +89,7 @@ RENDERERS: dict[ReportFormat, Callable[[ReportView, RenderOptions], str]] = {
     ReportFormat.HTML: lambda view, options: render_html(view, include_timing=options.include_timing, summary_only=options.summary_only),
     ReportFormat.CODECLIMATE: lambda view, options: render_codeclimate(view, summary_only=options.summary_only),
     ReportFormat.CHECKSTYLE: lambda view, options: render_checkstyle(view, summary_only=options.summary_only),
+    ReportFormat.REVIEW: lambda view, options: render_review(view, summary_only=options.summary_only),
 }
 
 

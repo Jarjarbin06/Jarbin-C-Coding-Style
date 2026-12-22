@@ -263,12 +263,18 @@ class ChangedLinesSummary:
             Changed lines of those files (every line of a new file).
         hidden : int
             Findings removed from `result.diagnostics` because their span overlaps no changed line.
+        changed : Mapping[str, frozenset[int]]
+            Changed lines by project path (the review suggestions of plan 36, POLISH-06, stay inside them).
+        new_files : frozenset[str]
+            New files (project paths): every line counts as changed.
     """
 
     ref: str
     files: int
     lines: int
     hidden: int
+    changed: Mapping[str, frozenset[int]] = field(default_factory=lambda: MappingProxyType({}))
+    new_files: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,6 +326,8 @@ class CheckReport:
             Known findings hidden by `--baseline` or `[jccs] baseline`, or None without a baseline.
         changed_lines : ChangedLinesSummary | None
             Findings kept by `--changed-lines`, or None without it.
+        review : tuple[ReviewSuggestion, ...] | None
+            Fix suggestions inside the changed lines (`review:` report, plan 36 POLISH-06), None when not asked.
         addons : Any
             `AddonSet` of the run (empty without addons).
         languages : CheckedLanguages | None
@@ -353,6 +361,7 @@ class CheckReport:
     since_last: SinceLast | None = None
     baseline: BaselineSummary | None = None
     changed_lines: ChangedLinesSummary | None = None
+    review: tuple[Any, ...] | None = None
     addons: Any = EMPTY_ADDONS
     languages: CheckedLanguages | None = None
     unchecked_files: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))

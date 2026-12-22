@@ -10,6 +10,8 @@ from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config
 from sources.constants import (
     GLOBAL_CONFIG_FILE_NAME,
+    GLOBAL_DIRECTORY_VARIABLE,
+    HTML_HISTORY_RUNS,
     LATEST_JOURNAL,
     LEVEL_EXTREME_SILENT,
     LEVEL_NORMAL,
@@ -282,6 +284,11 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         raise ConflictingFlagsError(("--strict", str(flags["fail_on"].token)))
     reports: tuple[ReportTarget, ...] = read_report_targets(flags, output, level, services.cwd)
     check_text_layout(flags, output_format, reports)
+    if any(target.format is ReportFormat.REVIEW for target in reports):
+        if not flags["changed_lines"].is_called:
+            raise UsageError("--report review: needs --changed-lines.", "Suggestions are made for the changed lines of a pull request: add --changed-lines <base ref>.")
+        if flags["fix"].is_called:
+            raise ConflictingFlagsError(("--report review:", "--fix"))
     return CheckSettings(
         level=level,
         verbosity=verbosity,
@@ -681,6 +688,46 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
         _trace(services, settings, log, "DEBUG", f"rule {bound.rule.code} ({bound.rule.id}): {counts[bound.rule.id]} diagnostic(s)", verbosity=2)
 
 
+def html_history(report: CheckReport, settings: CheckSettings, services: Services) -> tuple[Any, ...]:
+    """
+        Recorded full runs of the project for the History section of the HTML report (plan 36, POLISH-07): the last
+        `HTML_HISTORY_RUNS`, oldest first. None with `--no-history` or `[history]` off, under `--ci` unless
+        `JCCS_GLOBAL_DIR` names the history (a CI cache), or when the store cannot be read.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+        settings : CheckSettings
+            Settings of the run.
+        services : Services
+            Process seams (the environment).
+
+        Returns
+        ----------
+        tuple[StoredRun, ...]
+            The runs.
+    """
+    from sources.insights.store import HistoryStore, global_directory, project_id
+
+    if settings.no_history or not report.config.history or (settings.ci and not services.env.get(GLOBAL_DIRECTORY_VARIABLE)):
+        return ()
+    directory: Path | None = global_directory(services.env)
+    if directory is None:
+        return ()
+    try:
+        store: HistoryStore | None = HistoryStore.open_reader(directory, immutable=True)
+        if store is None:
+            return ()
+        try:
+            runs: list[Any] = store.runs(project_id(report.root), limit=HTML_HISTORY_RUNS)
+        finally:
+            store.close()
+    except JccsError:
+        return ()
+    return tuple(reversed(runs))
+
+
 def write_report_files(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
     """
         Write the `--report` artifacts, whatever the console level (plan 08, section 9). A failed write prints
@@ -710,6 +757,8 @@ def write_report_files(report: CheckReport, settings: CheckSettings, services: S
     if not settings.reports:
         return
     view: ReportView = check_report_view(report, settings)
+    if any(target.format is ReportFormat.HTML for target in settings.reports):
+        view = replace(view, history=html_history(report, settings, services))
     options: RenderOptions = check_render_options(settings)
     for target in settings.reports:
         content: str = render_report(view, target.format, options)
@@ -1295,6 +1344,10 @@ def run_check(arguments: ParsedArguments, services: Services,
         write_failed = bool(run.failed)
     recorded: CheckReport = report
     report = changed_lines_report(baseline_report(report, options, settings, services), settings, services)
+    if any(target.format is ReportFormat.REVIEW for target in settings.reports):
+        from sources.integrations.review.suggest import review_suggestions
+
+        report = replace(report, review=review_suggestions(report))
     write_run_status(report.root, options, settings, report)
     analysed: CheckReport = report
     report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))

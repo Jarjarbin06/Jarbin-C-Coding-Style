@@ -38,7 +38,16 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 - `jccs ui`: the Run panel takes a baseline file, `No baseline` and `Changed lines` since a ref; **Findings** lists
   the known findings of the baseline with `K` (dimmed, `known`), the Overview gets a `KNOWN` tile, and Project >
-  Maintenance writes the baseline (`w`).
+  Maintenance writes the baseline (`B`).
+
+- Fix suggestions in pull request reviews: `jccs check --changed-lines <ref> --report review:<file>` writes the
+  fixes of the findings on the changed lines (new report format, schema `1`), and
+  `sources/integrations/review/post.py` posts them as **GitHub** review suggestions or **GitLab** merge request
+  discussions, updating its own comments on the next run (at most 30 per run). The GitHub Action gets the inputs
+  `review` and `token`.
+
+- The HTML report has a History section once the project has two recorded full runs: the findings per severity and
+  the score of the last 50 runs, and the top rules of this run, as inline SVG charts (no script).
 
 ### Fixed
 

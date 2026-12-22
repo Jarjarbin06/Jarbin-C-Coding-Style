@@ -701,7 +701,7 @@ def _run_on_terminal(argv: list[str], root: Path, stdin: str = "", env: dict[str
 def JT_check_progress_line() -> None:
     """
         On a terminal stderr without colours, `jccs check` rewrites one progress line in place (carriage return, erase line)
-        through every step of the run: `Loading`, `Reading`, `Parsing`, `Checking <done>/<total> files (<percent>%)` from
+        through every step of the run: `Configuring`, `Loading`, `Building context`, `Reading`, `Parsing`, `Checking <done>/<total> files (<percent>%)` from
         0, `Checking project rules`, `Finishing` (files, then findings), and erases it before the report, which it
         announces with `Writing report`; stdout never gets it. Not printed when stderr is not a terminal, with `--silent`, `--ci` or `--stdin`.
 
@@ -714,7 +714,9 @@ def JT_check_progress_line() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE, "src/other.c": DIRTY_SOURCE})
         code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", "--no-color"], root)
-        steps: list[str] = ["Loading 0/2 files (0%)", "Loading 2/2 files (100%)", "Reading 1/2 files (50%)", "Reading 2/2 files (100%)", "Parsing 1/2 files (50%)",
+        steps: list[str] = ["Configuring 0/3 steps (0%)", "Configuring 1/3 steps (33%)", "Configuring 2/3 steps (66%)", "Configuring 3/3 steps (100%)",
+                            "Loading 0/2 files (0%)", "Loading 2/2 files (100%)", "Building context 0/2 files (0%)", "Building context 2/2 files (100%)",
+                            "Reading 1/2 files (50%)", "Reading 2/2 files (100%)", "Parsing 1/2 files (50%)",
                             "Parsing 2/2 files (100%)", "Checking 0/2 files (0%)", "Checking 1/2 files (50%)", "Checking 2/2 files (100%)",
                             "Checking project rules 0/2 checks (0%)", "Checking project rules 1/2 checks (50%)", "Checking project rules 2/2 checks (100%)",
                             "Finishing 0/2 files (0%)", "Finishing 1/2 files (50%)", "Finishing 2/2 files (100%)", "Finishing 0/11 findings (0%)",

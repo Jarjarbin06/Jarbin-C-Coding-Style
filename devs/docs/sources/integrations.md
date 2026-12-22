@@ -48,6 +48,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`                                                                          |
 | `git/repository.py`    | `ChangedLines`, `HUNK_HEADER`, `parse_unified_zero`, `changed_lines` (plan 32, TEAM-02)                                              |
 | `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
+| `review/suggest.py`    | `ReviewSuggestion`, `review_suggestions`, `line_span` (plan 36, POLISH-06)                                                           |
+| `review/post.py`       | `post_github`, `post_gitlab`, `comment_body`, `summary_body`, `http_request`, `main`; standard library only                         |
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
 | `update/notice.py`     | `notice_text`, `notice_path`, `newer_release`, `check_due`, `check_wanted`, `check_command`, `start_check`, `record_check`           |
@@ -129,6 +131,30 @@ Input is the JSON report object (`sources/outputs/json/renderer.py:json_document
 package does not depend on the engine. Write problems are returned as strings; the caller prints them as warnings.
 
 The `github` report format (annotations) is serialisation and lives in `sources/outputs/github/`, not here (plan 01).
+
+### 4.1 Review suggestions (plan 36, POLISH-06)
+
+`review/suggest.py:review_suggestions(report)` takes a report after `--changed-lines`
+(`ChangedLinesSummary.changed` and `new_files` hold the changed lines). It opens a `fixers/session.py:FixSession`
+over the files of the shown findings that have a fix, with the unsafe fixes, and computes it with every decision
+`skipped`: each pass-1 item is then a fix proved alone, as `--fix` would apply it. An item gives a suggestion when it
+is not `rejected`, edits only its own file (`Fix.extra_edits` empty), belongs to a shown finding (by fingerprint), and
+every line its edits touch (`line_span`) is a changed line (any line of a new file). The replacement is the text of
+those whole lines after the fix alone (`fixers/conflicts.py:apply_edits`). Paths get the folder of the project inside
+its git work tree (`_work_tree_prefix`), the path a review comment names.
+
+`review/post.py` reads the `review:` report and posts it; it imports nothing from `sources/`, so the Action runs it
+by file path with the Python of `actions/setup-python`, and GitLab with `python -m`. Each comment ends with the hidden
+`<!-- <marker>:<fingerprint> -->`: a later run updates (`PATCH`, `PUT`) the comments of the fingerprints still there
+when their text changed, deletes the others it wrote, and adds the new ones, at most `comment_limit`
+(`REVIEW_COMMENT_LIMIT`, 30); the rest is counted in the review body (GitHub) or one note (GitLab). GitHub gets one
+review (`event: COMMENT`, `commit_id` of the head, `line`/`start_line` on the `RIGHT` side); GitLab one discussion per
+suggestion on its first line with the `diff_refs` of the merge request and a `suggestion:-0+N` block, with
+`JCCS_REVIEW_TOKEN` (`PRIVATE-TOKEN`) before `CI_JOB_TOKEN` (`JOB-TOKEN`). A refused post (a fork token) prints the
+reason and exits `0`; a missing event or variable exits `2`.
+
+LIMIT:     GitHub and GitLab suggest on lines of the diff only, so a fix that edits a line outside the change is
+           never suggested, even when the finding is on a changed line.
 
 ## 5. update
 

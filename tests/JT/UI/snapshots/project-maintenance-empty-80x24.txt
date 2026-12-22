@@ -2,7 +2,7 @@
  0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
  Configuration  Init  Presets  Maintenance  Paths  Addons
  project ~/demo   config .JCCS/jccs.ini (schema 6)   global
- Generated state of     Clean (c)       Baseline (w)    Back up and remove (C)
+ Generated state of     Clean (c)       Baseline (B)    Back up and remove (C)
  ~/demo/.JCCS
    .JCCS/cache/       40.0 KiB     result cache, rebuilt by the next check
    .JCCS/status       29 B         last result, read by the shell prompt
@@ -21,4 +21,4 @@
 
  No backup yet: Back up and remove (C) makes one.
 
- c Clean the generated state  w Write the baseline of the known find▏^p palette
+ c Clean the generated state  B Write the baseline of the known find▏^p palette

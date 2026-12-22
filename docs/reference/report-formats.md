@@ -16,6 +16,7 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - [HTML](#html)
 - [Code Climate](#code-climate)
 - [Checkstyle](#checkstyle)
+- [Review](#review)
 - [Addons in reports](#addons-in-reports)
 - [Suppressions in reports](#suppressions-in-reports)
 - [Baseline and changed lines in reports](#baseline-and-changed-lines-in-reports)
@@ -34,6 +35,7 @@ write reports in practice, read [Write reports](../guides/reports.md).
 | `html`        | No                                  | Yes                                 | `.html`, `.htm`    | One self-contained page                  |
 | `codeclimate` | Yes                                 | Yes                                 | -                  | **GitLab** Code Quality; since 3.8.0     |
 | `checkstyle`  | Yes                                 | Yes                                 | -                  | Checkstyle XML; since 3.8.0              |
+| `review`      | No                                  | Yes                                 | -                  | Fix suggestions for a review; since 3.9.0|
 
 - `--format` sets what goes to standard output, or to the file of [`--output`](cli/check.md#--output).
 - `--report [<format>:]<path>` writes one more file and can be repeated. Without a `<format>:` prefix, the format
@@ -957,11 +959,19 @@ jccs check --report html:jccs.html
 |------------|-----------------------------------------------------------------------------------------------|
 | Header     | `PASSED` or `FAILED` badge, project root, **JCCS** version, files analysed, rulesets, addons  |
 | Summary    | One card per count (findings, each severity, review items, fixes), a severity bar, the result |
+| History    | Charts of the recorded runs of the project; since 3.9.0 (below)                               |
 | By rule    | Code, title, worst severity and number of findings of each rule; sortable by any column       |
 | Fixes      | With `--fix`: the fixes applied, in one dropdown per file                                     |
 | Items      | Every finding and review item, in one dropdown per file                                       |
 | Suppressed | Suppressed findings, in one closed dropdown; since 3.5.0                                      |
 | Data       | The JSON report, embedded in `<script type="application/json" id="jccs-report">`              |
+
+Since 3.9.0, when the [history](../guides/history.md) holds at least two full runs of the project, a History section
+follows the summary: the findings per severity and the score of the last 50 recorded full runs, oldest on the left,
+and the five rules with the most findings of this run. The charts are SVG drawn in the page, with no script; a point
+shows its run number, date, **JCCS** version and value on hover, and the colours follow the light or dark theme.
+There is no History section with `--no-history`, with `history = false`, or under `--ci` unless `JCCS_GLOBAL_DIR`
+names the history (a CI cache). The run being written is not in the charts yet: it is recorded after the report.
 
 Since 3.0.0, the header ends with the ruleset of each checked language, `rulesets c: jccs:linux`, and each item
 carries a `data-ruleset` attribute: the qualified ruleset of its rule, or `project` for a custom rule.
@@ -1093,6 +1103,62 @@ For the project of the [text sample](#text), the output is:
 | `error.source`    | Qualified rule ID                                                          |
 
 See [Other CI services](../integrations/ci-other.md#jenkins).
+
+## Review
+
+Since 3.9.0. The fixes of the shown findings, as suggestions for a pull request review: each one replaces whole lines
+of a changed file with their fixed text. Only `--report` writes it, and only with
+[`--changed-lines`](cli/check.md#--changed-lines): a suggestion is kept when every line it edits is a changed line.
+The [GitHub Action](../integrations/ci-github.md#post-fix-suggestions) and the
+[GitLab job](../integrations/ci-gitlab.md#post-fix-suggestions) post them as review comments.
+
+```bash
+jccs check --changed-lines HEAD --report review:jccs-review.json
+```
+
+For a file whose new line 10 is `    int value = 1+2;`, the file is:
+
+```json
+{
+  "schema_version": 1,
+  "generated_by": "jccs 3.9.0",
+  "marker": "jccs-review",
+  "comment_limit": 30,
+  "ref": "HEAD",
+  "suggestions": [
+    {
+      "path": "main.c",
+      "start_line": 10,
+      "end_line": 10,
+      "rule": "jccs:epitech/layout_inside_a_function_scope/spaces",
+      "code": "C-L3",
+      "severity": "minor",
+      "message": "C-L3: operator '+' must have one space on both sides",
+      "fix": "safe",
+      "description": "fix the spacing",
+      "replacement": "    int value = 1 + 2;",
+      "fingerprint": "99d92bb0e813e2e061c89bde2ce22d6e"
+    }
+  ]
+}
+```
+
+| Field                          | Content                                                                              |
+|--------------------------------|--------------------------------------------------------------------------------------|
+| `schema_version`               | `1`                                                                                  |
+| `marker`                       | Hidden text of the posted comments, so that the next run updates or removes them     |
+| `comment_limit`                | Most comments one run posts                                                          |
+| `ref`                          | Ref of `--changed-lines`                                                             |
+| `suggestions[].path`           | File, relative to the root of the git work tree (the path a review comment names)    |
+| `suggestions[].start_line`     | First replaced line                                                                  |
+| `suggestions[].end_line`       | Last replaced line                                                                   |
+| `suggestions[].fix`            | `safe`, or `unsafe` (the comment asks to check it)                                   |
+| `suggestions[].replacement`    | New text of the lines, without the last line break; empty deletes them               |
+| `suggestions[].fingerprint`    | Fingerprint of the finding                                                           |
+
+- Every fix is proved alone, as `--fix` would apply it; a fix that also edits another file gives no suggestion.
+- `--report review:` without `--changed-lines` is a usage error (exit code `2`), and so is `--fix` with it.
+- With `--summary-only`, `suggestions` is empty.
 
 ## Addons in reports
 

@@ -52,6 +52,14 @@ inputs:
     description: "Never fail the step on findings (report-only)."
     required: false
     default: "false"
+  review:
+    description: "On pull_request events, post the fixes of the findings on the changed lines as review suggestions (needs pull-requests: write; implies changed-lines, with the pull request base when changed-lines is none)."
+    required: false
+    default: "false"
+  token:
+    description: "Token that posts the review suggestions."
+    required: false
+    default: ${{ github.token }}
 
 outputs:
   findings:
@@ -99,6 +107,7 @@ runs:
         JCCS_MAX_ANNOTATIONS: ${{ inputs.max-annotations }}
         JCCS_SARIF: ${{ inputs.sarif }}
         JCCS_EXIT_ZERO: ${{ inputs.exit-zero }}
+        JCCS_REVIEW: ${{ inputs.review }}
         JCCS_EVENT: ${{ github.event_name }}
         JCCS_PR_BASE: ${{ github.event.pull_request.base.sha }}
       run: |
@@ -116,6 +125,13 @@ runs:
           flag=--changed-lines
           ref="$JCCS_CHANGED_LINES"
         fi
+        if [ "$JCCS_REVIEW" = "true" ] && [ "$JCCS_EVENT" = "pull_request" ]; then
+          if [ "$flag" != "--changed-lines" ]; then
+            flag=--changed-lines
+            ref=auto
+          fi
+          args+=(--report "review:jccs-review.json")
+        fi
         if [ "$ref" = "auto" ]; then
           ref=""
           [ "$JCCS_EVENT" = "pull_request" ] && ref="$JCCS_PR_BASE"
@@ -130,6 +146,13 @@ runs:
         echo "jccs_exit=$code" >> "$GITHUB_ENV"
         exit 0
 
+    - name: Post review suggestions
+      if: always() && inputs.review == 'true' && github.event_name == 'pull_request' && hashFiles('jccs-review.json') != ''
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: python "$GITHUB_ACTION_PATH/sources/integrations/review/post.py" github jccs-review.json
+
     - name: Upload reports
       if: always()
       uses: actions/upload-artifact@v4
@@ -138,6 +161,7 @@ runs:
         path: |
           jccs.json
           jccs.sarif
+          jccs-review.json
         if-no-files-found: ignore
 
     - name: Upload SARIF to code scanning

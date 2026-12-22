@@ -58,7 +58,7 @@ and this table is a bug.
 | `33-portable-archive.md`              | `ARCH-`     | done        | 3.8.0                 | Linux archive with an embedded CPython, beside PyPI and the checkout             |
 | `34-format-and-lsp.md`                | `EDIT-`     | draft       | 3.10.0                | `jccs format` (layout fixes to a fixpoint), `jccs-lsp` server, editor clients    |
 | `35-update-notice.md`                 | `NOTICE-`   | done        | 3.8.0                 | Daily background update check; notice in new terminals, output, prompt, UI       |
-| `36-speed-and-review.md`              | `POLISH-`   | accepted    | 3.9.0                 | Cache misses, cold finishing, UI baseline, editorconfig, review, HTML history    |
+| `36-speed-and-review.md`              | `POLISH-`   | implemented | 3.9.0                 | Cache misses, cold finishing, UI baseline, editorconfig, review, HTML history    |
 | `flags.md`                            | -           | partial     | 2.0.0                 | Inventory of every command and flag, one table per command                       |
 | `flags-status.xit`                    | -           | -           | -                     | Implementation checklist of every flag (xit format, owned by the user)           |
 | `tree.md`                             | -           | implemented | 2.2.0                 | Source tree of the repository, packages and test groups                          |
