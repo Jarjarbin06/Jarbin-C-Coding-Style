@@ -870,6 +870,7 @@ def JT_incremental_debug_cache_trace() -> None:
 JTT_JCCS_ENGINE_Incremental: JarTest = JarTest()
 JTT_JCCS_ENGINE_Incremental.fetch()
 require(JTT_JCCS_ENGINE_Incremental, "JT_incremental_cpp_header_change", module_command("jccs_cpp"))
+require(JTT_JCCS_ENGINE_Incremental, "JT_incremental_warm_run_serves_every_file", module_command("jccs_python"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_ENGINE_Incremental.run()
