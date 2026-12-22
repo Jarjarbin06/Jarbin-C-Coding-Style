@@ -92,7 +92,7 @@ jccs stats
 The output looks like this:
 
 ```text
-jccs stats  /home/user/demo  (last check 2026-12-22 09:36, jccs 3.7.0)
+jccs stats  /home/user/demo  (last check 2026-12-22 09:36, jccs 3.8.0)
 
 Totals
   files            4
@@ -449,7 +449,7 @@ jccs stats --json --by rule --by directory --top 2
   "run": {
     "id": 19,
     "started_at": "2026-12-22T08:36:11Z",
-    "version": "3.7.0",
+    "version": "3.8.0",
     "scope": "full",
     "selection": "b9ecb51c57430c50",
     "fail_on": "minor",

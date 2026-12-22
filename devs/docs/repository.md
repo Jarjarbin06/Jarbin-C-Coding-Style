@@ -48,7 +48,7 @@ No test job is a required check of `main` (ruleset `Main protection`), so a canc
 | Key                                | Value                                                     | Kept in sync with                                        |
 |------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `3.7.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `3.8.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -148,7 +148,7 @@ without it, the API major follows the JCCS major and the revision is unknown. Wr
 
 ## 6. VERSION and profile files
 
-`VERSION` holds one line, the version as a tag name (`v3.7.0`). `STATUS`, `BADGES` and `DEPENDS` describe the project
+`VERSION` holds one line, the version as a tag name (`v3.8.0`). `STATUS`, `BADGES` and `DEPENDS` describe the project
 for the profile README of the owner (`Jarjarbin06/Jarjarbin06`), which reads the four files on the default branch;
 the `Notify profile` workflow (section 1) asks it to sync when one of them changes. No code, script or test of JCCS
 reads them.

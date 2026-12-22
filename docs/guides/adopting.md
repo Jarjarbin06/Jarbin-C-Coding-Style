@@ -48,7 +48,7 @@ with a baseline, report only the lines a change touches, and gate your CI on new
    ```json
    {
      "schema_version": 1,
-     "jccs_version": "3.7.0",
+     "jccs_version": "3.8.0",
      "created": "2026-12-22T08:41:26Z",
      "findings": [
        {"fingerprint": "72e5a96d833aecf59317325816281214", "rule": "jccs:epitech/layout_inside_a_function_scope/blank_lines", "path": "src/main.c"},

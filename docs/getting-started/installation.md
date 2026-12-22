@@ -137,7 +137,7 @@ checkout. Keep the checkout where you clone it.
    ```bash
    mkdir -p ~/tools
    cd ~/tools
-   git clone --branch v3.7.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
+   git clone --branch v3.8.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
    cd Jarbin-C-Coding-Style
    ```
 
@@ -176,7 +176,7 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
    The output looks like this:
 
    ```text
-   jccs 3.7.0
+   jccs 3.8.0
    Author: NathanAMARAGGI
    ```
 

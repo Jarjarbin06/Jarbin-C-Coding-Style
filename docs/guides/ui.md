@@ -91,7 +91,7 @@ Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 From top to bottom:
 
 ```text
- jccs 3.7.0 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
+ jccs 3.8.0 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System•
 ```
 
