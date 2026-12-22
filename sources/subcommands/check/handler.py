@@ -1344,10 +1344,12 @@ def run_check(arguments: ParsedArguments, services: Services,
         write_failed = bool(run.failed)
     recorded: CheckReport = report
     report = changed_lines_report(baseline_report(report, options, settings, services), settings, services)
-    if any(target.format is ReportFormat.REVIEW for target in settings.reports):
-        from sources.integrations.review.suggest import review_suggestions
+    formats: set[ReportFormat] = {target.format for target in settings.reports}
+    if report.changed_lines is not None and not settings.fix and formats & {ReportFormat.SARIF, ReportFormat.REVIEW}:
+        from sources.integrations.review.suggest import fix_suggestions, review_suggestions
 
-        report = replace(report, review=review_suggestions(report))
+        suggestions: tuple[Any, ...] = fix_suggestions(report, changes=report.changed_lines)
+        report = replace(report, suggestions=suggestions, review=review_suggestions(report, suggestions) if ReportFormat.REVIEW in formats else None)
     write_run_status(report.root, options, settings, report)
     analysed: CheckReport = report
     report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))

@@ -167,8 +167,8 @@ jccs watch -f json
 |-------------------|---------|-------|
 | `--report <path>` | none    | 2.2.0 |
 
-Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html). Can
-be given several times; the values add up.
+Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html,
+.jsonl, .md). Can be given several times; the values add up.
 
 Example:
 

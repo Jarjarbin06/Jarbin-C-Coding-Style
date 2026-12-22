@@ -13,8 +13,8 @@
 ▊ [limits]                ▎  │  use_gitignore      true            true
 ▊ [watch]                 ▎  │  fail_on            minor           minor
 ▊ [suppressions]          ▎  │  max_errors         0               0
-▊                         ▎  │  strict_heuristics  false           false      ▄▄
-▊                         ▎  │  cache              true            true
+▊ [files]  not in the     ▎  │  strict_heuristics  false           false      ▄▄
+▊ file                    ▎  │  cache              true            true
 ▊                         ▎  │  cache_dir          .JCCS/cache     .JCCS/cache
 ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  │  history            true            true
   + Rule section (a)         │                                     ▎

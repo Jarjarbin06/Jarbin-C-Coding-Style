@@ -2,8 +2,10 @@
 
 Code:    sources/engine/incremental.py, sources/cache/, sources/engine/runner.py, sources/diagnostics/,
          sources/ui/tabs/findings/, sources/ui/overlays/run_panel.py, sources/configs/editorconfig.py,
-         sources/watch/poller.py, sources/cli/completion.py, sources/outputs/html/, sources/insights/,
-         sources/analysis/parser.py, sources/integrations/review/, action.yml, scripts/corpus.py
+         sources/watch/poller.py, sources/watch/loop.py, sources/cli/completion.py, sources/outputs/html/,
+         sources/outputs/sarif/, sources/outputs/jsonl/, sources/outputs/markdown/, sources/outputs/json/,
+         sources/insights/, sources/analysis/parser.py, sources/integrations/review/,
+         sources/ui/tabs/project/configuration.py, action.yml, scripts/corpus.py, scripts/release.py
 Plans:   09-performance.md, 25-inline-suppression.md, 26-check-speed.md, 28-fix-coverage.md, 30-fix-speed.md,
          32-team-adoption.md, 35-update-notice.md
 Checked: 2026-12-22
@@ -13,7 +15,7 @@ Prefix:  POLISH-
 
 JCCS 3.9.0 makes a warm check of a large project fast again, finishes what 3.8.0 left console-only, and adds four
 features without a new language: fix suggestions in pull request reviews, a history in the HTML report, type names in
-the C parser, and a corpus gate before each release.
+the C parser, and a corpus gate before each release. Seven smaller additions close open `TODO:` lines (section 11).
 
 ## 1. Purpose and scope
 
@@ -183,7 +185,7 @@ by a `FixSession` whose decisions are all `skipped`, kept when every edited line
 Result (2026-12-22): implemented, with one change: the third chart shows the five rules with the most findings of
 the current run, not over the 50 runs, because the history store keeps totals per run, not per rule (a per-rule
 history would be a new store schema). The run being written is not in the charts: it is recorded after the report.
-Test: `JT_formats_html_history`.
+Test: `JT_formats_html_history`. POLISH-10 (section 11) then added that store schema and the rule trend.
 
 ## 9. Type names in the C parser (POLISH-08, IDEAS 1.6)
 
@@ -221,7 +223,32 @@ Result (2026-12-22): implemented. Six projects (lua 5.5.1, cJSON 1.7.19, kilo, C
 `REVIEW`, not a failure. Release row J7c (skill and `devs/RELEASING.md`). The first baseline records 110 parse errors
 of the C and C++ parsers on valid code (lua 59, cJSON 36, fmt 14, CPython 1): input for POLISH-08.
 
-## 11. Order of work
+## 11. Additions (POLISH-10 to POLISH-16)
+
+Added on 2026-12-22, after the gate of POLISH-01 to POLISH-09, from the `TODO:` lines of the developer pages and the
+change of POLISH-07.
+
+- POLISH-10, rule history: the history store keeps the findings of each rule of a run (`runs.rules`, store schema 5,
+  migration 4 to 5; `history --json` schema 4 adds `runs[].rules`, null for older runs). The third chart of the HTML
+  History section becomes a line per top rule over the runs that recorded their rules; with fewer than two such runs
+  it stays the bar chart of the current run.
+- POLISH-11, SARIF fixes: with `--changed-lines`, a SARIF result whose fix lies inside the changed lines gets
+  `fixes` (one replacement of the whole lines, from the suggestions of POLISH-06). Without `--changed-lines` there is
+  none: each fix is proved alone, and a whole project takes minutes (kilo, 650 fixes: 419 s against 0.5 s).
+- POLISH-12, `jccs watch`: `r` + Enter runs again at once (WATCH-16 of plan 14), with the paths changed so far.
+- POLISH-13, `[files]` in the Configuration editor of `jccs ui`: listed for the project file; `l` adds a glob and
+  its value; each entry is a choice of `none`, the languages and `<language>:<kind>` of the run.
+- POLISH-14, JSON Schemas of `doctor --json` and `explain --json` (`sources/outputs/json/`), tested on real output;
+  `schema_errors` reads `oneOf`.
+- POLISH-15, `make release-prepare RELEASE=x.y.z` and `make release-check` (`scripts/release.py`): rows J1 and J3 of
+  the release procedure, nothing committed nor tagged.
+- POLISH-16, two report formats of OUT-06 (plan 08): `jsonl` (the run, one line per diagnostic, the summary) and
+  `markdown` (result, totals, a table of findings, at most `MARKDOWN_MAX_ROWS` rows).
+
+Result (2026-12-22): implemented. POLISH-11 found a crash of the fix proofs on a slice of tokens
+(`sources/fixers/verify.py:significant_stream` read `Token.index` in the slice), fixed with a FIXERS test.
+
+## 12. Order of work
 
 | Step | Work                                                              | Done when                                              |
 |------|-------------------------------------------------------------------|--------------------------------------------------------|
@@ -238,7 +265,7 @@ of the C and C++ parsers on valid code (lua 59, cJSON 36, fmt 14, CPython 1): in
 Each step follows the project rule: code, JarTests, documentation, `CHANGELOG.md`, `flags-status.xit`, the schema
 registry when a format changes (JSON report: `summary` of the review report is a new format, not a bump).
 
-## 12. Decisions
+## 13. Decisions
 
 | ID          | Topic          | Decision                                                                             | Status      |
 |-------------|----------------|--------------------------------------------------------------------------------------|-------------|
@@ -251,8 +278,15 @@ registry when a format changes (JSON report: `summary` of the review report is a
 | `POLISH-07` | HTML history   | Inline SVG charts of the last 50 runs in the HTML report                             | implemented |
 | `POLISH-08` | C type names   | `TYPE_NAME` call arguments with known typedefs; no API change (section 9)            | implemented |
 | `POLISH-09` | Corpus         | Pinned open-source projects, digests and timings, by hand before each release        | implemented |
+| `POLISH-10` | Rule history   | `runs.rules` (store schema 5); HTML rule trend over the runs that recorded rules     | implemented |
+| `POLISH-11` | SARIF fixes    | `fixes` of the results whose fix lies in the changed lines; none without them        | implemented |
+| `POLISH-12` | Watch rerun    | `r` + Enter runs again (WATCH-16)                                                    | implemented |
+| `POLISH-13` | Files editor   | `[files]` in the Configuration editor, `l` adds a glob, values as a choice           | implemented |
+| `POLISH-14` | JSON Schemas   | `doctor.schema.json`, `explain.schema.json`, tested on real output                   | implemented |
+| `POLISH-15` | Release target | `make release-prepare`, `make release-check` (`scripts/release.py`)                  | implemented |
+| `POLISH-16` | Formats        | `jsonl` and `markdown` report formats (OUT-06)                                       | implemented |
 
-## 13. Invariants and limits
+## 14. Invariants and limits
 
 INVARIANT: two checks in a row of an unchanged project serve every file from the result cache.
 INVARIANT: the report and the fixes are the same before and after POLISH-02 (bench and fuzz digests).
@@ -261,8 +295,10 @@ INVARIANT: the corpus stores no source code.
 LIMIT:     a parenthesised name that no typedef declares stays an expression (`(a)*b`).
 LIMIT:     review suggestions need a token that can write to the pull request; fork pull requests get none.
 LIMIT:     the HTML history shows the runs of the machine that wrote the report.
+LIMIT:     SARIF `fixes` exist only with `--changed-lines` (each fix is proved alone).
+INVARIANT: the three version places agree (`JT_APPLICATION_JCCS_Release:JT_release_refusals`).
 
-## 14. Open questions
+## 15. Open questions
 
 None. Answered on 2026-12-22:
 

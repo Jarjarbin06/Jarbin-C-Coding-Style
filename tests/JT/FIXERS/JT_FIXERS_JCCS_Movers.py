@@ -113,7 +113,8 @@ def JT_movers_split_assignments() -> None:
     """
         V-32: a chain of assignments to names of one type becomes one assignment per line, from the right (Epitech and
         Linux); compound operators, declarations, other types, volatile objects, fields, undeclared names and values
-        that increment are left alone; the proof refuses a changed target.
+        that increment are left alone; the proof refuses a changed target, and reads the directives after the
+        statement (a slice of the tokens) without error.
 
         Returns
         ----------
@@ -141,6 +142,10 @@ def JT_movers_split_assignments() -> None:
     good: str = proposed(SplitAssignments(), context)
     Assertion(SplitAssignments().proof(context, good), "split refused by the proof")
     Assertion(not SplitAssignments().proof(context, good.replace("c = d;", "c = a;")), "changed target accepted by the proof")
+    directives: str = text + "\n#define SIZE  (2)\n#define WIDE \\\n    (3)\n"
+    context = context_of(directives, 6, 9)
+    good = proposed(SplitAssignments(), context)
+    Assertion(SplitAssignments().proof(context, good), "split refused with directives after the statement (token slice, plan 36)")
 
 
 def JT_movers_move_declaration_up() -> None:

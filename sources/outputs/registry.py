@@ -11,7 +11,9 @@ from sources.outputs.github.renderer import render_github
 from sources.outputs.html.renderer import render_html
 from sources.outputs.review.renderer import render_review
 from sources.outputs.json.renderer import render_json
+from sources.outputs.jsonl.renderer import render_jsonl
 from sources.outputs.junit.renderer import render_junit
+from sources.outputs.markdown.renderer import render_markdown
 from sources.outputs.report import ReportView
 from sources.outputs.sarif.renderer import render_sarif
 from sources.outputs.terminal.renderer import TextOptions, render_text
@@ -26,6 +28,8 @@ FORMAT_BY_EXTENSION: dict[str, ReportFormat] = {
     ".sarif": ReportFormat.SARIF,
     ".html": ReportFormat.HTML,
     ".htm": ReportFormat.HTML,
+    ".jsonl": ReportFormat.JSONL,
+    ".md": ReportFormat.MARKDOWN,
 }
 
 # Separator between the format and the path in `--report [FORMAT:]PATH`.
@@ -89,6 +93,8 @@ RENDERERS: dict[ReportFormat, Callable[[ReportView, RenderOptions], str]] = {
     ReportFormat.HTML: lambda view, options: render_html(view, include_timing=options.include_timing, summary_only=options.summary_only),
     ReportFormat.CODECLIMATE: lambda view, options: render_codeclimate(view, summary_only=options.summary_only),
     ReportFormat.CHECKSTYLE: lambda view, options: render_checkstyle(view, summary_only=options.summary_only),
+    ReportFormat.JSONL: lambda view, options: render_jsonl(view, include_timing=options.include_timing, summary_only=options.summary_only),
+    ReportFormat.MARKDOWN: lambda view, options: render_markdown(view, summary_only=options.summary_only),
     ReportFormat.REVIEW: lambda view, options: render_review(view, summary_only=options.summary_only),
 }
 

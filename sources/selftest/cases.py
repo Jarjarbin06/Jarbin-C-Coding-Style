@@ -204,7 +204,7 @@ def project_run() -> None:
 def report_formats() -> None:
     """
         Every report format renders the sample project: JSON valid against the shipped schema, JUnit and SARIF
-        parseable, HTML well formed.
+        parseable, HTML well formed, every JSON Lines line an object, the Markdown report titled.
 
         Returns
         ----------
@@ -226,6 +226,9 @@ def report_formats() -> None:
     assert json.loads(render_report(view, ReportFormat.SARIF, options))["version"] == "2.1.0", "SARIF version"
     HTMLParser().feed(render_report(view, ReportFormat.HTML, options))
     assert render_report(view, ReportFormat.GITHUB, options).startswith("::"), "no GitHub annotation"
+    kinds: list[str] = [json.loads(line)["kind"] for line in render_report(view, ReportFormat.JSONL, options).splitlines()]
+    assert kinds[0] == "run" and kinds[-1] == "summary" and "diagnostic" in kinds, f"JSON Lines kinds: {kinds}"
+    assert render_report(view, ReportFormat.MARKDOWN, options).startswith("## JCCS report\n"), "no Markdown title"
 
 
 def fix_roundtrip() -> None:

@@ -1,9 +1,10 @@
 """
-    Fix suggestions for a pull request review (plan 36, POLISH-06): every fix of a shown finding, proved alone by the
-    fix engine, whose edited lines all lie inside the changed lines of `check --changed-lines`. Nothing is written.
+    Fix suggestions: every fix of a shown finding, proved alone by the fix engine, as whole replaced lines. A pull
+    request review (plan 36, POLISH-06) and the SARIF report (POLISH-11) keep those whose edited lines all lie inside
+    the changed lines of `check --changed-lines`. Nothing is written.
 """
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -86,37 +87,63 @@ def line_span(text: str, start: int, end: int) -> tuple[int, int, int, int]:
     return text.count("\n", 0, first) + 1, text.count("\n", 0, last) + 1, first, last
 
 
-def review_suggestions(report: Any) -> tuple[ReviewSuggestion, ...]:
+def review_suggestions(report: Any, suggestions: Iterable[ReviewSuggestion] | None = None) -> tuple[ReviewSuggestion, ...]:
     """
-        Fix suggestions of a report checked with `--changed-lines` (see the module description). A fix that edits
-        another file, that the verifier rejects alone, that a later pass only finds, or that edits a line outside the
-        changed lines gives no suggestion.
+        Fix suggestions of a report checked with `--changed-lines`, inside its changed lines, with paths relative to
+        the git work tree (see `fix_suggestions`).
 
         Parameters
         ----------
         report : CheckReport
             The report, after the baseline and the changed lines.
+        suggestions : Iterable[ReviewSuggestion] | None
+            Suggestions already made inside the changed lines, by project path (computed when None).
 
         Returns
         ----------
         tuple[ReviewSuggestion, ...]
-            The suggestions, by path and line.
+            The suggestions, by path and line; none without `--changed-lines`.
     """
     changes: Any = report.changed_lines
     if changes is None:
         return ()
+    made: Iterable[ReviewSuggestion] = fix_suggestions(report, changes=changes) if suggestions is None else suggestions
+    prefix: str = _work_tree_prefix(report.root)
+    return tuple(replace(item, path=prefix + item.path) for item in made)
+
+
+def fix_suggestions(report: Any, *, changes: Any = None) -> tuple[ReviewSuggestion, ...]:
+    """
+        Fix suggestions of the shown findings of a report. A fix that edits another file, that the verifier rejects
+        alone, that a later pass only finds, or (with `changes`) that edits a line outside the changed lines gives no
+        suggestion.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report, after the baseline.
+        changes : ChangedLinesSummary | None
+            Changed lines the edited lines must lie in, or None for every line (each fix is proved alone: slow on a
+            whole project, plan 36, POLISH-11).
+
+        Returns
+        ----------
+        tuple[ReviewSuggestion, ...]
+            The suggestions, by project path and line.
+    """
     shown: Mapping[str, Any] = {item.fingerprint: item for item in report.result.diagnostics if item.fix is not FixApplicability.NONE}
     if not shown:
         return ()
     paths: list[str] = sorted({item.location.path for item in shown.values()})
     session: FixSession = FixSession.from_report(report, targets=paths, unsafe=True)
     results: dict[str, FileFixes] = session.compute(paths, FixDecisions(default=FixDecision.SKIPPED, unsafe=True))
-    prefix: str = _work_tree_prefix(report.root)
     found: list[ReviewSuggestion] = []
     for path, fixes in results.items():
         text: str = report.project.files[path].text
-        allowed: frozenset[int] | None = None if path in changes.new_files else frozenset(changes.changed.get(path, ()))
-        found.extend(_file_suggestions(prefix + path, text, fixes.items, shown, allowed))
+        allowed: frozenset[int] | None = None
+        if changes is not None and path not in changes.new_files:
+            allowed = frozenset(changes.changed.get(path, ()))
+        found.extend(_file_suggestions(path, text, fixes.items, shown, allowed))
     return tuple(sorted(found, key=lambda item: (item.path, item.start_line, item.end_line, item.rule)))
 
 

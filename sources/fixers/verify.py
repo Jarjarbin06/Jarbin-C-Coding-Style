@@ -84,7 +84,7 @@ def significant_stream(tokens: tuple[Token, ...], proofs: Iterable[str] = ()) ->
         Parameters
         ----------
         tokens : tuple[Token, ...]
-            Tokens of a file.
+            Tokens of a file, or a slice of them (positions are read in the slice, never from `Token.index`).
         proofs : Iterable[str]
             Names of the stream proofs to apply (none: the whitespace-only stream).
 
@@ -96,7 +96,7 @@ def significant_stream(tokens: tuple[Token, ...], proofs: Iterable[str] = ()) ->
     names: frozenset[str] = frozenset(proofs)
     through: bool = SPLICE_PROOF in names
     stream: list[StreamItem] = []
-    for token in tokens:
+    for position, token in enumerate(tokens):
         if token.kind in LAYOUT_KINDS:
             continue
         text: str = token.text
@@ -105,8 +105,8 @@ def significant_stream(tokens: tuple[Token, ...], proofs: Iterable[str] = ()) ->
         elif token.kind is TokenKind.LINE_SPLICE:
             text = "\\"
         spaced: bool = False
-        if token.in_directive and token.kind is not TokenKind.DIRECTIVE and token.index > 0:
-            spaced = _spaced(tokens, token.index, through)
+        if token.in_directive and token.kind is not TokenKind.DIRECTIVE and position > 0:
+            spaced = _spaced(tokens, position, through)
         stream.append((token.kind.value, text, spaced))
     for name in sorted(names):
         normalise: Callable[[StreamItem], StreamItem | None] | None = STREAM_PROOFS.get(name)

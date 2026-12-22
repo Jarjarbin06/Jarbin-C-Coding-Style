@@ -728,7 +728,7 @@ WatchSession._render --> sources/watch/screen.py:Screen (alternate screen) or JS
 | `WATCH-13` | Starship              | `env_var` modules fed by the shell hook; no `custom` module                                                                                                                                | accepted    |
 | `WATCH-14` | Prompt staleness      | One hour from the status epoch (fish: file age)                                                                                                                                            | implemented |
 | `WATCH-15` | Report formats        | `--report` accepts every `check` report format                                                                                                                                             | implemented |
-| `WATCH-16` | Force a re-run key    | `r` + Enter to re-run without a change                                                                                                                                                     | proposed    |
+| `WATCH-16` | Force a re-run key    | `r` + Enter to re-run without a change                                                                                                                                                     | implemented |
 | `WATCH-17` | Screen                | Alternate screen through `jarbin_toolkit_console`, erased and redrawn after each run; last frame reprinted on the normal screen at stop (instead of `ESC [H ESC [2J` on the normal screen) | implemented |
 | `WATCH-18` | Refused check flags   | Not declared by `watch`, so reported as unknown flags (instead of a dedicated `not available with watch` message); only `-f` keeps a dedicated message                                     | implemented |
 | `WATCH-19` | Hook output           | Captured, then written when the hook exits (instead of inherited streams)                                                                                                                  | implemented |
@@ -768,4 +768,4 @@ TODO:      no JarTest measures the poll budget of §2.3 (1000 files under 20 ms)
 1. `--on-change` also runs after the first run (§2.9). Should it get a `JCCS_RUN` variable so the hook can skip it?
 2. Should `watch` accept a `--no-notify` flag to override `[watch] notify = true` for one session?
 3. Should the first watch run compare with `projects-3/<id>.json` so that New/Fixed are meaningful from run 1?
-4. Should `r` + Enter force a re-run (WATCH-16)?
+4. Should `r` + Enter force a re-run (WATCH-16)? Yes: implemented in 3.9.0 (plan 36, POLISH-12).

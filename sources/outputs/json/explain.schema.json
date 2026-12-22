@@ -1,0 +1,455 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/explain.schema.json",
+  "title": "jccs explain --json and jccs explain --list --json",
+  "description": "Explain contract v3 (plan 15, section 7; plan 22, section 7: qualified IDs and sets; plan 25: suppressible, turn_off). One of two documents: the explanations of a code, or the code list of --list. Additive changes keep schema_version; consumers ignore unknown keys.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "jccs_version",
+        "query",
+        "matched_by",
+        "project",
+        "explanations"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 3
+        },
+        "jccs_version": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "matched_by": {
+          "enum": [
+            "internal",
+            "check_selector",
+            "epitech_code",
+            "rule_code",
+            "rule_id",
+            "alias",
+            "custom_code",
+            "addon_error"
+          ]
+        },
+        "project": {
+          "description": "Null outside a project.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "root",
+            "config",
+            "valid"
+          ],
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "config": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "valid": {
+              "type": "boolean"
+            }
+          }
+        },
+        "explanations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "code",
+              "rule_id",
+              "title",
+              "severity",
+              "default_severity",
+              "detection",
+              "status",
+              "builtin",
+              "source",
+              "enabled",
+              "rationale",
+              "rationale_origin",
+              "summary",
+              "advice",
+              "doc",
+              "selected_check",
+              "arguments",
+              "checks",
+              "examples",
+              "suppressible",
+              "turn_off"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "rule",
+                  "internal"
+                ]
+              },
+              "code": {
+                "type": "string"
+              },
+              "rule_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "severity": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "default_severity": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "detection": {
+                "type": "string"
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "builtin": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "enabled": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "rationale": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rationale_origin": {
+                "type": "string"
+              },
+              "summary": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "advice": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "doc": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "selected_check": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "arguments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "type",
+                    "default",
+                    "value",
+                    "origin",
+                    "description"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "checks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "description",
+                    "severity",
+                    "detection",
+                    "enabled",
+                    "safe_fix",
+                    "arguments"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string"
+                    },
+                    "detection": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "safe_fix": {
+                      "type": "boolean"
+                    },
+                    "arguments": {
+                      "type": "array"
+                    }
+                  }
+                }
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "kind",
+                    "description",
+                    "files"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "good",
+                        "bad"
+                      ]
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "elided",
+                          "lines",
+                          "marks"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "elided": {
+                            "type": "boolean"
+                          },
+                          "lines": {
+                            "description": "[line number, text] pairs.",
+                            "type": "array",
+                            "items": {
+                              "type": "array"
+                            }
+                          },
+                          "marks": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "line",
+                                "column",
+                                "check"
+                              ],
+                              "properties": {
+                                "line": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "column": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "check": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "suppressible": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "suppressible",
+                  "source",
+                  "directive"
+                ],
+                "properties": {
+                  "suppressible": {
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "directive": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "turn_off": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "project",
+                  "per_file",
+                  "disabled_by"
+                ],
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "per_file": {
+                    "type": "string"
+                  },
+                  "disabled_by": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "codes"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 3
+        },
+        "codes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "title",
+              "rule_id",
+              "kind",
+              "builtin",
+              "language",
+              "ruleset",
+              "ruleset_title",
+              "selected"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "rule_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "rule",
+                  "internal"
+                ]
+              },
+              "builtin": {
+                "type": "boolean"
+              },
+              "language": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ruleset": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ruleset_title": {
+                "type": "string"
+              },
+              "selected": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

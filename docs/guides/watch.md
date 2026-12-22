@@ -10,6 +10,7 @@ then again after each change of a source file or of the configuration, until you
 - [Start watching](#start-watching)
 - [What you see](#what-you-see)
 - [Stop watching](#stop-watching)
+- [Run again without a change](#run-again-without-a-change)
 - [What starts a run](#what-starts-a-run)
 - [Interval and debounce](#interval-and-debounce)
 - [Errors while watching](#errors-while-watching)
@@ -69,7 +70,7 @@ Files analysed: 3  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To rev
 Result: FAILED (2 finding(s) >= minor exceeded max_errors 0; Epitech TA limits respected (fatal 0/0, major 0/0, minor 2/3))
 Limits (Epitech TA): ACCEPTED - fatal 0/0, major 0/0, minor 2/3 (findings/tolerated). Epitech TA would accept this project.
 New: 2  Fixed: 0
-watching 4 files - q + Enter to quit, Ctrl-C to stop
+watching 4 files - r + Enter to run, q + Enter to quit, Ctrl-C to stop
 ```
 
 | Part               | Content                                                                                     |
@@ -78,7 +79,7 @@ watching 4 files - q + Enter to quit, Ctrl-C to stop
 | Report             | The text report of `jccs check`, with the same flags (`-s`, `--summary-only`, `--group-by`) |
 | `New` and `Fixed`  | Shown findings that appeared or went away since the previous run; `(first run)` on run 1    |
 | `Suppressed`       | Shown findings of the previous run that an inline directive now suppresses; when not `0`    |
-| Footer             | Number of watched files and how to stop; on a terminal only                                 |
+| Footer             | Number of watched files, how to run again and how to stop; on a terminal only               |
 
 `New` and `Fixed` compare each run with the previous run that ended without an error, never with the
 [history](history.md).
@@ -115,6 +116,14 @@ stays visible in your terminal.
 
 When the standard input is not a terminal (`< /dev/null`, `nohup`, a service), `jccs watch` never reads it: the end
 of the input does not stop it. Stop it with a signal.
+
+## Run again without a change
+
+Since 3.9.0, type `r` or `run`, then <kbd>Enter</kbd>, to run the check again at once, for example after changing a
+file `jccs watch` does not watch, or to see the report again after scrolling. The new run counts `New` and `Fixed`
+like any other. A change seen while waiting for the debounce is included in that run, and does not start another.
+As with `q`, this works only when the standard input is a terminal. With [`-f json`](#json-lines), the `changed` list
+of that run holds the paths changed so far, often none.
 
 ## What starts a run
 
@@ -450,6 +459,8 @@ addon), it is in a hidden or excluded folder, or it is reached through a symboli
 or press <kbd>Ctrl</kbd>+<kbd>C</kbd> and start `jccs watch` again.
 
 ### Quit with q does not work
+
+The same applies to `r` + <kbd>Enter</kbd>.
 
 **Cause:** the standard input is not a terminal, so `jccs watch` does not read it. **Fix:** press
 <kbd>Ctrl</kbd>+<kbd>C</kbd>, or send `SIGTERM`.

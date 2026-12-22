@@ -16,6 +16,8 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - [HTML](#html)
 - [Code Climate](#code-climate)
 - [Checkstyle](#checkstyle)
+- [JSON Lines](#json-lines)
+- [Markdown](#markdown)
 - [Review](#review)
 - [Addons in reports](#addons-in-reports)
 - [Suppressions in reports](#suppressions-in-reports)
@@ -35,6 +37,8 @@ write reports in practice, read [Write reports](../guides/reports.md).
 | `html`        | No                                  | Yes                                 | `.html`, `.htm`    | One self-contained page                  |
 | `codeclimate` | Yes                                 | Yes                                 | -                  | **GitLab** Code Quality; since 3.8.0     |
 | `checkstyle`  | Yes                                 | Yes                                 | -                  | Checkstyle XML; since 3.8.0              |
+| `jsonl`       | Yes                                 | Yes                                 | `.jsonl`           | JSON Lines, one line each; since 3.9.0   |
+| `markdown`    | Yes                                 | Yes                                 | `.md`              | Result and table of findings; since 3.9.0|
 | `review`      | No                                  | Yes                                 | -                  | Fix suggestions for a review; since 3.9.0|
 
 - `--format` sets what goes to standard output, or to the file of [`--output`](cli/check.md#--output).
@@ -714,6 +718,7 @@ file.
 | `results[].partialFingerprints` | `jccs/v1`: the fingerprint of the JSON report                                                                      |
 | `results[].suppressions`        | Directive that suppresses the result, or `[]`; on every result since 3.5.0                                         |
 | `results[].baselineState`       | With a baseline only: `new`, or `unchanged` for a known finding; since 3.8.0                                       |
+| `results[].fixes`               | With `--changed-lines` only: the fix of the finding, when it lies in the changed lines; since 3.9.0 (below)        |
 | `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                                                 |
 | `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                                               |
 | `columnKind`                    | `unicodeCodePoints`: columns count characters, not bytes                                                           |
@@ -946,6 +951,45 @@ findings per rule. Since 3.0.0, an `Addons: <name> <version>` line follows the t
 enabled. The `limits` output is since 2.2.0. A file that cannot be written gives a warning on standard error; the
 exit code does not change. See [Environment variables](environment-variables.md).
 
+Since 3.9.0, with [`--changed-lines`](cli/check.md#--changed-lines), a result whose fix edits only changed lines
+gets `fixes`: one replacement of the whole lines, the same suggestion as the [Review](#review) report, which
+**GitHub** code scanning shows as a suggested change. The fix engine proves each fix alone, as `--fix` would apply
+it; a fix that edits another file or a line outside the changed lines gives none. Without `--changed-lines`, no
+result has `fixes`: proving every fix of a whole project alone takes minutes. In a work tree where the line
+`return x+1;` of `src/main.c` changed since `HEAD`, `jccs check --changed-lines HEAD --report sarif:jccs.sarif`
+gives this `fixes` to its `C-L3` result:
+
+```json
+"fixes": [
+  {
+    "description": {
+      "text": "fix the spacing (safe fix)"
+    },
+    "artifactChanges": [
+      {
+        "artifactLocation": {
+          "uri": "src/main.c",
+          "uriBaseId": "%SRCROOT%"
+        },
+        "replacements": [
+          {
+            "deletedRegion": {
+              "startLine": 14,
+              "startColumn": 1,
+              "endLine": 14,
+              "endColumn": 16
+            },
+            "insertedContent": {
+              "text": "    return x + 1;"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
+```
+
 ## HTML
 
 One self-contained page to open in a browser. Its style and script are inline: it loads nothing from the network and
@@ -968,7 +1012,9 @@ jccs check --report html:jccs.html
 
 Since 3.9.0, when the [history](../guides/history.md) holds at least two full runs of the project, a History section
 follows the summary: the findings per severity and the score of the last 50 recorded full runs, oldest on the left,
-and the five rules with the most findings of this run. The charts are SVG drawn in the page, with no script; a point
+and a line per rule for the five rules with the most findings of the newest run, over the runs recorded by **JCCS**
+3.9.0 or later. While fewer than two runs recorded their rules (runs of older versions), the third chart is a bar
+per rule of this run instead. The charts are SVG drawn in the page, with no script; a point
 shows its run number, date, **JCCS** version and value on hover, and the colours follow the light or dark theme.
 There is no History section with `--no-history`, with `history = false`, or under `--ci` unless `JCCS_GLOBAL_DIR`
 names the history (a CI cache). The run being written is not in the charts yet: it is recorded after the report.
@@ -1103,6 +1149,66 @@ For the project of the [text sample](#text), the output is:
 | `error.source`    | Qualified rule ID                                                          |
 
 See [Other CI services](../integrations/ci-other.md#jenkins).
+
+## JSON Lines
+
+Since 3.9.0. One compact JSON object per line, for tools that read a stream (`jq -c`, log shippers, a database
+import). Every line has a `kind`:
+
+| `kind`       | Line               | Keys                                                                         |
+|--------------|--------------------|------------------------------------------------------------------------------|
+| `run`        | First              | `schema_version` (`1`), `tool` and `run`, as in the [JSON report](#json)     |
+| `diagnostic` | One per diagnostic | The keys of an item of [`diagnostics[]`](#diagnostics), in the same order    |
+| `summary`    | Last               | The keys of [`summary`](#summary)                                            |
+
+With `--summary-only`, only the `run` and `summary` lines are written. Under `--ci`, `run` has no `timing`, as in
+JSON. For the project of the [text sample](#text), `jccs check --ci --format jsonl` gives four lines, shortened here:
+
+```text
+{"kind":"run","schema_version":1,"tool":{"name":"jccs","version":"3.9.0"},"run":{"root":"/home/me/demo",...}}
+{"kind":"diagnostic","rule":"jccs:epitech/layout_inside_a_function_scope/spaces","check":"binary_operator","code":"C-L3:binary_operator",...}
+{"kind":"diagnostic","rule":"jccs:epitech/global_scope/trailing_spaces","check":"trailing","code":"C-G7",...}
+{"kind":"summary","files":{"scanned":2,"skipped":0,"failed":0,"cache_hits":0},"diagnostics":{"total":2,...},...}
+```
+
+```bash
+jccs check --ci --format jsonl | jq -c 'select(.kind == "diagnostic") | [.path, .line, .code]'
+```
+
+## Markdown
+
+Since 3.9.0. A short report for a pull request or merge request comment, a wiki page or a chat message: the result,
+the findings by severity, then a table row per shown finding. Review items follow the same rule as
+[Code Climate](#code-climate); with `--summary-only` there is no table. After 200 rows, a line counts the findings
+left out: keep the [JSON report](#json) for the complete record. Characters that would break a table (`|`, `<`,
+`>`) are escaped. For the project of the [text sample](#text), `jccs check --ci --format markdown` gives:
+
+```markdown
+## JCCS report
+
+**Result: FAILED** (2 finding(s) &gt;= minor exceeded max_errors 0), JCCS 3.9.0.
+
+| Severity | Findings |
+|----------|---------:|
+| fatal | 0 |
+| major | 0 |
+| minor | 2 |
+| info | 0 |
+| **total** | **2** |
+
+Counted: 2. Review items: 0. Files: 2.
+
+### Findings (2)
+
+| Location | Code | Severity | Message |
+|----------|------|----------|---------|
+| `src/main.c:14:13` | C-L3:binary_operator | minor | operator '+' must have one space on both sides |
+| `src/main.c:14:16` | C-G7 | minor | trailing space(s) |
+```
+
+With a [baseline](cli/check.md#--baseline) or [`--changed-lines`](cli/check.md#--changed-lines), a line under the
+counts gives the findings the filter hid. Under **GitHub Actions**, `--ci` already writes its own job summary: see
+[GitHub Actions](../integrations/ci-github.md#what-the-job-produces).
 
 ## Review
 

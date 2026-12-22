@@ -2,6 +2,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import sqlite3
 import tempfile
 import xml.etree.ElementTree as ElementTree
 from html.parser import HTMLParser
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.constants import HISTORY_FILE_NAME, JSONL_SCHEMA_VERSION, MARKDOWN_MAX_ROWS
 from sources.application import main
 from sources.diagnostics.fingerprint import assign_fingerprints, compute_fingerprint, normalize_line_text
 from sources.diagnostics.model import Diagnostic, Location
@@ -16,9 +18,10 @@ from sources.enums import Detection, FixApplicability, ReportFormat, SeverityLev
 from sources.errors.usage import UsageError
 from sources.outputs.github.renderer import escape_data, escape_property
 from sources.outputs.json.renderer import JSON_SCHEMA_VERSION
+from sources.outputs.markdown.renderer import cell
 from sources.outputs.registry import parse_report_target
 from sources.services import Services
-from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import CLEAN_SOURCE, DIRTY_SOURCE, _project
+from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import CLEAN_SOURCE, DIRTY_SOURCE, HEADER, _project
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
 
@@ -282,8 +285,9 @@ def _run_with_history(argv: list[str], root: Path, history: Path) -> tuple[int, 
 def JT_formats_html_history() -> None:
     """
         The HTML report gets a History section (plan 36, POLISH-07) once the project has two recorded full runs: an SVG
-        line per severity and one for the score, a point per run with a hover title, the top rules of this run, no
-        script; without history (`--no-history`, one run, `--ci` without `JCCS_GLOBAL_DIR`) there is none.
+        line per severity and one for the score, a point per run with a hover title, a line per top rule over the runs
+        that recorded their rules (POLISH-10), else a bar per top rule of this run, no script; without history
+        (`--no-history`, one run, `--ci` without `JCCS_GLOBAL_DIR`) there is none.
 
         Returns
         ----------
@@ -302,9 +306,19 @@ def JT_formats_html_history() -> None:
         page: str = target.read_text(encoding="utf-8")
         HTMLParser().feed(page)
         section: str = page[page.index('id="history-title"'):page.index("</section>", page.index('id="history-title"'))]
-        Assertion.eq(section.count("<polyline"), 5, "a line per severity and one for the score")
+        rules: int = section.count('<polyline class="line rule-')
+        Assertion.eq(section.count("<polyline") - rules, 5, "a line per severity and one for the score")
+        Assertion(0 < rules <= 5 and section.count('<circle class="rule-0"') == 2 and "<rect" not in section, f"rule trend lines: {rules}")
         Assertion.eq(section.count('<circle class="score"'), 2, "a score point per recorded run")
-        Assertion("<title>run #1, " in section and "Top " in section and "<script" not in section, f"section: {section[:300]}")
+        Assertion("<title>run #1, " in section and "rules over time" in section and '<li class="rule-0">C-' in section and "<script" not in section, f"section: {section[:300]}")
+        connection = sqlite3.connect(history / HISTORY_FILE_NAME)
+        connection.execute("UPDATE runs SET rules = ''")
+        connection.commit()
+        connection.close()
+        _run_with_history([*flags, "--report", f"html:{target}"], root, history)
+        page = target.read_text(encoding="utf-8")
+        section = page[page.index('id="history-title"'):page.index("</section>", page.index('id="history-title"'))]
+        Assertion("rules over time" not in section and "Top " in section and "<rect" in section, "bar chart when fewer than two runs recorded their rules")
         _run_with_history([*flags, "--no-history", "--report", f"html:{target}"], root, history)
         Assertion('id="history-title"' not in target.read_text(encoding="utf-8"), "history with --no-history")
         Assertion.eq(run_main([*flags, "--ci", "--report", f"html:{target}"], root)[0], 84, "ci run")
@@ -429,6 +443,64 @@ def JT_formats_checkstyle() -> None:
         Assertion.eq(parse_report_target("r.xml").format, ReportFormat.JUNIT, ".xml is junit")
         Assertion.eq(parse_report_target("checkstyle:r.xml").format, ReportFormat.CHECKSTYLE, "named checkstyle")
         Assertion.eq(parse_report_target("codeclimate:r.json").format, ReportFormat.CODECLIMATE, "named codeclimate")
+
+
+def JT_formats_jsonl() -> None:
+    """
+        `-f jsonl` (plan 36, POLISH-16): one compact JSON object per line, the run first (schema version, tool, the
+        `run` of the JSON report), one line per diagnostic with the keys of the JSON report, the summary last;
+        `--summary-only` keeps the run and the summary; `.jsonl` selects it; `--report` writes the same bytes.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE, "src/ok.c": CLEAN_SOURCE})
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "jsonl"], root)
+        lines = [json.loads(line) for line in out.splitlines()]
+        document = json.loads(run_main(["check", "--no-log", "--ci", "-f", "json"], root)[1])
+        Assertion(code == 84 and all("\n" not in line for line in out.splitlines()), "exit code and one object per line")
+        Assertion.eq([line["kind"] for line in lines], ["run", *(["diagnostic"] * len(document["diagnostics"])), "summary"], "kinds")
+        Assertion.eq((lines[0]["schema_version"], lines[0]["tool"], lines[0]["run"]), (JSONL_SCHEMA_VERSION, document["tool"], document["run"]), "run line")
+        Assertion.eq([{key: value for key, value in line.items() if key != "kind"} for line in lines[1:-1]], document["diagnostics"], "diagnostic lines")
+        Assertion.eq({key: value for key, value in lines[-1].items() if key != "kind"}, document["summary"], "summary line")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-f", "jsonl", "--summary-only"], root)
+        Assertion.eq([json.loads(line)["kind"] for line in out.splitlines()], ["run", "summary"], "--summary-only")
+        Assertion.eq(parse_report_target("r.jsonl").format, ReportFormat.JSONL, ".jsonl")
+        _, stdout, _ = run_main(["check", "--no-log", "--ci", "-f", "jsonl", "--report", "out.jsonl"], root)
+        Assertion.eq((root / "out.jsonl").read_text(encoding="utf-8"), stdout, "--report and -f agree")
+
+
+def JT_formats_markdown() -> None:
+    """
+        `-f markdown` (plan 36, POLISH-16): a title, the result, the findings by severity, then a table row per finding
+        with its location, code, severity and message, cells escaped; `--summary-only` drops the table; `.md` selects
+        it; past MARKDOWN_MAX_ROWS rows the rest is counted.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE, "src/ok.c": CLEAN_SOURCE})
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "markdown"], root)
+        lines: list[str] = out.splitlines()
+        Assertion(code == 84 and lines[0] == "## JCCS report" and lines[2].startswith("**Result: FAILED** ("), f"head: {lines[:3]}")
+        Assertion("| Severity | Findings |" in lines and "| major | 1 |" in lines and "| minor | 1 |" in lines and "| **total** | **2** |" in lines, f"totals: {out}")
+        rows: list[str] = [line for line in lines if line.startswith("| `src/main.c:")]
+        Assertion(len(rows) == 2 and "### Findings (2)" in lines and all(row.count(" | ") == 3 for row in rows), f"rows: {rows}")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-f", "markdown", "--summary-only"], root)
+        Assertion("### Findings" not in out and "| **total** | **2** |" in out, "--summary-only")
+        Assertion.eq(parse_report_target("r.md").format, ReportFormat.MARKDOWN, ".md")
+    Assertion.eq(cell("a | b\n c <x>"), "a \\| b c &lt;x&gt;", "escaped cell")
+    many: str = HEADER + "".join(f"int f{index}(void)\n{{\n    return 1+1;\n}}\n\n" for index in range(MARKDOWN_MAX_ROWS + 3))
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": many})
+        out = run_main(["check", "--no-log", "--ci", "-f", "markdown"], root)[1]
+        Assertion(out.count("| `src/main.c:") == MARKDOWN_MAX_ROWS and "more finding(s) not listed" in out, "row limit")
 
 
 # ---------------------------------------------------------------------------

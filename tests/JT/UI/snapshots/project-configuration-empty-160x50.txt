@@ -13,8 +13,8 @@
 ▊ [limits]                ▎  │  use_gitignore      true            true         project :19
 ▊ [watch]                 ▎  │  fail_on            minor           minor        project :22
 ▊ [suppressions]          ▎  │  max_errors         0               0            project :24
-▊                         ▎  │  strict_heuristics  false           false        project :26
-▊                         ▎  │  cache              true            true         project :28
+▊ [files]  not in the     ▎  │  strict_heuristics  false           false        project :26
+▊ file                    ▎  │  cache              true            true         project :28
 ▊                         ▎  │  cache_dir          .JCCS/cache     .JCCS/cache  project :30
 ▊                         ▎  │  history            true            true         project :32
 ▊                         ▎  │  explain            false           false        project :34

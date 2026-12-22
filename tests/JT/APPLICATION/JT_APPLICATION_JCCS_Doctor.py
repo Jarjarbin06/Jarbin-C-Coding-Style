@@ -11,10 +11,11 @@ import sources.setup.doctor as doctor_module
 from sources.addons.install import install_command
 from sources.application import main
 from sources.cli.completion import generate_completion
-from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND, SNAPSHOT_DIRECTORY_NAME
+from sources.constants import DOCTOR_SCHEMA_FILE, DOCTOR_SCHEMA_VERSION, HISTORY_FILE_NAME, ROOT_COMMAND, SNAPSHOT_DIRECTORY_NAME
 from sources.enums import ExitCode, Shell
 from sources.services import Services
 from sources.setup.addons import completion_addons
+from sources.utils.schema import schema_errors
 from tests.JT.ADDONS.sandbox import addon_sandbox
 from tests.JT.APPLICATION.addon_fixtures import run_with_addons
 from tests.JT.helpers import suite_exit_code
@@ -174,6 +175,30 @@ def _command(folder: Path, first_line: str) -> Path:
     return script
 
 
+def JT_doctor_json_schema() -> None:
+    """
+        `sources/outputs/json/doctor.schema.json` (plan 36, POLISH-14) accepts the `--json` report with and without
+        a project, carries DOCTOR_SCHEMA_VERSION, and refuses a check with a missing key or an unknown status.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    schema = json.loads(DOCTOR_SCHEMA_FILE.read_text(encoding="utf-8"))
+    Assertion.eq(schema["properties"]["schema_version"]["const"], DOCTOR_SCHEMA_VERSION, "schema version")
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _sandbox(Path(directory))
+        for cwd in (root, Path(directory)):
+            document = json.loads(_run(["doctor", "--offline", "--json"], cwd, env)[1])
+            Assertion.eq(schema_errors(schema, document), [], f"valid report in {cwd.name}")
+        broken = json.loads(json.dumps(document))
+        del broken["checks"][0]["hint"]
+        Assertion(schema_errors(schema, broken), "missing key accepted")
+        broken["checks"][0] = {**document["checks"][0], "status": "maybe"}
+        Assertion(schema_errors(schema, broken), "unknown status accepted")
+
+
 def JT_doctor_launchers() -> None:
     """
         `install.launchers` (IDEAS 8.3): two `jccs` on PATH are a warning that lists both with their interpreters; one
@@ -298,6 +323,7 @@ def JT_doctor_fix() -> None:
         Assertion.eq(code, int(ExitCode.OK), f"after repairs: {err} {out}")
         document = json.loads(out)
         Assertion(all(item["result"] == "done" for item in document["repairs"]) and len(document["repairs"]) == 5, f"repairs: {document['repairs']}")
+        Assertion.eq(schema_errors(json.loads(DOCTOR_SCHEMA_FILE.read_text(encoding="utf-8")), document), [], "schema of a report with repairs")
         Assertion(script.read_text(encoding="utf-8") == generate_completion(ROOT_COMMAND, Shell.ZSH), "completion not regenerated")
         Assertion((root / ".JCCS").is_dir() and (global_directory.stat().st_mode & 0o777) == 0o700, ".JCCS or mode")
         Assertion(any(path.name.startswith(f"{HISTORY_FILE_NAME}.corrupt-") for path in global_directory.iterdir()), "history not moved aside")

@@ -31,7 +31,7 @@ from sources.ui.backend.project import (
 )
 from sources.ui.controls import missing_controls
 from sources.ui.keymap import all_keys, conflicts
-from sources.ui.modals.dialogs import ChoiceModal, ConfirmModal, TypedConfirmModal
+from sources.ui.modals.dialogs import ChoiceModal, ConfirmModal, InputModal, TypedConfirmModal
 from sources.ui.modals.tools import DiffPreviewModal
 from sources.ui.tabs.project.controls import CONTROLS as PROJECT_CONTROLS
 from sources.ui.tabs.projects.controls import CONTROLS as PROJECTS_CONTROLS
@@ -707,6 +707,46 @@ def JT_project_configuration_edit_and_save() -> None:
         Assertion("+fail_on = major" in diff and "-fail_on = minor" in diff, diff)
         Assertion("fail_on = major" in (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), "not saved")
         Assertion(after > before, "no check after the save")
+
+
+def JT_project_configuration_files_section() -> None:
+    """
+        `[files]` in the Configuration editor (plan 36, POLISH-13): listed for the project file, `l` asks a glob then
+        its value among `none`, the languages and `<language>:<kind>`, the entry becomes a field typed as such a
+        choice, and a value the run does not know is invalid.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> tuple[list[str], str, tuple[str, ...], str, list[tuple[str, str, str]]]:
+            view: Any = await _configuration(app, pilot)
+            sections: list[str] = [name for name, _ in app.backend.project.sections(view.draft)]
+            view.query_one("#config-fields").focus()
+            await pilot.press("l")
+            await pilot.pause()
+            first: str = type(app.screen).__name__
+            app.screen.dismiss("*.inc")
+            await pilot.pause()
+            values: tuple[str, ...] = tuple(value for value, _ in app.screen._choices) if isinstance(app.screen, ChoiceModal) else ()
+            app.screen.dismiss("c:header")
+            await wait_idle(app, pilot)
+            view.draft.set_value("files", "*.tpl", "cobol")
+            fields: list[tuple[str, str, str]] = [(field.key, field.spec.type.value, field.origin) for field in app.backend.project.fields(view.draft, "files")]
+            return sections, first, values, view.draft.text, fields
+        sections, first, values, text, fields = run_pilot(app, scenario)
+        Assertion("files" in sections, f"[files] not listed: {sections}")
+        Assertion.eq(first, InputModal.__name__, "glob asked first")
+        Assertion.eq(values, app.backend.project.files_values(), "value choice")
+        Assertion("[files]\n*.inc = c:header\n" in text, f"entry not written: {text!r}")
+        Assertion.eq([(key, kind) for key, kind, _ in fields], [("*.inc", "enum"), ("*.tpl", "enum")], "typed fields")
+        Assertion(fields[1][2] == "invalid" and fields[0][2] != "invalid", f"origins: {fields}")
+        Assertion.eq(app.backend.project.files_values()[:5], ("none", "c", "c:source", "c:header", "make"), "offered values")
 
 
 def JT_project_configuration_upgrade_hint() -> None:

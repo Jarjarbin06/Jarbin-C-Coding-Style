@@ -31,7 +31,7 @@ from sources.watch.screen import Screen
 
 
 # Footer of a frame on a terminal.
-FOOTER: str = "watching {count} files - q + Enter to quit, Ctrl-C to stop"
+FOOTER: str = "watching {count} files - r + Enter to run, q + Enter to quit, Ctrl-C to stop"
 
 
 @dataclass(frozen=True, slots=True)

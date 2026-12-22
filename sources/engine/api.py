@@ -328,6 +328,9 @@ class CheckReport:
             Findings kept by `--changed-lines`, or None without it.
         review : tuple[ReviewSuggestion, ...] | None
             Fix suggestions inside the changed lines (`review:` report, plan 36 POLISH-06), None when not asked.
+        suggestions : tuple[ReviewSuggestion, ...] | None
+            Fix suggestions of every shown finding, by project path (SARIF `fixes`, plan 36 POLISH-11), None when not
+            asked.
         addons : Any
             `AddonSet` of the run (empty without addons).
         languages : CheckedLanguages | None
@@ -362,6 +365,7 @@ class CheckReport:
     baseline: BaselineSummary | None = None
     changed_lines: ChangedLinesSummary | None = None
     review: tuple[Any, ...] | None = None
+    suggestions: tuple[Any, ...] | None = None
     addons: Any = EMPTY_ADDONS
     languages: CheckedLanguages | None = None
     unchecked_files: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))

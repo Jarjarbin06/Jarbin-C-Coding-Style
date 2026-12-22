@@ -55,7 +55,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "3.8.0"
+PROGRAM_VERSION: str = "3.9.0"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -1047,6 +1047,13 @@ LIST_VALUE_INDENT: str = "    "
 # Recorded runs the History section of the HTML report shows (plan 36, POLISH-07).
 HTML_HISTORY_RUNS: int = 50
 
+# Version of the `jsonl` report: the `schema_version` of its first line (plan 36, POLISH-16).
+JSONL_SCHEMA_VERSION: int = 1
+
+# Most finding rows of the `markdown` report; the others are counted under the table (a GitHub comment holds 65536
+# characters).
+MARKDOWN_MAX_ROWS: int = 200
+
 # Version of the `review:` report of `check --report` (plan 36, POLISH-06).
 REVIEW_SCHEMA_VERSION: int = 1
 
@@ -1383,8 +1390,8 @@ SQLITE_SIDECAR_SUFFIXES: tuple[str, ...] = ("-wal", "-shm")
 LEGACY_HISTORY_FILE_NAME: str = "history.sqlite"
 
 # Schema version of the history database this JCCS writes and reads (3: `runs.rulesets`, plan 13, INS-25; 4:
-# `runs.suppressed`, plan 25, section 7.6).
-SCHEMA_VERSION: int = 4
+# `runs.suppressed`, plan 25, section 7.6; 5: `runs.rules`, plan 36, POLISH-10).
+SCHEMA_VERSION: int = 5
 
 # Note `history` prints while the project has no run in the new store and the 2.x store exists (plan 22, section 9).
 HISTORY_RESTART_NOTE: str = "History starts again with JCCS 3.0.0 (rule IDs changed); 2.x runs are kept in {path}."
@@ -1399,8 +1406,9 @@ GRADE_COLOURS: dict[str, tuple[str, str]] = {
     "F": ("#e05d44", "red"),
 }
 
-# Version of the `history --json` output contract (plan 13, section 9.5; 3: `suppressed`, plan 25).
-HISTORY_SCHEMA_VERSION: int = 3
+# Version of the `history --json` output contract (plan 13, section 9.5; 3: `suppressed`, plan 25; 4: `rules`, plan 36,
+# POLISH-10).
+HISTORY_SCHEMA_VERSION: int = 4
 
 # Sections whose rows have a density column.
 STATS_DENSITY_SECTIONS: frozenset[StatsSection] = frozenset({StatsSection.FILE, StatsSection.DIRECTORY})
@@ -1530,6 +1538,10 @@ STDOUT_PATH: str = "-"
 
 # JSON Schema of the `check --format json` report (plan 08, section 4).
 REPORT_SCHEMA_FILE: Path = INSTALL_ROOT / "sources" / "outputs" / "json" / "report.schema.json"
+
+# JSON Schemas of `jccs doctor --json` and `jccs explain --json` (plan 16 §4.5, plan 15 §7; plan 36, POLISH-14).
+DOCTOR_SCHEMA_FILE: Path = INSTALL_ROOT / "sources" / "outputs" / "json" / "doctor.schema.json"
+EXPLAIN_SCHEMA_FILE: Path = INSTALL_ROOT / "sources" / "outputs" / "json" / "explain.schema.json"
 
 # Suite of the self-test shipped with the program (plan 11, section 8).
 SELFTEST_SUITE: str = "selftest"
@@ -2188,7 +2200,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="report",
         long="--report",
-        description="Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html).",
+        description="Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html, .jsonl, .md).",
         values=(VALUE_PATH,),
         repeat=RepeatPolicy.ACCUMULATE,
         default=(),
@@ -2507,6 +2519,9 @@ WATCH_DEBOUNCE_CAP: float = 2.0
 
 # Lines read on stdin that stop `watch` (stripped, lower case).
 WATCH_QUIT_WORDS: frozenset[str] = frozenset({"q", "quit"})
+
+# Lines read on stdin that run `watch` again without a change (stripped, lower case; WATCH-16).
+WATCH_RERUN_WORDS: frozenset[str] = frozenset({"r", "run"})
 
 # Version of the JSON lines of `watch -f json` (plan 14, section 2.10; 3: `suppressed` of a run, plan 25; 4: the
 # embedded report is JSON report schema 4, plan 32).

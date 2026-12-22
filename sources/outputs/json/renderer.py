@@ -23,9 +23,9 @@ STATUS_BY_EXIT_CODE: dict[ExitCode, str] = {
 }
 
 
-def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
+def diagnostic_object(view: ReportView, item: Diagnostic) -> dict[str, Any]:
     """
-        JSON object of one diagnostic.
+        JSON object of one diagnostic (also a line of the `jsonl` report).
 
         Parameters
         ----------
@@ -224,7 +224,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             "by_rule": dict(sorted(by_rule.items())),
             "suppressed": view.suppression_counts(),
         },
-        "diagnostics": [] if summary_only else [_diagnostic(view, item) for item in shown_diagnostics(view)],
+        "diagnostics": [] if summary_only else [diagnostic_object(view, item) for item in shown_diagnostics(view)],
         "fixes": [] if summary_only else [
             {"path": record.path, "rule": record.rule_id, "check": record.check_id, "code": record.code, "kind": record.kind, "line": record.line,
              "applicability": record.applicability}

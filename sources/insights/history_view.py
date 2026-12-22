@@ -76,7 +76,8 @@ def parse_since(text: str, now: datetime) -> str:
 def run_payload(run: StoredRun, delta: int | None) -> dict[str, Any]:
     """
         JSON object of a run (plan 13, section 9.5); `addons` only for a run with addons (plan 18, section 10.5);
-        `suppressed` is 0 for a run recorded before plan 25.
+        `suppressed` is 0 for a run recorded before plan 25; `rules` is null for a run recorded before 3.9.0 (plan 36,
+        POLISH-10).
 
         Parameters
         ----------
@@ -98,7 +99,7 @@ def run_payload(run: StoredRun, delta: int | None) -> dict[str, Any]:
         "suppressed": record.suppressed,
         "score": record.score, "grade": record.grade, "exit_code": record.exit_code, "delta": delta,
         "duration_ms": record.duration_ms, "git": {"branch": record.git_branch, "commit": record.git_commit},
-        "selection": record.selection, "rulesets": record.ruleset_map(),
+        "selection": record.selection, "rulesets": record.ruleset_map(), "rules": record.rule_map(),
         **({"addons": record.addon_map()} if record.addon_map() else {}),
     }
 

@@ -2,7 +2,7 @@
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
          sources/docs/, scripts/bench_check.py, scripts/bench_fix.py, scripts/bench.py, scripts/fuzz_fixers.py,
-         tests/JT/FIXERS/fuzz_checks.py, scripts/build_archive.py, scripts/corpus.py, tests/corpus/
+         tests/JT/FIXERS/fuzz_checks.py, scripts/build_archive.py, scripts/corpus.py, tests/corpus/, scripts/release.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
          devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md,
          devs/plans/33-portable-archive.md, devs/plans/36-speed-and-review.md
@@ -28,6 +28,7 @@ Maintenance scripts run by maintainers or by the release procedure, never by `jc
 | `fuzz_fixers.py`      | Fuzzes the fixers on mutated rule examples; saves the failing cases        |
 | `build_archive.py`    | Builds and tests the portable archive `jccs-<version>-linux-x86_64.tar.gz` |
 | `corpus.py`           | Checks the pinned real-world corpus against `tests/corpus/baseline.json`   |
+| `release.py`          | Writes or checks the version of a release (three places, CHANGELOG)        |
 
 ## 2. write_build_info.py
 
@@ -373,7 +374,29 @@ LIMIT:     the parsers report `jccs/syntax-error` on valid code of the corpus (5
            the CPython subset; lua had 59 before POLISH-08): the baseline records them so that only new ones fail.
            Most come from `extern "C"` blocks under `#ifdef __cplusplus` and from macros that expand to a return type.
 
-## 11. Adding a script
+## 11. release.py
+
+Rows J1 and J3 of the release procedure (plan 36, POLISH-15): the version in its three places and the CHANGELOG
+heading. Nothing is committed, tagged, built nor published; the other rows stay in `devs/RELEASING.md` and the
+release skill.
+
+```bash
+make release-prepare RELEASE=3.9.0 [DATE=2026-12-23]   # scripts/release.py prepare 3.9.0 [--date ...]
+make release-check [RELEASE=3.9.0]                     # scripts/release.py check [3.9.0]
+```
+
+| Command                            | Effect                                                                                                                                                               |
+|------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `prepare <version> [--date <day>]` | Writes `pyproject.toml` `version`, `PROGRAM_VERSION`, `VERSION` (`v<version>`); `## [Unreleased]` becomes `## [<version>] - <day>` and `Addon API: 1.<API_REVISION>` |
+| `check [<version>]`                | The three places agree (and hold `<version>` when given)                                                                                                             |
+| `--root <dir>`                     | Repository to work on (default: this checkout; the tests use scratch copies)                                                                                         |
+
+`prepare` writes nothing when a check fails: a malformed version (`VERSION_PATTERN`: `x.y.z`, optionally `a1`, `b1`,
+`rc1`), a version not newer than `VERSION` (`version_key`: a pre-release is older than its release), the three
+places in disagreement, no or an empty `## [Unreleased]` section, or a section of that version already there. Exit
+`0` done or consistent, `1` refused or inconsistent, `2` usage (`argparse`).
+
+## 12. Adding a script
 
 1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
 2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
@@ -381,9 +404,11 @@ LIMIT:     the parsers report `jccs/syntax-error` on valid code of the corpus (5
 4. Add a row to the table of section 1 and a section to this page.
 5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
 
-## 12. Invariants and limits
+## 13. Invariants and limits
 
 INVARIANT: a benchmark workload fails on a changed digest whatever its time (`bench.py:compare`).
+INVARIANT: `release.py prepare` writes every file or none, and the checkout agrees with itself
+           (`JT_APPLICATION_JCCS_Release`).
 INVARIANT: the corpus baseline holds digests, counts and timings only, never code of the corpus projects.
 INVARIANT: the fuzzer and `JT_FIXERS_JCCS_Fuzz` run the same checks (`tests/JT/FIXERS/fuzz_checks.py:check_variant`).
 LIMIT:     the benchmark medians belong to one machine; another machine writes its own baseline before comparing.

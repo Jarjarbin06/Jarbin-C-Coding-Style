@@ -184,6 +184,10 @@ main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
 build/generated/*.c = none
 ```
 
+Since 3.9.0, [`jccs ui`](ui.md) lists `[files]` in **Project** > **Configuration**: press `l` to add a glob, then pick
+its value among `none`, the languages and the `<language>:<kind>` forms of the installed addons. An entry whose value
+the run does not know is shown as invalid.
+
 An addon is enabled by the project only. To keep one off on your machine, list it in `[addons] disable` of
 `~/.JCCS-global/config.ini`. [Use addons](addons.md) covers installing, versions and turning addons off.
 

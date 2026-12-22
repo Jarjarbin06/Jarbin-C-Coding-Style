@@ -3,13 +3,19 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
-## [Unreleased]
+## [3.9.0] - 2026-12-22
+
+Addon API: 1.3
 
 ### Changed
 
 - `.JCCS/jccs.ini` schema `6` (`[jccs] editorconfig`); files of schema `3` to `5` still load, and `jccs doctor`
   offers to update them. Rule files of schema `6` (the `editorconfig` keys of `[argument:*]`); every built-in rule
   file is schema `6`, and schemas `2` to `5` still load.
+- History store schema `5` (`runs.rules`, migrated from `4` by the next run; JCCS 3.8.0 and older refuse a store of
+  schema `5`). `jccs history --json` schema `4`: each run has `rules`, the findings of each rule (`null` for a run
+  recorded before 3.9.0).
+- The `jccs watch` footer reads `r + Enter to run, q + Enter to quit, Ctrl-C to stop`.
 
 ### API
 
@@ -47,7 +53,20 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   `review` and `token`.
 
 - The HTML report has a History section once the project has two recorded full runs: the findings per severity and
-  the score of the last 50 runs, and the top rules of this run, as inline SVG charts (no script).
+  the score of the last 50 runs, and a line per top rule over the runs recorded by JCCS 3.9.0 or later (the top
+  rules of this run before that), as inline SVG charts (no script).
+- With `--changed-lines`, the SARIF report gives the fix of each finding whose fix lies inside the changed lines
+  (`fixes` of the result), which GitHub code scanning shows as a suggested change.
+- `jccs watch`: `r` + Enter runs the check again at once, without a file change.
+- Report formats `jsonl` (JSON Lines: the run, one line per diagnostic with the keys of the JSON report, the summary;
+  `.jsonl`) and `markdown` (the result, the totals and a table of findings, for a pull request comment or a wiki;
+  `.md`), for `--format` and `--report`.
+- `jccs ui`: Project > Configuration lists `[files]`; `l` adds a glob and its language or file kind, chosen from the
+  values the run knows, and each entry is checked as you edit it.
+- JSON Schemas of `jccs doctor --json` and `jccs explain --json`, next to the report schema
+  (`sources/outputs/json/doctor.schema.json`, `explain.schema.json`).
+- `make release-prepare RELEASE=x.y.z` and `make release-check` (maintainers): write the version in its three places
+  and the CHANGELOG heading, or check that the three places agree.
 
 ### Fixed
 
@@ -68,6 +87,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 - The end of a check (`Finishing` in the progress line) analysed again every file that may hold a `jccs:` directive
   to read its comments, and built every finding twice: about 10 s on the JCCS repository, now under 1 s. The
   directives are read while the file is analysed for its checks, in the worker processes too.
+- `jccs check --fix --unsafe-fixes` stopped with `internal error: IndexError` when a split chain of assignments
+  (`a = b = 0;`) was followed by a preprocessor directive in the same file.
 
 ## [3.8.0] - 2026-12-22
 

@@ -435,6 +435,8 @@ LIMIT:     `InsertFunctionComment` and `InsertVariableComment` refuse an item th
            offset 0 conflict and the rule ID decides (section 6.2), so the item comment would win and take the place
            of the CGNU-G3 header. The header is inserted instead, and `preceding_comment` then counts it as the
            comment of that item.
+INVARIANT: `verify.py:significant_stream` reads positions in the tuple it is given, never `Token.index`, so the proofs
+           of `StatementRewrite` work on slices of the tokens (`JT_FIXERS_JCCS_Movers:JT_movers_split_assignments`; 3.9.0).
 INVARIANT: a template fix changes comments and layout only (`comments_only`), and is never proposed where a comment
            already precedes the item, so a second `--fix --unsafe-fixes` changes nothing.
 

@@ -29,6 +29,7 @@ from sources.constants import (
 )
 from sources.ui.backend.core import MIGRATION_GUIDE, from_jccs_2
 from sources.ui.backend.project import (
+    FILES_SECTION,
     OVERRIDE_SECTION_PREFIX,
     PROJECT_CONFIG_VERSION,
     RULE_SECTION_PREFIX,
@@ -1508,6 +1509,46 @@ class ConfigurationView(Vertical):
             self.section = section
             self.changed()
         self.jccs.push_screen(InputModal("Override", "Glob of the files (see docs/reference/configuration-file.md)", validate=validate, placeholder="tests/**", confirm="Add"), answer)
+
+    def action_add_files(self) -> None:
+        """
+            `l`: a `[files]` entry, a glob then its language or kind from the values the run knows (plan 36,
+            POLISH-13); an existing glob gets its new value.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        draft: ConfigDraft | None = self.draft
+        if draft is None or draft.scope == CONFIG_SCOPE_GLOBAL:
+            self.jccs.toast("[files] belongs to the project file.", "warning")
+            return
+        backend: Any = self.jccs.backend.project
+
+        def validate(value: str) -> str | None:
+            value = value.strip()
+            if not value:
+                return "Give a glob, for example *.inc."
+            if any(character in value for character in "=:[];#"):
+                return "A [files] glob cannot hold = : [ ] ; or #."
+            return None
+
+        def choose(glob: str | None) -> None:
+            if not glob:
+                return
+            glob = glob.strip()
+
+            def apply(value: str | None) -> None:
+                if not value:
+                    return
+                if draft.set_value(FILES_SECTION, glob, value):
+                    self.section = FILES_SECTION
+                    self.changed()
+            values: list[tuple[str, str]] = [(value, value) for value in backend.files_values()]
+            self.jccs.push_screen(ChoiceModal(f"[{FILES_SECTION}] {glob}", values, None), apply)
+        self.jccs.push_screen(InputModal("[files] glob", "Files whose language JCCS cannot tell, or should not check", validate=validate,
+                                         placeholder="*.inc", confirm="Next"), choose)
 
     def _move(self, step: int) -> None:
         """

@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.8.0"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.0"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -236,6 +236,9 @@ jccs check --ci --report json:jccs.json --changed-lines "$BASE_SHA"
 - **History:** keep `fetch-depth: 0`. The lines are compared with the merge base of the ref and `HEAD`.
 - **Known findings:** add a baseline to also hide the findings that the changed lines already had. See
   [Adopt JCCS on an existing project](../guides/adopting.md).
+- **Suggested fixes:** since 3.9.0, with a SARIF report (see [Upload SARIF to code scanning](#upload-sarif-to-code-scanning)),
+  each finding whose fix lies inside the changed lines carries that fix, and code scanning offers it as a suggested
+  change. To post the fixes as review comments instead, see [Post fix suggestions](#post-fix-suggestions).
 
 ## Cache results between runs
 
@@ -315,7 +318,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.8.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
         with:
           fail-on: minor
           sarif: true
@@ -342,7 +345,7 @@ The action has three outputs: `findings` (the number of findings), `exit_code` (
 steps never fail on findings, and warn on a rejected project:
 
 ```yaml
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.8.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
         id: jccs
         with:
           exit-zero: true

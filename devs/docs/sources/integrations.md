@@ -48,7 +48,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`                                                                          |
 | `git/repository.py`    | `ChangedLines`, `HUNK_HEADER`, `parse_unified_zero`, `changed_lines` (plan 32, TEAM-02)                                              |
 | `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
-| `review/suggest.py`    | `ReviewSuggestion`, `review_suggestions`, `line_span` (plan 36, POLISH-06)                                                           |
+| `review/suggest.py`    | `ReviewSuggestion`, `review_suggestions`, `fix_suggestions`, `line_span` (plan 36, POLISH-06, POLISH-11)                             |
 | `review/post.py`       | `post_github`, `post_gitlab`, `comment_body`, `summary_body`, `http_request`, `main`; standard library only                         |
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
@@ -134,14 +134,17 @@ The `github` report format (annotations) is serialisation and lives in `sources/
 
 ### 4.1 Review suggestions (plan 36, POLISH-06)
 
-`review/suggest.py:review_suggestions(report)` takes a report after `--changed-lines`
-(`ChangedLinesSummary.changed` and `new_files` hold the changed lines). It opens a `fixers/session.py:FixSession`
+`review/suggest.py:fix_suggestions(report, changes=...)` takes a report after `--changed-lines`
+(`ChangedLinesSummary.changed` and `new_files` hold the changed lines; `changes=None` would allow every line, which
+nothing calls: proving every fix of a project alone takes minutes). It opens a `fixers/session.py:FixSession`
 over the files of the shown findings that have a fix, with the unsafe fixes, and computes it with every decision
 `skipped`: each pass-1 item is then a fix proved alone, as `--fix` would apply it. An item gives a suggestion when it
 is not `rejected`, edits only its own file (`Fix.extra_edits` empty), belongs to a shown finding (by fingerprint), and
 every line its edits touch (`line_span`) is a changed line (any line of a new file). The replacement is the text of
-those whole lines after the fix alone (`fixers/conflicts.py:apply_edits`). Paths get the folder of the project inside
-its git work tree (`_work_tree_prefix`), the path a review comment names.
+those whole lines after the fix alone (`fixers/conflicts.py:apply_edits`). Its paths are project paths, as SARIF
+`fixes` need them (POLISH-11, `devs/docs/sources/outputs.md` §6.4). `review_suggestions(report, suggestions)` gives
+them the folder of the project inside its git work tree (`_work_tree_prefix`), the path a review comment names,
+computing them first when `suggestions` is None.
 
 `review/post.py` reads the `review:` report and posts it; it imports nothing from `sources/`, so the Action runs it
 by file path with the Python of `actions/setup-python`, and GitLab with `python -m`. Each comment ends with the hidden

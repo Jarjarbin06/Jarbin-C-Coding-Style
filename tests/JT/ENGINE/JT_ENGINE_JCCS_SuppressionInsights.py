@@ -112,14 +112,14 @@ def JT_store_suppressed_column() -> None:
         assert reader is not None
         runs = reader.runs("p")
         reader.close()
-        Assertion.eq((SCHEMA_VERSION, [run.record.suppressed for run in runs]), (4, [3]), "suppressed count recorded")
+        Assertion.eq((SCHEMA_VERSION >= 4, [run.record.suppressed for run in runs]), (True, [3]), "suppressed count recorded")
         Assertion.eq(_record().suppressed, 0, "default count")
 
 
 def JT_store_migration_3_to_4() -> None:
     """
-        A schema 3 store (no `runs.suppressed`) is read as is (0 suppressed) and migrated to 4 by the next writer,
-        keeping its runs.
+        A schema 3 store (no `runs.suppressed`, no `runs.rules`) is read as is (0 suppressed) and migrated to the
+        current schema by the next writer, keeping its runs.
 
         Returns
         ----------
@@ -133,6 +133,7 @@ def JT_store_migration_3_to_4() -> None:
         store.record("p", Path("/x"), _record(), 10)
         store.close()
         connection = sqlite3.connect(directory / HISTORY_FILE_NAME)
+        connection.execute("ALTER TABLE runs DROP COLUMN rules")
         connection.execute("ALTER TABLE runs DROP COLUMN suppressed")
         connection.execute("UPDATE meta SET value = '3' WHERE name = 'schema_version'")
         connection.commit()
@@ -149,7 +150,7 @@ def JT_store_migration_3_to_4() -> None:
         version: str = connection.execute("SELECT value FROM meta WHERE name = 'schema_version'").fetchone()[0]
         values: list[int] = [row[0] for row in connection.execute("SELECT suppressed FROM runs ORDER BY id")]
         connection.close()
-        Assertion.eq((version, values), (str(SCHEMA_VERSION), [0, 2]), "migrated to schema 4, old run kept")
+        Assertion.eq((version, values), (str(SCHEMA_VERSION), [0, 2]), "migrated to the current schema, old run kept")
 
 
 def JT_snapshot_suppressed_entries() -> None:

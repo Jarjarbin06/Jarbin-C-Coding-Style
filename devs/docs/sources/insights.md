@@ -3,7 +3,8 @@
 Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md
+         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md,
+         devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
@@ -200,8 +201,9 @@ resolved absolute root.
 
 ### 5.2 Schema
 
-`SCHEMA_STATEMENTS` creates schema version `SCHEMA_VERSION` (`4`: `3` is plan 13 INS-25, `4` adds `runs.suppressed`,
-plan 25 §7.6; the 3.0.0 store file is new, so no 2.x file is ever migrated to it):
+`SCHEMA_STATEMENTS` creates schema version `SCHEMA_VERSION` (`5`: `3` is plan 13 INS-25, `4` adds `runs.suppressed`,
+plan 25 §7.6, `5` adds `runs.rules`, plan 36 POLISH-10; the 3.0.0 store file is new, so no 2.x file is ever migrated
+to it):
 
 | Table      | Columns                                                                                          |
 |------------|--------------------------------------------------------------------------------------------------|
@@ -213,12 +215,15 @@ plan 25 §7.6; the 3.0.0 store file is new, so no 2.x file is ever migrated to i
 `counted`, `review`, `fatal`, `major`, `minor`, `info`, `hidden`, `score`, `grade`, `exit_code`, `fail_on`, `strict`,
 `duration_ms`, `git_branch`, `git_commit`, `selection`, `rulesets` (compact JSON object, default `'{}'`;
 `RunRecord.ruleset_map` decodes it, `{}` when unreadable), `addons` (compact JSON object `{name: version}`, default
-`'{}'`; `RunRecord.addon_map`), `suppressed` (integer, default `0`). `CHECK` constraints limit `scope` to `full` and
+`'{}'`; `RunRecord.addon_map`), `suppressed` (integer, default `0`), `rules` (compact JSON object
+`{qualified rule ID: count}`, default `''` meaning unknown; `RunRecord.rule_map` decodes it, None when `''` or
+unreadable). `CHECK` constraints limit `scope` to `full` and
 `partial`, `grade` to `A`..`F` and `exit_code` to `0` and `84`. Indexes: `runs_project_id (project_id, id DESC)` and
 `runs_project_scope (project_id, scope, id DESC)`. Times are UTC ISO 8601 text with `Z`, second precision.
 
-`MIGRATIONS` maps a version `n` to the statements that bring the schema to `n + 1`. Its only step is `3`, which
-adds `runs.suppressed` (`INTEGER NOT NULL DEFAULT 0`), so the runs recorded before plan 25 read `0`. The 3.0.0 store
+`MIGRATIONS` maps a version `n` to the statements that bring the schema to `n + 1`. Step `3` adds `runs.suppressed`
+(`INTEGER NOT NULL DEFAULT 0`), so the runs recorded before plan 25 read `0`; step `4` adds `runs.rules`
+(`TEXT NOT NULL DEFAULT ''`), so the runs recorded before 3.9.0 read "unknown", not "no finding" (`'{}'`). The 3.0.0 store
 is created at schema `3`, so no earlier step exists. `LATE_COLUMNS` (`addons`) were added to schema `3` while 3.0.0
 was developed: `open_writer` adds the missing ones to an existing store (`_add_late_columns`,
 `ALTER TABLE runs ADD COLUMN`), and `_run_from_row` leaves a column the row lacks at its `RunRecord` default, so a
@@ -283,6 +288,7 @@ forgotten projects.
 | `rulesets`                             | `run_rulesets(report)` as compact, key-sorted JSON: `{"c":"jccs:linux"}`       |
 | `addons`                               | `run_addons(report)` as compact, key-sorted JSON: `{"python":"1.0.0"}`         |
 | `suppressed`                           | `len(report.result.suppressed)`: diagnostics inline directives suppressed      |
+| `rules`                                | Unsuppressed diagnostics by `rule_id`, compact key-sorted JSON (POLISH-10)     |
 
 No message, path of a diagnostic or source text is stored. `recorder.py:run_rulesets(report)` reads
 `CheckReport.plan.rulesets` (`{language: qualified set}`, sorted by language, `{}` for a plan built by hand) and keeps
@@ -427,7 +433,8 @@ Runs are compared only when they used the same set for each language (plan 22 §
 
 Rows written without sets (`'{}'`) compare equal to each other only. The addons of a run do not change whether
 runs are comparable: they only add the notes of `history` and `check --since-last`. `run_payload` (`history --json`)
-adds `addons` only for a run with addons.
+adds `addons` only for a run with addons, and always `rules` (`RunRecord.rule_map`, null for a run recorded before
+3.9.0; `HISTORY_SCHEMA_VERSION` `4`).
 
 ### 6.8 Baseline
 

@@ -1,4 +1,6 @@
 import json
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 from urllib.parse import quote
 
@@ -226,7 +228,34 @@ def _baseline_suppression(view: ReportView) -> dict[str, Any]:
     return {"kind": BASELINE_SUPPRESSION_KIND, "status": SUPPRESSION_STATUS, "justification": f"baseline {baseline.path if baseline is not None else ''}".strip()}
 
 
-def _result(view: ReportView, item: Diagnostic, index: int, component: int | None = None, known: bool = False) -> dict[str, Any]:
+def _fix(view: ReportView, suggestion: Any) -> dict[str, Any]:
+    """
+        SARIF `fix` of a fix suggestion (plan 36, POLISH-11): one replacement of the whole lines it changes.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report (the text of the replaced lines).
+        suggestion : ReviewSuggestion
+            The suggestion, by project path.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The fix.
+    """
+    last: str = view.line_text(suggestion.path, suggestion.end_line) or ""
+    region: dict[str, int] = {"startLine": suggestion.start_line, "startColumn": 1, "endLine": suggestion.end_line, "endColumn": len(last) + 1}
+    return {
+        "description": {"text": f"{suggestion.description} ({suggestion.fix} fix)"},
+        "artifactChanges": [{
+            "artifactLocation": {"uri": quote(suggestion.path), "uriBaseId": SOURCE_ROOT},
+            "replacements": [{"deletedRegion": region, "insertedContent": {"text": suggestion.replacement}}],
+        }],
+    }
+
+
+def _result(view: ReportView, item: Diagnostic, index: int, component: int | None = None, known: bool = False, fixes: Mapping[str, Any] = MappingProxyType({})) -> dict[str, Any]:
     """
         SARIF result of one diagnostic. Review items get `kind: review` (SARIF then requires `level: none`). A rule of
         an addon is referenced by `rule` (its index in the rules of its extension and the index of that extension)
@@ -244,6 +273,8 @@ def _result(view: ReportView, item: Diagnostic, index: int, component: int | Non
             Index of the extension (`tool.extensions`) that holds the rule, or None for the driver.
         known : bool
             Whether the baseline of the run hid the finding (`baselineState: unchanged` and an external suppression).
+        fixes : Mapping[str, ReviewSuggestion]
+            Fix suggestions by fingerprint (`fixes` of the result, plan 36, POLISH-11).
 
         Returns
         ----------
@@ -278,6 +309,8 @@ def _result(view: ReportView, item: Diagnostic, index: int, component: int | Non
     }
     if view.report.baseline is not None:
         result["baselineState"] = BASELINE_STATE_KNOWN if known else BASELINE_STATE_NEW
+    if not known and item.fingerprint in fixes:
+        result["fixes"] = [_fix(view, fixes[item.fingerprint])]
     return result
 
 
@@ -288,7 +321,9 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
         the driver keeps the built-in, custom and internal rules (plan 18, section 10.6). Suppressed diagnostics are
         always in `results`, with a non-empty `suppressions` array, whatever `--show-suppressed` says: SARIF
         consumers filter them themselves (plan 25, section 8). With a baseline, the known findings it hid are in
-        `results` too, with an external suppression, and every result has a `baselineState` (plan 32, TEAM-01).
+        `results` too, with an external suppression, and every result has a `baselineState` (plan 32, TEAM-01). A
+        shown finding whose fix the engine proves alone gets `fixes`: one replacement of the lines it changes (plan 36,
+        POLISH-11).
 
         Parameters
         ----------
@@ -324,6 +359,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
         target: list[dict[str, Any]] = descriptors if addon not in components else extensions[components[addon]]["rules"]
         index[rule_id] = (len(target), components.get(addon) if addon is not None else None)
         target.append(_rule_descriptor(rule, short) if rule is not None else _internal_descriptor(rule_id, short))
+    fixes: dict[str, Any] = {suggestion.fingerprint: suggestion for suggestion in report.suggestions or ()}
     root_uri: str = report.root.as_uri().rstrip("/") + "/"
     tool: dict[str, Any] = {"driver": {"name": PROGRAM_NAME, "version": PROGRAM_VERSION, "informationUri": PROGRAM_URL, "rules": descriptors}}
     if extensions:
@@ -337,7 +373,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             "exitCodeDescription": report.outcome.reason,
         }],
         "columnKind": "unicodeCodePoints",
-        "results": [] if summary_only else [_result(view, item, *index[item.rule_id], known=id(item) in known_ids) for item in diagnostics],
+        "results": [] if summary_only else [_result(view, item, *index[item.rule_id], known=id(item) in known_ids, fixes=fixes) for item in diagnostics],
         "properties": {
             "findings": len(view.findings),
             "review": len(view.review_items),

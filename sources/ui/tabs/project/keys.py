@@ -24,6 +24,7 @@ CONFIGURATION_KEYS: tuple[KeyBinding, ...] = (
     KeyBinding("project.configuration.unset_field", ("delete",), SCOPE_CONFIGURATION, "Unset the field, or remove the section", show=False),
     KeyBinding("project.configuration.add_rule", ("a",), SCOPE_CONFIGURATION, "Add a rule section", show=False),
     KeyBinding("project.configuration.add_override", ("o",), SCOPE_CONFIGURATION, "Add an override", show=False),
+    KeyBinding("project.configuration.add_files", ("l",), SCOPE_CONFIGURATION, "Add a [files] glob (file language)", show=False),
     KeyBinding("project.configuration.move_up", ("alt+up",), SCOPE_CONFIGURATION, "Move the override up", show=False),
     KeyBinding("project.configuration.move_down", ("alt+down",), SCOPE_CONFIGURATION, "Move the override down", show=False),
     KeyBinding("project.configuration.test_glob", ("T",), SCOPE_CONFIGURATION, "Files the override glob matches", show=False),

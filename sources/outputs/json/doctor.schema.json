@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/doctor.schema.json",
+  "title": "jccs doctor --json report",
+  "description": "Doctor contract v3 (plan 16, section 4.5; plan 29: level, deprecated aliases). Additive changes keep schema_version; consumers ignore unknown keys.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "jccs_version",
+    "root",
+    "offline",
+    "groups",
+    "checks",
+    "summary",
+    "repairs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 3
+    },
+    "jccs_version": {
+      "type": "string"
+    },
+    "root": {
+      "description": "Project root, null outside a project.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "offline": {
+      "type": "boolean"
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "install",
+          "environment",
+          "shell",
+          "project",
+          "global",
+          "integrations",
+          "addons"
+        ]
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "group",
+          "status",
+          "message",
+          "hint",
+          "fixable",
+          "level",
+          "details"
+        ],
+        "properties": {
+          "id": {
+            "description": "<group>.<name>, stable across releases (old IDs are repeated with deprecated).",
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "warning",
+              "error",
+              "skipped"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fixable": {
+            "description": "Whether jccs doctor --fix repairs it without a question.",
+            "type": "boolean"
+          },
+          "level": {
+            "description": "Repair level: auto, confirm, hint, or null when nothing is wrong.",
+            "enum": [
+              "auto",
+              "confirm",
+              "hint",
+              null
+            ]
+          },
+          "details": {
+            "type": "object"
+          },
+          "deprecated": {
+            "description": "On a copy under an old ID: the current ID.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "ok",
+        "warning",
+        "error",
+        "skipped",
+        "fixable",
+        "confirm"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "repairs": {
+      "description": "Repairs applied by --fix (empty without it).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "result",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "done",
+              "failed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

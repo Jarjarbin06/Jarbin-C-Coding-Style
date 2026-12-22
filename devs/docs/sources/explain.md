@@ -4,7 +4,7 @@ Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
          devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
          devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+Checked: 2026-12-22
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -256,4 +256,5 @@ LIMIT:     effective values ignore `check --override` flags, which exist for one
 INVARIANT: `explain_context` never raises for an invalid project config or invalid custom rules: it warns and uses
 the built-in values (`JT_APPLICATION_JCCS_Explain:JT_explain_project_values`).
 LIMIT:     the versioned links of an unreleased commit point to a tag that may not exist yet.
-TODO:      `sources/outputs/json/explain.schema.json` for the `--json` outputs (plan 15 §7).
+INVARIANT: `sources/outputs/json/explain.schema.json` (`EXPLAIN_SCHEMA_FILE`) accepts every `--json` and `--list --json`
+           document (`JT_APPLICATION_JCCS_Explain:JT_explain_json_schema`; plan 36 POLISH-14).

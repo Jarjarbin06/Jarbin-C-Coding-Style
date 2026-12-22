@@ -76,6 +76,37 @@ def JT_review_report_suggestions() -> None:
         Assertion.eq(document["suggestions"][0]["fix"], "safe", "safe fix")
 
 
+def JT_review_sarif_fixes() -> None:
+    """
+        With `--changed-lines`, the SARIF result of a finding whose fix lies inside the changed lines gets `fixes`
+        (plan 36, POLISH-11): one replacement of the whole line, by path from the project root (`%SRCROOT%`); the other results get none, and
+        without `--changed-lines` no result has one. The `review:` report written in the same run keeps its paths
+        from the work tree.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        _, root = _repository(directory, "app")
+        run_main(["check", *QUIET, "--changed-lines", "HEAD", "--report", "sarif:r.sarif", "--report", "review:review.json"], root)
+        run: dict[str, Any] = json.loads((root / "r.sarif").read_text(encoding="utf-8"))["runs"][0]
+        results: list[dict[str, Any]] = run["results"]
+        source: str = (root / "main.c").resolve().as_uri().removeprefix(run["originalUriBaseIds"]["%SRCROOT%"]["uri"])
+        fixed: list[dict[str, Any]] = [result for result in results if "fixes" in result]
+        Assertion.eq(len(fixed), 1, f"one result with a fix of {len(results)}")
+        change: dict[str, Any] = fixed[0]["fixes"][0]["artifactChanges"][0]
+        replacement: dict[str, Any] = change["replacements"][0]
+        Assertion.eq((fixed[0]["properties"]["code"].split(":")[0], change["artifactLocation"]["uri"], replacement["deletedRegion"], replacement["insertedContent"]["text"]),
+                     ("C-L3", source, {"startLine": 11, "startColumn": 1, "endLine": 11, "endColumn": 19}, "    int new = 3 * 4;"), "whole line replaced")
+        Assertion("safe fix" in fixed[0]["fixes"][0]["description"]["text"], "description")
+        Assertion.eq([item["path"] for item in json.loads((root / "review.json").read_text(encoding="utf-8"))["suggestions"]], ["app/main.c"], "review paths")
+        run_main(["check", *QUIET, "--report", "sarif:r.sarif"], root)
+        results = json.loads((root / "r.sarif").read_text(encoding="utf-8"))["runs"][0]["results"]
+        Assertion(results and not any("fixes" in result for result in results), "fixes without --changed-lines")
+
+
 def JT_review_report_refusals() -> None:
     """
         The `review:` report needs `--changed-lines` and refuses `--fix` (exit 2); `--summary-only` keeps no suggestion.
