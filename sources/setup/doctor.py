@@ -55,6 +55,7 @@ from sources.constants import (
     ROOT_COMMAND,
     SNAPSHOT_DIRECTORY_NAME,
     SQLITE_SIDECAR_SUFFIXES,
+    UPDATE_NOTICE_SHELL,
 )
 from sources.enums import DoctorGroup, DoctorStatus, Shell
 from sources.errors.base import JccsError, error_message
@@ -501,6 +502,7 @@ def _install_checks(context: DoctorContext) -> list[CheckResult]:
     results.append(_checkout_check(context))
     results.extend(_pipx_checks(context))
     results.append(_update_check(context, target))
+    results.append(_update_notice_file_check(context))
     results.append(_ui_check(context, target))
     return results
 
@@ -882,6 +884,10 @@ def _update_check(context: DoctorContext, target: Any) -> CheckResult:
         reason: str = str(error.args[0]).split("\n", 1)[0].rstrip(".")
         return _result("install.update", DoctorStatus.WARNING, f"could not check for updates: {reason}", "retry later, or use --offline")
     latest = select_latest(releases, beta=False)
+    if latest is not None:
+        from sources.integrations.update.notice import remember_latest
+
+        remember_latest(context.services.env, latest.version.text)
     current = parse_release_version(PROGRAM_VERSION)
     if latest is None or current is None or latest.version <= current:
         return _result("install.update", DoctorStatus.OK, f"{PROGRAM_VERSION} is the latest release")
@@ -974,7 +980,10 @@ def _environment_checks(context: DoctorContext) -> list[CheckResult]:
     else:
         folder: Path = Path(value)
         parent: Path = folder.parent
-        if folder.exists() and not folder.is_dir():
+        if not folder.is_absolute():
+            results.append(_result("environment.global_dir", DoctorStatus.ERROR, f"{GLOBAL_DIRECTORY_VARIABLE}={value} is not an absolute path",
+                                   f"point {GLOBAL_DIRECTORY_VARIABLE} to an absolute path, or unset it", path=value))
+        elif folder.exists() and not folder.is_dir():
             results.append(_result("environment.global_dir", DoctorStatus.ERROR, f"{GLOBAL_DIRECTORY_VARIABLE}={value} is a file, not a directory",
                                    f"point {GLOBAL_DIRECTORY_VARIABLE} to a directory, or unset it", path=value))
         elif not folder.exists() and not os.access(parent, os.W_OK | os.X_OK):
@@ -1063,7 +1072,80 @@ def _shell_checks(context: DoctorContext) -> list[CheckResult]:
             results.append(_result("shell.prompt", DoctorStatus.OK, f"installed in the {shell.value} start-up file"))
     else:
         results.append(_result("shell.prompt", DoctorStatus.OK, "not installed (optional)", f"jccs prompt --shell {shell.value}"))
+    results.append(_update_notice_block_check(context))
     return results
+
+
+def _update_notice_block_check(context: DoctorContext) -> CheckResult:
+    """
+        `shell.update_notice` (plan 35, NOTICE-08): the update notice block of the start-up files matches
+        `[update] notice`: present and current when it is `shell`, absent otherwise; a start marker without its end
+        marker is only reported.
+
+        Parameters
+        ----------
+        context : DoctorContext
+            Context.
+
+        Returns
+        ----------
+        CheckResult
+            The result.
+    """
+    from sources.setup.notice_block import BlockState, block_states, install_block, remove_block
+    from sources.setup.update_notice import read_global
+
+    env: Any = context.services.env
+    notice: str | None = read_global(context.services).update_notice
+    states: dict[Shell, tuple[Path, BlockState]] = block_states(env)
+    broken: list[Path] = [path for path, state in states.values() if state is BlockState.BROKEN]
+    if broken:
+        return _result("shell.update_notice", DoctorStatus.WARNING, f"{broken[0]}: update notice block without its end marker",
+                       f"remove the lines from '# >>> jccs update notice >>>' in {broken[0]}, then run jccs init --install-update-notice", path=str(broken[0]))
+    present: list[Path] = [path for path, state in states.values() if state is not BlockState.ABSENT]
+    outdated: list[Path] = [path for path, state in states.values() if state is BlockState.OUTDATED]
+    if notice == UPDATE_NOTICE_SHELL:
+        login: Shell | None = login_shell(env)
+        missing: bool = login is not None and (login not in states or states[login][1] is BlockState.ABSENT)
+        if missing or outdated:
+            what: str = "missing from the start-up file of the login shell" if missing else f"{outdated[0]}: block of another JCCS version"
+            return _result("shell.update_notice", DoctorStatus.WARNING, f"update notice {what}", "jccs init --install-update-notice",
+                           Repair("write the update notice block (backup .bak-<time>)", lambda: install_block(env), DOCTOR_LEVEL_CONFIRM))
+        return _result("shell.update_notice", DoctorStatus.OK, f"installed in {len(present)} start-up file(s)")
+    if present:
+        return _result("shell.update_notice", DoctorStatus.WARNING, f"{present[0]}: update notice block while [update] notice = {notice or 'not set'}",
+                       "jccs init --remove-update-notice", Repair("remove the update notice block (backup .bak-<time>)", lambda: remove_block(env),
+                                                                   DOCTOR_LEVEL_CONFIRM), path=str(present[0]))
+    return _result("shell.update_notice", DoctorStatus.OK, f"not in the start-up files ([update] notice = {notice or 'not set, asked once'})")
+
+
+def _update_notice_file_check(context: DoctorContext) -> CheckResult:
+    """
+        `install.update_notice` (plan 35, NOTICE-08): the update notice file names a release newer than the running
+        JCCS; a stale file is moved aside (level `auto`).
+
+        Parameters
+        ----------
+        context : DoctorContext
+            Context.
+
+        Returns
+        ----------
+        CheckResult
+            The result.
+    """
+    from sources.integrations.update.notice import newer_release, notice_path
+    from sources.integrations.update.state import load_state, state_directory
+
+    env: Any = context.services.env
+    path: Path = notice_path(env)
+    if not path.exists():
+        return _result("install.update_notice", DoctorStatus.OK, "no update notice")
+    newer: str | None = newer_release(load_state(state_directory(env)))
+    if newer is not None:
+        return _result("install.update_notice", DoctorStatus.OK, f"{newer} is available (running {PROGRAM_VERSION})", "jccs update", path=str(path))
+    return _result("install.update_notice", DoctorStatus.WARNING, "stale update notice: no newer release is known", "",
+                   Repair(f"move {path} aside (.corrupt-<time>)", lambda: move_aside(path)), path=str(path))
 
 
 # ------------------------------------------------------------------ project

@@ -131,6 +131,47 @@ def _corrupt_history(env: dict[str, str]) -> Path:
 # ---------------------------------------------------------------------------
 
 
+def JT_system_update_notice_banner() -> None:
+    """
+        A newer release known by the update state (plan 35, NOTICE-07) shows the update mark next to the version in the
+        header and an information banner on the System tab; without one, neither shows.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.integrations.update.state import UpdateState, save_state, state_directory
+
+    for latest, shown in (("99.0.0", True), (None, False)):
+        with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+            save_state(state_directory(env), UpdateState(latest=latest))
+            app: Any = make_app(env, make_project(Path(directory) / "demo"))
+
+            async def scenario(app: Any, pilot: Any) -> tuple[list[str], str]:
+                await show_tab(app, pilot, "system")
+                await wait_idle(app, pilot)
+                return screen_text(app), str(app.screen.query_one("#system-update-notice").content)
+            screen, banner = run_pilot(app, scenario)
+            Assertion.eq("⬆" in screen[0], shown, f"header mark: {screen[0]}")
+            Assertion.eq("jccs 99.0.0 is available" in banner, shown, f"banner: {banner}")
+
+
+def JT_system_child_command_compiled() -> None:
+    """
+        A child jccs of the UI is the interpreter with `-I -c` and the entry point; in a compiled binary, the binary
+        itself with the jccs arguments (it takes no Python options).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    python: list[str] = child_command(["test"], executable="/usr/bin/python3", compiled=False)
+    Assertion.eq((python[:3], python[-1]), (["/usr/bin/python3", "-I", "-c"], "test"), "interpreter")
+    Assertion.eq(child_command(["test", "-f", "json"], executable="/opt/jccs", compiled=True), ["/opt/jccs", "test", "-f", "json"], "compiled binary")
+
+
 def JT_system_info_move_keeps_output() -> None:
     """
         The info data moved to sources/setup/info.py (UIJ-07) gives the output of the command: `p` and `o` texts equal

@@ -64,10 +64,18 @@ of your install method, or let [`jccs doctor --fix`](doctor.md#repairs-after-a-q
 | **uv** tool                | `uv tool install --with jccs-<name> jarbin-c-coding-style`                  |
 | **pip** in a venv          | `<venv>/bin/python -m pip install jccs-<name>`                              |
 | Git checkout               | `uv pip install --python <checkout>/.venv/bin/python jccs-<name>`           |
+| Portable archive           | None: the archive holds no addon (see below)                                |
 | Unknown                    | `pip install jccs-<name>` in the environment that runs `jccs`               |
 
 `<venv>` is the virtual environment of `jccs`, and `<checkout>` the directory of a `git clone` installed with
 `make install`. You do not need to remember the table: `jccs addons` prints the command of your install method.
+
+The [portable archive](../getting-started/installation.md#install-from-the-archive) (since 3.8.0) cannot hold an
+addon. From the archive, `jccs addons` prints a command that installs **JCCS** with **pipx**, then the addon into it:
+
+```text
+pipx install 'jarbin-c-coding-style[ui]' && pipx inject jarbin-c-coding-style jccs-<name> (the archive holds no addon)
+```
 
 ```bash
 jccs addons
@@ -146,10 +154,16 @@ enable = fake>=1.0
 
 - The operators are `==`, `!=`, `<=`, `>=`, `<`, `>` and `~=`. A `.*` version (`fake==1.*`) works with `==` and
   `!=` only.
-- `[addons] enable` is a list: a comma separates two addons. Write one constraint per addon; `fake>=1.0,<2` is read
-  as two entries and refused.
+- `[addons] enable` is a list: a comma separates two addons. A comma followed by an operator continues the
+  constraint of the previous addon, so `fake>=1.0,<2, cpp` is two entries: `fake>=1.0,<2` and `cpp`.
 - Names are lowercase letters and digits, words joined by `-`. An addon listed twice, or a built-in name such as
-  `make`, is refused with exit code `3`.
+  `make`, is refused with exit code `3`, at the line of the key:
+
+  ```text
+  jccs: error: /home/user/project/.JCCS/jccs.ini:63: [addons] enable: 'make' is built into JCCS, not an addon.
+  hint: Remove it from [addons] enable.
+  ```
+
 
 With `fake>=2.0` and version 1.2.0 installed, `jccs check` stops with exit code `4`:
 
@@ -192,12 +206,24 @@ Set a key like any other key of the file:
 width = 120
 ```
 
-- The values are checked with the types the addon declares. An invalid value stops the run with exit code `3` and
-  the line: `Invalid value '0' for 'width' in [addon:fake]: must be >= 1.`
+- The values are checked with the types the addon declares. An invalid value stops the run with exit code `3`, at
+  the line of the key:
+
+  ```text
+  jccs: error: /home/user/project/.JCCS/jccs.ini:540: Invalid value '0' for 'width' in [addon:fake]: must be >= 1.
+  ```
+
 - A key the addon does not declare is refused, with its line: `Unknown key 'height' in [addon:fake].`
-- An addon may check its values further when the configuration loads, with its own message and error code, such as
-  `max_statements = 900 is more than 500.`, also with the line of the key and exit code `3`.
-- The section of an addon that is not in `[addons] enable` is refused, with the hint to enable it.
+- An addon may check its values further when the configuration loads, with its own message and error code, also
+  with the line of the key and exit code `3`: see the example of
+  [Validate the settings](../addons/manifest.md#validate-the-settings).
+- The section of an addon that is not in `[addons] enable` is refused, with the hint to enable it:
+
+  ```text
+  jccs: error: /home/user/project/.JCCS/jccs.ini:539: Unknown section [addon:fake]: the addon 'fake' is not enabled.
+  hint: Enable it in [addons] enable = fake, or remove the section.
+  ```
+
 - The checks of the addon read the values, and a changed value changes the cache key: the next `jccs check` runs
   again on the files of the addon.
 
@@ -216,11 +242,18 @@ of the selected ruleset of that language run on them. Three settings change what
 | `[files]`          | empty                                       | The language of files whose name says nothing   |
 | `[rulesets]`       | the default ruleset of each language        | The ruleset of a language, an addon one allowed |
 
-`[jccs] languages` keeps some languages only. A language no loaded addon provides is refused with exit code `3`:
+`[jccs] languages` keeps some languages only:
 
 ```ini
 [jccs]
 languages = c, make, fake
+```
+
+A language no loaded addon provides is refused with exit code `3`:
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini:39: Unknown language 'nope' in [jccs] languages.
+hint: Languages: c, make, fake. An addon language needs its addon in [addons] enable.
 ```
 
 `[files]` gives a language, a file kind or `none` to the files that match a glob. The glob keeps its case:
@@ -252,7 +285,17 @@ Select one with its qualified name in `[rulesets]`:
 make = fake:fakeset
 ```
 
-Its rules then run like built-in ones: `jccs explain FK-L1` and `[rule:fake:fakeset/lines/long_lines]` work as for
+Its rules then run like built-in ones. With a `Makefile` whose second line is 23 columns long, `jccs check` reports:
+
+```text
+Addons: fake 1.2.0
+Rulesets: make=fakeset
+
+Makefile:2:18: minor [FK-L1] line is 23 columns long (max 20)
+...
+```
+
+`jccs explain FK-L1` and `[rule:fake:fakeset/lines/long_lines]` work as for
 any rule. Custom rules can use the primitives of an enabled addon too (`kind = fake:fake_lines`): see
 [Rule file format](../reference/rule-file-format.md#checkid). A rule may name an addon fixer
 (`fix.kind = fake:fake_fix`): `jccs check --fix` runs it on the files of a language whose frontend can verify fixes.
@@ -297,8 +340,34 @@ Checking addons (jccs.addons entry points):
 2 addons checked: 1 ok, 1 broken.
 ```
 
-`jccs addons --check fake` checks one addon. A name that is not installed stops with exit code `2` and the install
-command.
+`jccs addons --check fake` checks one addon:
+
+```text
+Checking addons (jccs.addons entry points):
+  fake  1.2.0  ok
+1 addon checked: 1 ok, 0 broken.
+```
+
+A name that is not installed stops with exit code `2` and the install command:
+
+```text
+jccs: error: The addon 'nope' is not installed (installed addons: broken, fake).
+hint: Install it with: uv pip install --python /home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python jccs-nope
+```
+
+`jccs addons --json` prints the same list as JSON, for scripts:
+
+```json
+{
+  "schema_version": 1,
+  "addons": [
+    {
+      "name": "fake",
+      "version": "1.2.0",
+      "distribution": "jccs-fake",
+      "source": "path",
+...
+```
 
 Three other commands report on addons:
 
@@ -310,6 +379,16 @@ Three other commands report on addons:
 
 - `jccs doctor --only addons` checks that each manifest loads quickly with a supported API, and that the project has
   every addon it enables. See [Addon checks](doctor.md#addon-checks).
+
+  ```text
+  addons
+    ok       fake.manifest         jccs-fake 1.2.0 (path)
+    ok       fake.api              API 1
+    ok       fake.startup          manifest imported in 0 ms
+  ...
+    ok       project               enabled and installed: fake
+  ```
+
 - `jccs explain <addon>:<code>` explains an error code of an installed addon, such as `jccs explain sample:E0001`.
   In a project that enables the addon, `jccs explain <rule code>` explains its rules like any other rule. See
   [Understand a rule](explaining.md).
@@ -327,12 +406,12 @@ jccs addons --test sample
 With the sample addon of the repository, the output looks like this, and the exit code is `0`:
 
 ```text
-[1/9] PASS  addons/sample/manifest  (7.0 ms)
-[2/9] PASS  addons/sample/rules/sample/layout/line_length/good_1  (0.3 ms)
+[ 1/13] PASS  addons/sample/manifest  (11.7 ms)
+[ 2/13] PASS  addons/sample/rules/sample/layout/line_length/good_1  (0.3 ms)
 ...
-[9/9] PASS  addons/sample/selftest/settings-error  (0.1 ms)
+[13/13] PASS  addons/sample/selftest/settings-error  (0.2 ms)
 
-Tests: 9 passed, 0 failed, 0 errors (9 total) in 0.009 s
+Tests: 13 passed, 0 failed, 0 errors (13 total) in 0.016 s
 ```
 
 - Without a name, every installed addon is tested.
@@ -372,7 +451,8 @@ With addons off, only the vanilla languages are checked, and the project stays u
 - A custom rule that needs the addon (its language, a file kind, a `fake:` primitive or fixer) is left out:
   `jccs: warning: custom rule project:team/x needs an addon that is not loaded; left out`.
 - `[addon:<name>]` and the `[files]` entries of its languages are accepted without a check.
-- A `[rulesets]` entry that selects a ruleset of the addon still stops the run with exit code `3`.
+- A `[rulesets]` entry that selects a ruleset of the addon (`make = fake:fakeset`) is skipped: the default ruleset of
+  the language applies.
 
 When `[jccs] languages` names a language of a disabled addon, `jccs check` says so on standard error:
 

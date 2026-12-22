@@ -25,6 +25,7 @@ from sources.constants import (
     INTERNAL_CODE_PREFIX,
     OTHER_KIND,
     PROGRESS_CHECKING,
+    PROGRESS_FILE_UNIT,
     PROJECT_DIRECTORY_NAME,
     SEVERITY_RANK,
     VANILLA_LANGUAGES,
@@ -218,6 +219,53 @@ class SinceLast:
 
 
 @dataclass(frozen=True, slots=True)
+class BaselineSummary:
+    """
+        What `check --baseline` hid (plan 32, TEAM-01): the known findings of the baseline file found again in the run,
+        and the entries of the file that no longer match a finding.
+        (dataclass)
+
+        Attributes
+        ----------
+        path : str
+            The baseline file, as given (flag) or relative to the project root (`[jccs] baseline`).
+        hidden : tuple[Diagnostic, ...]
+            Findings of the run whose fingerprint is in the file, removed from `result.diagnostics`, sorted.
+        fixed : int
+            Entries of the file that match no finding among the analysed files (fixed or gone).
+    """
+
+    path: str
+    hidden: tuple[Diagnostic, ...]
+    fixed: int
+
+
+@dataclass(frozen=True, slots=True)
+class ChangedLinesSummary:
+    """
+        What `check --changed-lines` kept (plan 32, TEAM-02): the ref, the changed files and lines of the analysed
+        files, and the findings left out because they touch no changed line.
+        (dataclass)
+
+        Attributes
+        ----------
+        ref : str
+            The git ref, or `:staged`.
+        files : int
+            Analysed files with at least one changed line (or new).
+        lines : int
+            Changed lines of those files (every line of a new file).
+        hidden : int
+            Findings removed from `result.diagnostics` because their span overlaps no changed line.
+    """
+
+    ref: str
+    files: int
+    lines: int
+    hidden: int
+
+
+@dataclass(frozen=True, slots=True)
 class CheckReport:
     """
         Everything a `check` run produced, for the output layer.
@@ -262,6 +310,10 @@ class CheckReport:
             How the run used the result cache (plan 09, section 6).
         since_last : SinceLast | None
             Comparison with the last recorded full run (`--since-last`), or None.
+        baseline : BaselineSummary | None
+            Known findings hidden by `--baseline` or `[jccs] baseline`, or None without a baseline.
+        changed_lines : ChangedLinesSummary | None
+            Findings kept by `--changed-lines`, or None without it.
         addons : Any
             `AddonSet` of the run (empty without addons).
         languages : CheckedLanguages | None
@@ -293,6 +345,8 @@ class CheckReport:
     hidden_counted: int = 0
     cache: CacheStatistics = CacheStatistics()
     since_last: SinceLast | None = None
+    baseline: BaselineSummary | None = None
+    changed_lines: ChangedLinesSummary | None = None
     addons: Any = EMPTY_ADDONS
     languages: CheckedLanguages | None = None
     unchecked_files: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
@@ -766,7 +820,7 @@ def _checking_progress(step: StepCallback, project: ProjectContext, analysed: It
 
     def report(paths: Sequence[str]) -> None:
         added: int = sum(1 for path in paths if path in counted)
-        if added:
+        if added or not paths:
             done[0] += added
             step(PROGRESS_CHECKING, done[0], len(counted))
     return report
@@ -850,7 +904,7 @@ class PreparedRun:
     project_files: Mapping[str, str] | None
 
 
-def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = None) -> PreparedRun:
+def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = None, step: StepCallback | None = None) -> PreparedRun:
     """
         First part of a check, up to the project context: find the root, create `.JCCS` if asked, load the config,
         the addons and the rules, build the plan, discover and load the files.
@@ -863,6 +917,8 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
             Run settings.
         watch : _Stopwatch | None
             Phase timer (`configure`, `discover`), or None.
+        step : StepCallback | None
+            Progress of the files read (`PROGRESS_LOADING`), or None.
 
         Returns
         ----------
@@ -910,7 +966,7 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
     include: tuple[str, ...] = config.include + settings.include
     cache_directory: Path | None = resolve_cache_directory(root, config, settings)
     paths: list[str] = _without_caches(root, discover_files(root, exclude=exclude, use_gitignore=config.use_gitignore), (config.cache_directory(root), cache_directory))
-    loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size)
+    loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size, progress=step)
     contents: dict[str, bytes] = dict(loaded.contents)
     buffered: str | None = None
     if settings.buffer is not None:
@@ -1080,7 +1136,11 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     settings: CheckOptions = options or CheckOptions()
     budget: RunBudget | None = RunBudget(settings.timeout) if settings.timeout is not None else None
     watch: _Stopwatch = _Stopwatch()
-    prepared: PreparedRun = prepare_run(start, settings, watch)
+    step: StepCallback | None = None
+    if settings.on_progress is not None:
+        report_step: Callable[[CheckProgress], None] = settings.on_progress
+        step = lambda name, done, total, unit=PROGRESS_FILE_UNIT: report_step(CheckProgress(name, done, total, unit))  # noqa: E731
+    prepared: PreparedRun = prepare_run(start, settings, watch, step)
     root: Path = prepared.root
     config: ProjectConfig = prepared.config
     languages: CheckedLanguages = prepared.languages
@@ -1108,10 +1168,6 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
             rebuild = run_spec(start, settings, prepared)
             if rebuild is None:
                 workers = 1
-        step: StepCallback | None = None
-        if settings.on_progress is not None:
-            report_step: Callable[[CheckProgress], None] = settings.on_progress
-            step = lambda name, done, total: report_step(CheckProgress(name, done, total))  # noqa: E731
         project, cached = project_context(prepared, store, step, budget.expired if budget is not None else None)
         watch.lap("analyze")
         analysed: list[str] = _analysed_files(root, project.files, settings, prepared.include, buffered)
@@ -1119,9 +1175,10 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         result: RunResult
         hits: int = 0
         if store is not None and cached is not None:
-            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild, budget)
+            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild, budget,
+                                          step)
         else:
-            result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget)
+            result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget, step)
     finally:
         if store is not None:
             store.close()

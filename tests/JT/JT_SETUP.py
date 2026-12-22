@@ -5,6 +5,7 @@ from .helpers import suite_exit_code
 from .SETUP.JT_SETUP_JCCS_Presets import JTT_JCCS_SETUP_Presets
 from .SETUP.JT_SETUP_JCCS_Hooks import JTT_JCCS_SETUP_Hooks
 from .SETUP.JT_SETUP_JCCS_PreCommit import JTT_JCCS_SETUP_PreCommit
+from .SETUP.JT_SETUP_JCCS_NoticeBlock import JTT_JCCS_SETUP_NoticeBlock
 
 
 # ---------------------------------------------------------------------------

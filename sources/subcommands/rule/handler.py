@@ -7,9 +7,11 @@ from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs import custom_rules, rule_settings
 from sources.configs.editor import edit_config_file
 from sources.configs.project import ProjectConfig, ensure_project_directory, find_project_root
-from sources.constants import CONFIG_FILE_NAME, RULESETS_JSON_SCHEMA_VERSION
+from sources.constants import CONFIG_FILE_NAME, PACKAGE_SEPARATOR, PROJECT_PACKAGE, RULESETS_JSON_SCHEMA_VERSION
 from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
 from sources.enums import ExitCode
+from sources.errors.config import ConfigError
+from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
 from sources.outputs.terminal.style import Style
 from sources.rules.catalog import RuleCatalog, matches_keyword
@@ -111,6 +113,35 @@ def _open_workspace(services: Services, no_addons: bool = False) -> Workspace:
     config, addons = load_project(directory, services, no_addons=no_addons)
     rules_directory: Path = config.custom_rules_directory or directory / "rules"
     return Workspace(root, directory / CONFIG_FILE_NAME, config, rules_directory, addons)
+
+
+def _broken_rule_file(workspace: Workspace, reference: str, error: ConfigError) -> Path | None:
+    """
+        The custom rule file `rule --delete` names when that very file is the invalid one that stops the catalog from
+        loading, so that a broken rule can still be deleted with the command.
+
+        Parameters
+        ----------
+        workspace : Workspace
+            The project.
+        reference : str
+            `project:<category>/<name>` or `<category>/<name>`.
+        error : ConfigError
+            Why the catalog did not load.
+
+        Returns
+        ----------
+        Path | None
+            The file, or None when the error is about another file or the reference names no rule file.
+    """
+    category, separator, name = reference.removeprefix(f"{PROJECT_PACKAGE}{PACKAGE_SEPARATOR}").partition("/")
+    if not separator or not category or not name or error.path is None:
+        return None
+    target: Path = custom_rules.custom_file(workspace.rules_directory, category, name)
+    try:
+        return target if target.is_file() and Path(error.path).resolve() == target.resolve() else None
+    except OSError:
+        return None
 
 
 def _catalog(workspace: Workspace) -> RuleCatalog:
@@ -392,8 +423,20 @@ class RuleActions:
             ExitCode
                 Always OK.
         """
-        rule: RuleDefinition = custom_rules.find_rule(_catalog(workspace), reference)
-        target: Path = custom_rules.delete_rule(workspace.rules_directory, _catalog(workspace), reference)
+        try:
+            catalog: RuleCatalog = _catalog(workspace)
+        except ConfigError as error:
+            broken: Path | None = _broken_rule_file(workspace, reference, error)
+            if broken is None:
+                raise
+            try:
+                broken.unlink()
+            except OSError as failure:
+                raise ProjectEnvironmentError(f"Cannot delete '{broken}': {failure.strerror}.") from None
+            self._out(f"deleted {broken} (it was invalid: {error.detail.rstrip('.')})")
+            return ExitCode.OK
+        rule: RuleDefinition = custom_rules.find_rule(catalog, reference)
+        target: Path = custom_rules.delete_rule(workspace.rules_directory, catalog, reference)
         self._remove_settings(workspace, rule.selectors)
         self._out(f"deleted {target}")
         return ExitCode.OK

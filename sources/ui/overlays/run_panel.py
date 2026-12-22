@@ -65,10 +65,9 @@ SECTIONS: tuple[tuple[str, str], ...] = (
     ("outcome", "Outcome"), ("display", "Display"), ("advanced", "Advanced"),
 )
 
-# Reasons of the disabled Advanced controls (ui/04 section 3.7, K31).
-DISABLED_FLAGS: tuple[tuple[str, str], ...] = (
-    ("Baseline", "Not available yet: baselines need plan 06 (CLI-17)"),
-)
+# Reasons of the disabled Advanced controls (ui/04 section 3.7, K31); none since 3.8.0 (the baseline is console only,
+# plan 32, TEAM-01).
+DISABLED_FLAGS: tuple[tuple[str, str], ...] = ()
 
 # Key of the user presets of a project in `state.json`.
 STATE_PRESETS: str = "run_presets"

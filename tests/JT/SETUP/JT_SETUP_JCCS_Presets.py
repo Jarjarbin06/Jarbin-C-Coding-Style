@@ -44,6 +44,7 @@ max_file_size = 2048
 min_jccs_version = 2.0.0
 group_by = rule
 languages = c, make
+baseline = .JCCS/baseline.json
 
 [paths]
 rules_dir = custom
@@ -186,7 +187,7 @@ def JT_preset_sets_any_key() -> None:
         Assertion.eq(config.fail_on, SeverityLevel.MAJOR, "fail_on")
         Assertion.eq((config.max_errors, config.strict_heuristics, config.cache, config.history, config.explain), (4, True, False, False, True), "booleans and ints")
         Assertion.eq((str(config.cache_dir), config.include, config.exclude, config.use_gitignore, config.max_file_size), ("build/jccs-cache", ("src/**",), ("vendor/**",), False, 2048), "paths")
-        Assertion.eq(config.group_by, "rule", "group_by")
+        Assertion.eq((config.group_by, config.baseline), ("rule", ".JCCS/baseline.json"), "group_by and baseline")
         Assertion.eq((config.languages, config.addons), (("c", "make"), ()), "languages and addons")
         Assertion.eq(config.files, (("*.inl", "c:header"),), "files section")
         Assertion.eq((config.rules_dir, config.enable, config.disable, config.history_limit), ("custom", ("*",), ("C-A1", "C-A2"), 50), "other sections")
@@ -278,7 +279,7 @@ def JT_preset_refusals() -> None:
             "renamed": ("[preset]\nname = other\ndescription = R.\n", "its file is 'renamed.ini'"),
             "future": ("[preset]\nname = future\ndescription = F.\nschema = 99\n", "preset format 99"),
             "old": ("[preset]\nname = old\ndescription = O.\nschema = 1\n", "old.ini:4: preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2."),
-            "oldconfig": ("[preset]\nname = oldconfig\ndescription = O.\n\n[jccs]\nversion = 2\n", "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3."),
+            "oldconfig": ("[preset]\nname = oldconfig\ndescription = O.\n\n[jccs]\nversion = 2\n", "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later read schema 3 or later."),
             "badruleset": ("[preset]\nname = badruleset\ndescription = B.\n\n[rulesets]\nperl-5 = linux\n", "Unknown language 'perl-5' in [rulesets]"),
             "newer": ("[preset]\nname = newer\ndescription = N.\nmin_jccs_version = 99.0.0\n", "needs JCCS 99.0.0"),
             "badvalue": ("[preset]\nname = badvalue\ndescription = B.\n\n[jccs]\nfail_on = sometimes\n", "Invalid value 'sometimes'"),

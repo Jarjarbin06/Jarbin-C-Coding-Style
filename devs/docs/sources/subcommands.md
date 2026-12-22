@@ -6,8 +6,8 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-17
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
+Checked: 2026-12-22
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -39,7 +39,7 @@ streams and returns an `ExitCode`.
 | `runner.py`            | `dispatch`, global actions                                                                                          |
 | `clean.py`             | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                            |
 | `check/command.py`     | `CheckCommand`                                                                                                      |
-| `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording                                  |
+| `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording, baseline and changed lines      |
 | `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, `--unsafe-fixes`, journal, rewrite, post-fix report                |
 | `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                                   |
 | `watch/command.py`     | `WatchCommand`                                                                                                      |
@@ -116,14 +116,16 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 `check/handler.py:run_check`:
 
 1. `read_settings`: console level, verbosity, output format and destination, `--report` targets, CI mode, fixing
-   flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`: `--baseline`;
-   `FeatureUnavailableError`) and invalid combinations
+   flags, `--baseline`, `--baseline-write`, `--no-baseline` and `--changed-lines` (`CheckSettings.baseline`,
+   `baseline_write`, `no_baseline`, `changed_lines`). Refuses unavailable flags (`_reject_unavailable` on
+   `UNAVAILABLE_FLAGS`, empty since 3.8.0; `FeatureUnavailableError`) and invalid combinations
    (K3: `--extreme-silent` with a machine format on stdout; K8: `--strict` with another `--fail-on`; K9: two writers
    on one destination; `--diff` with a non-text format; K20: `check_text_layout`, `--group-by` or `--top` without a
    text output, section 4.5). `--group-by` (`GroupBy`), `--top`, `--since-last` and `--interactive` fill
    `CheckSettings.group_by`, `top`, `since_last` and `interactive`.
 2. Checks `--root`, then `read_options` builds `sources/engine/api.py:CheckOptions`: operands and `--stdin-filelist`
-   paths as targets, `--changed-only` files from `sources/integrations/git/repository.py`, the `--stdin` buffer, rule
+   paths as targets, `--changed-only` files from `sources/integrations/git/repository.py:changed_files` (with
+   `--changed-lines`, the same function with its ref: only the touched files are analysed), the `--stdin` buffer, rule
    selection (`--only` selectors as typed), overrides (`--override <rule> <arg> <value>`, by rule as typed), the
    `--ruleset` values (`CheckOptions.rulesets`), the thresholds. `--strict` sets both `fail_on = info` and
    `strict_heuristics = True`. Cache fields: `--no-cache` sets `use_cache = False`; `--cache <dir>` sets
@@ -148,7 +150,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    With `--diff`, `_finish_diff` prints the diff and returns the exit code of the analysis before fixing. When
    `FixRun.interrupted`, it writes `jccs: interrupted: N file(s) fixed before Ctrl-C were kept`, closes the log with
    `INTERRUPTED` and returns `ExitCode.INTERRUPTED` (130): no status, no report, no history. Otherwise the report
-   becomes the post-fix report.
+   becomes the post-fix report, kept as `recorded`. Then the two filters of plan 32 run, in this order, on the
+   post-fix report (section 4.8): `baseline_report` (TEAM-01) and `changed_lines_report` (TEAM-02). The `--diff` path
+   applies them too before `_finish_diff`, so its exit code counts only the findings both filters keep.
 7. `write_run_status` writes `<root>/.JCCS/status` for the shell prompt (`devs/docs/sources/insights.md` §4):
    state from the exit code of the report (before `--exit-zero`), counted findings, review items, `report_score`,
    end time and `run_scope`. It runs after `--fix` and before `--min-severity`, so the status describes the post-fix
@@ -171,8 +175,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
     under `--ci`, writes `sources/engine/outcome.py:limits_record` on stderr when `report.outcome.limits` is set
     (`jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3`), whatever the format, then,
     in GitHub Actions, the job summary and outputs (`sources/integrations/ci/github.py`).
-11. `_record_history` records the run in the history store (`devs/docs/sources/insights.md` §6). It receives the
-    report before `hide_below` (post-fix with `--fix`) and the hidden count after it. It returns without recording
+11. `_record_history` records the run in the history store (`devs/docs/sources/insights.md` §6). It receives
+    `recorded`, the report before the filters of step 6 and before `hide_below` (post-fix with `--fix`), and the hidden
+    count after it. It returns without recording
     with `--no-history` (`CheckSettings.no_history`), under `--ci`, for a `--stdin` buffer, when the outcome is
     neither `0` nor `84`, without a global directory (no `JCCS_GLOBAL_DIR`, no `HOME`), or when
     `sources/configs/project.py:history_settings` says off. `--fix --diff` (step 6) and `--rollback` (step 4) return
@@ -184,8 +189,8 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
     (`sources/insights/snapshot.py:build_snapshot`, `write_snapshot`; `devs/docs/sources/insights.md` §6.5) with the
     run id `HistoryStore.record` returned. A `HistoryStoreError` there gives the warning
     `history snapshot not written: <message>`; the history row stays.
-12. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written. The
-    history step never changes it.
+12. Exit code: the report's, the result of `write_baseline_file` with `--baseline-write` (section 4.8), `0` instead
+    of `84` with `--exit-zero`, `4` when a fixed file could not be written. The history step never changes it.
 
 Public helpers reused by `watch` (section 16): `CheckSettings`, `read_report_targets` (the `--report` targets and the
 K9 refusal), `render_check_report`, `check_report_view`, `check_render_options`, `write_report_files` and
@@ -270,6 +275,34 @@ never raises an error; with those flags it has nothing to decorate.
 The exit code, the status file and the history row use the report before `since_last_report`. K22: the flag
 conflicts with `--stdin`, `--diff` and `--rollback` in its `FlagSpec`.
 
+### 4.8 Baseline and changed lines
+
+The filters of plan 32 run after `--fix` (step 6) and before `write_run_status` (step 7). Each one removes findings
+from the report and computes the outcome again on the kept ones (`devs/docs/sources/insights.md` §6.8, §6.9).
+
+| Helper                                            | Behaviour                                                                     |
+|---------------------------------------------------|-------------------------------------------------------------------------------|
+| `baseline_report(report, options, settings, ...)` | `--baseline` (relative to the working directory), else `[jccs] baseline`      |
+|                                                   | (relative to the project root) unless `--no-baseline`; nothing with           |
+|                                                   | `--baseline-write`; `partial` is `run_scope(options) is not RunScope.FULL`    |
+| `changed_lines_report(report, settings, ...)`     | `--changed-lines`: `integrations.git.repository.changed_lines` of the root,   |
+|                                                   | then `insights.changed_lines.apply_changed_lines`                             |
+| `write_baseline_file(report, settings, ...)`      | `--baseline-write`: writes `recorded` and returns `OK`; a run whose exit code |
+|                                                   | is `1` or `5` writes nothing, prints `jccs: baseline not written: <reason>`   |
+|                                                   | and keeps its exit code                                                       |
+
+- The status file, `hide_below`, the outputs and `--report` see the filtered report; the history row and the
+  snapshot see `recorded`, so `--since-last` (refused with `--baseline`) and `stats` stay comparable with runs
+  without a filter.
+- `write_baseline_file` writes the report after `--fix`: `--fix --baseline-write` prunes the fixed findings. It prints
+  `jccs: baseline written to <path>: <n> finding(s)` on stderr below `--extreme-silent`, and a log line.
+- Refusals in the `FlagSpec` conflicts (`sources/constants.py:CHECK_FLAGS`, exit `2`): `--baseline` with
+  `--baseline-write`, `--no-baseline` or `--since-last`; `--baseline-write` with `--stdin`, `--diff` or `--rollback`;
+  `--no-baseline` with `--baseline-write`; `--changed-lines` with `--changed-only`, `--stdin-filelist`, `--stdin` or
+  `--baseline-write` (plan 32, open question 1).
+- A missing or invalid baseline file is a `ConfigError` (exit `3`); `--changed-lines` outside a work tree, without
+  git or with an unknown ref is a `ProjectEnvironmentError` (exit `4`), as `--changed-only`.
+
 ### 4.7 Interactive fixing
 
 `-i`, `--interactive` (plan 07 §12) needs `--fix` (`FlagSpec.requires`, K16) and conflicts with `--diff`, `--ci`,
@@ -334,7 +367,8 @@ The journal and the report hold only the accepted fixes.
 | `list_rulesets`            | Nothing; text or JSON of the rulesets                                                                                  |
 | `create`                   | A custom rule skeleton (`custom_rules.create_rule`), of the `--language` given                                         |
 | `set`, `enable`, `disable` | `.JCCS/jccs.ini` through `_edit_config` (`sources/configs/editor.py:edit_config_file`)                                 |
-| `delete`                   | Removes a custom rule file (`custom_rules.delete_rule`) and its settings (`rule_settings.reset_rule`)                  |
+| `delete`                   | Removes a custom rule file (`custom_rules.delete_rule`) and its settings (`rule_settings.reset_rule`); when that file  |
+|                            | is the invalid one that stops the catalog, `_broken_rule_file` finds it and only the file is removed                  |
 | `reset`                    | Re-renders a custom rule skeleton in the rule's language (`custom_rules.reset_rule_file`); removes the rule's sections |
 | `duplicate`, `import_rule` | A new custom rule file `project:<category>/<name>` (fixtures copied by `custom_rules.install_rule`)                    |
 | `export`                   | A rule file at the given path, with its current values (`custom_rules.export_rule`)                                    |
@@ -364,7 +398,11 @@ tab of `jccs ui`; the handler keeps the human rendering (`render_human`, `_Paint
   `project`), `by_package` and `by_language`; `render_human` prints one `ruleset <set>: <n>`, `package <name>: <n>`
   and `language <name>: <n>` line per entry, and `--plain` flattens them to `rules_count.by_ruleset.<set>=<n>`,
   `rules_count.by_package.<name>=<n>` and `rules_count.by_language.<name>=<n>`.
-- `report_schema_versions` is `REPORT_SCHEMA_VERSIONS` (`[2]` since 3.0.0, plan 22 §7.1).
+- `report_schema_versions` is `REPORT_SCHEMA_VERSIONS` (`[4]` since 3.8.0, plan 32).
+- `--cache-key` (plan 32, TEAM-04): `info_value("cache_key")` is `sources/setup/info.py:cache_key`
+  (`devs/docs/sources/setup.md`); `render_human` prints the key alone on its line, `--json` gives
+  `{"schema_version": 3, "cache_key": "<key>"}` (`INFO_SCHEMA_VERSION` `3`). The flag is in `QUERY_FLAGS` and in the
+  first group of `INFO_EXCLUSIVE_GROUPS`, so it excludes every other query flag.
 - `--addons` (plan 18 §11.5): `info_value("addons")` is `sources/setup/info.py:addon_rows`; `_addons_text` aligns
   `name version state api` per row, or prints `No addon installed.`; `--plain` gives `addons.<name>.<field>=`.
   The summary gains an `Addons:` row (`_addons_line`) and `--json` an `addons` key only when a row exists.
@@ -413,7 +451,11 @@ tests inject fakes.
 | `--check`       | Compare the latest release of the channel with the running version; exit `10` when newer and not pinned |
 | none, `--pin X` | Choose the target (latest, or X), confirm (`_confirm`), `installers.install`, save the state            |
 
-- `--channel` and the pin are saved only when an update or pin action runs; `--check` and `--notes` are read-only.
+- `--channel` and the pin are saved only when an update or pin action runs; `--notes` is read-only. Since 3.8.0,
+  `--check` records the latest release of the remembered channel with
+  `sources/integrations/update/notice.py:remember_latest` (`last_check`, `latest`, `checked_version`, notice file);
+  a `--channel` other than the remembered one records nothing. A successful update, pin or rollback calls
+  `remember_latest(env, None)`, which removes the notice file (plan 35).
 - Without `--yes`, `_confirm` prompts on stderr; without a terminal it raises `UsageError` (exit `2`).
 - Network, git, installer and permission problems raise `ProjectEnvironmentError` (exit `4`).
 - `_emit` writes the text result, or the JSON object of `_payload` with `--json`.
@@ -800,7 +842,8 @@ internal error, `130` when interrupted. Never `3`: an invalid configuration is t
 ## 15. init
 
 `init/handler.py:run_init` sets up a project (plan 16 §3): `.JCCS/` with a configuration rendered from a preset, the
-root `.gitignore`, a git hook or a pre-commit entry, the completion script and the prompt instructions. The planning
+root `.gitignore`, a git hook or a pre-commit entry, the completion script, the prompt instructions and, since 3.8.0,
+the update notice block of the shell start-up files (plan 35, NOTICE-04). The planning
 lives in `sources/setup/project_init.py` (`devs/docs/sources/setup.md` §6.6), shared with the Project tab of
 `jccs ui`; the file operations in `sources/setup/` (`actions.py`, `hooks.py`, `precommit.py`, `gitignore.py`,
 `shells.py`, `wizard.py`; `devs/docs/sources/setup.md` §6), the preset format in `sources/configs/preset.py`
@@ -811,6 +854,7 @@ Unless named otherwise, the functions below are in `project_init.py`.
 run_init
   addon_presets(services) (sources/setup/addons.py; none with --no-addons)
   --list-presets -> available_presets -> render_presets -> stdout                       exit 0
+  --install-update-notice | --remove-update-notice without PROJECT_FLAGS -> _update_notice  exit 0
   root (-r, resolved, no upward search) -> config_state (absent | untouched | edited)
   initial_preset: --preset other than none -> load_preset (UnknownPresetError exit 2, PresetError exit 3)
   refuse_edited: edited + --preset + no --force -> UsageError                           exit 2
@@ -822,7 +866,17 @@ run_init
     plan_init -> list[Action]          every refusal raised here, nothing written yet
   --dry-run -> Action.line(False, target_width) per step                                exit 0
   apply_init -> Action.line(True, target_width) per non-print step, "Next steps:"      exit 0
+  update notice (flag, or the wizard answer) -> _update_notice(header=False), after the steps or the dry run
 ```
+
+`_update_notice(services, install, dry_run, header)` calls `sources/setup/update_notice.py:apply_choice` and prints
+`jccs init: update notice` (or the dry-run line), then one indented line per `describe_changes` line, else
+`update notice already in place` or `no update notice to remove`. An `OSError` becomes `ProjectEnvironmentError`
+(`Cannot change the shell start-up files: <reason>.`, exit `4`). `PROJECT_FLAGS` (`preset`, `force`, `hooks`,
+`install_completion`, `install_prompt`, `gitignore`, `no_gitignore`) decides whether the notice flags run alone.
+Without a notice flag, when stdin and stdout are terminals, `-y` is absent and a global directory exists, the handler
+asks `Show update notices in new terminals?` with `ask_yes_no`, default yes when `[update] notice` is unset or
+`shell`; the question is asked after `_choose`, whatever other flags are given.
 
 1. `config_state` compares `.JCCS/jccs.ini` with `render_config_template(rules)` of the built-in rules: equal
    bytes are `CONFIG_UNTOUCHED`, anything else (unreadable included) `CONFIG_EDITED` (SETUP-29).
@@ -871,19 +925,21 @@ the preset question of the wizard uses them too.
 Spec: `sources/constants.py:INIT_FLAGS`, `INIT_COMMAND` (no operands); registry entry `"init"` in
 `registry.py:COMMANDS`.
 
-| Flag                   | Effect                                                                                |
-|------------------------|---------------------------------------------------------------------------------------|
-| `-r`, `--root`         | Directory set up, relative to `Services.cwd`; not a directory raises `UsageError`     |
-| `--preset <preset>`    | Name, `<addon>:<preset>`, path or `none`; absent: `DEFAULT_PRESET`; kind `preset`     |
-| `--list-presets`       | Prints `render_presets` and exits; conflicts with every other flag of `init`          |
-| `--force`              | Replace an edited `jccs.ini`, a foreign hook or completion file, after `next_backup`  |
-| `--hooks <kind>`       | `HookKind`: `none`, `git`, `pre-commit`                                               |
-| `--install-completion` | `completion_actions`                                                                  |
-| `--install-prompt`     | `prompt_actions`                                                                      |
-| `--gitignore`          | Default; conflicts with `--no-gitignore`                                              |
-| `--no-gitignore`       | No `gitignore_action`                                                                 |
-| `-y`, `--yes`          | No wizard                                                                             |
-| `--dry-run`            | Print the planned steps, apply none                                                   |
+| Flag                      | Effect                                                                               |
+|---------------------------|--------------------------------------------------------------------------------------|
+| `-r`, `--root`            | Directory set up, relative to `Services.cwd`; not a directory raises `UsageError`    |
+| `--preset <preset>`       | Name, `<addon>:<preset>`, path or `none`; absent: `DEFAULT_PRESET`; kind `preset`    |
+| `--list-presets`          | Prints `render_presets` and exits; conflicts with every other flag of `init`         |
+| `--force`                 | Replace an edited `jccs.ini`, a foreign hook or completion file, after `next_backup` |
+| `--hooks <kind>`          | `HookKind`: `none`, `git`, `pre-commit`                                              |
+| `--install-completion`    | `completion_actions`                                                                 |
+| `--install-prompt`        | `prompt_actions`                                                                     |
+| `--install-update-notice` | `apply_choice(shell=True)`; alone, only this step; conflicts with the next flag      |
+| `--remove-update-notice`  | `apply_choice(shell=False)`; alone, only this step                                   |
+| `--gitignore`             | Default; conflicts with `--no-gitignore`                                             |
+| `--no-gitignore`          | No `gitignore_action`                                                                |
+| `-y`, `--yes`             | No wizard                                                                            |
+| `--dry-run`               | Print the planned steps, apply none                                                  |
 
 Exit codes: `0`; `2` usage (bad `-r`, edited config with `--preset` and no `--force`, unknown preset, three invalid
 answers); `3` invalid preset; `4` environment refusals and write errors; `1` internal error; `130` interrupted
@@ -1039,8 +1095,9 @@ INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is r
 INVARIANT: handlers return an `ExitCode` or raise a `JccsError`; only `sources/application.py:main` prints errors.
 INVARIANT: `info` never imports the engine and imports the styling library only for coloured output
 (`JT_APPLICATION_JCCS_Info`).
-INVARIANT: `--fix --diff`, `--check` of `update`, `prompt` and `explain` write nothing (`explain`:
-`JT_APPLICATION_JCCS_Explain:JT_explain_project_values` compares the project tree before and after).
+INVARIANT: `--fix --diff`, `--check` of `update` (except the update state, plan 35), `prompt` and `explain` write
+nothing (`explain`: `JT_APPLICATION_JCCS_Explain:JT_explain_project_values` compares the project tree before and
+after).
 INVARIANT: `--explain` and `[jccs] explain` never change the exit code or the counts of `check`
 (`JT_APPLICATION_JCCS_Explain:JT_check_explain`).
 INVARIANT: `check` writes `.JCCS/status` only into an existing `.JCCS/`, never under `--ci`, `--diff` or `--stdin`
@@ -1102,4 +1159,5 @@ LIMIT:     the handlers of `check`, `info`, `rule`, `test`, `explain`, `stats`, 
 `Services.color_enabled` separately; there is no shared colour policy object.
 LIMIT:     `stats` shows the project as of its last full `check`; edits since then are not counted, and a project
 checked only with paths, `--only`, `--include`, `--ci` or `--no-history` has no statistics.
-TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`) is refused until plan 06 is implemented.
+INVARIANT: `--baseline-write` writes the findings of `recorded`, never the report after a filter
+           (`check/handler.py:run_check`; `JT_APPLICATION_JCCS_Baseline`).

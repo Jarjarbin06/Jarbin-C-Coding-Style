@@ -1,22 +1,28 @@
 import hashlib
 import importlib.util
 import os
+import platform as platform_module
 import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from sources.constants import (
+    ARCHIVE_LAUNCHER,
+    ARCHIVE_MACHINES,
+    ARCHIVE_PYTHON_DIRECTORY,
     BACKUP_DIRECTORY_NAME,
     DISTRIBUTION_NAME,
     GIT_TIMEOUT,
     INSTALLER_PIP,
     INSTALLER_PIPX,
     INSTALLER_UV,
+    METHOD_ARCHIVE,
     METHOD_GIT,
     METHOD_RELEASE,
     PIPX_METADATA_FILE,
@@ -55,11 +61,12 @@ class InstallTarget:
         Attributes
         ----------
         method : str
-            "git", "pypi", "github-release" or "unknown".
+            "git", "pypi", "github-release", "archive" or "unknown".
         installer : str | None
             "pipx", "uv" or "pip" for a PyPI install.
         location : Path
-            Repository root (git), Python prefix (pypi) or executable (github-release).
+            Repository root (git), Python prefix (pypi), executable (github-release) or the folder of the archive
+            (archive: the parent of `bin/jccs` and `python/`).
         problem : str | None
             Why this installation cannot be updated by JCCS (None when it can).
     """
@@ -168,6 +175,52 @@ def asset_name(version: str, platform: str = sys.platform) -> str | None:
     return f"jccs-{version}-{name}" + (".exe" if name == "windows" else "")
 
 
+def archive_asset_name(version: str, platform: str = sys.platform, machine: str | None = None) -> str | None:
+    """
+        Name of the portable archive of a version for a platform (plan 33: `jccs-<version>-linux-x86_64.tar.gz`).
+
+        Parameters
+        ----------
+        version : str
+            Version.
+        platform : str
+            sys.platform value.
+        machine : str | None
+            `platform.machine()` value (None: this machine).
+
+        Returns
+        ----------
+        str | None
+            The asset name, or None for a platform without archive (anything but Linux x86_64).
+    """
+    name: str | None = ARCHIVE_MACHINES.get((machine if machine is not None else platform_module.machine()).lower())
+    if platform_name(platform) != "linux" or name is None:
+        return None
+    return f"jccs-{version}-linux-{name}.tar.gz"
+
+
+def archive_root(prefix: str = sys.prefix) -> Path | None:
+    """
+        Folder of the portable archive that holds the running JCCS: the parent of the embedded CPython (`sys.prefix`),
+        when it also holds the launcher `bin/jccs`.
+
+        Parameters
+        ----------
+        prefix : str
+            sys.prefix.
+
+        Returns
+        ----------
+        Path | None
+            The folder, or None when JCCS does not run from an archive.
+    """
+    python: Path = Path(prefix)
+    root: Path = python.parent
+    if python.name != ARCHIVE_PYTHON_DIRECTORY or not (root / ARCHIVE_LAUNCHER).is_file():
+        return None
+    return root
+
+
 def detect_install(
         source: str,
         root: Path,
@@ -214,6 +267,11 @@ def detect_install(
         if prefix != base_prefix:
             return InstallTarget(METHOD_PYPI, INSTALLER_PIP, Path(prefix))
         return InstallTarget(METHOD_PYPI, None, Path(prefix), "JCCS is installed in the system Python; jccs does not modify it (no sudo)")
+    if source == METHOD_ARCHIVE:
+        root: Path | None = archive_root(prefix)
+        if root is None:
+            return InstallTarget(METHOD_ARCHIVE, None, Path(prefix), "this archive install has no bin/jccs next to its python folder")
+        return InstallTarget(METHOD_ARCHIVE, None, root)
     if source == METHOD_RELEASE:
         if not frozen:
             return InstallTarget(METHOD_RELEASE, None, Path(executable), "this GitHub release is not a standalone binary")
@@ -241,6 +299,8 @@ def manual_command(target: InstallTarget, version: str, ui_extra: bool | None = 
     """
     if target.method == METHOD_GIT:
         return f"git -C {target.location} fetch --tags origin && git -C {target.location} checkout v{version}"
+    if target.method == METHOD_ARCHIVE:
+        return f"download {archive_asset_name(version) or 'the archive'} from https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/releases/tag/v{version}"
     if target.method == METHOD_RELEASE:
         return f"download {asset_name(version) or 'the binary'} from https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/releases/tag/v{version}"
     keep: bool = ui_extra_installed() if ui_extra is None else ui_extra
@@ -276,7 +336,7 @@ def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mappi
         output: str = run_git(target.location, "ls-remote", "--tags", "--refs", "origin", environment=environment, timeout=git_timeout).decode("utf-8", "replace")
         tags: list[str] = [line.split("refs/tags/", 1)[1] for line in output.splitlines() if "refs/tags/" in line]
         return git_tag_releases(tags)
-    if target.method == METHOD_RELEASE:
+    if target.method in (METHOD_RELEASE, METHOD_ARCHIVE):
         return github_releases(fetch, environment)
     return pypi_releases(fetch, environment)
 
@@ -575,6 +635,127 @@ def _install_release(target: InstallTarget, release: Release, current_version: s
     return str(kept)
 
 
+def _extract_archive(content: bytes, destination: Path) -> Path:
+    """
+        Unpack an archive asset into an empty folder (tar `data` filter: no absolute path, no link out of the folder)
+        and return its single top folder, which must hold the launcher and the embedded CPython.
+
+        Parameters
+        ----------
+        content : bytes
+            The `.tar.gz` asset.
+        destination : Path
+            An empty folder.
+
+        Returns
+        ----------
+        Path
+            The unpacked archive folder.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            Not an archive of JCCS.
+    """
+    with tempfile.TemporaryFile() as stream:
+        stream.write(content)
+        stream.seek(0)
+        try:
+            with tarfile.open(fileobj=stream, mode="r:gz") as archive:
+                archive.extractall(destination, filter="data")
+        except (tarfile.TarError, OSError, ValueError) as error:
+            raise ProjectEnvironmentError(f"The archive cannot be unpacked: {error}.", "Nothing was replaced.") from error
+    folders: list[Path] = [path for path in destination.iterdir() if path.is_dir()]
+    if len(folders) != 1 or not (folders[0] / ARCHIVE_LAUNCHER).is_file() or not (folders[0] / ARCHIVE_PYTHON_DIRECTORY).is_dir():
+        raise ProjectEnvironmentError(f"The archive does not hold one folder with {ARCHIVE_LAUNCHER} and {ARCHIVE_PYTHON_DIRECTORY}/.", "Nothing was replaced.")
+    return folders[0]
+
+
+def _swap_folder(root: Path, replacement: Path, kept: Path) -> None:
+    """
+        Put a folder in the place of the archive folder: the current folder is renamed next to it, the replacement takes
+        its name (two renames on the same file system), then the old folder moves to `kept` (copied when `kept` is on
+        another file system). The running process keeps its open files.
+
+        Parameters
+        ----------
+        root : Path
+            The archive folder.
+        replacement : Path
+            The new folder, on the same file system as `root`.
+        kept : Path
+            Where the current folder is kept (replaced when it exists).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    aside: Path = root.with_name(f".{root.name}.old")
+    shutil.rmtree(aside, ignore_errors=True)
+    os.rename(root, aside)
+    try:
+        os.rename(replacement, root)
+    except OSError:
+        os.rename(aside, root)
+        raise
+    shutil.rmtree(kept, ignore_errors=True)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(aside), str(kept))
+
+
+def _install_archive(target: InstallTarget, release: Release, current_version: str, fetch: Fetcher, state_directory: Path) -> str:
+    """
+        Replace the folder of a portable archive by the archive of a release (plan 33, ARCH-06), after checking its
+        SHA-256 against the `.sha256` file of the release; the current folder is kept for --rollback.
+
+        Parameters
+        ----------
+        target : InstallTarget
+            The installation (`location`: the archive folder).
+        release : Release
+            Target release.
+        current_version : str
+            Running version.
+        fetch : Fetcher
+            HTTP fetcher.
+        state_directory : Path
+            Update state directory.
+
+        Returns
+        ----------
+        str
+            Path of the kept folder.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            Missing asset or checksum, checksum mismatch, a bad archive, or no write permission.
+    """
+    name: str | None = archive_asset_name(release.version.text)
+    if name is None:
+        raise ProjectEnvironmentError(f"No release archive for this platform ({sys.platform}, {platform_module.machine()}).")
+    if name not in release.assets or f"{name}.sha256" not in release.assets:
+        raise ProjectEnvironmentError(f"Release {release.tag} has no {name} with its {name}.sha256.")
+    expected: str | None = _sha256_of(fetch(release.assets[f"{name}.sha256"]).decode("utf-8", "replace"))
+    if expected is None:
+        raise ProjectEnvironmentError(f"{name}.sha256 of release {release.tag} is not a SHA-256 checksum.")
+    content: bytes = fetch(release.assets[name])
+    if hashlib.sha256(content).hexdigest() != expected:
+        raise ProjectEnvironmentError(f"Checksum mismatch for {name}: the download is corrupted or tampered with.", "Nothing was replaced.")
+    root: Path = target.location
+    if not os.access(root.parent, os.W_OK):
+        raise ProjectEnvironmentError(f"No write permission on '{root.parent}'.", "Unpack the new archive yourself (jccs never uses sudo).")
+    staging: Path = Path(tempfile.mkdtemp(dir=root.parent, prefix=".jccs-update-"))
+    try:
+        unpacked: Path = _extract_archive(content, staging)
+        kept: Path = state_directory / BACKUP_DIRECTORY_NAME / f"jccs-{current_version}-archive"
+        _swap_folder(root, unpacked, kept)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return str(kept)
+
+
 def install(
         target: InstallTarget,
         release: Release,
@@ -625,6 +806,8 @@ def install(
         return PreviousInstall(current_version, METHOD_GIT, _install_git(target, release, environment, runner, bool(addons))), ()
     if target.method == METHOD_RELEASE:
         return PreviousInstall(current_version, METHOD_RELEASE, _install_release(target, release, current_version, fetch, state_directory)), ()
+    if target.method == METHOD_ARCHIVE:
+        return PreviousInstall(current_version, METHOD_ARCHIVE, _install_archive(target, release, current_version, fetch, state_directory)), ()
     failed: tuple[str, ...] = _install_pypi(target, release.version.text, runner, addons=addons)
     return PreviousInstall(current_version, METHOD_PYPI), failed
 
@@ -672,6 +855,17 @@ def restore(target: InstallTarget, previous: PreviousInstall, *, runner: Command
         if not kept.is_file():
             raise ProjectEnvironmentError(f"The kept binary '{kept}' is missing.")
         _replace_binary(target.location, kept.read_bytes())
+    elif target.method == METHOD_ARCHIVE:
+        folder: Path = Path(previous.reference)
+        if not (folder / ARCHIVE_LAUNCHER).is_file():
+            raise ProjectEnvironmentError(f"The kept archive folder '{folder}' is missing.")
+        staging: Path = Path(tempfile.mkdtemp(dir=target.location.parent, prefix=".jccs-rollback-"))
+        try:
+            copy: Path = staging / target.location.name
+            shutil.copytree(folder, copy, symlinks=True)
+            _swap_folder(target.location, copy, folder)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
     else:
         return _install_pypi(target, previous.version, runner, addons=addons)
     return ()

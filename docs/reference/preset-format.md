@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) › Reference › Preset format
 
-The exact format of a preset of `jccs init --preset` (format version `2`, since 3.0.0): where **JCCS** looks for
+The exact format of a preset of `jccs init --preset` (format version `3`, since 3.5.0): where **JCCS** looks for
 it, its `[preset]` section, the sections it copies into `.JCCS/jccs.ini`, `extends`, validation and rendering. For a
 task-oriented introduction, read [Set up a project](../guides/init.md#use-a-preset).
 
@@ -56,6 +56,8 @@ The built-in presets live in `<install>/sources/configs/presets/`:
 - **`gnu`:** the **GNU Coding Standards** as published, without `[limits]` for the same reason.
 - **`info` review items:** the `linux` and `gnu` rulesets ask the questions a checker cannot answer as `info` review
   items. With `fail_on = minor`, they never fail the run; `jccs check --min-severity info` shows them.
+- **`[suppressions]`:** since 3.5.0, `epitech` honours no inline directive (`policy = forbid`), and `linux` and `gnu`
+  honour a directive only with a reason (`policy = require-reason`). The three set `native = none`.
 
 Each ruleset ships a preset of the same name. The `strict` and `relaxed` presets of 2.x were removed in 3.0.0:
 `--preset strict` stops with exit code `2` (`Unknown preset 'strict'.`).
@@ -94,6 +96,13 @@ major = 0
 minor = 3
 # Info findings are never limited.
 info =
+
+# Inline suppression directives (plan 25): the Epitech graders ignore comments, so JCCS honours none and reports each
+# one as jccs/ignored-suppression (never counted), to show what the grader sees.
+[suppressions]
+policy = forbid
+native = none
+unused = off
 ```
 
 The `major` and `minor` limits come from the usual practice of the **Epitech** automated tests, not from the coding
@@ -101,7 +110,8 @@ style document. See [Compare with grader limits](../guides/limits.md).
 
 ### The linux preset
 
-The `linux` preset sets these keys, with their comments; the `gnu` preset sets the same keys, with `c = gnu`:
+The `linux` preset sets these keys, with their comments; the `gnu` preset sets the same keys, with `c = gnu` and a
+shorter `[suppressions]` comment:
 
 ```ini
 # Ruleset of the C files: the Linux kernel coding style.
@@ -118,6 +128,13 @@ max_errors = 0
 # Every stable rule of the set: none is added, none is removed.
 enable =
 disable =
+
+# Inline suppression directives (plan 25): kernel review expects a justification for every exception, so a directive
+# is honoured only with a reason after `--`.
+[suppressions]
+policy = require-reason
+native = none
+unused = info
 ```
 
 ## Structure
@@ -132,8 +149,13 @@ or `key: value`, values continued on indented lines, full-line comments starting
 | `[paths]`           | No       | Any key of [`[paths]`](configuration-file.md#paths)                  |
 | `[rules]`           | No       | Any key of [`[rules]`](configuration-file.md#rules)                  |
 | `[rulesets]`        | No       | Any key of [`[rulesets]`](configuration-file.md#rulesets)            |
+| `[addons]`          | No       | Any key of [`[addons]`](configuration-file.md#addons)                |
 | `[history]`         | No       | Any key of [`[history]`](configuration-file.md#history)              |
 | `[limits]`          | No       | Any key of [`[limits]`](configuration-file.md#limits)                |
+| `[watch]`           | No       | Any key of [`[watch]`](configuration-file.md#watch)                  |
+| `[suppressions]`    | No       | Any key of [`[suppressions]`](configuration-file.md#suppressions); schema `3` |
+| `[files]`           | No       | Any entry of [`[files]`](configuration-file.md#files)                |
+| `[addon:<name>]`    | No       | Any key of [`[addon:<name>]`](configuration-file.md#addonname)       |
 | `[rule:<id>]`       | No       | Any key of [`[rule:<id>]`](configuration-file.md#ruleid)             |
 | `[override:<glob>]` | No       | Any key of [`[override:<glob>]`](configuration-file.md#overrideglob) |
 
@@ -150,15 +172,17 @@ or `key: value`, values continued on indented lines, full-line comments starting
 |--------------------|-----------------------|---------|----------------------------------------------------------------------|
 | `name`             | name                  | -       | Required; the name of `--preset <name>`                              |
 | `description`      | text, several lines   | -       | Required; the first line is shown by `--list-presets` and the wizard |
-| `schema`           | integer, `2`          | `2`     | Version of the preset format; `1` is from 2.x, above `2` is refused  |
+| `schema`           | integer, `2` or `3`   | `3`     | Version of the preset format; `1` is from 2.x, above `3` is refused  |
 | `extends`          | name or path          | not set | Base preset applied first: see [Extends](#extends)                   |
 | `min_jccs_version` | version, e.g. `3.0.0` | not set | An older **JCCS** refuses the preset                                 |
 
 - **`name`:** lower-case letters, digits, `-` and `_`, starting with a letter or a digit. `none` is reserved. For a
   built-in or global preset it equals the file name without `.ini`; a preset given by path may have any valid name.
 - **`description`:** continuation lines are kept and written in the header of the rendered file.
-- **`schema`:** `1` is the format of **JCCS** 2.x, whose rule IDs changed in 3.0.0: such a preset is refused with
-  exit code `3` and the [migration guide](../guides/migrating-to-3.md). **JCCS** never rewrites it.
+- **`schema`:** `2` since 3.0.0; `3` since 3.5.0, which adds the `[suppressions]` section. A `[suppressions]` section
+  in a schema `2` preset is refused. `1` is the format of **JCCS** 2.x, whose rule IDs changed in 3.0.0: such a
+  preset is refused with exit code `3` and the [migration guide](../guides/migrating-to-3.md). **JCCS** never
+  rewrites it.
 - **`min_jccs_version`:** guards the preset itself. To make an older **JCCS** refuse the project, set
   `[jccs] min_jccs_version` in the preset: it is copied into `.JCCS/jccs.ini`.
 - Any other key of `[preset]` is refused, with a close spelling when there is one.
@@ -167,14 +191,15 @@ or `key: value`, values continued on indented lines, full-line comments starting
 
 Every section other than `[preset]` is written into `.JCCS/jccs.ini`:
 
-| Section                                                               | Written as                                                      |
-|-----------------------------------------------------------------------|-----------------------------------------------------------------|
-| `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[history]`, `[limits]` | Each key set by the preset replaces its default, in place       |
-| `[rule:<id>]`                                                         | An active section, in place of the commented block of that rule |
-| `[override:<glob>]`                                                   | An active section at the end of the file, in the preset order   |
+| Section                                    | Written as                                                         |
+|--------------------------------------------|--------------------------------------------------------------------|
+| `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[addons]`, `[history]`, `[limits]`, `[watch]`, `[suppressions]` | Each key set by the preset replaces its default, in place |
+| `[rule:<id>]`                              | An active section, in place of the commented block of that rule    |
+| `[override:<glob>]`, `[files]`             | An active section near the end of the file, in the preset order    |
+| `[addon:<name>]`                           | An active section at the end of the file                           |
 
 Keys that the preset leaves out keep their documented default in the rendered file. The rendered file says
-`version = 3`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `jccs.ini`. Rule IDs in
+`version = 5`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `jccs.ini`. Rule IDs in
 the preset are the 3.0.0 ones: codes, qualified IDs, groups or code patterns.
 
 ## Extends
@@ -279,7 +304,8 @@ starts with its path, and its line when it is known (`<file>:<line>: `):
 | `Invalid preset name '<name>'.`                                                     | `3`       |
 | `The preset is named '<name>' but its file is '<file>'.`                            | `3`       |
 | `Unknown key '<key>' in [preset].`                                                  | `3`       |
-| `This preset uses the preset format <n>; JCCS <version> reads up to 2.`             | `3`       |
+| `This preset uses the preset format <n>; JCCS <version> reads up to 3.`             | `3`       |
+| `[suppressions] needs the preset schema 3 (this preset declares schema = 2).`       | `3`       |
 | `preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2.`      | `3`       |
 | `'<id>' is not a rule ID in JCCS 3.0.0; did you mean <qualified ID>?`               | `3`       |
 | `Unknown ruleset '<name>' for <language> in [rulesets].`                            | `3`       |

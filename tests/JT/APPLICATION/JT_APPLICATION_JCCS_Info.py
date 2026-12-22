@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,7 @@ from typing import Any
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.constants import (
+    INFO_SCHEMA_VERSION,
     PROGRAM_AUTHOR,
     PROGRAM_CONTACT,
     PROGRAM_VERSION,
@@ -17,6 +19,7 @@ from sources.constants import (
     STATUS_FAIL,
 )
 from sources.enums import ExitCode
+from sources.outputs.json.renderer import JSON_SCHEMA_VERSION
 from sources.subcommands.info.handler import environment_checks, render_plain
 from sources.services import Services
 from sources.utils.build_info import collect_build_info, write_build_info
@@ -52,14 +55,14 @@ def JT_info_queries() -> None:
     Assertion.eq(run_main(["info", "--contact"], REPOSITORY)[1], f"{PROGRAM_CONTACT}\n", "--contact")
     full: dict[str, Any] = json.loads(run_main(["info", "--json"], NO_PROJECT)[1])
     expected: list[str] = ["schema_version", "name", "url", "version", "author", "contact", "build", "rules_count", "config_path", "license", "report_schema_versions"]
-    Assertion(list(full) == expected and full["report_schema_versions"] == [3], "full JSON keys wrong")
-    Assertion.eq(json.loads(run_main(["info", "--json", "--version"], REPOSITORY)[1]), {"schema_version": 2, "version": PROGRAM_VERSION}, "--json --version")
+    Assertion(list(full) == expected and full["report_schema_versions"] == [JSON_SCHEMA_VERSION], "full JSON keys wrong")
+    Assertion.eq(json.loads(run_main(["info", "--json", "--version"], REPOSITORY)[1]), {"schema_version": INFO_SCHEMA_VERSION, "version": PROGRAM_VERSION}, "--json --version")
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})
         counts: dict[str, int] = json.loads(run_main(["info", "--json", "--rules-count"], root)[1])["rules_count"]
     Assertion(counts["rules"] == counts["builtin"] + counts["custom"] and counts["fixable_checks"] > 0, "rule counts inconsistent")
     plain: list[str] = run_main(["info", "--plain"], REPOSITORY)[1].splitlines()
-    Assertion(plain[0] == "schema_version=2" and all("=" in line for line in plain) and "build.runtime.python=" in "\n".join(plain), "--plain records wrong")
+    Assertion(plain[0] == f"schema_version={INFO_SCHEMA_VERSION}" and all("=" in line for line in plain) and "build.runtime.python=" in "\n".join(plain), "--plain records wrong")
     Assertion.eq(render_plain({"a": {"b": [1, 2], "c": None, "d": True}}), "a.b=1,2\na.c=\na.d=true\n", "flattening")
     Assertion.eq(run_main(["info", "--version", "--author"], REPOSITORY)[0], 2, "two query flags accepted")
     Assertion.eq(run_main(["info", "--json", "--plain"], REPOSITORY)[0], 2, "--json with --plain accepted")
@@ -261,7 +264,7 @@ def JT_info_addons() -> None:
     with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
         root: Path = _addon_project(directory, "alpha, ghost")
         Assertion.eq(run_with_addons(["info", "--addons"], NO_PROJECT, {}, ()), (0, "No addon installed.\n", ""), "none")
-        Assertion.eq(json.loads(run_with_addons(["info", "--addons", "--json"], NO_PROJECT, {}, ())[1]), {"schema_version": 2, "addons": []}, "none json")
+        Assertion.eq(json.loads(run_with_addons(["info", "--addons", "--json"], NO_PROJECT, {}, ())[1]), {"schema_version": INFO_SCHEMA_VERSION, "addons": []}, "none json")
         Assertion("addons" not in json.loads(run_with_addons(["info", "--json"], NO_PROJECT, {}, ())[1]), "vanilla summary gained addons")
         candidates = sandbox.candidates(sandbox.fake("alpha", "1.2.0"), sandbox.minimal("broken", "0.1.0", api="2"), sandbox.minimal("spare", "10.0.0"))
         code, out, err = run_with_addons(["info", "--addons"], root, {}, candidates)
@@ -314,6 +317,39 @@ def JT_info_check_env_addons() -> None:
         Assertion.eq([check["status"] for check in checks if check["name"].startswith("addon.")], ["ok", "invalid", "missing"], "json")
         code, out, _ = run_with_addons(["--no-addons", "info", "--check-env", "--plain"], root, {}, sandbox.candidates(sandbox.fake("solo")))
         Assertion("check_env.addon.solo=disabled 1.2.0 (addons are disabled)" in out.splitlines(), f"disabled: {out}")
+
+
+def JT_info_cache_key() -> None:
+    """
+        `info --cache-key` prints 32 hexadecimal characters; a copy of the project in another folder has the same key
+        and is served from the result cache it carries; a change of `.JCCS/jccs.ini` or of a custom rule file changes
+        the key; `--json` gives `{schema_version, cache_key}`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        (Path(directory) / "first").mkdir()
+        first: Path = _project(str(Path(directory) / "first"), {"src/main.c": DIRTY_SOURCE, ".JCCS/jccs.ini": "[jccs]\nfail_on = major\n"})
+        code, out, _ = run_main(["info", "--cache-key"], first)
+        key: str = out.strip()
+        Assertion(code == 0 and len(key) == 32 and all(character in "0123456789abcdef" for character in key), f"key: {out}")
+        run_main(["check", "--no-log", "--no-history", "-s"], first)
+        second: Path = Path(directory) / "second"
+        shutil.copytree(first, second)
+        Assertion.eq(run_main(["info", "--cache-key"], second)[1].strip(), key, "key of a copied project")
+        _, out, _ = run_main(["check", "--no-log", "--no-history", "-f", "json"], second)
+        files: dict[str, Any] = json.loads(out)["summary"]["files"]
+        Assertion(files["cache_hits"] == files["scanned"] > 0, f"copied project not served from the cache: {files}")
+        Assertion.eq(json.loads(run_main(["info", "--cache-key", "--json"], second)[1]), {"schema_version": INFO_SCHEMA_VERSION, "cache_key": key}, "--json")
+        (second / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = minor\n", encoding="utf-8")
+        changed: str = run_main(["info", "--cache-key"], second)[1].strip()
+        Assertion(changed != key, "configuration change kept the key")
+        (second / ".JCCS" / "rules" / "custom").mkdir(parents=True)
+        (second / ".JCCS" / "rules" / "custom" / "x.ini").write_text("; rule\n", encoding="utf-8")
+        Assertion(run_main(["info", "--cache-key"], second)[1].strip() != changed, "custom rule kept the key")
 
 
 # ---------------------------------------------------------------------------

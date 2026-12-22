@@ -39,7 +39,7 @@ Project whose last recorded check is shown.
 Example:
 
 ```bash
-jccs stats --root src
+jccs stats --root ../other-project
 ```
 
 ## `--by`
@@ -135,8 +135,7 @@ jccs stats --fail-on major
 |----------------------------------------------|---------|-------|
 | `--min-severity <info\|minor\|major\|fatal>` | `info`  | 2.2.0 |
 
-Lowest severity entering the section tables (raised no higher than --fail-on). `<level>` is one of `info`, `minor`,
-`major`, `fatal`.
+Lowest severity entering the section tables. `<level>` is one of `info`, `minor`, `major`, `fatal`.
 
 Example:
 

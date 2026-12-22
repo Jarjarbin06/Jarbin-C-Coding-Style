@@ -19,8 +19,8 @@ STATE_DIRECTORY_NAME: str = "jccs"
 STATE_FILE_NAME: str = "update.json"
 
 
-# Version of the state file format.
-STATE_VERSION: int = 1
+# Version of the state file format (2: `last_check`, `latest`, `checked_version`, `last_notice`, plan 35).
+STATE_VERSION: int = 2
 
 
 @dataclass(slots=True)
@@ -58,11 +58,23 @@ class UpdateState:
             Pinned version, or None.
         previous : PreviousInstall | None
             Installation before the last update, for `--rollback`.
+        last_check : str | None
+            UTC time of the last background check for a new release (plan 35, NOTICE-01), ISO format, or None.
+        latest : str | None
+            Latest release of the channel found by that check, or None (none found, or the check failed).
+        checked_version : str | None
+            Version of JCCS that ran that check.
+        last_notice : str | None
+            UTC time the notice line was last printed at the end of an output (NOTICE-05), or None.
     """
 
     channel: str = "stable"
     pinned: str | None = None
     previous: PreviousInstall | None = field(default=None)
+    last_check: str | None = None
+    latest: str | None = None
+    checked_version: str | None = None
+    last_notice: str | None = None
 
 
 def state_directory(environment: Mapping[str, str]) -> Path:
@@ -110,7 +122,9 @@ def load_state(directory: Path) -> UpdateState:
         restored = PreviousInstall(str(previous["version"]), str(previous["method"]), str(previous.get("reference") or ""))
     channel: str = data.get("channel") if data.get("channel") in ("stable", "beta") else "stable"
     pinned: Any = data.get("pinned")
-    return UpdateState(channel, str(pinned) if pinned else None, restored)
+    texts: dict[str, str | None] = {key: str(data[key]) if isinstance(data.get(key), str) and data[key] else None
+                                    for key in ("last_check", "latest", "checked_version", "last_notice")}
+    return UpdateState(channel, str(pinned) if pinned else None, restored, **texts)
 
 
 def save_state(directory: Path, state: UpdateState) -> None:

@@ -26,6 +26,7 @@ from sources.constants import (
     JOURNAL_DIRECTORY,
     LATEST_JOURNAL,
     METHOD_GIT,
+    METHOD_ARCHIVE,
     METHOD_RELEASE,
     NO_PRESET,
     PIN_LATEST,
@@ -156,6 +157,7 @@ VALUE_SOURCES: dict[str, str] = {
     "watch.parallel": SOURCE_CPUS,
     "check.rollback": SOURCE_JOURNAL,
     "check.changed_only": SOURCE_GIT_REFS,
+    "check.changed_lines": SOURCE_GIT_REFS,
     "watch.changed_only": SOURCE_GIT_REFS,
     "history.since": SOURCE_TODAY,
     "update.pin": SOURCE_RELEASES,
@@ -169,6 +171,7 @@ VALUE_SUGGESTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "check.rollback": ((LATEST_JOURNAL, "the most recent fix journal"),),
     "update.pin": ((PIN_LATEST, "the latest release of the channel"),),
     "check.changed_only": GIT_REF_SUGGESTIONS,
+    "check.changed_lines": GIT_REF_SUGGESTIONS,
     "watch.changed_only": GIT_REF_SUGGESTIONS,
     "watch.interval": ((f"{WATCH_DEFAULT_INTERVAL:g}", "default"), *((value, "") for value in ("0.1", "0.2", "1", "2", "5", "10"))),
     "watch.debounce": ((f"{WATCH_DEFAULT_DEBOUNCE:g}", "default"), *((value, "") for value in ("0", "0.5", "1", "2", "5"))),
@@ -1048,7 +1051,7 @@ def release_method(root: Path = INSTALL_ROOT, build_file: Path = BUILD_INFO_FILE
         source: object = json.loads(build_file.read_text(encoding="utf-8")).get("source")
     except (OSError, ValueError, AttributeError):
         source = None
-    return RELEASES_GITHUB if source == METHOD_RELEASE else RELEASES_PYPI
+    return RELEASES_GITHUB if source in (METHOD_RELEASE, METHOD_ARCHIVE) else RELEASES_PYPI
 
 
 def _release_functions(method: str, fish: bool) -> list[str]:

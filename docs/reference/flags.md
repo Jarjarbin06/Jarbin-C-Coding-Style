@@ -64,7 +64,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--no-log`](cli/check.md#--no-log) | - | off | Disable log file creation |
 | [`--show-log`](cli/check.md#--show-log) | - | off | Print the generated log at termination |
 | [`-c`, `--config`](cli/check.md#--config) | `<path>` | auto | Use a specific .ini rule config file/dir instead of defaults |
-| [`-f`, `--format`](cli/check.md#--format) | `<text\|json\|junit\|sarif\|github>` | `text` | Report format written to stdout or to --output |
+| [`-f`, `--format`](cli/check.md#--format) | `<text\|json\|junit\|sarif\|github\|codeclimate\|checkstyle>` | `text` | Report format written to stdout or to --output |
 | [`-o`, `--output`](cli/check.md#--output) | `<path>` | stdout | Write the report to a file instead of stdout |
 | [`--report`](cli/check.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
 | [`--ci`](cli/check.md#--ci) | - | off | Bundle: no-color, non-interactive, deterministic exit codes |
@@ -72,8 +72,11 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--min-severity`](cli/check.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change) |
 | [`--max-errors`](cli/check.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |
 | [`--changed-only`](cli/check.md#--changed-only) | `<git-ref>` | - | Report only on files changed since a git ref, or ':staged' for the index (fast PR checks) |
-| [`--baseline`](cli/check.md#--baseline) | `<path>` | - | Not available yet: ignore known findings listed in a baseline file |
-| [`--summary-only`](cli/check.md#--summary-only) | - | off | Print just the pass/fail summary line |
+| [`--changed-lines`](cli/check.md#--changed-lines) | `<git-ref>` | - | Report only the findings on lines added or changed since a git ref, or ':staged' for the index (implies --changed-only) |
+| [`--baseline`](cli/check.md#--baseline) | `<path>` | - | Hide the known findings listed in a baseline file: only new findings are shown, counted and fail the run (default: [jccs] baseline) |
+| [`--baseline-write`](cli/check.md#--baseline-write) | `<path>` | - | Write every finding of the run to a baseline file (exit code 0 when written); write it again to prune fixed findings |
+| [`--no-baseline`](cli/check.md#--no-baseline) | - | off | Ignore the [jccs] baseline file of the project for this run |
+| [`--summary-only`](cli/check.md#--summary-only) | - | off | Print only the totals: findings by rule, the counts and the result, without the findings themselves (every format) |
 | [`--strict`](cli/check.md#--strict) | - | off | Count heuristic review items toward failure |
 | [`--include`](cli/check.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
 | [`-p`, `--parallel`](cli/check.md#--parallel) | `<n>` | auto | Number of worker processes that check the files, and fix them with --fix (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
@@ -119,7 +122,7 @@ watch`](cli/watch.md).
 | [`--min-severity`](cli/watch.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change) |
 | [`--max-errors`](cli/watch.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |
 | [`--changed-only`](cli/watch.md#--changed-only) | `<git-ref>` | - | Report only on files changed since a git ref, or ':staged' for the index (fast PR checks) |
-| [`--summary-only`](cli/watch.md#--summary-only) | - | off | Print just the pass/fail summary line |
+| [`--summary-only`](cli/watch.md#--summary-only) | - | off | Print only the totals: findings by rule, the counts and the result, without the findings themselves (every format) |
 | [`--strict`](cli/watch.md#--strict) | - | off | Count heuristic review items toward failure |
 | [`--include`](cli/watch.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
 | [`-p`, `--parallel`](cli/watch.md#--parallel) | `<n>` | auto | Number of worker processes that check the files of each run (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
@@ -180,6 +183,7 @@ Program and environment info (CI-friendly). Details: [`jccs info`](cli/info.md).
 | [`--check-env`](cli/info.md#--check-env) | - | off | Verify runtime dependencies and environment setup |
 | [`--license`](cli/info.md#--license) | - | off | Print license information |
 | [`--addons`](cli/info.md#--addons) | - | off | Print one line per installed addon: name, version, state for this project, API |
+| [`--cache-key`](cli/info.md#--cache-key) | - | off | Print a key for the CI cache of the result cache: a hash of the **JCCS** version, the enabled addons and the project configuration |
 
 ## `jccs update`
 
@@ -237,7 +241,7 @@ findings. Details: [`jccs stats`](cli/stats.md).
 | [`--graph`](cli/stats.md#--graph) | - | off | Draw each section as horizontal bars (failing findings, then the others) instead of a table |
 | [`--json`](cli/stats.md#--json) | - | off | Print the statistics as JSON |
 | [`--fail-on`](cli/stats.md#--fail-on) | `<info\|minor\|major\|fatal>` | - | Lowest severity of a counted finding (default: the one of the recorded check) |
-| [`--min-severity`](cli/stats.md#--min-severity) | `<info\|minor\|major\|fatal>` | `info` | Lowest severity entering the section tables (raised no higher than --fail-on) |
+| [`--min-severity`](cli/stats.md#--min-severity) | `<info\|minor\|major\|fatal>` | `info` | Lowest severity entering the section tables |
 
 ## `jccs score`
 
@@ -299,6 +303,8 @@ Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore
 | [`--hooks`](cli/init.md#--hooks) | `<none\|git\|pre-commit>` | - | Install a git pre-commit hook, a pre-commit framework entry, or none |
 | [`--install-completion`](cli/init.md#--install-completion) | - | off | Install the completion script of the shell of $SHELL (jccs --completion <shell> prints it) |
 | [`--install-prompt`](cli/init.md#--install-prompt) | - | off | Print how to add the **JCCS** segment to the prompt of the shell of $SHELL (jccs prompt prints the segment) |
+| [`--install-update-notice`](cli/init.md#--install-update-notice) | - | off | Show a line in new terminals when a **JCCS** update is available: add a block to the start-up file of each shell, after a backup |
+| [`--remove-update-notice`](cli/init.md#--remove-update-notice) | - | off | Remove the update notice block from the shell start-up files; **JCCS** then prints the notice at the end of its output |
 | [`--gitignore`](cli/init.md#--gitignore) | - | on | Add .JCCS/cache/, .JCCS/logs/ and .JCCS/status to the root .gitignore (default) |
 | [`--no-gitignore`](cli/init.md#--no-gitignore) | - | off | Leave the root .gitignore unchanged |
 | [`-y`, `--yes`](cli/init.md#--yes) | - | off | Ask no question: use the flags and the defaults |

@@ -20,6 +20,7 @@ from sources.constants import (
     POOL_CHECK_ID,
     POOL_CHECK_RULE,
     POOL_FILE_OVERHEAD_BYTES,
+    PROGRESS_COLLECTING_RESULTS,
 )
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.budget import RunBudget
@@ -28,7 +29,11 @@ from sources.engine.runner import FileLoop, analysis_error_of, build_file_loop, 
 from sources.enums import Layer, PoolStart, SeverityLevel
 from sources.errors.internal import CacheCodecError, PoolRebuildError
 from sources.languages.frontend import LanguageFrontend
+from sources.utils.build_info import compiled_binary
 from sources.languages.view import ContextView
+
+# Files merged between two progress updates of PROGRESS_COLLECTING_RESULTS.
+MERGE_BATCH: int = 50
 
 
 # Index of an internal diagnostic about a file (not produced by a check) in the results of a batch.
@@ -217,7 +222,7 @@ def pool_start() -> PoolStart:
     return _START
 
 
-def start_forkserver(modules: Iterable[str]) -> str | None:
+def start_forkserver(modules: Iterable[str], compiled: bool | None = None) -> str | None:
     """
         Start the `forkserver` of this process with `modules` imported in it, and make every later pool use it
         (plan 26, section 5.3). Called by `jccs ui` before its threads start: a worker is then a fork of a
@@ -228,6 +233,9 @@ def start_forkserver(modules: Iterable[str]) -> str | None:
         ----------
         modules : Iterable[str]
             Modules the server imports once.
+        compiled : bool | None
+            Whether JCCS runs as a compiled binary (None: `compiled_binary()`): its `sys.executable` cannot start a
+            `forkserver` (it takes jccs arguments, not Python options), so the checks of the process run serial.
 
         Returns
         ----------
@@ -236,6 +244,9 @@ def start_forkserver(modules: Iterable[str]) -> str | None:
     """
     if not sys.platform.startswith("linux"):
         return None
+    if compiled_binary() if compiled is None else compiled:
+        set_pool_start(PoolStart.SERIAL)
+        return "a compiled binary cannot start a forkserver"
     try:
         from multiprocessing import forkserver
 
@@ -791,7 +802,8 @@ def _pool_error(paths: Sequence[str], error: BaseException) -> Diagnostic:
     )
 
 
-def _merge(loop: FileLoop, sources: Sequence[SourceFile], results: Iterable[BatchResult]) -> tuple[list[Diagnostic], dict[int, str]]:
+def _merge(loop: FileLoop, sources: Sequence[SourceFile], results: Iterable[BatchResult],
+           step: Callable[..., None] | None = None) -> tuple[list[Diagnostic], dict[int, str]]:
     """
         Per-file diagnostics of the batches in path order, as the serial loop gives them: a crashed check keeps its
         diagnostics up to its first crashing file in path order, where its `jccs/internal-error` names that file and
@@ -805,6 +817,8 @@ def _merge(loop: FileLoop, sources: Sequence[SourceFile], results: Iterable[Batc
             The files of the run, in path order.
         results : Iterable[BatchResult]
             The finished batches, in any order.
+        step : Callable[..., None] | None
+            Called with `PROGRESS_COLLECTING_RESULTS` every `MERGE_BATCH` files and after the last one, or None.
 
         Returns
         ----------
@@ -819,7 +833,11 @@ def _merge(loop: FileLoop, sources: Sequence[SourceFile], results: Iterable[Batc
             if index not in first or path < first[index]:
                 first[index] = path
     diagnostics: list[Diagnostic] = []
-    for source in sources:
+    if step is not None and sources:
+        step(PROGRESS_COLLECTING_RESULTS, 0, len(sources))
+    for done, source in enumerate(sources, 1):
+        if step is not None and (done % MERGE_BATCH == 0 or done == len(sources)):
+            step(PROGRESS_COLLECTING_RESULTS, done, len(sources))
         for index, packed in per_path.get(source.path, ()):
             if index != NO_CHECK and index in first:
                 if source.path > first[index]:
@@ -834,7 +852,7 @@ def _merge(loop: FileLoop, sources: Sequence[SourceFile], results: Iterable[Batc
 
 
 def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_file: Callable[[Sequence[str]], None] | None,
-             rebuild: LoopSpec | None = None, budget: RunBudget | None = None) -> PoolResult:
+             rebuild: LoopSpec | None = None, budget: RunBudget | None = None, step: Callable[..., None] | None = None) -> PoolResult:
     """
         Run the per-file part of `execute_plan` in a pool of worker processes (plan 26, sections 5.2 and 5.3). Without
         `rebuild`, the workers are forked and inherit the run state (`_STATE`); with it, they are forked from the
@@ -858,6 +876,8 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
         budget : RunBudget | None
             Time budget of `check --timeout`: once spent, the batches no worker started are cancelled and their files
             recorded as not analysed; the batches already running finish and are kept.
+        step : Callable[..., None] | None
+            Called with `PROGRESS_COLLECTING_RESULTS` while the results of the workers are merged (`_merge`), or None.
 
         Returns
         ----------
@@ -944,7 +964,7 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
         results.append(checked)
         if on_file is not None:
             on_file(checked.paths)
-    diagnostics, first = _merge(loop, sources, results)
+    diagnostics, first = _merge(loop, sources, results, step)
     errors: dict[str, Diagnostic] = {path: _unpack(packed) for result in results for path, packed in result.analysis_errors}
     return PoolResult(
         tuple(diagnostics),

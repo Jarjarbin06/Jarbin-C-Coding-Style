@@ -57,6 +57,8 @@ jccs check --clean
 
 ```text
 nothing to clean in /home/user/demo
+main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
+
 Findings by rule:
   C-G1     1  File header
 
@@ -102,6 +104,13 @@ restored .JCCS/.gitignore, .JCCS/jccs.ini, .JCCS/rules from /home/user/.JCCS-glo
 
 - The latest backup of that project is copied into the `.JCCS/` of the current project. Its files replace the files
   of the same name; the other files stay.
+- A name without a backup stops with exit code `2`; the hint suggests the closest saved project:
+
+  ```text
+  jccs: error: No backup of a project named 'dmo'.
+  hint: Did you mean 'demo'?
+  ```
+
 - When two projects share a folder name, **JCCS** lists both: give the full name, for example
   `jccs --restore demo-8c51b738`.
 - `--restore` runs alone, never with a command.
@@ -125,6 +134,14 @@ Use `all` to remove the backups of every project:
 ```bash
 jccs --clean-backups all
 ```
+
+```text
+Remove 5 backups of 1 project? [y/N] y
+removed 5 backups of 1 project
+```
+
+Any other answer prints `nothing removed`. With no backup at all, **JCCS** prints `no backup to remove` and asks
+nothing.
 
 - **JCCS** asks for a confirmation on a terminal, like `--clean-all`. Without a terminal, it refuses.
 - Only `~/.JCCS-global/backups/` is touched: the history and the global configuration stay.

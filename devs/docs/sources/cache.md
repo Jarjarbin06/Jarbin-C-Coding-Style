@@ -1,8 +1,8 @@
 # cache
 
 Code:    sources/cache/
-Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md
-Checked: 2026-12-17
+Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
 
@@ -139,6 +139,17 @@ at close time, so the entries of deleted files and old contents go first.
 `CacheStore` counters (`fact_hits`, `fact_misses`, `file_hits`, `file_misses`, `dropped`) count calls; `dropped`
 counts `put_*` calls refused because the data is not JSON-compatible.
 
+### 3.7 CI cache key
+
+A CI job restores the cache directory between runs with a key from `jccs info --cache-key`
+(`sources/setup/info.py:cache_key`, `devs/docs/sources/setup.md` §6.7; plan 32, TEAM-04). The key hashes what makes
+the cached entries valid: the program version, `engine_fingerprint`, the enabled addons with their versions, and the
+project configuration files with paths relative to the project root. It never hashes an absolute path.
+
+The cache does not depend on the absolute path of the project either: the `files` rows are keyed by the project path
+of each file (section 3.1), and `meta` holds the engine or run fingerprint only. A project copied to another folder
+with its cache directory is served from that cache.
+
 ## 4. Extension points
 
 | Change                                  | Where                                                                          |
@@ -176,3 +187,7 @@ entries are lost (`store.py:_write`).
 LIMIT:     the engine fingerprint reads every file of `sources/` once per process (`fingerprint.py:_hash_package`).
 LIMIT:     the cache trusts its content: a cache restored from an untrusted source can hide findings
 (`CacheStore.get_file`).
+INVARIANT: the result cache gives the same hits for a project copied to another directory with its cache, and
+           `info --cache-key` gives the same key there (`JT_APPLICATION_JCCS_Info:JT_info_cache_key`).
+LIMIT:     the CI cache key does not hash the run fingerprint of the addons (their files), only their names and
+           versions: an addon edited in place without a version change keeps the key, while the cache drops its entries.

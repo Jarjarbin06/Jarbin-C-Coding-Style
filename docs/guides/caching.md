@@ -13,6 +13,7 @@ This page shows how the cache works on your machine, how to control it, and how 
 - [Turn the cache off](#turn-the-cache-off)
 - [Move the cache](#move-the-cache)
 - [Use the cache in CI](#use-the-cache-in-ci)
+- [Key the CI cache](#key-the-ci-cache)
 - [What makes a file analysed again](#what-makes-a-file-analysed-again)
 - [Read-only or damaged cache](#read-only-or-damaged-cache)
 - [How much time it saves](#how-much-time-it-saves)
@@ -138,11 +139,60 @@ With `--ci --cache`, the `json` and `html` reports of a cold run and a warm run 
 > A cache from an untrusted source can hide findings. Save it only from protected branches, and never restore one
 > written by a pull request from a fork. See [CI trust model](../integrations/ci-trust.md#restore-the-cache-from-trusted-runs).
 
+## Key the CI cache
+
+Since 3.8.0, `jccs info --cache-key` prints the key to store the cache under: 32 hexadecimal characters.
+
+```bash
+jccs info --cache-key
+```
+
+The output looks like this:
+
+```text
+9a6b827eee9926c316c599cc3fd2b154
+```
+
+The key is a hash of the **JCCS** version, the engine, the name and version of each enabled addon, and the project
+configuration: `.JCCS/jccs.ini` and the custom rules folder. The same inputs give the same key on every machine and in
+every folder. When one of them changes, the key changes, and the CI service starts from an empty cache instead of one
+**JCCS** would clear anyway.
+
+`--json` gives the key in a JSON object, and `--plain` gives one `cache_key=<key>` line:
+
+```bash
+jccs info --cache-key --json
+```
+
+```json
+{
+  "schema_version": 3,
+  "cache_key": "9a6b827eee9926c316c599cc3fd2b154"
+}
+```
+
+The cache does not depend on the path of the project: a project copied or checked out to another directory is
+served from its cache. Run the check twice in one folder, copy the folder, and the copy reads every file from the cache:
+
+```bash
+jccs check -V src
+cp -r . ../project-copy
+cd ../project-copy
+jccs check -V src
+```
+
+The trace of the copy says:
+
+```text
+jccs: info: cache: 3/3 file(s) from cache (/home/user/project-copy/.JCCS/cache)
+```
+
 ## What makes a file analysed again
 
 A file is analysed again, instead of read from the cache, when one of these changes:
 
-- **The file:** its content, or its path (a renamed file).
+- **The file:** its content, or its path inside the project (a renamed file). Since 3.8.0, the path of the project
+  itself does not count.
 - **What it relies on in other files:** a prototype or definition of a name it uses, a header it includes (directly
   or through another header), or which files use the functions and variables it defines.
 - **Type names:** a `typedef` name added to or removed from any file. Every file is analysed again, since type names

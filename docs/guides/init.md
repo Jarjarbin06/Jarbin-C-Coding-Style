@@ -3,8 +3,8 @@
 [Documentation](../README.md) › Guides › Set up a project
 
 Prepare a C project for **JCCS** in one command with `jccs init` (since 2.2.0): the `.JCCS/` directory and its
-configuration from a preset (the built-in `epitech` one by default), a git hook, the shell completion and the
-`.gitignore` lines.
+configuration from a preset (the built-in `epitech` one by default), a git hook, the shell completion, the
+`.gitignore` lines and, since 3.8.0, the update notice of your shell.
 
 ## Contents
 
@@ -20,6 +20,7 @@ configuration from a preset (the built-in `epitech` one by default), a git hook,
 - [Git hooks](#git-hooks)
 - [Shell completion](#shell-completion)
 - [Shell prompt](#shell-prompt)
+- [Update notice](#update-notice)
 - [Exit codes](#exit-codes)
 - [Troubleshooting](#troubleshooting)
 - [See also](#see-also)
@@ -65,14 +66,17 @@ Each line names what was done (`created`, `backed up`, `replaced`, `appended`, `
 a detail. Paths inside the project are relative to it; paths in your home directory start with `~`. The next steps
 are the things **JCCS** does not do for you, such as editing your shell start-up file.
 
-Run it again and every step is `kept`:
+Run the same command again and every step is `kept`:
 
 ```text
 jccs init: /home/user/project
-kept      .JCCS/jccs.ini                   already set up (--force replaces it, after a backup)
+kept      .JCCS/jccs.ini                   preset epitech
 kept      .gitignore                       local state already ignored
+kept      .git/hooks/pre-commit            JCCS hook up to date
+kept      ~/.zfunc/_jccs                   up to date
 
 Next steps:
+  ~/.zshrc: add fpath=(~/.zfunc $fpath) before compinit
   Check the project: jccs check
 ```
 
@@ -100,20 +104,24 @@ Preset (none, epitech, gnu, linux, school, team) [epitech]: t
 Git hook (none, git, pre-commit) [none]: git
 Install the zsh completion in ~/.zfunc/_jccs? [y/N]: y
 Show how to add JCCS to the zsh prompt? [y/N]:
+Show update notices in new terminals? [Y/n]:
 ```
 
-| Question   | Answers                     | Default   | Asked when                                                                  |
-|------------|-----------------------------|-----------|-----------------------------------------------------------------------------|
-| Preset     | `none` and each preset name | `epitech` | The configuration is written and `--preset` is absent                       |
-| Git hook   | `none`, `git`, `pre-commit` | `none`    | `--hooks` is absent; `git` is offered inside a git work tree only           |
-| Completion | `y`, `n`                    | `n`       | `--install-completion` is absent, `$SHELL` is supported, not loaded already |
-| Prompt     | `y`, `n`                    | `n`       | `--install-prompt` is absent, `$SHELL` is supported, not loaded already     |
+| Question      | Answers                     | Default     | Asked when                                                                  |
+|---------------|-----------------------------|-------------|-----------------------------------------------------------------------------|
+| Preset        | `none` and each preset name | `epitech`   | The configuration is written and `--preset` is absent                       |
+| Git hook      | `none`, `git`, `pre-commit` | `none`      | `--hooks` is absent; `git` is offered inside a git work tree only           |
+| Completion    | `y`, `n`                    | `n`         | `--install-completion` is absent, `$SHELL` is supported, not loaded already |
+| Prompt        | `y`, `n`                    | `n`         | `--install-prompt` is absent, `$SHELL` is supported, not loaded already     |
+| Update notice | `y`, `n`                    | Your choice | No update notice flag (since 3.8.0)                                         |
 
 - **Answers:** an empty answer takes the default, and a unique prefix is enough (`t` for `team`, `g` for `gnu`). A
   prefix that matches several answers is asked again.
 - **Groups:** presets are grouped by the ruleset they select (`c=linux`); a preset without `[rulesets]` is listed
   under **Default rulesets**.
 - **Mistakes:** an invalid answer is asked again. After three, the command stops with exit code `2`.
+- **Update notice:** the default is `y` when `[update] notice` is `shell` or not set yet, else `n`. See
+  [Update notice](#update-notice).
 - **Stop:** <kbd>Ctrl</kbd>+<kbd>C</kbd> or the end of input stops with exit code `130`. Nothing is written: every
   write happens after the last answer.
 
@@ -129,7 +137,8 @@ presets you can use:
 jccs init --list-presets
 ```
 
-The output looks like this:
+With the two presets of [Write your own preset](#write-your-own-preset) and no addon installed, the output looks
+like this:
 
 ```text
 Presets (jccs init --preset <name>):
@@ -184,6 +193,7 @@ sets carries the preset value and comments, and the `[rule:<id>]` and `[override
 written active:
 
 ```ini
+...
 # Write a literal % as %% (configparser syntax).
 # Preset: team (jccs init --preset team).
 # Built on: school.
@@ -197,8 +207,18 @@ exclude =
     build/
     vendor/
 ...
+# Lowest severity that makes the run fail.
+# One of: info, minor, major, fatal.
 # Only major and fatal findings fail the run.
 fail_on = major
+...
+[rule:C-F4]
+# Function bodies of at most 25 lines.
+max_lines = 25
+...
+[override:tests/**]
+# No function rules in the tests.
+disable = C-F*
 ```
 
 The file is then yours: edit it like any configuration. It does not follow later changes of the preset.
@@ -209,37 +229,52 @@ Since 3.0.0, an installed [addon](addons.md) can ship presets. Their names start
 `<addon>:<preset>`, and they are listed after the presets of **JCCS**, with the source `addon:<name>`:
 
 ```text
-Addon demo
-  demo:relaxed  addon:demo  The demo rules with the default settings.
-                            built on: epitech
-  demo:strict   addon:demo  Every demo rule, no tolerance.
+...
+Addon cpp
+  cpp:core           addon:cpp         A C++-only project checked against the C++ Core Guidelines: major and fatal findings fail the run.
+  cpp:google         addon:cpp         A C++-only project checked against the Google C++ Style Guide: any minor, major or fatal finding fails.
+Addon python
+  python:google      addon:python      A Python project checked against the Google Python Style Guide: any minor, major or fatal finding fails.
+  python:pep257      addon:python      A Python project checked against PEP 257, Docstring Conventions: any minor, major or fatal finding fails.
+  python:pep8        addon:python      A Python project checked against PEP 8: any minor, major or fatal finding fails the run.
+  python:relaxed     addon:python      PEP 8 with the 99-column code lines the guide allows a team that agrees: major and fatal findings fail.
+                                       built on: python:pep8
+...
 none: the built-in defaults.
 ```
 
-The wizard offers them after the others, for example `Preset (none, epitech, gnu, linux, demo:relaxed, demo:strict)
+The wizard offers them after the others, for example `Preset (none, epitech, gnu, linux, cpp:core, cpp:google, ...)
 [epitech]`. Writing one enables its addon, and the addons it requires, in `[addons] enable`, and adds one
 `[addon:<name>]` block per enabled addon at the end of the file: the values of the preset, or the keys of the addon
 with their default values, commented:
 
 ```bash
-jccs init --preset demo:strict
+jccs init --preset cpp:core
 ```
+
+The `cpp:core` preset of the **cpp** addon sets `standard = 20`, so its block is active:
 
 ```ini
 [addons]
 # Addons this project needs, as name or name with PEP 440 constraints (python>=1.0). A missing addon stops the run.
-enable = demo
+enable = cpp
 ...
 # Settings of an enabled addon: [addon:<name>] with the keys its manifest declares (jccs addons --show <name>).
 
-[addon:demo]
-# Short lines.
-width = 60
+# The C++ standard the project targets: the frontend lexes it and rules gated on a standard use it.
+[addon:cpp]
+standard = 20
 ```
 
-With `--no-addons` or `JCCS_DISABLE_ADDONS=1`, the presets of the addons are not listed and `--preset demo:strict`
-stops with `Unknown preset 'demo:strict'.`. The vanilla presets also answer to `jccs:<name>`, for example
-`jccs init --preset jccs:epitech`.
+With `--no-addons` or `JCCS_DISABLE_ADDONS=1`, the presets of the addons are not listed and `--preset cpp:core`
+stops with exit code `2`:
+
+```text
+jccs: error: Unknown preset 'cpp:core'.
+hint: List the presets with: jccs init --list-presets
+```
+
+The vanilla presets also answer to `jccs:<name>`, for example `jccs init --preset jccs:epitech`.
 
 ## Write your own preset
 
@@ -298,15 +333,22 @@ set. A preset is a `[preset]` section followed by any section and key of `.JCCS/
 
 - **`name`:** equals the file name without `.ini`; lower-case letters, digits, `-` and `_`. `none` is reserved.
 - **`description`:** required; it may continue on indented lines. The first line is the one listed.
-- **`schema`:** `2` since 3.0.0. A 2.x preset (schema 1) is refused with exit code `3`: see
+- **`schema`:** `2` since 3.0.0, or `3` since 3.5.0, which is needed for a `[suppressions]` section. A 2.x preset
+  (schema 1) is refused with exit code `3`: see
   [Migrate to JCCS 3](migrating-to-3.md#update-custom-rules-and-presets).
 - **`[rulesets]`:** the ruleset of each language, such as `c = linux`; it decides the group the preset is listed in.
 - **`extends`:** the base preset, applied first; the keys of this preset win. Chains hold up to 8 presets.
 - **Comments:** the comment lines written right above a section or a key are copied into `.JCCS/jccs.ini`.
 
 A preset is checked like `.JCCS/jccs.ini` itself, before anything is written: an unknown key, a wrong value or an
-unknown rule stops `jccs init` with exit code `3` and the line of the problem. Every rule is in the
-[preset format](../reference/preset-format.md) reference.
+unknown rule stops `jccs init` with exit code `3`, and the line of the problem when there is one:
+
+```text
+jccs: error: /home/user/presets/bad.ini:7: Unknown key 'fail_onn' in [jccs].
+hint: Did you mean 'fail_on'?
+```
+
+Every rule is in the [preset format](../reference/preset-format.md) reference.
 
 > [!TIP]
 > Share a preset with your team as a file in a repository, and use it by path:
@@ -327,6 +369,7 @@ The steps always run in this order. `--dry-run` lists them without writing.
 | pre-commit entry   | `.pre-commit-config.yaml`            | `--hooks pre-commit`                                  |
 | Completion script  | Path of your shell, in your home     | `--install-completion`                                |
 | Prompt             | Nothing: steps are printed           | `--install-prompt`                                    |
+| Update notice      | The start-up files of your shells    | `--install-update-notice`, or `y` to its question     |
 
 The root `.gitignore` gets these lines under the comment `# JCCS local state (jccs init)`:
 
@@ -343,7 +386,8 @@ The root `.gitignore` gets these lines under the comment `# JCCS local state (jc
 - Outside a git work tree and without a `.gitignore`, the step reads `kept .gitignore not a git work tree`.
 - `--no-gitignore` leaves the root `.gitignore` alone; `--gitignore`, the default, cannot be combined with it.
 
-`jccs init` never touches your custom rules, logs, cache or fix journals, and never writes a shell start-up file.
+`jccs init` never touches your custom rules, logs, cache or fix journals. It writes a shell start-up file for the
+[update notice](#update-notice) only, after a backup.
 
 ## Preview with a dry run
 
@@ -428,7 +472,7 @@ same rule applies to a hook or a completion file replaced with `--force`.
 
 ```bash
 #!/bin/sh
-# jccs-hook: 1 (installed by jccs init 3.7.0; checked by jccs doctor)
+# jccs-hook: 1 (installed by jccs init 3.8.0; checked by jccs doctor)
 # Checks the staged C files with JCCS. Skip it once with: git commit --no-verify
 if ! command -v jccs >/dev/null 2>&1; then
     echo "jccs pre-commit hook: jccs is not on PATH; install it or commit with --no-verify" >&2
@@ -452,7 +496,7 @@ exec jccs check --changed-only :staged --ci --cache .JCCS/cache
 # pre-commit configuration (created by jccs init).
 repos:
   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-    rev: v3.7.0
+    rev: v3.8.0
     hooks:
       - id: jccs-check
         args: [--cache, .JCCS/cache]
@@ -476,6 +520,19 @@ repos:
 | **Zsh**  | `${ZDOTDIR:-~}/.zfunc/_jccs`                                        | Add `fpath=(~/.zfunc $fpath)`, clear the cache |
 | **fish** | `${XDG_CONFIG_HOME:-~/.config}/fish/completions/jccs.fish`          | Open a new terminal                            |
 
+With `SHELL=/bin/bash`, in a project already set up, `jccs init --install-completion` prints:
+
+```text
+jccs init: /home/user/project
+kept      .JCCS/jccs.ini                   preset epitech
+kept      .gitignore                       local state already ignored
+created   ~/.local/share/bash-completion/completions/jccs jccs --completion bash
+
+Next steps:
+  Bash loads it through the bash-completion package; open a new terminal.
+  Check the project: jccs check
+```
+
 - When your start-up file already loads `jccs --completion`, nothing is saved: `kept ~/.zshrc loads jccs --completion
   zsh at start-up`. When `~/.zshrc` already mentions `.zfunc`, the `fpath` step is left out.
 - A script generated by any version of **JCCS** is replaced; any other file stops the command with exit code `4`,
@@ -497,9 +554,52 @@ Next steps:
   Check the project: jccs check
 ```
 
-For **fish**, the step saves the snippet in `~/.config/fish/conf.d/jccs-prompt.fish`, which **fish** loads by itself.
+For **fish**, the step prints the command that saves the snippet in `~/.config/fish/conf.d/jccs-prompt.fish`, which
+**fish** loads by itself.
 When your start-up file already loads the segment, the step is `kept`. Without a supported `$SHELL`, it prints the
 command with `--shell <bash|zsh|fish|p10k>` to adapt.
+
+## Update notice
+
+Since 3.8.0, **JCCS** can print a line in each new terminal when a new release exists (see
+[Get told about new releases](updating.md#get-told-about-new-releases)). Two flags add or remove the block that prints
+it, at the end of `~/.bashrc`, `${ZDOTDIR:-~}/.zshrc` and `${XDG_CONFIG_HOME:-~/.config}/fish/config.fish`:
+
+| Flag                      | Effect                                                                             |
+|---------------------------|------------------------------------------------------------------------------------|
+| `--install-update-notice` | Adds the block for each shell found, after a backup; sets `[update] notice = shell` |
+| `--remove-update-notice`  | Removes exactly the block, after a backup; sets `[update] notice = output`          |
+
+Alone, or with `--dry-run`, they do only this step: no `.JCCS/` is created and the current folder does not need to be
+a project. The choice is stored in `~/.JCCS-global/config.ini`.
+
+```bash
+jccs init --install-update-notice
+```
+
+The output looks like this:
+
+```text
+jccs init: update notice
+  update notice added to /home/user/.bashrc (backup .bashrc.bak-20261222T104315Z)
+  update notice added to /home/user/.zshrc
+```
+
+- **Files:** the start-up file of each shell found on your `PATH` that exists, and the one of `$SHELL`, created when
+  missing. A new file has no backup.
+- **Again:** a second run prints `update notice already in place`; a block of an older **JCCS** is rewritten, and the
+  line reads `update notice updated in <file>`.
+- **Removal:** `jccs init --remove-update-notice` prints `update notice removed from <file> (backup ...)` for each
+  file, or `no update notice to remove`. It removes the lines from `# >>> jccs update notice >>>` to
+  `# <<< jccs update notice <<<` and nothing else.
+- **Dry run:** `--dry-run` prints `would change <file>` for each file and writes nothing.
+- **Broken block:** a start marker without its end marker is left as it is:
+  `update notice left as is (no end marker) in <file>`. See
+  [Troubleshooting](../troubleshooting.md#update-notice-block-without-end-marker).
+
+The two flags cannot be used together (exit code `2`). With other flags, such as `--preset`, the step runs after the
+project steps. Without them, in a terminal and without `-y`, the wizard asks `Show update notices in new terminals?`,
+with your current choice as the default.
 
 ## Exit codes
 

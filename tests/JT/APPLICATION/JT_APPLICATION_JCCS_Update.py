@@ -26,6 +26,8 @@ from sources.enums import ExitCode
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
 from sources.integrations.update.installers import (
+    archive_asset_name,
+    archive_root,
     InstallTarget,
     _install_pypi,
     _sync_dependencies,
@@ -238,6 +240,15 @@ def JT_update_detect() -> None:
     Assertion(detect_install("github-release", root, frozen=False).problem is not None, "non-binary release accepted")
     Assertion(detect_install("github-release", root, frozen=True, executable="/opt/jccs/jccs").problem is None, "binary release refused")
     Assertion(detect_install("unknown", root).problem is not None and detect_install("git", root).method == "git", "git/unknown")
+    with tempfile.TemporaryDirectory() as directory:
+        folder: Path = Path(directory) / "jccs-9.9.9-linux-x86_64"
+        (folder / "bin").mkdir(parents=True)
+        (folder / "bin" / "jccs").write_text("#!/bin/sh\n", encoding="utf-8")
+        (folder / "python").mkdir()
+        archive = detect_install("archive", root, prefix=str(folder / "python"))
+        Assertion.eq((archive.method, archive.location, archive.problem), ("archive", folder, None), "archive")
+        Assertion(detect_install("archive", root, prefix="/usr").problem is not None, "archive without its launcher accepted")
+        Assertion(archive_root(str(folder / "python")) == folder and archive_root("/usr") is None, "archive root")
 
 
 def JT_update_pypi() -> None:
@@ -392,6 +403,82 @@ def JT_update_release_binary() -> None:
         options["build"] = _build("github-release", "2.1.0")
         _update(["--rollback", "--yes"], state_home, fetch=_fetcher(good), **options)
         Assertion(executable.read_bytes() == b"old binary", "rollback did not restore the binary")
+
+
+def _archive(version: str, marker: str) -> bytes:
+    """
+        A fake portable archive (plan 33): one folder with `bin/jccs`, `python/` and a marker file.
+
+        Parameters
+        ----------
+        version : str
+            Version in the folder name.
+        marker : str
+            Content of the marker file.
+
+        Returns
+        ----------
+        bytes
+            The `.tar.gz`.
+    """
+    import tarfile
+
+    stream: io.BytesIO = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w:gz") as archive:
+        for name, content in ((f"jccs-{version}-linux-x86_64/bin/jccs", b"#!/bin/sh\n"), (f"jccs-{version}-linux-x86_64/python/VERSION", marker.encode())):
+            info: tarfile.TarInfo = tarfile.TarInfo(name)
+            info.size = len(content)
+            info.mode = 0o755
+            archive.addfile(info, io.BytesIO(content))
+    return stream.getvalue()
+
+
+def JT_update_archive() -> None:
+    """
+        Portable archive (plan 33, ARCH-06): the folder is replaced by the archive of the release only when its
+        SHA-256 matches, the old folder is kept, and --rollback puts it back; an archive without the launcher is
+        refused and nothing is replaced.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    name: str | None = archive_asset_name("2.1.0", "linux", "x86_64")
+    Assertion.eq((name, archive_asset_name("2.1.0", "darwin", "x86_64"), archive_asset_name("2.1.0", "linux", "aarch64")),
+                 ("jccs-2.1.0-linux-x86_64.tar.gz", None, None), "asset names")
+    if archive_asset_name("2.1.0") is None:
+        Assertion(True, "archive update skipped: no archive for this machine")
+        return
+    with tempfile.TemporaryDirectory() as state_home, tempfile.TemporaryDirectory() as install_dir:
+        folder: Path = Path(install_dir) / "jccs"
+        (folder / "bin").mkdir(parents=True)
+        (folder / "bin" / "jccs").write_text("#!/bin/sh\n", encoding="utf-8")
+        (folder / "python").mkdir()
+        (folder / "python" / "VERSION").write_text("old", encoding="utf-8")
+        new: bytes = _archive("2.1.0", "new")
+        api: str = f"{DEFAULT_GITHUB_API_URL}/repos/{GITHUB_REPOSITORY}/releases?per_page=100"
+        release = {"tag_name": "v2.1.0", "prerelease": False, "draft": False, "assets": [
+            {"name": name, "browser_download_url": "https://dl.test/archive"},
+            {"name": f"{name}.sha256", "browser_download_url": "https://dl.test/sum"},
+        ]}
+        good: dict[str, bytes] = {api: json.dumps([release]).encode(), "https://dl.test/archive": new, "https://dl.test/sum": f"{hashlib.sha256(new).hexdigest()}  {name}\n".encode()}
+        target: InstallTarget = InstallTarget("archive", None, folder)
+        options = {"build": _build("archive"), "target": target, "runner": _Runner()}
+        for label, files in (("checksum", {**good, "https://dl.test/sum": ("0" * 64).encode()}),
+                             ("launcher", {**good, "https://dl.test/archive": b"not an archive", "https://dl.test/sum": hashlib.sha256(b"not an archive").hexdigest().encode()})):
+            try:
+                _update(["--yes"], state_home, fetch=_fetcher(files), **options)
+            except ProjectEnvironmentError:
+                Assertion((folder / "python" / "VERSION").read_text(encoding="utf-8") == "old", f"{label}: folder replaced")
+            else:
+                Assertion(False, f"{label}: bad archive accepted")
+        code, _ = _update(["--yes"], state_home, fetch=_fetcher(good), **options)
+        Assertion(code == ExitCode.OK and (folder / "python" / "VERSION").read_text(encoding="utf-8") == "new", "folder not replaced")
+        Assertion(not any(path.name.startswith(".jccs-update-") or path.name.startswith(".jccs.old") for path in Path(install_dir).iterdir()), "leftovers")
+        options["build"] = _build("archive", "2.1.0")
+        _update(["--rollback", "--yes"], state_home, fetch=_fetcher(good), **options)
+        Assertion((folder / "python" / "VERSION").read_text(encoding="utf-8") == "old", "rollback did not restore the folder")
 
 
 def JT_update_git_checkout() -> None:

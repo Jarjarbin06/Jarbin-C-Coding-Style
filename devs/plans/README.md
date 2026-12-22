@@ -54,6 +54,10 @@ and this table is a bug.
 | `29-doctor-coverage.md`               | `DOCTOR-`   | implemented | 3.6.0                 | What `doctor` detects and repairs (three levels), fault catalogue and its tests  |
 | `30-fix-speed.md`                     | `FIXSPEED-` | done        | 3.7.0                 | Fix optimization: multi-file fixes together, lazy proofs, pool, passes           |
 | `31-fix-quality.md`                   | `FIXQ-`     | done        | 3.7.0                 | Fix benchmarks and fuzzer, unsafe fixes in `jccs ui`, Python parameter callers   |
+| `32-team-adoption.md`                 | `TEAM-`     | accepted    | 3.8.0                 | Baseline, changed lines, GitLab and Checkstyle formats, CI cache, editorconfig   |
+| `33-portable-archive.md`              | `ARCH-`     | done        | 3.8.0                 | Linux archive with an embedded CPython, beside PyPI and the checkout             |
+| `35-update-notice.md`                 | `NOTICE-`   | done        | 3.8.0                 | Daily background update check; notice in new terminals, output, prompt, UI       |
+| `36-speed-and-review.md`              | `POLISH-`   | accepted    | 3.9.0                 | Cache misses, cold finishing, UI baseline, editorconfig, review, HTML history    |
 | `flags.md`                            | -           | partial     | 2.0.0                 | Inventory of every command and flag, one table per command                       |
 | `flags-status.xit`                    | -           | -           | -                     | Implementation checklist of every flag (xit format, owned by the user)           |
 | `tree.md`                             | -           | implemented | 2.2.0                 | Source tree of the repository, packages and test groups                          |
@@ -79,7 +83,11 @@ only on request of its owner.
 10. `29-doctor-coverage.md`: what `jccs doctor` detects and repairs, after `16-project-setup.md` section 4.
 11. `30-fix-speed.md`: the speed of `--fix`, after plans 07, 26 and 28.
 12. `31-fix-quality.md`: guards and reach of the fixes, after plan 30.
-13. `tree.md` last, to map the decisions onto packages.
+13. `32-team-adoption.md`: adoption in teams and CI (3.8.0); plan 34 (format, LSP) follows it.
+14. `33-portable-archive.md`: the third install method, after plan 12 (it supersedes DIST-05).
+15. `35-update-notice.md`: telling users an update exists, after plans 12, 14, 16 and 29.
+16. `36-speed-and-review.md`: 3.9.0, after plans 26, 32 and 35; plan 34 (format, LSP) comes after it.
+17. `tree.md` last, to map the decisions onto packages.
 
 ## 4. Adding a plan
 

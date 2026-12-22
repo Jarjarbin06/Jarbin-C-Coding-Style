@@ -38,7 +38,7 @@ Directory where the project discovery starts (default: the current directory).
 Example:
 
 ```bash
-jccs doctor --root src
+jccs doctor --root ../other-project
 ```
 
 ## `--only`

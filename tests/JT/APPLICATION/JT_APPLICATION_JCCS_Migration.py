@@ -59,7 +59,7 @@ def JT_migration_config_schemas() -> None:
             text: str = f"[jccs]\nversion = {version}\nfail_on = major\n"
             root: Path = _project(Path(directory) / f"v{version}", text)
             config: Path = root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
-            expected: str = f"jccs: error: {config}: configuration schema {version} is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.\n{MIGRATION_HINT}\n"
+            expected: str = f"jccs: error: {config}: configuration schema {version} is from JCCS 2.x; JCCS 3.0.0 and later read schema 3 or later.\n{MIGRATION_HINT}\n"
             code, _, err = run_main(["check", "--no-log"], root)
             Assertion.eq((code, err), (int(ExitCode.CONFIG), expected), f"check with schema {version}")
             code, _, err = run_main(["rule", "--list"], root)
@@ -153,7 +153,7 @@ def JT_migration_presets() -> None:
         bare.write_text("[preset]\nname = bare\ndescription = Bare.\nschema = 2\n\n[rules]\ndisable = functions/number_of_lines\n", encoding="utf-8")
         cases: list[tuple[Path, str]] = [
             (old, f"jccs: error: {old}:4: preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2.\n{MIGRATION_HINT}\n"),
-            (config, f"jccs: error: {config}: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.\n{MIGRATION_HINT}\n"),
+            (config, f"jccs: error: {config}: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later read schema 3 or later.\n{MIGRATION_HINT}\n"),
             (bare, f"jccs: error: {bare}: {BARE_C_F4}\n{MIGRATION_HINT}\n"),
         ]
         for preset, expected in cases:

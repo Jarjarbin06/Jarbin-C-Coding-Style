@@ -185,7 +185,7 @@ def render_human(query: str | None, value: Any, painter: _Painter) -> str:
         str
             The text, with a final newline.
     """
-    if query in ("version", "author", "contact"):
+    if query in ("version", "author", "contact", "cache_key"):
         return f"{value}\n"
     if query == "build":
         runtime: dict[str, str] = value["runtime"]
@@ -267,7 +267,7 @@ def _render_checks(checks: list[EnvironmentCheck], mode: str, painter: _Painter)
 def run_info(arguments: ParsedArguments, services: Services) -> ExitCode:
     """
         `jccs info` (plan 02, section 6): one query flag at most (`--version`, `--author`, `--contact`, `--build`,
-        `--rules-count`, `--schema`, `--config-path`, `--check-env`, `--license`, `--addons`), or a summary; `--json` for a
+        `--rules-count`, `--schema`, `--config-path`, `--check-env`, `--license`, `--addons`, `--cache-key`), or a summary; `--json` for a
         JSON object (`schema_version` included), `--plain` for `key=value` records. Never imports the engine.
 
         Parameters

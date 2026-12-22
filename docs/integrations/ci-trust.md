@@ -20,6 +20,22 @@ pipeline must do to keep the gate meaningful.
 - **No option injection:** a ref given to `--changed-only` is never read as a git option, even when it starts with
   `-`.
 
+For example, a path outside the project stops the check:
+
+```bash
+jccs check --ci /etc/hostname
+```
+
+```text
+jccs: error: '/etc/hostname' is outside the project root '/home/user/project'.
+```
+
+A file over `max_file_size` gives one `info` line instead of findings, shown with `--min-severity info`:
+
+```text
+src/big.c:1:1: info [jccs/file-skipped] file not analysed: larger than 1048576 bytes
+```
+
 ## What the pipeline must do
 
 ### Protect the configuration
@@ -37,15 +53,36 @@ The custom rules directory of a configuration is resolved next to that configura
 the change are not loaded either. Tracked files are always checked: a change cannot hide a tracked file by adding it
 to `.gitignore`.
 
+Since 3.8.0, a [baseline](../guides/adopting.md) hides the findings it lists, and a change can add its own findings to
+it. The `baseline` key of a configuration is relative to the project root, so take the file from the base branch too
+and name it with `--baseline`, which wins over the key:
+
+```bash
+git show origin/main:.JCCS/baseline.json > "$RUNNER_TEMP/baseline.json"
+jccs check --ci --config "$RUNNER_TEMP/jccs.ini" --baseline "$RUNNER_TEMP/baseline.json"
+```
+
 ### Run the right trigger
 
 On **GitHub Actions**, use `pull_request`, not `pull_request_target`, for a workflow that checks out the code of the
 pull request. `pull_request_target` runs with the secrets and the write token of the base repository.
 
+```yaml
+on:
+  pull_request:
+permissions:
+  contents: read
+```
+
 ### Pin versions
 
 Pin the **JCCS** release you install (a tag) and the version of every action the workflow uses. A new release then
 never changes your gate without a reviewed commit.
+
+```yaml
+      - uses: actions/checkout@v4
+      - run: pipx install "jarbin-c-coding-style==3.8.0"
+```
 
 ### Restore the cache from trusted runs
 
@@ -58,8 +95,17 @@ that directory: a cache crafted by someone else can make it report a file as cle
 
 ### Scan everything regularly
 
-`--changed-only` checks only what a change touches. Run a full `jccs check --ci` on the default branch, on each push
-or on a schedule, so that findings outside the changed files stay visible.
+`--changed-only` and `--changed-lines` check only what a change touches. Run a full `jccs check --ci` on the default
+branch, on each push or on a schedule, so that findings outside the changed files stay visible. On **GitHub
+Actions**, add a weekly run to the triggers of the workflow:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+```
 
 ## Treat results as advisory
 

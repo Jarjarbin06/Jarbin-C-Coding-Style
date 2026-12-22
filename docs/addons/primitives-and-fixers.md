@@ -90,6 +90,12 @@ severity = info
 question = Does the name of {name} say what the file holds?
 ```
 
+On a file `Mixed.smp` with semicolons, the review item shows with `--min-severity info`:
+
+```bash
+jccs check --min-severity info
+```
+
 ```text
 Mixed.smp:1:1: minor [SMP-N1:snake_case] file name 'Mixed' is not in lower snake_case
 Mixed.smp:2:12: minor [SMP-S2] remove the semicolon; a statement ends at the end of its line
@@ -241,6 +247,51 @@ them to `run` in `run.parameters`. A value written `@<argument>` takes the effec
 so that users can tune it in `[rule:<id>]`. The sample primitives take no parameter; `line_metric` in
 [Rule file format](../reference/rule-file-format.md#primitives) shows typical ones.
 
+A primitive that reports long words takes a limit and a list of words to ignore, and refuses a useless limit:
+
+```python
+class LongWord(Primitive):
+    kind = "long_word"
+    layer = Layer.TOKENS
+    languages = ("sample",)
+    parameters = (
+        ArgumentSpec("max_length", ArgumentType.INT, default=12, minimum=1, description="Longest word allowed"),
+        ArgumentSpec("ignore", ArgumentType.LIST, default=(), item_type=ArgumentType.STR, description="Words never reported"),
+    )
+    default_message = "{code}: word '{name}' is {value} characters long (max {limit})"
+
+    def validate(self, parameters: Mapping[str, Any], check: Any) -> None:
+        if parameters["max_length"] > 80:
+            raise ValueError("max_length above 80 is never reached: a sample line holds 80 columns")
+
+    def run(self, run: CheckRun) -> Iterator[Finding]:
+        view: Any = project_view(run)
+        limit: int = run.parameters["max_length"]
+        for source in run.files:
+            unit: Any = view.unit(source.path)
+            if not isinstance(unit, SampleUnit):
+                continue
+            for token in unit.tokens:
+                if token.kind == "word" and len(token.text) > limit and token.text not in run.parameters["ignore"]:
+                    yield token_finding(source.path, token, value=len(token.text), limit=limit)
+```
+
+A rule sets the parameters as keys of its check:
+
+```ini
+[check:length]
+kind = sample:long_word
+max_length = 10
+ignore = verylongwordhere
+```
+
+`max_length = 0` is refused by the `minimum`, and `max_length = 99` by `validate`:
+
+```text
+jccs: error: /home/user/project/.JCCS/rules/style/words.ini:13: Invalid value '0' for 'max_length': must be >= 1.
+jccs: error: /home/user/project/.JCCS/rules/style/words.ini:11: Invalid check 'length': max_length above 80 is never reached: a sample line holds 80 columns.
+```
+
 ## Write a fixer
 
 Subclass `jccs_api.fixers.Fixer`, and return edits from `propose`:
@@ -270,12 +321,33 @@ class LowercaseKeyword(Fixer):
 | `fallback`       | Unsafe edits for a `fix = safe` check when `propose` finds no safe edit (`--unsafe-fixes`) |
 | `fallback_proof` | `fallback_proof(context, after)`: the proof of a fallback; `False` by default              |
 
+A fixer that declares a proof checks each fix alone before **JCCS** proposes it. The lowercase fixer can prove that
+its edit changes the case of letters only:
+
+```python
+class LowercaseKeyword(Fixer):
+    kind = "lowercase_keyword"
+    description = "Write the keyword in lower case."
+    languages = ("sample",)
+    proofs = ("case_only",)
+
+    def proof(self, context: FixContext, after: str) -> bool:
+        return after.lower() == context.source.text.lower()
+```
+
+When `proof` returns `False`, the fix is not proposed and the finding stays.
+
 The `FixContext` holds the `source` file, the `diagnostic` (its `location` gives `line` and `column`), and the
 `parameters` of the check. Its `unit` is the C unit, `None` for the files of an addon language: get the unit with
 `context.project.unit()`, or analyse `context.source.text` again, as the sample does with `tokenize`. `context.indent`
 gives the indentation of the ruleset (`IndentStyle`: `step` is one level, `indentation(level, base)` the whitespace of a
-line), and `context.insert_line(number, text, level)` inserts a line at a level with the end of line of the file. They
-come from the indentation rule of the vanilla C rulesets; for an addon language they hold the default of 4 spaces.
+line), and `context.insert_line(number, text, level)` returns the `Edit` that inserts a line at a level, with the end
+of line of the file. They come from the indentation rule of the vanilla C rulesets; for an addon language they hold
+the default of 4 spaces. On `let x = 1\nprint x\n`:
+
+```python
+context.insert_line(2, "end", 1)  # Edit(start=10, end=10, replacement='    end\n', path='')
+```
 
 An `Edit(start, end, replacement)` replaces the characters from `start` to `end` of the decoded text; `start == end`
 inserts. A fixer never writes a file:
@@ -317,8 +389,9 @@ same settings and the same frontend hints as the check that reported the diagnos
 | `is_used_outside(name)`       | Whether another C file uses the name                                                        |
 | `uses(name)`, `callers(name)` | Each C use or call of the name, as `NameUse(path, line, column, offset, function)`          |
 | `definitions(name)`           | Each C function or file-scope variable definition of the name, as `NameUse`                 |
-| `resolve_include(target)`     | The project file a quoted `#include` target refers to, or `None`                            |
+| `resolve_include(target)`     | The project file a quoted `#include` refers to, or `None` (`from_path=`: from that file)    |
 | `macro_names()`               | Names of the macros of the C files                                                          |
+| `available`                   | Whether a project backs the view: `False` in a `FixContext` you build yourself              |
 
 A fixer that re-analyses a candidate text analyses it like the check did:
 
@@ -383,15 +456,17 @@ returns the name in the style, or `None` when it cannot convert it without guess
 - **Affixes:** leading and trailing `_` and `$` are kept (`_private_thing` gives `_privateThing` in `lower_camel`);
   `keep_affixes=False` drops them. `prefix=` and `suffix=` add a required part once (`suffix="_t"`, `suffix="Error"`).
 - **Refusals:** `None` for a name that is not an ASCII identifier, a result that would not split back into the same
-  words (`x86_64` in `lower_camel`), and a reserved form (`_Foo`, `__foo`) unless you pass `allow_reserved=True`, as
-  Python private names need.
+  words (`x86_64` in `lower_camel`), and a result of a reserved form (`_Foo`, `__foo`) unless you pass
+  `allow_reserved=True`, as Python private names need.
 
 ```python
 from jccs_api.naming import convert_case
 
-convert_case("loadHTTPURL", "lower_camel")              # 'loadHttpUrl'
-convert_case("my_type", "snake_case", suffix="_t")      # 'my_type_t'
-convert_case("x86_64", "lower_camel")                   # None
+convert_case("loadHTTPURL", "lower_camel")                # 'loadHttpUrl'
+convert_case("my_type", "snake_case", suffix="_t")        # 'my_type_t'
+convert_case("x86_64", "lower_camel")                     # None
+convert_case("_foo", "upper_camel")                       # None: '_Foo' is reserved
+convert_case("_foo", "upper_camel", allow_reserved=True)  # '_Foo'
 ```
 
 `convert_case` does not know the keywords of your language nor the names already in use: check both before you
@@ -434,7 +509,7 @@ hint: Languages it supports: sample.
   manifest, and `jccs check` exits with `1`:
 
   ```text
-  a.smp:1:1: fatal [jccs/internal-error] check 'sample:sample/style/keyword_case:case' (addon jccs-sample 0.1.0) crashed: RuntimeError: boom; report it at https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues
+  a.smp:1:1: fatal [jccs/internal-error] check 'sample:sample/style/keyword_case:case' (addon sample 0.1.0) crashed: RuntimeError: boom; report it at https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues
   ```
 
 - **For a configuration value:** check it in the `validate_settings` function of the manifest and raise an

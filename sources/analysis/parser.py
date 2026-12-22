@@ -679,10 +679,12 @@ class Parser:
             ParseError
                 The initialiser is not valid.
         """
-        if not self._accept("="):
+        equals: Token | None = self._accept("=")
+        if equals is None:
             return declarator
         value: Node = self._parse_initializer()
-        return Node(NodeKind.INIT_DECLARATOR, declarator.first, value.last, [declarator, value], name=declarator.name, declarator=declarator, value=value)
+        return Node(NodeKind.INIT_DECLARATOR, declarator.first, value.last, [declarator, value], name=declarator.name, declarator=declarator, value=value,
+                    operator_token=equals)
 
     def _declaration_node(self, first: Token, specifiers: Specifiers, declarators: list[Node], end: Token) -> Node:
         """

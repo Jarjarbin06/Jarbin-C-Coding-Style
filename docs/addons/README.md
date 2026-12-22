@@ -61,6 +61,21 @@ addons/jccs-sample/
 └── tests/                    Its own JarTest suite
 ```
 
+To try it without installing it, point `JCCS_ADDON_PATH` at the folder and run its checks:
+
+```bash
+export JCCS_ADDON_PATH=/home/user/tools/Jarbin-C-Coding-Style/addons/jccs-sample
+jccs addons --check sample
+```
+
+The output looks like this:
+
+```text
+Checking addons (jccs.addons entry points):
+  sample  0.1.0  ok
+1 addon checked: 1 ok, 0 broken.
+```
+
 ## See also
 
 - [Write an addon](writing-an-addon.md): the step-by-step guide, from a copy of the sample to a release

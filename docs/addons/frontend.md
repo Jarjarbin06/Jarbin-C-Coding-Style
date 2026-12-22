@@ -97,6 +97,24 @@ then computed again.
   cache entry of the file changes with them.
 - **`syntax_errors`:** see [Syntax errors](#syntax-errors); most frontends keep the default.
 
+A frontend that indexes the words of every file of the language returns them as facts, then groups them by name:
+
+```python
+class LinkedFrontend(SampleFrontend):
+    def facts(self, unit: SampleUnit) -> Any:
+        return {"names": sorted({token.text for token in unit.tokens if token.kind == "word"})}
+
+    def link(self, facts: Mapping[str, Any], sources: Mapping[str, SourceFile]) -> LanguageIndex:
+        owners: dict[str, list[str]] = {}
+        for path, summary in facts.items():
+            for name in summary["names"]:
+                owners.setdefault(name, []).append(path)
+        return LanguageIndex(MappingProxyType(owners))
+```
+
+With `a.smp` holding `let x = 1` and `b.smp` holding `print x`, `project_view(run).index("sample").data["x"]` is
+`['a.smp', 'b.smp']`.
+
 ## Settings of the addon
 
 `self.settings` holds the typed values of the `[addon:<name>]` section of the project, for the keys the manifest
@@ -113,7 +131,18 @@ class CppFrontend(LanguageFrontend):
 ```
 
 - **JCCS** gives each run its own configured copy (`with_settings`); the instance the addon registers never changes.
-  Override `with_settings` and call `super()` to prepare something once from the values.
+  Override `with_settings` and call `super()` to prepare something once from the values. Keep a class default:
+  without values, `with_settings` returns the instance itself.
+
+  ```python
+  class SampleFrontend(LanguageFrontend):
+      limit: int = 20
+
+      def with_settings(self, settings: Mapping[str, Any]) -> Self:
+          configured: Self = super().with_settings(settings)
+          configured.limit = int(configured.settings.get("max_statements", 20))
+          return configured
+  ```
 - The values are part of the cache key of every file of the language: changing `standard` analyses the files of the
   language again, and only them.
 - The vanilla languages, C and Make, have no settings.
@@ -216,7 +245,18 @@ class SampleUnit:
 
 A language that only needs lines returns a `jccs_api.frontend.TextUnit(source)`: the file, no token, no tree. Its
 frontend keeps the default `layers`, `REPOSITORY` and `TEXT`, and the rules of the language use the text primitives
-of **JCCS**, such as `line_metric` and `text_regex`. **JCCS** analyses Makefiles this way.
+of **JCCS**, such as `line_metric` and `text_regex`. **JCCS** analyses Makefiles this way:
+
+```python
+from jccs_api.frontend import LanguageFrontend, TextUnit
+
+
+class NotesFrontend(LanguageFrontend):
+    name = "notes"
+
+    def analyse(self, source: SourceFile, hints: Mapping[str, Any]) -> TextUnit:
+        return TextUnit(source)
+```
 
 ## Vocabulary
 
@@ -250,8 +290,13 @@ know when the rule loads, and lists the names it knows:
 jccs: error: /home/user/project/.JCCS/rules/style/no_print.ini:12: Invalid value 'identifer' for 'kinds': must be one of: comment, identifier, keyword, newline, number, punctuator, string, symbol, whitespace, word.
 ```
 
-`Vocabulary.node_kinds_of(name)` and `token_kinds_of(name)` give the kinds a name stands for, and `node_names` and
-`token_names` every name a rule may use.
+`Vocabulary.node_kinds_of(name)` and `token_kinds_of(name)` give the kinds a name stands for, and the properties
+`node_names` and `token_names` every name a rule may use. With the sample vocabulary:
+
+```python
+SampleFrontend.vocabulary.token_kinds_of("punctuator")  # frozenset({'symbol'})
+SampleFrontend.vocabulary.node_names                    # frozenset(): the sample has no tree
+```
 
 ## Layers
 
@@ -313,8 +358,13 @@ class LayoutOnlyFrontend(LanguageFrontend):
 ```
 
 - When the verifier refuses a fix, the file keeps its content and the fix is reported as rejected.
-- Without a verifier, a rule of the language with `fix = safe` is refused when it loads:
-  `Check 'forbidden_word' has fix = safe, but language <language> has no fix verifier.`
+- Without a verifier, a rule of the language with `fix = safe` is refused when it loads. On a copy of the sample
+  whose `verifier` returns `None`:
+
+  ```text
+  jccs: error: /home/user/addons/jccs-sample/jccs_sample/rulesets/sample/style/keyword_case.ini:20: Check 'case' has fix = safe, but language sample has no fix verifier.
+  hint: Use fix = unsafe: safe fixes need a verifier of the language.
+  ```
 
 See [Safe fixes](../concepts/safe-fixes.md) for how **JCCS** applies and verifies fixes.
 
@@ -322,9 +372,15 @@ See [Safe fixes](../concepts/safe-fixes.md) for how **JCCS** applies and verifie
 
 When a unit has regions its frontend could not parse, **JCCS** reports the file once as `jccs/syntax-error`, as for C:
 an `info` item at the first region, whose message counts the regions, and the checks that need the tree skip them.
+On a copy of the sample that declares the `SYNTAX` layer and reports each `@` as a region, with a project rule using
+`node_metric`:
+
+```bash
+jccs check --min-severity info
+```
 
 ```text
-b.demo:1:7: info [jccs/syntax-error] 2 region(s) could not be parsed; syntax checks skip them
+b.smp:1:9: info [jccs/syntax-error] 2 region(s) could not be parsed; syntax checks skip them
 ```
 
 - The item appears only when a rule of the file's language needs the `SYNTAX` layer or more: a run of text and token
@@ -332,7 +388,7 @@ b.demo:1:7: info [jccs/syntax-error] 2 region(s) could not be parsed; syntax che
 - `syntax_errors(unit)` gives the regions, each with `line`, `column`, `end_line` and `end_column`. The default
   returns `unit.errors` when the unit has that attribute, else the nodes of the tree whose kind the common kind
   `error` stands for (`Vocabulary.aliases`), in file order. Override it only when the regions live elsewhere.
-- A tokens-only language, whose units have no tree, never gets the item.
+- A tokens-only language never gets the item: its rules cannot use a primitive that needs the `SYNTAX` layer.
 
 ## When a frontend raises
 

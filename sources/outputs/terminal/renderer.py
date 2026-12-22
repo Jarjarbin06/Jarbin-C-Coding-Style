@@ -2,8 +2,9 @@ from dataclasses import dataclass
 from itertools import groupby
 
 from sources.analysis.source import SourceFile
-from sources.constants import EXPLAIN_INDENT, LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT, SEVERITY_ORDER
+from sources.constants import EXPLAIN_INDENT, LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT, SEVERITY_ORDER, STAGED_REF
 from sources.diagnostics.model import Diagnostic
+from sources.engine.api import BaselineSummary, ChangedLinesSummary
 from sources.engine.outcome import LimitsVerdict, limits_sentence
 from sources.enums import ExitCode, GroupBy, SeverityLevel
 from sources.outputs.report import ReportView
@@ -394,6 +395,45 @@ def suppression_line(view: ReportView) -> str | None:
     return f"Suppressed: {counts['total']} inline" + (f" ({', '.join(notes)})" if notes else "")
 
 
+def baseline_line(baseline: BaselineSummary) -> str:
+    """
+        Summary line of a baseline (plan 32, TEAM-01): `Baseline: 120 known finding(s) hidden, 4 fixed (run
+        --baseline-write to prune them)`, the advice only when some entries are fixed.
+
+        Parameters
+        ----------
+        baseline : BaselineSummary
+            The baseline of the run.
+
+        Returns
+        ----------
+        str
+            The line.
+    """
+    advice: str = " (run --baseline-write to prune them)" if baseline.fixed else ""
+    return f"Baseline: {len(baseline.hidden)} known finding(s) hidden, {baseline.fixed} fixed{advice}"
+
+
+def changed_lines_line(changes: ChangedLinesSummary) -> str:
+    """
+        Summary line of `--changed-lines` (plan 32, TEAM-02): `Changed lines: 3 file(s), 42 line(s) since origin/main`
+        (`staged` for the index), with the findings left out of the changed lines when there are some.
+
+        Parameters
+        ----------
+        changes : ChangedLinesSummary
+            What the run kept.
+
+        Returns
+        ----------
+        str
+            The line.
+    """
+    since: str = "staged" if changes.ref == STAGED_REF else f"since {changes.ref}"
+    outside: str = f"  ({changes.hidden} finding(s) outside them)" if changes.hidden else ""
+    return f"Changed lines: {changes.files} file(s), {changes.lines} line(s) {since}{outside}"
+
+
 def _suppressed_part(view: ReportView, style: Style) -> list[str]:
     """
         `Suppressed findings` section of `--show-suppressed` (plan 25, section 8): one line per suppressed
@@ -476,6 +516,10 @@ def render_text(view: ReportView, options: TextOptions) -> str:
                 note = "  (the previous run had other addons)"
             suppressed_since: str = f"  Suppressed: {since.suppressed}" if since.suppressed else ""
             lines.append(f"New: {since.new}  Fixed: {since.fixed}{suppressed_since}{note}")
+        if report.baseline is not None:
+            lines.append(baseline_line(report.baseline))
+        if report.changed_lines is not None:
+            lines.append(changed_lines_line(report.changed_lines))
     exit_code: ExitCode = report.exit_code
     if exit_code is ExitCode.OK:
         verdict: str = style.success("PASSED")

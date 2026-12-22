@@ -16,7 +16,7 @@ UNICODE: MappingProxyType[str, str] = MappingProxyType({
     "checked": "[x]", "unchecked": "[ ]", "mixed": "[-]", "radio_on": "(•)", "radio_off": "( )",
     "spinner": "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", "sparkline": "▁▂▃▄▅▆▇█", "bar_fill": "█", "bar_rest": "░", "bar_eighths": "▏▎▍▌▋▊▉",
     "threshold": "┃", "ellipsis": "…", "separator": "│", "close": "✕", "step_pending": "○", "step_skipped": "–",
-    "step_done": "✔", "step_failed": "✘", "stderr": "!",
+    "step_done": "✔", "step_failed": "✘", "stderr": "!", "update": "⬆",
 })
 
 # ASCII symbol set (same keys).
@@ -30,7 +30,7 @@ ASCII: MappingProxyType[str, str] = MappingProxyType({
     "checked": "[x]", "unchecked": "[ ]", "mixed": "[-]", "radio_on": "(*)", "radio_off": "( )",
     "spinner": "|/-\\", "sparkline": "_.-:=+*#", "bar_fill": "#", "bar_rest": ".", "bar_eighths": "",
     "threshold": "|", "ellipsis": "...", "separator": "|", "close": "x", "step_pending": "-", "step_skipped": "-",
-    "step_done": "+", "step_failed": "x", "stderr": "!",
+    "step_done": "+", "step_failed": "x", "stderr": "!", "update": "^",
 })
 
 

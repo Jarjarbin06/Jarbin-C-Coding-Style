@@ -88,6 +88,10 @@ class OutputFormat(StrEnum):
             SARIF 2.1.0 report.
         GITHUB : str
             GitHub Actions workflow annotations.
+        CODECLIMATE : str
+            Code Climate JSON read by GitLab Code Quality (plan 32, TEAM-03).
+        CHECKSTYLE : str
+            Checkstyle XML read by Jenkins Warnings NG and other CI tools (plan 32, TEAM-03).
     """
 
     # Human-readable terminal output.
@@ -100,6 +104,10 @@ class OutputFormat(StrEnum):
     SARIF = "sarif"
     # GitHub Actions workflow annotations.
     GITHUB = "github"
+    # Code Climate JSON of GitLab Code Quality.
+    CODECLIMATE = "codeclimate"
+    # Checkstyle XML.
+    CHECKSTYLE = "checkstyle"
 
 
 class ReportFormat(StrEnum):
@@ -122,6 +130,10 @@ class ReportFormat(StrEnum):
             GitHub Actions workflow annotations.
         HTML : str
             Self-contained HTML page.
+        CODECLIMATE : str
+            Code Climate JSON read by GitLab Code Quality.
+        CHECKSTYLE : str
+            Checkstyle XML.
     """
 
     # Flat text lines.
@@ -136,6 +148,10 @@ class ReportFormat(StrEnum):
     GITHUB = "github"
     # Self-contained HTML page.
     HTML = "html"
+    # Code Climate JSON of GitLab Code Quality.
+    CODECLIMATE = "codeclimate"
+    # Checkstyle XML.
+    CHECKSTYLE = "checkstyle"
 
 
 class SelfTestFormat(StrEnum):

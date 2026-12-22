@@ -11,8 +11,8 @@ from sources.outputs.report import ReportView
 
 # Version of the JSON report contract (plan 08, OUT-08); 2 since JCCS 3.0.0: qualified rule IDs, `run.rulesets`
 # (plan 22, section 7.1); 3 since JCCS 3.5.0: `run.suppressions`, `summary.suppressed`, `diagnostics[].suppressed`
-# (plan 25, section 8).
-JSON_SCHEMA_VERSION: int = 3
+# (plan 25, section 8); 4 since JCCS 3.8.0: `summary.baseline` and `summary.changed_lines` (plan 32).
+JSON_SCHEMA_VERSION: int = 4
 
 # `run.status` value of each exit code (plan 08, section 4).
 STATUS_BY_EXIT_CODE: dict[ExitCode, str] = {
@@ -237,4 +237,9 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             "reference_run": dict(report.since_last.reference) if report.since_last.reference is not None else None,
             "new": report.since_last.new, "fixed": report.since_last.fixed,
         }
+    if report.baseline is not None:
+        document["summary"]["baseline"] = {"path": report.baseline.path, "hidden": len(report.baseline.hidden), "fixed": report.baseline.fixed}
+    if report.changed_lines is not None:
+        changes = report.changed_lines
+        document["summary"]["changed_lines"] = {"ref": changes.ref, "files": changes.files, "lines": changes.lines, "hidden": changes.hidden}
     return document

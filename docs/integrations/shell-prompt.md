@@ -20,6 +20,7 @@ Show the result of the last `jccs check` of the current project in your prompt, 
 - [fish](#fish)
 - [Check the result](#check-the-result)
 - [Choose the symbols](#choose-the-symbols)
+- [Update mark](#update-mark)
 - [Use the segment in your own prompt](#use-the-segment-in-your-own-prompt)
 - [After an update](#after-an-update)
 - [Troubleshooting](#troubleshooting)
@@ -37,13 +38,14 @@ Each `jccs check`, and each run of [`jccs watch`](../guides/watch.md), writes on
 project. Before each prompt, a small shell function reads that file from the current directory or one of its parents,
 and shows a segment:
 
-| Last check                    | Segment                                         |
-|-------------------------------|-------------------------------------------------|
-| Passed                        | `JCCS(✔)`                                       |
-| Failed                        | `JCCS(✘ 2)`: the number of findings that count  |
-| Ended with an error           | `JCCS(!)`: invalid configuration, crash         |
-| Older than one hour           | `~` added after the mark, e.g. `JCCS(✔~)`       |
-| Outside a project             | nothing                                         |
+| Last check                     | Segment                                         |
+|--------------------------------|-------------------------------------------------|
+| Passed                         | `JCCS(✔)`                                       |
+| Failed                         | `JCCS(✘ 2)`: the number of findings that count  |
+| Ended with an error            | `JCCS(!)`: invalid configuration, crash         |
+| Older than one hour            | `~` added after the mark, e.g. `JCCS(✔~)`       |
+| A **JCCS** update is available | ` ⬆` added at the end, e.g. `JCCS(✔ ⬆)` (3.8.0) |
+| Outside a project              | nothing                                         |
 
 The function uses shell builtins only: it starts no program and does not run **JCCS**, so the prompt stays as fast as
 before. **JCCS** does not write `.JCCS/status` with `--ci`, `--stdin` or `--fix --diff`. The file is git-ignored
@@ -56,7 +58,8 @@ through `.JCCS/.gitignore`.
 ## Get the steps from jccs init
 
 Since 2.2.0, `jccs init --install-prompt` (`--prompt` before 3.0.0) prints the steps of the sections below for the
-shell named by `$SHELL`. It writes nothing:
+shell named by `$SHELL`. It never edits your start-up file. Like any `jccs init` run, it also sets up `.JCCS/` and
+the root `.gitignore` of the project; add `--dry-run` to write nothing:
 
 ```bash
 jccs init --install-prompt
@@ -79,7 +82,15 @@ Next steps:
   The prompt segment is already installed; after a JCCS update, refresh it with jccs prompt --shell zsh > ~/.jccs-prompt.zsh (the file ~/.zshrc sources).
   Check the project: jccs check
 ```
- Without a supported `$SHELL`, it prints the `jccs prompt --shell <bash|zsh|fish|p10k>` command to adapt.
+
+Without a supported `$SHELL`, it prints the command to adapt:
+
+```text
+Next steps:
+  Print the snippet of your shell with jccs prompt --shell <bash|zsh|fish|p10k> and source it from its start-up file.
+  Check the project: jccs check
+```
+
 See [Set up a project](../guides/init.md#shell-prompt).
 
 ## Bash
@@ -193,12 +204,32 @@ prints nothing outside a project.
 | `ascii`             | `JCCS(+)`    | `JCCS(x 2)`   | `JCCS(!)`    | `JCCS(+~)`     |
 | `nerd`              | check icon   | cross icon    | warning icon | clock icon     |
 
+The [update mark](#update-mark) is ` ⬆` with `unicode`, ` ^` with `ascii` and an arrow icon with `nerd`.
+
 `nerd` needs a [Nerd Font](https://www.nerdfonts.com/) in your terminal. Generate the snippet again to change the
 symbols, for example:
 
 ```bash
 jccs prompt --shell bash --symbols ascii > ~/.jccs-prompt.bash
 ```
+
+## Update mark
+
+Since 3.8.0, the segment ends with ` ⬆` while a new release of **JCCS** is available:
+
+```text
+[JCCS(✔ ⬆)] user@host:~/project/src$
+```
+
+The snippet tests whether the notice file `${XDG_STATE_HOME:-~/.local/state}/jccs/update-notice` exists, with a shell
+builtin. That file is written by the daily update check of **JCCS** and removed by `jccs update`: see
+[Get told about new releases](../guides/updating.md#get-told-about-new-releases). The mark shows only inside a
+project, with the rest of the segment, and the exported variables carry it too.
+
+- `jccs prompt --status` prints the segment without the mark.
+- A snippet generated before 3.8.0 has no mark: generate it again (see [After an update](#after-an-update)).
+- To hide the mark, turn the update check off with `[update] check = false` in `~/.JCCS-global/config.ini`, then
+  delete the notice file.
 
 ## Use the segment in your own prompt
 
@@ -223,8 +254,18 @@ end
 
 ## After an update
 
-The snippet does not change often, but it names the **JCCS** version that generated it on its first line. After
-`jccs update`, generate it again with the same command as above, then open a new terminal.
+The snippet does not change often, but it names the **JCCS** version that generated it on its first line:
+
+```bash
+head -1 ~/.jccs-prompt.bash
+```
+
+```text
+# jccs 3.8.0 prompt segment for bash (symbols: unicode), generated by `jccs prompt`.
+```
+
+After `jccs update`, generate it again with the same command as above, then open a new terminal. A snippet of
+**JCCS** 3.7.0 or earlier lacks the [update mark](#update-mark).
 
 ## Troubleshooting
 

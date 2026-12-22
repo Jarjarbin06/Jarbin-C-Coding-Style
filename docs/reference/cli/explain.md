@@ -134,7 +134,7 @@ several times; the values add up.
 Example:
 
 ```bash
-jccs explain --ruleset linux
+jccs explain CLINUX-L1 --ruleset linux
 ```
 
 ## Global flags

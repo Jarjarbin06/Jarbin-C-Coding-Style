@@ -77,7 +77,8 @@ def compute_fingerprint(rule_id: str, path: str, line_text: str, occurrence: int
     return hashlib.sha256(payload).hexdigest()[:FINGERPRINT_LENGTH]
 
 
-def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[str, int], str]) -> tuple[Diagnostic, ...]:
+def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[str, int], str],
+                        progress: Callable[[int, int], None] | None = None, batch: int = 2000) -> tuple[Diagnostic, ...]:
     """
         Give every diagnostic its fingerprint, in one pass that builds each final diagnostic once and normalises
         each line once (plan 26, SPEED-06). The diagnostics must be in their final, sorted order: the occurrence
@@ -89,6 +90,10 @@ def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[
             Sorted diagnostics.
         line_text : Callable[[str, int], str]
             Raw text of a line, from (path, 1-based line number); "" when unknown.
+        progress : Callable[[int, int], None] | None
+            Called with (diagnostics done, diagnostics) every `batch` diagnostics and after the last one.
+        batch : int
+            Diagnostics between two progress calls.
 
         Returns
         ----------
@@ -98,7 +103,8 @@ def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[
     seen: Counter[tuple[str, str, str]] = Counter()
     texts: dict[tuple[str, int], str] = {}
     result: list[Diagnostic] = []
-    for item in diagnostics:
+    items: list[Diagnostic] = list(diagnostics)
+    for done, item in enumerate(items, 1):
         location: Location = item.location
         place: tuple[str, int] = (location.path, location.line)
         text: str | None = texts.get(place)
@@ -111,4 +117,6 @@ def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[
             item.rule_id, item.check_id, item.code, item.severity, item.message, location, item.detection, item.review, item.data, item.fix,
             item.fix_kind, item.tags, compute_fingerprint(*triple, occurrence), item.suppressed,
         ))
+        if progress is not None and (done % batch == 0 or done == len(items)):
+            progress(done, len(items))
     return tuple(result)

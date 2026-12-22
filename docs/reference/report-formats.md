@@ -14,29 +14,35 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - [SARIF](#sarif)
 - [GitHub](#github)
 - [HTML](#html)
+- [Code Climate](#code-climate)
+- [Checkstyle](#checkstyle)
 - [Addons in reports](#addons-in-reports)
 - [Suppressions in reports](#suppressions-in-reports)
+- [Baseline and changed lines in reports](#baseline-and-changed-lines-in-reports)
 - [Flags that change reports](#flags-that-change-reports)
 - [See also](#see-also)
 
 ## Formats
 
-| Format   | [`--format`](cli/check.md#--format) | [`--report`](cli/check.md#--report) | Extension inferred | Content                              |
-|----------|-------------------------------------|-------------------------------------|--------------------|--------------------------------------|
-| `text`   | Yes (default)                       | Yes                                 | `.txt`             | Human-readable lines and totals      |
-| `json`   | Yes                                 | Yes                                 | `.json`            | Contract v3, every field below       |
-| `junit`  | Yes                                 | Yes                                 | `.xml`             | JUnit XML, one test suite per file   |
-| `sarif`  | Yes                                 | Yes                                 | `.sarif`           | SARIF 2.1.0                          |
-| `github` | Yes                                 | Yes                                 | -                  | **GitHub Actions** workflow commands |
-| `html`   | No                                  | Yes                                 | `.html`, `.htm`    | One self-contained page              |
+| Format        | [`--format`](cli/check.md#--format) | [`--report`](cli/check.md#--report) | Extension inferred | Content                                  |
+|---------------|-------------------------------------|-------------------------------------|--------------------|------------------------------------------|
+| `text`        | Yes (default)                       | Yes                                 | `.txt`             | Human-readable lines and totals          |
+| `json`        | Yes                                 | Yes                                 | `.json`            | Contract v4, every field below           |
+| `junit`       | Yes                                 | Yes                                 | `.xml`             | JUnit XML, one test suite per file       |
+| `sarif`       | Yes                                 | Yes                                 | `.sarif`           | SARIF 2.1.0                              |
+| `github`      | Yes                                 | Yes                                 | -                  | **GitHub Actions** workflow commands     |
+| `html`        | No                                  | Yes                                 | `.html`, `.htm`    | One self-contained page                  |
+| `codeclimate` | Yes                                 | Yes                                 | -                  | **GitLab** Code Quality; since 3.8.0     |
+| `checkstyle`  | Yes                                 | Yes                                 | -                  | Checkstyle XML; since 3.8.0              |
 
 - `--format` sets what goes to standard output, or to the file of [`--output`](cli/check.md#--output).
 - `--report [<format>:]<path>` writes one more file and can be repeated. Without a `<format>:` prefix, the format
-  comes from the extension; another extension is a usage error (exit code `2`).
+  comes from the extension; another extension is a usage error (exit code `2`). `codeclimate` and `checkstyle` have no
+  extension of their own: name them, as in `--report codeclimate:gl-code-quality.json`.
 - Every format holds both findings and review items. Review items never count toward failure.
 - Since 2.1.0, every format leaves out the diagnostics below [`--min-severity`](cli/check.md#--min-severity) (default
-  `minor`), except those that count toward failure and internal `jccs/*` items. Most review items are `info`: the
-  samples below that show them use `--min-severity info`.
+  `minor`), except internal `jccs/*` items; since 3.3.0, also those that count toward failure. Most review items are
+  `info`: the samples below that show them use `--min-severity info`.
 - Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), every format holds the new findings only; the `text`,
   `json` and `html` formats also give the new and fixed counts.
 - Since 3.0.0, every format except `github` names the [ruleset](../guides/selecting-rules.md) of each checked
@@ -48,6 +54,9 @@ write reports in practice, read [Write reports](../guides/reports.md).
   not change.
 - Since 3.5.0, findings that an [inline directive](../guides/suppressing-findings.md) suppresses never count, and
   every format reports them in its own way: see [Suppressions in reports](#suppressions-in-reports).
+- Since 3.8.0, with [`--baseline`](cli/check.md#--baseline) or
+  [`--changed-lines`](cli/check.md#--changed-lines), every format holds the findings left after the filter: see
+  [Baseline and changed lines in reports](#baseline-and-changed-lines-in-reports).
 - Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
 
 ## Text
@@ -115,7 +124,8 @@ Makefiles share one row, although they come from two rules (`jccs:epitech/global
 `jccs:make/global_scope/file_header`). The `rule` layout of `--group-by` shows them in two blocks.
 
 When diagnostics are hidden by `--min-severity`, the totals line ends with `Hidden: <n> below <level>`, where
-`<level>` is the lowest severity shown. Without `--min-severity info`, the same project gives:
+`<level>` is the lowest severity shown, followed by `(<k> counted)` when `<k>` of them count toward failure. Without
+`--min-severity info`, the same project gives:
 
 ```text
 Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 10 below minor
@@ -179,9 +189,9 @@ parts or counts. The line adds the directive diagnostics when there are some: `u
 `invalid: <n>`, `ignored: <n>`. With a directive that suppresses nothing, `jccs check --ci` ends with:
 
 ```text
-Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 1 minor, 1 info)  |  To review: 0  |  Hidden: 4 below minor
+Files analysed: 1  |  Findings: 1 (0 fatal, 0 major, 0 minor, 1 info)  |  To review: 0  |  Hidden: 4 below minor
 Suppressed: 2 inline (unused directives: 1)
-Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
 ```
 
 With [`--show-suppressed`](cli/check.md#--show-suppressed), a `Suppressed findings` part follows the findings: one
@@ -225,17 +235,18 @@ main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
 
 ## JSON
 
-A single JSON object, contract version `3`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
-`jccs info --schema`. New fields can be added without changing `schema_version`: ignore keys you do not know.
+A single JSON object, contract version `4`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
+`jccs info --schema`. `jccs info` lists the versions it writes in `report_schema_versions`.
 
-`schema_version` changes when a key changes meaning or becomes required. `jccs info` lists the versions it writes in
-`report_schema_versions`.
+Since 3.8.0, `schema_version` changes once per release that changes the contract: a new key, a key that changes
+meaning or becomes required. Still ignore the keys you do not know: a reader of version `3` reads version `4` that way.
 
 | `schema_version` | Written by               | Change                                                               |
 |-----------------:|--------------------------|----------------------------------------------------------------------|
 | `1`              | **JCCS** 2.x             | First contract                                                       |
 | `2`              | **JCCS** 3.0.0 to 3.4.x  | Qualified rule IDs, `run.rulesets`                                   |
-| `3`              | **JCCS** 3.5.0 and later | `run.suppressions`, `summary.suppressed`, `diagnostics[].suppressed` |
+| `3`              | **JCCS** 3.5.0 to 3.7.x  | `run.suppressions`, `summary.suppressed`, `diagnostics[].suppressed` |
+| `4`              | **JCCS** 3.8.0 and later | `summary.baseline`, `summary.changed_lines`                          |
 
 From version `1` to `2`, see [Migrate to JCCS 3](../guides/migrating-to-3.md). A tool that reads version `2` reads
 version `3` when it ignores unknown keys and treats a `diagnostics[].suppressed` object as "this finding does not
@@ -249,7 +260,7 @@ A shortened sample, for a project with one directive that suppresses two diagnos
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
 ...
   "run": {
 ...
@@ -348,7 +359,7 @@ A shortened sample, for a project with one directive that suppresses two diagnos
 
 | Field            | Type    | Content                                                                              |
 |------------------|---------|--------------------------------------------------------------------------------------|
-| `schema_version` | integer | `3` for this contract (since 3.5.0; `2` from 3.0.0 to 3.4.x)                         |
+| `schema_version` | integer | `4` for this contract (since 3.8.0; `3` from 3.5.0 to 3.7.x)                         |
 | `tool`           | object  | `name` (`jccs`) and `version` of **JCCS**; `addons` when an addon is enabled (3.0.0) |
 | `run`            | object  | How the run went                                                                     |
 | `summary`        | object  | Totals                                                                               |
@@ -367,7 +378,7 @@ A shortened sample, for a project with one directive that suppresses two diagnos
 | `exit_reason`  | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0`                                   |
 | `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                                                           |
 | `max_errors`   | integer        | Tolerated counted findings in effect                                                                               |
-| `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                                                    |
+| `min_severity` | string         | Lowest severity shown; since 2.1.0                                                                                 |
 | `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits                                       |
 | `rulesets`     | object         | Qualified ruleset of each checked language, `{"c": "jccs:linux"}`; since 3.0.0                                     |
 | `addons`       | string         | `disabled` when the project enables addons and the run disables them; since 3.0.0                                  |
@@ -452,6 +463,8 @@ the run honours:
 | `by_rule`                                        | object  | Findings per qualified rule ID; rules without findings left out |
 | `suppressed`                                     | object  | Suppressed diagnostics and directive diagnostics; since 3.5.0   |
 | `since_last`                                     | object  | With `--since-last` only; since 2.2.0, see below                |
+| `baseline`                                       | object  | With a baseline only; since 3.8.0, see below                    |
+| `changed_lines`                                  | object  | With `--changed-lines` only; since 3.8.0, see below             |
 
 `summary.suppressed` is always present. Suppressed diagnostics are in none of the other counts: `diagnostics`,
 `review`, `hidden`, `counted` and `by_rule` count the diagnostics that are not suppressed.
@@ -492,6 +505,37 @@ The `diagnostics` array and the totals then hold the new findings only:
 | `new`                             | integer        | Findings shown that the reference run did not have                      |
 | `fixed`                           | integer        | Findings of the reference run, at or above `run.min_severity`, now gone |
 
+Since 3.8.0, `summary.baseline` is present when a [baseline](../guides/adopting.md#hide-the-known-findings) applies
+(`--baseline` or `[jccs] baseline`), and `summary.changed_lines` with
+[`--changed-lines`](cli/check.md#--changed-lines). Both are optional in the schema. With both, `jccs check --baseline
+.JCCS/baseline.json --changed-lines HEAD --format json --summary-only` gives:
+
+```json
+"baseline": {
+  "path": ".JCCS/baseline.json",
+  "hidden": 3,
+  "fixed": 1
+},
+"changed_lines": {
+  "ref": "HEAD",
+  "files": 1,
+  "lines": 6,
+  "hidden": 5
+}
+```
+
+| Field                  | Type    | Content                                                                                 |
+|------------------------|---------|-----------------------------------------------------------------------------------------|
+| `baseline.path`        | string  | The baseline file, as given                                                             |
+| `baseline.hidden`      | integer | Findings of the run hidden because the file lists them                                  |
+| `baseline.fixed`       | integer | Entries of the file that match no finding of the analysed files and rules               |
+| `changed_lines.ref`    | string  | The git reference, or `:staged`                                                         |
+| `changed_lines.files`  | integer | Files with an added or changed line                                                     |
+| `changed_lines.lines`  | integer | Added or changed lines                                                                  |
+| `changed_lines.hidden` | integer | Findings left out because their span overlaps no changed line                           |
+
+Hidden findings are in none of the other counts, and not in `diagnostics`.
+
 ### `diagnostics[]`
 
 | Field         | Type            | Content                                                                             |
@@ -523,7 +567,7 @@ fix a finding by hand (string), and `doc` the URL of its reference page, or `nul
 "explanation": {
   "rationale": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
   "advice": "Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.",
-  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
+  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.7.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
 }
 ```
 
@@ -533,12 +577,15 @@ directive. Every other diagnostic has `"suppressed": null`.
 
 | Field    | Type    | Content                                                                  |
 |----------|---------|--------------------------------------------------------------------------|
-| `kind`   | string  | `inline` (the schema also allows `baseline`, unused)                     |
+| `kind`   | string  | `inline`; the schema also allows `baseline`, unused (see below)          |
 | `form`   | string  | `jccs` for a `jccs:` comment, else the tool of a native comment (`noqa`) |
 | `scope`  | string  | `line`, `next_line`, `block` or `file`                                   |
 | `line`   | integer | Line of the directive                                                    |
 | `column` | integer | Column of the directive                                                  |
 | `reason` | string  | Text after `--` in the directive; `""` without a reason                  |
+
+Findings that a baseline hides are never listed in `diagnostics`, even with `--show-suppressed`: only
+`summary.baseline` counts them.
 
 A built-in rule ID is `<package>:<set>/<category>/<name>`: `jccs:linux/global_scope/trailing_whitespace` for rule
 `CLINUX-G1`. A custom rule of the project is `project:<category>/<name>`.
@@ -664,8 +711,10 @@ file.
 | `results[].locations`           | Path relative to `%SRCROOT%`, start and end line and column                                                        |
 | `results[].partialFingerprints` | `jccs/v1`: the fingerprint of the JSON report                                                                      |
 | `results[].suppressions`        | Directive that suppresses the result, or `[]`; on every result since 3.5.0                                         |
+| `results[].baselineState`       | With a baseline only: `new`, or `unchanged` for a known finding; since 3.8.0                                       |
 | `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                                                 |
 | `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                                               |
+| `columnKind`                    | `unicodeCodePoints`: columns count characters, not bytes                                                           |
 | `invocations[]`                 | `executionSuccessful` (`false` when a check crashed or `--timeout` cut the run), `exitCode`, `exitCodeDescription` |
 | `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits`, `rulesets`                                       |
 
@@ -687,9 +736,9 @@ when the rule file has no `docs_url`, and `help.text` holds the rationale as one
 ```json
 "help": {
   "text": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
-  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/layout.md#c-l3-spaces)."
+  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.7.0/docs/reference/rules/epitech/layout.md#c-l3-spaces)."
 },
-"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
+"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.7.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
 ```
 
 ```bash
@@ -718,7 +767,7 @@ The descriptor of rule `C-G7`, in `tool.driver.rules`:
 }
 ```
 
-One result of a report, for a line that ends with three spaces:
+The result of the trailing spaces of `src/main.c`, line 14, in the project of the [text sample](#text):
 
 ```json
 {
@@ -737,16 +786,16 @@ One result of a report, for a line that ends with three spaces:
           "uriBaseId": "%SRCROOT%"
         },
         "region": {
-          "startLine": 10,
-          "startColumn": 18,
-          "endLine": 10,
-          "endColumn": 21
+          "startLine": 14,
+          "startColumn": 16,
+          "endLine": 14,
+          "endColumn": 19
         }
       }
     }
   ],
   "partialFingerprints": {
-    "jccs/v1": "acf930f3aa43a4aa65ff273b4e7473fa"
+    "jccs/v1": "c959fe739b517c79ecdee0f9d0e595e5"
   },
   "suppressions": [],
   "properties": {
@@ -879,6 +928,16 @@ and **JCCS** also appends a job summary to `$GITHUB_STEP_SUMMARY` and step outpu
 | `exit_reason` | Text of the result line                   |
 | `limits`      | `accepted`, `rejected` or `none`          |
 
+For the project of the [text sample](#text), the lines appended to `$GITHUB_OUTPUT` are:
+
+```text
+findings=2
+counted=2
+exit_code=84
+exit_reason=2 finding(s) >= minor exceeded max_errors 0
+limits=none
+```
+
 The job summary is a **Markdown** heading `jccs: passed` or `jccs: failed`, the result text, a totals table, a
 `**<name> limits: accepted**` or `**<name> limits: rejected**` line when the project sets limits, and a table of
 findings per rule. Since 3.0.0, an `Addons: <name> <version>` line follows the totals table when an addon is
@@ -954,6 +1013,87 @@ The page works without JavaScript: every file dropdown is open. With JavaScript,
 Press <kbd>/</kbd> to go to the search field and <kbd>Esc</kbd> to clear it. Printing the page opens every dropdown.
 With `--summary-only`, the page has no item list.
 
+## Code Climate
+
+Since 3.8.0. The JSON array that **GitLab** Code Quality reads: one issue per shown finding. Review items are in it
+only when [`--min-severity info`](cli/check.md#--min-severity) shows them. With `--summary-only`, the array is empty
+(`[]`). Name the format, as no extension selects it:
+
+```bash
+jccs check --format codeclimate
+```
+
+For the project of the [text sample](#text), the first issue of the output:
+
+```json
+[
+  {
+    "type": "issue",
+    "check_name": "jccs:epitech/layout_inside_a_function_scope/spaces",
+    "description": "C-L3:binary_operator: operator '+' must have one space on both sides",
+    "categories": [
+      "Style"
+    ],
+    "severity": "minor",
+    "fingerprint": "5bded55af8884a75fc677f51067fd887",
+    "location": {
+      "path": "src/main.c",
+      "lines": {
+        "begin": 14
+      }
+    }
+  },
+...
+]
+```
+
+| Field                 | Content                                                                          |
+|-----------------------|----------------------------------------------------------------------------------|
+| `type`                | Always `issue`                                                                   |
+| `check_name`          | Qualified rule ID                                                                |
+| `description`         | `<code>: <message>`                                                              |
+| `categories`          | Always `["Style"]`                                                               |
+| `severity`            | `blocker` (`fatal`), `major` (`major`), `minor` (`minor`), `info` (`info`)       |
+| `fingerprint`         | The fingerprint of the JSON report, stable across runs                           |
+| `location.path`       | File, relative to the project root                                               |
+| `location.lines`      | `begin`, and `end` when the finding spans several lines                          |
+
+**GitLab** matches `location.path` against the repository: run `jccs check` with the project root at the repository
+root. See [GitLab CI](../integrations/ci-gitlab.md#show-findings-in-merge-requests).
+
+## Checkstyle
+
+Since 3.8.0. Checkstyle XML, read by **Jenkins** Warnings NG and other tools: one `<file>` per path, one `<error>` per
+shown finding. Review items follow the same rule as [Code Climate](#code-climate). Name the format: a `.xml` path
+alone gives `junit`.
+
+```bash
+jccs check --format checkstyle
+```
+
+For the project of the [text sample](#text), the output is:
+
+```text
+<?xml version='1.0' encoding='utf-8'?>
+<checkstyle version="4.3">
+  <file name="src/main.c">
+    <error line="14" column="13" severity="warning" message="C-L3:binary_operator: operator '+' must have one space on both sides" source="jccs:epitech/layout_inside_a_function_scope/spaces" />
+    <error line="14" column="16" severity="warning" message="C-G7: trailing space(s)" source="jccs:epitech/global_scope/trailing_spaces" />
+  </file>
+</checkstyle>
+```
+
+| Attribute         | Content                                                                    |
+|-------------------|----------------------------------------------------------------------------|
+| `file.name`       | File, relative to the project root                                         |
+| `error.line`      | Start line                                                                 |
+| `error.column`    | Start column                                                               |
+| `error.severity`  | `error` (`fatal`, `major`), `warning` (`minor`), `info` (`info`)           |
+| `error.message`   | `<code>: <message>`                                                        |
+| `error.source`    | Qualified rule ID                                                          |
+
+See [Other CI services](../integrations/ci-other.md#jenkins).
+
 ## Addons in reports
 
 Since 3.0.0, a run with an enabled [addon](../guides/addons.md) names it in every format. Without an enabled addon,
@@ -968,21 +1108,21 @@ none of these keys, lines or attributes appear, so the reports of a project with
 | GitHub | Annotations unchanged; the job summary has an `Addons:` line                                 |
 | HTML   | `addons <name> <version>` in the header, `data-language` on each item, a **Language** filter |
 
-With an addon `sample` that checks `*.sample` files, `jccs check --ci` gives:
+With the official addon `python` enabled (`[addons] enable = python`), in a project with `src/main.c` and
+`scripts/build.py`, `jccs check --ci` gives:
 
 ```text
-Addons: sample 1.0.0
+Addons: python 1.4.0
 
-scripts/build.sample:1:1: minor [FL-L1:marker] marker
-scripts/build.sample:1:11: minor [FL-L1:width] line is 25 columns long (max 10)
+scripts/build.py:3:10: minor [PYPEP8-W291] trailing whitespace
 src/main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
 
 Findings by rule:
-  FL-L1     2  Marker
-  C-G1      1  File header
+  C-G1            1  File header
+  PYPEP8-W291     1  No trailing whitespace
 
-Files analysed: 2  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
-Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 8 below minor
+Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ```
 
 In JSON, `tool.addons` gives the name, version and API version of each addon, `run.languages` the checked languages,
@@ -991,12 +1131,12 @@ and each diagnostic its `language`, right after `path`:
 ```json
 "tool": {
   "name": "jccs",
-  "version": "3.0.0",
+  "version": "3.7.0",
   "addons": [
     {
-      "name": "sample",
-      "version": "1.0.0",
-      "api": "1.0"
+      "name": "python",
+      "version": "1.4.0",
+      "api": "1.2"
     }
   ]
 },
@@ -1005,14 +1145,14 @@ and each diagnostic its `language`, right after `path`:
   "checked": [
     "c",
     "make",
-    "sample"
+    "python"
   ],
   "skipped": [],
   "reason": null
 },
 ...
-"path": "scripts/build.sample",
-"language": "sample",
+"path": "scripts/build.py",
+"language": "python",
 ```
 
 In SARIF, the rules of an addon move from `tool.driver.rules` to its extension, and their results reference it:
@@ -1020,14 +1160,15 @@ In SARIF, the rules of an addon move from `tool.driver.rules` to its extension, 
 ```json
 "extensions": [
   {
-    "name": "sample",
-    "version": "1.0.0",
-    "informationUri": "https://example.org/jccs-sample",
+    "name": "python",
+    "version": "1.4.0",
+    "informationUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/tree/main/addons/jccs-python",
     "rules": [
+...
       {
-        "id": "sample:samplelang/lines/marker",
-        "name": "FL-L1",
-        ...
+        "id": "python:pep8/whitespace/trailing",
+        "name": "PYPEP8-W291",
+...
       }
     ]
   }
@@ -1036,8 +1177,8 @@ In SARIF, the rules of an addon move from `tool.driver.rules` to its extension, 
 
 ```json
 "rule": {
-  "id": "sample:samplelang/lines/marker",
-  "index": 0,
+  "id": "python:pep8/whitespace/trailing",
+  "index": 102,
   "toolComponent": {
     "index": 0
   }
@@ -1097,6 +1238,42 @@ With [`--no-suppressions`](cli/check.md#--no-suppressions), no directive is hono
 counted as if the directives did not exist, `run.suppressions.honoured` is `false`, `summary.suppressed` counts `0`,
 and every SARIF `suppressions` array is empty. The two flags cannot be combined.
 
+## Baseline and changed lines in reports
+
+Since 3.8.0, a finding hidden by a [baseline](../guides/adopting.md#hide-the-known-findings) or left out by
+[`--changed-lines`](cli/check.md#--changed-lines) never counts toward failure, the totals or the limits.
+
+| Format        | Baseline                                               | Changed lines                      |
+|---------------|--------------------------------------------------------|------------------------------------|
+| text          | `Baseline:` line after the totals                      | `Changed lines:` line              |
+| JSON          | `summary.baseline`                                     | `summary.changed_lines`            |
+| SARIF         | `baselineState` on every result; known findings listed | Left-out findings not in `results` |
+| Other formats | Hidden findings left out                               | Left-out findings left out         |
+
+The text lines read, for example:
+
+```text
+Baseline: 3 known finding(s) hidden, 1 fixed (run --baseline-write to prune them)
+Changed lines: 1 file(s), 6 line(s) since HEAD  (8 finding(s) outside them)
+```
+
+The advice in parentheses appears only when some entries are fixed; the `Changed lines` parenthesis only when some
+findings were left out. With `:staged`, the line says `staged` instead of `since <ref>`.
+
+In SARIF, a new finding gets `"baselineState": "new"`. A known finding is listed with `"baselineState": "unchanged"`
+and a suppression of kind `external`, so code-scanning tools do not open it again:
+
+```json
+"baselineState": "unchanged",
+"suppressions": [
+  {
+    "kind": "external",
+    "status": "accepted",
+    "justification": "baseline .JCCS/baseline.json"
+  }
+]
+```
+
 ## Flags that change reports
 
 | Flag                                                  | Effect on reports                                                                             |
@@ -1115,6 +1292,8 @@ and every SARIF `suppressions` array is empty. The two flags cannot be combined.
 | [`--no-addons`](cli/global.md#--no-addons)            | Addon languages not checked; every format says that addons are disabled                       |
 | [`--show-suppressed`](cli/check.md#--show-suppressed) | Text: `Suppressed findings`; JSON: suppressed `diagnostics`; JUnit: skipped cases             |
 | [`--no-suppressions`](cli/check.md#--no-suppressions) | Every finding counts; `run.suppressions.honoured` is `false`; empty SARIF `suppressions`      |
+| [`--baseline`](cli/check.md#--baseline)               | Known findings left out; text: `Baseline` line; `summary.baseline`; SARIF `baselineState`     |
+| [`--changed-lines`](cli/check.md#--changed-lines)     | Findings off the changed lines left out; text: `Changed lines` line; `summary.changed_lines`  |
 
 Under `--ci`, a project with limits also gets one `jccs: limits: status=<accepted|rejected> ...` line on standard
 error, whatever the format: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).
@@ -1125,6 +1304,6 @@ error, whatever the format: see [Compare with grader limits](../guides/limits.md
 
 - [Write reports](../guides/reports.md): pick formats and files for a local run or a pipeline
 - [GitHub Actions](../integrations/ci-github.md): annotations, job summary and SARIF upload in a workflow
-- [`jccs check`](cli/check.md): `--format`, `--report` and `--output`
 - [Exit codes](exit-codes.md): what `run.exit_code` and `run.status` mean
 - [Suppress findings](../guides/suppressing-findings.md): the inline directives these reports describe
+- [Adopt JCCS on an existing project](../guides/adopting.md): the baseline and changed lines these reports describe

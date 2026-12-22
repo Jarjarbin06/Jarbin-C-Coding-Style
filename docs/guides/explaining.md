@@ -75,11 +75,11 @@ Turn off
 Suppressible: yes
   // jccs: ignore[C-F4] -- <reason>
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.7.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.8.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
-file.
+file. A code that names a rule of C and a rule of Make, such as `C-F3`, explains both, separated by a line of dashes.
 
 ## Read the explanation
 
@@ -146,7 +146,7 @@ in [List the codes and use JSON](#list-the-codes-and-use-json); their `schema_ve
 | Alias             | a value of `aliases`                     | The rule that declares the alias                  |
 | Custom code       | the `code` of a custom rule              | That custom rule of the project                   |
 | Internal code     | `jccs/syntax-error`                      | A diagnostic of **JCCS** itself                   |
-| Addon error code  | `sample:E0001`                           | An error of an installed [addon](addons.md)       |
+| Addon error code  | `python:E0001`                           | An error of an installed [addon](addons.md)       |
 
 A rule of a ruleset that the project does not select is explained too. A 2.x rule ID such as
 `functions/number_of_lines` is refused with exit code `2` and the qualified ID to use.
@@ -172,7 +172,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.7.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.8.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -210,6 +210,13 @@ When the project turns the rule off, the status says `disabled in this project` 
 Outside a project, the status line ends with `(built-in values)`. Your global configuration
 (`~/.JCCS-global/config.ini`) is never read.
 
+Outside a project, the example of [Explain a code](#explain-a-code) starts with:
+
+```text
+C-F4  Number of lines  (jccs:epitech/functions/number_of_lines)
+Severity: major   Detection: automatic   Status: stable (built-in values)
+```
+
 ## Show more or fewer examples
 
 | Command                           | Examples shown                                        |
@@ -218,13 +225,18 @@ Outside a project, the status line ends with `(built-in values)`. Your global co
 | `jccs explain C-L3 --examples`    | Every example, in full                                |
 | `jccs explain C-L3 --no-examples` | None                                                  |
 
-`--examples` and `--no-examples` cannot be used together, nor with `--list`.
+`--examples` and `--no-examples` cannot be used together, nor with `--list` (exit code `2`):
+
+```text
+jccs: error: Flags '--examples', '--no-examples' cannot be used together.
+```
 
 ## List the codes and use JSON
 
 `--list` prints every code with its title, separated by a tab, grouped by language and ruleset: the selected ruleset
-is marked `(selected)`. Codes come in natural order; a rule without a code is listed by its qualified ID. The internal
-codes come last.
+is marked `(selected)`. Codes come in natural order; a rule without a code is listed by its qualified ID, and a code
+that names a rule of C and a rule of Make gets its qualified ID in a third column. The custom rules of the project
+come after the rulesets, and the internal codes come last.
 
 ```bash
 jccs explain --list
@@ -235,6 +247,8 @@ c: jccs:epitech, Epitech C Coding Style (selected)
 C-A1	Constant pointers
 C-A2	Typing
 C-A3	Line break at the end of file
+...
+C-F3	Number of columns	jccs:epitech/functions/number_of_columns
 ...
 jccs:epitech/extensions/language_extensions	Language extensions
 
@@ -252,9 +266,16 @@ CLINUX-A3	Crashing the kernel
 ...
 CLINUX-V5	Using bool
 
+make: jccs:make, Makefile rules of the Epitech C Coding Style (selected)
+C-F3	Number of columns	jccs:make/functions/number_of_columns
+C-G1	File header	jccs:make/global_scope/file_header
+C-G6	Line endings	jccs:make/global_scope/line_endings
+
 Internal codes
 jccs/syntax-error	Syntax error
-...
+jccs/encoding	Encoding
+jccs/file-skipped	File skipped
+jccs/timeout	Time budget reached
 jccs/fix-rejected	Fix rejected
 jccs/internal-error	Internal error
 jccs/analysis-error	Analysis error
@@ -272,7 +293,7 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 ```json
 {
   "schema_version": 3,
-  "jccs_version": "3.7.0",
+  "jccs_version": "3.8.0",
   "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {
@@ -322,7 +343,7 @@ jccs check --explain
 ```
 
 ```text
-main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
+main.c:8:15: minor [C-L3:comma] no space before a comma and one space after it
     why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
     see: jccs explain C-L3:comma
 main.c:10:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides

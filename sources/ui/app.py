@@ -36,6 +36,7 @@ from sources.constants import (
 from sources.engine.api import CheckReport
 from sources.enums import ExitCode, UiScreen
 from sources.errors.ui import JobRefused
+from sources.integrations.update.notice import known_notice
 from sources.services import Services
 from sources.ui.clipboard import native_copy
 from sources.ui.backend import Backend
@@ -198,6 +199,8 @@ class JccsApp(App[int]):
             Toasts of the session.
         symbols : MappingProxyType[str, str]
             Symbol set.
+        update_notice : str | None
+            Notice text of a newer JCCS release known by the update state (plan 35, NOTICE-07), or None; read once.
         keymap : tuple[KeyBinding, ...]
             Keymap of the session (custom keys applied).
     """
@@ -252,6 +255,7 @@ class JccsApp(App[int]):
         self.native_clipboard: Callable[[str], str | None] = clipboard or (lambda text: native_copy(text, self.services.env))
         self.global_info: GlobalInfo = global_info or self.backend.core.global_info()
         self.symbols: MappingProxyType[str, str] = choose_symbols(self.global_info.config.ui.symbols, self.services.stdout, self.services.env)
+        self.update_notice: str | None = known_notice(self.services.env)
         self.session: ProjectSession = ProjectSession(rulesets=tuple(self.options.rulesets), no_suppressions=self.options.no_suppressions)
         self.notifications: NoticeCenter = NoticeCenter()
         self.state: UiState = UiState(self.backend.core.state_file(self.global_info))

@@ -991,8 +991,8 @@ def JT_case_addon_check_crash_banner() -> None:
             return str(app.pane("overview").query_one("#overview-notes").render()), list(current_model(app).rows)
         banner, rows = run_pilot(app, scenario)
     crashed: list[Any] = [row for row in rows if row.rule_id == "jccs/internal-error"]
-    Assertion(crashed and all(row.diagnostic.data.get("addon") == "jccs-sample 0.1.0" for row in crashed), f"rows: {[row.message for row in crashed]}")
-    Assertion("1 internal error in addon jccs-sample 0.1.0: a check crashed on main.smp. Report them to the addon author at "
+    Assertion(crashed and all(row.diagnostic.data.get("addon") == "sample 0.1.0" for row in crashed), f"rows: {[row.message for row in crashed]}")
+    Assertion("1 internal error in addon sample 0.1.0: a check crashed on main.smp. Report them to the addon author at "
               "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues." in banner.replace("\n", " "), f"E137 banner: {banner}")
     lines: list[str] = crash_lines([_crash_row("a.c", "check 'x' crashed: boom", {}),
                                     _crash_row("b.py", "crashed: boom; report it at https://e.test/issues", {"addon": "jccs-py 1.0.0"}),

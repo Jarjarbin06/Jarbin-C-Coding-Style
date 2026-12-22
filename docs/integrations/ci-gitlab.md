@@ -5,14 +5,15 @@
 Check the C sources of a project in every **GitLab CI** pipeline, and show the findings in the test report of merge
 requests.
 
-**JCCS** has no dedicated **GitLab** integration: it does not detect **GitLab CI** and has no **Code Quality** report
-format. It works through its generic CI contract: `jccs check --ci`, a JUnit report, and the exit code.
+**JCCS** does not detect **GitLab CI**: under `--ci` it keeps the text format. It works through its generic CI
+contract: `jccs check --ci`, a JUnit report, since 3.8.0 a **Code Quality** report, and the exit code.
 
 ## Contents
 
 - [Before you start](#before-you-start)
 - [Add the job](#add-the-job)
 - [Read the test report](#read-the-test-report)
+- [Show findings in merge requests](#show-findings-in-merge-requests)
 - [Gate or report only](#gate-or-report-only)
 - [Detect a rejected project](#detect-a-rejected-project)
 - [Cache results between pipelines](#cache-results-between-pipelines)
@@ -36,7 +37,7 @@ jccs:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_VERSION: "3.7.0"
+    JCCS_VERSION: "3.8.0"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -95,20 +96,86 @@ Since 3.0.0, each test suite also starts with a `<properties>` block that names 
 
 **GitLab** shows the failed cases in the test summary of the merge request and in the **Tests** tab of the
 pipeline. With [`--summary-only`](../reference/cli/check.md#--summary-only), the report holds one test case per file
-instead, which keeps the test report short on large projects.
+instead, which keeps the test report short on large projects:
+
+```bash
+jccs check --ci --summary-only --report junit:jccs-junit.xml
+```
+
+Each file then gives one case named `summary`:
+
+```text
+<testcase name="summary" classname="include/demo.h" />
+```
+
+## Show findings in merge requests
+
+Since 3.8.0, the `codeclimate` format writes the report that **GitLab** Code Quality reads. The merge request widget
+then lists the findings the branch adds or fixes, and the diff marks their lines. Add a report to the `script`
+commands and declare it as a `codequality` artifact:
+
+```yaml
+jccs:
+  script:
+    - jccs check --ci --report codeclimate:gl-code-quality.json --report junit:jccs-junit.xml
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-code-quality.json
+      junit: jccs-junit.xml
+```
+
+- **Format name:** write `codeclimate:` before the path. A `.json` path alone gives the `json` format.
+- **Paths:** the paths of the report are relative to the project root. Run `jccs check` from the repository root, or
+  with `--root` at the repository root, so that **GitLab** finds the files.
+- **Fingerprints:** each issue carries the **JCCS** fingerprint, so **GitLab** matches a finding between the source
+  and target branches even when its line moved.
+
+An issue of `gl-code-quality.json` looks like this:
+
+```json
+{
+  "type": "issue",
+  "check_name": "jccs:epitech/global_scope/trailing_spaces",
+  "description": "C-G7: trailing space(s)",
+  "categories": [
+    "Style"
+  ],
+  "severity": "minor",
+  "fingerprint": "eef02cfefc184d830c2dcaeb838bca73",
+  "location": {
+    "path": "src/add.c",
+    "lines": {
+      "begin": 12
+    }
+  }
+}
+```
+
+The fields are described in [Report formats](../reference/report-formats.md#code-climate).
 
 ## Gate or report only
 
 The job fails when `jccs check` exits with a non-zero code. Choose how strict it is:
 
-| Goal                                  | Add to `jccs check`                                          |
-|---------------------------------------|--------------------------------------------------------------|
-| Fail only on serious findings         | [`--fail-on major`](../reference/cli/check.md#--fail-on)     |
-| Tolerate existing findings for a time | [`--max-errors <n>`](../reference/cli/check.md#--max-errors) |
-| Never fail on findings                | [`--exit-zero`](../reference/cli/check.md#--exit-zero)       |
+| Goal                                  | Add to `jccs check`                                                  |
+|---------------------------------------|----------------------------------------------------------------------|
+| Fail only on serious findings         | [`--fail-on major`](../reference/cli/check.md#--fail-on)             |
+| Tolerate existing findings for a time | [`--max-errors <n>`](../reference/cli/check.md#--max-errors)         |
+| Fail only on new findings             | [`--baseline <path>`](../reference/cli/check.md#--baseline)          |
+| Fail only on the changed lines        | [`--changed-lines <ref>`](../reference/cli/check.md#--changed-lines) |
+| Never fail on findings                | [`--exit-zero`](../reference/cli/check.md#--exit-zero)               |
 
-`<n>` is the number of counted findings the job tolerates. `--exit-zero` turns exit code `84` into `0` only: a crash
-(`1`), a bad command line (`2`), a bad configuration (`3`) or an environment problem (`4`) still fails the job.
+For example, this `script` line fails the job only on `major` and `fatal` findings:
+
+```bash
+jccs check --ci --fail-on major --report junit:jccs-junit.xml --report json:jccs.json
+```
+
+`<n>` is the number of counted findings the job tolerates. A baseline lists the known findings one by one, so a new
+finding fails the job even when an old one was fixed: see [Adopt JCCS on an existing project](../guides/adopting.md).
+`--exit-zero` turns exit code `84` into `0` only: a crash (`1`), a bad command line (`2`), a bad configuration (`3`) or
+an environment problem (`4`) still fails the job.
 
 ## Detect a rejected project
 
@@ -154,10 +221,31 @@ Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci`
 
 - **`key`:** each branch reads and writes its own cache, so a merge request pipeline never writes the cache of the
   default branch.
+- **Other files:** to start from an empty cache when the configuration changes, add the files of the configuration
+  to the key with `key: files:`, as in the next example.
 - **`when: always`:** uploads the cache even when `jccs check` fails the job with exit code `84`.
 - **Protected branches:** by default, **GitLab** also keeps the caches of protected branches apart from the others.
   Keep that project setting on: a job on an unprotected branch then cannot write a cache that a protected branch
   reads.
+
+Since 3.8.0, `jccs info --cache-key` prints a key computed from the **JCCS** version, the enabled addons and the
+project configuration (see [Key the CI cache](../guides/caching.md#key-the-ci-cache)). **GitLab** reads the `cache`
+key before the script runs, so name the files it depends on instead:
+
+```yaml
+jccs:
+  cache:
+    key:
+      files:
+        - .JCCS/jccs.ini
+      prefix: jccs-$CI_COMMIT_REF_SLUG
+    paths:
+      - .JCCS/cache
+    when: always
+```
+
+`key: files:` takes at most two files; the custom rules folder is not among them. Add `jccs info --cache-key` to the
+`before_script` to print the full key in the job log and compare two pipelines.
 
 The first pipeline of a branch starts with an empty cache. See
 [CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) for why the cache must not cross from untrusted
@@ -185,7 +273,11 @@ On a **Docker** executor, the `cpus` setting of the runner is such a quota.
 3. Open the merge request: the test summary lists the failing findings, and the `jccs.json` artifact is attached to
    the job.
 
-If `--changed-only` stops with exit code `4` and `This is a shallow clone`, `GIT_DEPTH` is not `"0"`.
+If `--changed-only` stops with exit code `4` and this hint, `GIT_DEPTH` is not `"0"`:
+
+```text
+hint: This is a shallow clone: fetch the history (actions/checkout with fetch-depth: 0) or run git fetch origin main.
+```
 
 ## See also
 

@@ -47,6 +47,8 @@ produced by `jccs` itself; paths in them are examples.
 - [Rollback keeps a file](#rollback-keeps-a-file)
 - [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal)
 - [Since-last shows every finding](#since-last-shows-every-finding)
+- [Baseline file cannot be read](#baseline-file-cannot-be-read)
+- [Known findings show again](#known-findings-show-again)
 - [Escape codes in CI logs](#escape-codes-in-ci-logs)
 - [Zsh completion error](#zsh-completion-error)
 - [Unknown code for explain](#unknown-code-for-explain)
@@ -72,6 +74,10 @@ produced by `jccs` itself; paths in them are examples.
 - [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
 - [Global configuration ignored](#global-configuration-ignored)
 - [History not recorded](#history-not-recorded)
+- [Update notice stays after an update](#update-notice-stays-after-an-update)
+- [Update notice printed twice](#update-notice-printed-twice)
+- [Update notice block without end marker](#update-notice-block-without-end-marker)
+- [Remove the update notice by hand](#remove-the-update-notice-by-hand)
 - [Addon is not installed](#addon-is-not-installed)
 - [Addon version out of range](#addon-version-out-of-range)
 - [Addon requirement refused](#addon-requirement-refused)
@@ -104,15 +110,15 @@ means and what `--fix` repairs.
 
 ## Find the entry by exit code
 
-| Exit code | Meaning                                   | Entries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-|----------:|-------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-|       `2` | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme)                                                    |
-|       `3` | Invalid configuration                     | [Error in jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused), [Addon setting refused](#addon-setting-refused), [Unreadable project file](#unreadable-project-file) |
-|       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, [A Python module is missing](#a-python-module-is-missing), rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-|       `5` | Time budget of `--timeout` exceeded       | [Time budget exceeded](#time-budget-exceeded)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-|       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file), [A worker process crashed](#a-worker-process-crashed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-|      `84` | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-|     `127` | The shell found no `jccs` command         | [Command not found](#command-not-found)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Exit code | Meaning                                   | Entries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+|----------:|-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|       `2` | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme)                                                                                                                   |
+|       `3` | Invalid configuration                     | [Error in jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused), [Addon setting refused](#addon-setting-refused), [Unreadable project file](#unreadable-project-file), [Baseline file cannot be read](#baseline-file-cannot-be-read) |
+|       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, [A Python module is missing](#a-python-module-is-missing), rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+|       `5` | Time budget of `--timeout` exceeded       | [Time budget exceeded](#time-budget-exceeded)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+|       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file), [A worker process crashed](#a-worker-process-crashed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|      `84` | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+|     `127` | The shell found no `jccs` command         | [Command not found](#command-not-found)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## Command not found
 
@@ -254,14 +260,15 @@ pipx inject --force jarbin-c-coding-style jccs-python
 
 ```text
 environment
-  warning  encoding              the locale fr_FR.ISO-8859-1 is not UTF-8
+  warning  encoding              the output encodes iso8859-1, not UTF-8: names and messages are escaped
            fix: export LANG=C.UTF-8 (or another UTF-8 locale)
 ```
 
 **Cause:** the output or the locale is not **UTF-8**. **JCCS** writes **UTF-8** symbols and the text of your files:
 with another encoding they can show wrong, and some views draw ASCII instead. `jccs doctor` reports it on
-`environment.encoding` (since 3.6.0). A source file that is not **UTF-8** is another matter: since 3.5.1, its bytes
-show as `\xNN` in the findings.
+`environment.encoding` (since 3.6.0); a locale variable that names another character set while the output is
+**UTF-8** gives `the locale <name> is not UTF-8` instead. A source file that is not **UTF-8** is another matter:
+since 3.5.1, its bytes show as `\xNN` in the findings.
 
 **Fix:** use a **UTF-8** locale, in your shell start-up file to keep it:
 
@@ -275,13 +282,15 @@ export LANG=C.UTF-8
 jccs: error: '--timeout' is not available yet in this version of JCCS.
 ```
 
-**Cause:** the flag is part of the command line but not implemented yet. `--baseline` and `--timeout` of `jccs check`
-exit with code `2`. `--cache` and `--no-cache` work since 2.1.0, `--parallel` since 3.3.0.
+**Cause:** the installed **JCCS** is older than the flag. Such a flag exits with code `2`. `--cache` and `--no-cache`
+work since 2.1.0, `--parallel` since 3.3.0, `--timeout` since 3.6.0, `--baseline` and `--baseline-write` since 3.8.0.
+Since 3.8.0, every flag of `jccs check` is available.
 
-**Fix:** remove the flag. To tolerate existing findings without `--baseline`, set a tolerance at the current count:
+**Fix:** update **JCCS** (see [Update JCCS](guides/updating.md)), or remove the flag. To tolerate the existing findings
+of a project, write a baseline:
 
 ```bash
-jccs check --max-errors 25
+jccs check --baseline-write .JCCS/baseline.json
 ```
 
 ## Unknown flag or command
@@ -358,7 +367,7 @@ jccs check --summary-only
 ## Configuration from JCCS 2.x
 
 ```text
-jccs: error: /home/user/project/.JCCS/jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
+jccs: error: /home/user/project/.JCCS/jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later read schema 3 or later.
 hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
 ```
 
@@ -405,7 +414,7 @@ The [migration guide](guides/migrating-to-3.md#old-and-new-rule-ids) gives the 3
 
 ```text
 jccs: error: --ruleset: Unknown ruleset 'kernel'.
-hint: Known rulesets: epitech, gnu, linux.
+hint: Known rulesets: epitech, gnu, linux, make.
 ```
 
 **Cause:** `--ruleset` names a ruleset that does not exist, and the run stops with exit code `2`. In the `[rulesets]`
@@ -480,7 +489,7 @@ hint: Custom rule codes start with the [rules] custom_prefix ('PRJ-').
 
 **Cause:** since 3.0.0, the `code` of a custom rule must start with the prefix of `[rules] custom_prefix` in
 `.JCCS/jccs.ini` (`PRJ-` by default), so that it never takes the code of a built-in rule. Every run stops with exit
-code `3`. `jccs rule --validate` reads the rule file alone and does not check the prefix.
+code `3`. `jccs rule --validate` reports the same problem on the rule file.
 
 **Fix:** change the `code` of the rule (`code = PRJ-T1`), leave it empty to name the rule by its ID, or set the
 prefix your codes already use:
@@ -494,13 +503,14 @@ custom_prefix = TEAM-
 
 ```text
 jccs: error: '/home/user/project' is not inside a git work tree (git rev-parse failed: fatal: not a git repository (or any parent up to mount point /))
-hint: --changed-only only works in a git repository.
+hint: --changed-only and --changed-lines only work in a git repository.
 ```
 
-**Cause:** `--changed-only` compares files with git, and the project is not a git repository. The same message ends
-with `(git is not installed.)` when git is missing from `PATH`. Without `--changed-only`, **JCCS** does not need git.
+**Cause:** `--changed-only` compares files with git, and the project is not a git repository. Since 3.8.0,
+`--changed-lines` gives the same message. It ends with `(git is not installed.)` when git is missing from `PATH`.
+Without these flags, **JCCS** does not need git.
 
-**Fix:** run the check without `--changed-only`, or install git and run it inside the repository:
+**Fix:** run the check without `--changed-only` or `--changed-lines`, or install git and run it inside the repository:
 
 ```bash
 jccs check
@@ -513,8 +523,8 @@ jccs: error: Unknown git ref 'main'.
 hint: Fetch it first: git fetch origin main
 ```
 
-**Cause:** `--changed-only <git-ref>` names a branch or commit that the local repository does not have. CI jobs often
-clone a single branch.
+**Cause:** `--changed-only <git-ref>` or `--changed-lines <git-ref>` (since 3.8.0) names a branch or commit that the
+local repository does not have. CI jobs often clone a single branch, or only the last commit.
 
 **Fix:** fetch the ref, then check again:
 
@@ -666,6 +676,9 @@ src/table.c:8:4: minor [jccs/invalid-suppression] this project requires a reason
 policy = require-reason
 ```
 
+The `[suppressions]` section needs `version = 4` or later in `[jccs]`; with an older schema, every run stops with
+`[suppressions] needs the configuration schema 4 (this file declares version = 3).`
+
 See [Set the project policy](guides/suppressing-findings.md#set-the-project-policy).
 
 ## Review items no longer show
@@ -809,6 +822,44 @@ jccs check
 jccs check --since-last
 ```
 
+## Baseline file cannot be read
+
+```text
+jccs: error: baseline file 'missing.json' does not exist.
+hint: Write it with: jccs check --baseline-write <path>
+```
+
+**Cause:** the file of [`--baseline`](reference/cli/check.md#--baseline) or of `baseline` in `[jccs]` is missing. The
+path of the flag is relative to the working directory, the path of the key to the project root. The same exit code
+`3` comes for a file that is not valid JSON, or that a newer **JCCS** wrote:
+
+```text
+jccs: error: baseline file 'bad.json' is not valid JSON: Expecting property name enclosed in double quotes (line 1).
+hint: Write it with: jccs check --baseline-write <path>
+jccs: error: baseline file 'new.json' has schema_version 9; this JCCS reads 1.
+hint: Update JCCS, or write the file again.
+```
+
+**Fix:** write the file again from the current findings, or run once without it:
+
+```bash
+jccs check --baseline-write .JCCS/baseline.json
+jccs check --no-baseline
+```
+
+## Known findings show again
+
+**Cause:** a baseline matches a finding by its fingerprint: the rule, the path and the text of its line. A finding
+whose line was edited, or whose file was renamed, is new for the baseline, even when only the words around it changed.
+
+**Fix:** fix the finding, or accept it again by writing the baseline again. Review the diff of the file before you
+commit it:
+
+```bash
+jccs check --baseline-write .JCCS/baseline.json
+git diff .JCCS/baseline.json
+```
+
 ## Escape codes in CI logs
 
 ```text
@@ -837,7 +888,7 @@ name completion needs, so <kbd>Tab</kbd> after `jccs check` fails.
 **Fix:** generate the script again (see [Shell completion](guides/shell-completion.md)):
 
 ```bash
-jccs --completion zsh > ~/.zfunc/_jccs
+jccs --completion zsh > ~/.zfunc/_jccs && rm -f ~/.zcompdump*
 ```
 
 A shell that already completed `jccs` keeps the old script in memory: the error stays there until you reload it.
@@ -854,8 +905,9 @@ jccs: error: Unknown rule or code 'C-F44'.
 hint: Did you mean 'C-F4' or 'C-O4' or 'C-L4'?
 ```
 
-**Cause:** `jccs explain` found no rule, check or internal code with that name. A category name (`functions`) and an
-unknown check of a known rule (`C-L3:comas`) are refused the same way, with exit code `2`.
+**Cause:** `jccs explain` found no rule, check or internal code with that name, and stops with exit code `2`. A
+category name gives `'functions' is a category, not a rule.`, and an unknown check of a known rule gives
+`Rule 'C-L3' has no check 'comas'.` with the closest checks in the hint.
 
 **Fix:** take a code from the hint, or list every code with its title:
 
@@ -895,19 +947,20 @@ A file that `jccs check` generated and nobody edited is replaced without this er
 lines), or replace it after a backup to `.JCCS/jccs.ini.bak`:
 
 ```bash
-jccs init --preset team --force
+jccs init --preset epitech --force
 ```
 
 ## Unknown preset
 
 ```text
-jccs: error: Unknown preset 'tem'.
-hint: Did you mean 'team'?
+jccs: error: Unknown preset 'epitec'.
+hint: Did you mean 'epitech'?
 ```
 
 **Cause:** `--preset` names no built-in preset and no file of your global `presets/` folder. The preset is looked up
 first, so this error comes before `already set up` on an edited project. A value with a `/` or ending in `.ini` is
-read as a path instead, and a missing file gives `No preset file at './nope.ini'.`
+read as a path instead, and a missing file gives `No preset file at './nope.ini'.` When no name is close, the hint
+reads `List the presets with: jccs init --list-presets`.
 
 **Fix:** list the presets that exist, then use one of the names:
 
@@ -973,7 +1026,7 @@ jccs init --hooks git --force
 jccs: error: Cannot edit .pre-commit-config.yaml: its repos list is in flow style ([...]).
 hint: Add this entry under repos: by hand:
 hint:   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-hint:     rev: v3.7.0
+hint:     rev: v3.8.0
 hint:     hooks:
 hint:       - id: jccs-check
 hint:         args: [--cache, .JCCS/cache]
@@ -1020,8 +1073,8 @@ jccs doctor --offline --only project
 ## Format not available with watch
 
 ```text
-jccs: error: -f sarif is not available with watch.
-hint: Use -f text or -f json, and --report FORMAT:PATH for other formats.
+jccs: error: Invalid value 'sarif' for <format> of '-f': must be text or json with watch (write other formats with --report FORMAT:PATH)
+hint: Expected one of: text, json.
 ```
 
 **Cause:** `jccs watch` prints its runs as text or as JSON lines only. `-f junit`, `-f sarif` and `-f github` stop
@@ -1143,7 +1196,8 @@ jccs doctor --offline
 `install.launchers` and `install.pipx` are `ok` once a single `jccs` is on `PATH`. See [Doctor](guides/doctor.md).
 
 Another version of **Textual** than `8.2.8` only prints `jccs: warning: Textual <version> is installed: jccs ui is
-tested with 8.2.8.` and the UI starts. See [Install the terminal UI](getting-started/installation.md#install-the-terminal-ui).
+tested with 8.2.8. Display problems can come from it; run <command>.` and the UI starts. See
+[Install the terminal UI](getting-started/installation.md#install-the-terminal-ui).
 
 ## Screen needs a project
 
@@ -1251,7 +1305,7 @@ it is writable again. The check result does not change; the run is not recorded.
 **Fix:** let `jccs doctor --fix` make the three files writable, when they are yours:
 
 ```text
-  warning  history               ~/.JCCS-global/history-3.sqlite (history-3.sqlite-wal, history-3.sqlite-shm): read-only, runs are not recorded
+  warning  history               ~/.JCCS-global/history-3.sqlite (history-3.sqlite, history-3.sqlite-wal, history-3.sqlite-shm): read-only, runs are not recorded
            fix: made writable by jccs doctor --fix (chmod u+w)
 ```
 
@@ -1261,10 +1315,80 @@ jccs doctor --fix --only global
 
 Before 3.6.0, `--fix` made only the store writable. See [History](guides/history.md).
 
+## Update notice stays after an update
+
+```text
+jccs 3.9.0 is available (you have 3.8.0): run jccs update
+```
+
+**Cause:** the notice file `~/.local/state/jccs/update-notice` is removed by `jccs update` and by the next daily
+check. After an update made another way (`pipx upgrade`, `git pull`, a new archive), it can stay for up to one day.
+A terminal opened before the update also keeps the line on its screen.
+
+**Fix:** let `jccs doctor` move the stale file aside, then open a new terminal:
+
+```bash
+jccs doctor --fix --only install
+```
+
+`install.update_notice` reads `stale update notice: no newer release is known`, and `--fix` renames the file
+`update-notice.corrupt-<time>`. Deleting the file yourself works too. See
+[Get told about new releases](guides/updating.md#get-told-about-new-releases).
+
+## Update notice printed twice
+
+**Cause:** **JCCS** writes one block per start-up file, and writing it again changes nothing. A new terminal prints
+the line twice when it runs two blocks: one start-up file sources another (`~/.zshrc` sourcing `~/.bashrc`), or a copy
+of the block was pasted into another file, such as `~/.bash_profile` or `~/.profile`.
+
+**Fix:** list the blocks, then keep one per shell:
+
+```bash
+grep -n ">>> jccs update notice" ~/.bashrc ~/.bash_profile ~/.profile ~/.zshrc ~/.zprofile ~/.config/fish/config.fish
+```
+
+Each block starts with `# >>> jccs update notice >>>`. Remove the copies that **JCCS** did not write, as described in
+[Remove the update notice by hand](#remove-the-update-notice-by-hand), or stop sourcing one start-up file from the
+other.
+
+## Update notice block without end marker
+
+```text
+  warning  update_notice         /home/user/.zshrc: update notice block without its end marker
+           fix: remove the lines from '# >>> jccs update notice >>>' in /home/user/.zshrc, then run jccs init --install-update-notice
+```
+
+**Cause:** the line `# <<< jccs update notice <<<` was deleted or changed. **JCCS** never edits a block it cannot
+delimit: `jccs init` prints `update notice left as is (no end marker) in <file>`, and `jccs doctor --fix` does not
+repair it.
+
+**Fix:** open the file, delete the line `# >>> jccs update notice >>>` and the lines of the block after it, then write
+the block again:
+
+```bash
+jccs init --install-update-notice
+```
+
+## Remove the update notice by hand
+
+**Cause:** you want the block out of a start-up file without `jccs`, for example after removing **JCCS**.
+
+**Fix:** delete the lines from `# >>> jccs update notice >>>` to `# <<< jccs update notice <<<`, both included. With
+**GNU sed**, for each start-up file, after a copy:
+
+```bash
+cp ~/.bashrc ~/.bashrc.bak
+sed -i '/^# >>> jccs update notice >>>$/,/^# <<< jccs update notice <<<$/d' ~/.bashrc
+```
+
+While `jccs` still runs, `jccs init --remove-update-notice` does the same for every start-up file and keeps a backup
+of each. Then set `[update] notice = output` or `off` in `~/.JCCS-global/config.ini`, else `jccs doctor` reports a
+missing block when `notice = shell`.
+
 ## Addon is not installed
 
 ```text
-jccs: error: The addon 'python' (enabled in [addons] enable) is not installed (installed addons: fake).
+jccs: error: The addon 'python' (enabled in [addons] enable) is not installed (installed addons: cpp, typescript).
 hint: Install it with: uv pip install --python /home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python jccs-python
 ```
 
@@ -1281,11 +1405,22 @@ jccs addons
 To check the project without its addons for now, run `jccs check --no-addons`. See
 [Use addons](guides/addons.md#install-an-addon).
 
+From the [portable archive](getting-started/installation.md#install-from-the-archive), the hint says that the archive
+holds no addon:
+
+```text
+jccs: error: The addon 'python' (enabled in [addons] enable) is not installed (installed addons: none).
+hint: Install it with: pipx install 'jarbin-c-coding-style[ui]' && pipx inject jarbin-c-coding-style jccs-python (the archive holds no addon)
+```
+
+Addons need a **pipx** (or checkout) install of **JCCS**: install it as the hint says, or run `jccs check --no-addons`
+with the archive.
+
 ## Addon version out of range
 
 ```text
-jccs: error: The addon 'fake' 1.2.0 is installed, but 'fake>=2.0' is enabled in [addons] enable.
-hint: Install a matching version with: uv pip install --python /home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python jccs-fake=='<version>' (or change the constraint).
+jccs: error: The addon 'python' 1.4.0 is installed, but 'python>=2.0' is enabled in [addons] enable.
+hint: Install a matching version with: uv pip install --python /home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python jccs-python=='<version>' (or change the constraint).
 ```
 
 **Cause:** the installed version of the addon does not match the constraint of `[addons] enable`. The run stops with
@@ -1296,25 +1431,26 @@ exit code `4`. `jccs addons` shows the addon as `missing`, with the installed an
 
 ```ini
 [addons]
-enable = fake>=1.0
+enable = python>=1.0
 ```
 
 ## Addon requirement refused
 
 ```text
-jccs: error: /home/user/project/.JCCS/jccs.ini:70: [addons] enable: '<2' is not an addon requirement.
+jccs: error: /home/user/project/.JCCS/jccs.ini:70: [addons] enable: 'Python' is not an addon requirement.
 hint: Write an addon name, optionally with PEP 440 constraints: python, cpp>=1.0,<2.
 ```
 
-**Cause:** an entry of `[addons] enable` is not an addon name followed by an optional constraint. Here the line was
-`enable = fake>=1.0,<2`: the comma splits the list, so `<2` is read as a second entry. Every command that reads the
-file stops with exit code `3`.
+**Cause:** an entry of `[addons] enable` is not an addon name followed by an optional constraint: the name has an
+upper-case letter or a character other than lower-case letters, digits and `-` (`my_addon`), or a constraint follows
+a comma without a name (`enable = python, <2` gives `'python,<2'`). A constraint with several parts on one entry,
+such as `python>=1.0,<2`, is accepted. Every command that reads the file stops with exit code `3`.
 
-**Fix:** keep one constraint per addon, on one entry:
+**Fix:** write the name as `jccs addons` lists it, followed by its constraint:
 
 ```ini
 [addons]
-enable = fake>=1.0
+enable = python>=1.0,<2
 ```
 
 ## Addon section of a disabled addon
@@ -1334,7 +1470,7 @@ addon accepts.
 
 ```text
 jccs: error: /home/user/project/.JCCS/jccs.ini:46: Unknown language 'python' in [jccs] languages.
-hint: Languages: c, make, fake. An addon language needs its addon in [addons] enable.
+hint: Languages: c, make. An addon language needs its addon in [addons] enable.
 ```
 
 **Cause:** `[jccs] languages`, a `[rulesets]` key or a `[files]` value names a language that neither **JCCS** nor an
@@ -1344,13 +1480,13 @@ enabled addon provides. The run stops with exit code `3`.
 languages of an addon:
 
 ```bash
-jccs addons --show fake
+jccs addons --show python
 ```
 
 ## No language to check
 
 ```text
-jccs: error: no language to check: fake needs an addon (addons are disabled: --no-addons).
+jccs: error: no language to check: python needs an addon (addons are disabled: --no-addons).
 hint: Run without --no-addons, or add a vanilla language (c, make) to [jccs] languages.
 ```
 
@@ -1365,7 +1501,7 @@ disable of the global config, ...` for the global configuration file.
 
 ```ini
 [jccs]
-languages = c, make, fake
+languages = c, make, python
 ```
 
 ## Addon written for another API
@@ -1426,7 +1562,7 @@ jccs: error: jccs-sample 0.1.0: languages.sample.frontend: The reference 'jccs_s
 
 **Cause:** a lazy reference of the manifest, here the frontend of the language `sample`, names a module that cannot
 be imported or an attribute that does not exist. `jccs addons` only imports the manifest, so it still lists the
-addon as `available`; the commands that need the reference stop with exit code `3`.
+addon as `available` (or `enabled`), not `invalid`; the commands that need the reference stop with exit code `3`.
 
 **Fix:** as the author, correct the `ref("module:attribute")` of the field the message names (here
 `languages.sample.frontend`), then load every reference:
@@ -1530,13 +1666,15 @@ memory, a smaller worker count, such as `-p 2`, also helps. See
 ## Addon setting refused
 
 ```text
-jccs: error: /home/user/project/.JCCS/jccs.ini:8: max_statements = 900 is more than 500.
-hint: Set max_statements in [addon:sample] to 500 or less.
+jccs: error: /home/user/project/.JCCS/jccs.ini:7: target_version (2.7) is older than Python 3.7.
+hint: Set target_version to 3.7 to 3.12, or fix requires-python.
 ```
 
 **Cause:** the addon checks its `[addon:<name>]` values when the configuration loads, and refused the value of the key
 at that line. The message and the hint come from the addon. A file the frontend reads, such as `pyproject.toml`, may be
-refused the same way, with its own path and line. The run stops with exit code `3` before any file is analysed.
+refused the same way, with its own path and line
+(`pyproject.toml:2: Invalid requires-python specifier '>=banana'.`). The run stops with exit code `3` before any file
+is analysed.
 
 **Fix:** change the value as the hint says. `jccs addons --show <name>` lists the keys of the addon and their
 defaults, and `jccs explain <addon>:<code>` explains an error code of the addon.
@@ -1544,7 +1682,7 @@ defaults, and `jccs explain <addon>:<code>` explains an error code of the addon.
 ## Unreadable project file
 
 ```text
-jccs: error: sample.toml: Unreadable project file: it is not valid UTF-8.
+jccs: error: pyproject.toml: Unreadable project file: it is not valid UTF-8.
 hint: The frontend of an enabled addon reads this file (project_files of its language): make it a small UTF-8 text file.
 ```
 

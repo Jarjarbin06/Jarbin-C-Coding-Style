@@ -1,3 +1,4 @@
+from sources.constants import CONSOLE_ONLY
 from sources.ui.controls import Control
 
 
@@ -17,6 +18,8 @@ CONTROLS: tuple[Control, ...] = (
     Control("init", "hooks", "project.init.hooks", "Init step 3: none, git or pre-commit"),
     Control("init", "install_completion", "project.init.completion", "Init step 4: install the completion"),
     Control("init", "install_prompt", "project.init.prompt", "Init step 4: prompt instructions"),
+    Control("init", "install_update_notice", CONSOLE_ONLY, "Edits the shell start-up files of the user (plan 35): asked in the console only"),
+    Control("init", "remove_update_notice", CONSOLE_ONLY, "Edits the shell start-up files of the user (plan 35): console only"),
     Control("init", "gitignore", "project.init.gitignore", "Init step 5: add the local state to .gitignore"),
     Control("init", "no_gitignore", "project.init.gitignore", "Init step 5 unchecked"),
     Control("init", "yes", "project.init", "Always passed: the wizard asked every question (UIJ-06)"),

@@ -56,6 +56,7 @@ docs/
 │   ├── fixing.md
 │   ├── caching.md
 │   ├── reviewing.md
+│   ├── adopting.md
 │   ├── updating.md
 │   ├── migrating-to-3.md
 │   ├── shell-completion.md

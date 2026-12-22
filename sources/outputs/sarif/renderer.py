@@ -52,6 +52,13 @@ SUPPRESSION_KIND: str = "inSource"
 # `status` of the SARIF suppression object of an honoured directive (SARIF 2.1.0, section 3.35.3).
 SUPPRESSION_STATUS: str = "accepted"
 
+# Suppression kind of a known finding hidden by a baseline file (plan 32, TEAM-01): the reason is outside the source.
+BASELINE_SUPPRESSION_KIND: str = "external"
+
+# `baselineState` of the results of a run with a baseline: hidden known findings, and the other findings.
+BASELINE_STATE_KNOWN: str = "unchanged"
+BASELINE_STATE_NEW: str = "new"
+
 # Description of the internal `jccs/*` codes (plan 06, section 4), for `tool.driver.rules`.
 INTERNAL_RULES: dict[str, str] = {
     INTERNAL_ERROR_CODE: "A rule or analysis step crashed",
@@ -201,7 +208,25 @@ def _suppressions(item: Diagnostic) -> list[dict[str, Any]]:
     return [suppression]
 
 
-def _result(view: ReportView, item: Diagnostic, index: int, component: int | None = None) -> dict[str, Any]:
+def _baseline_suppression(view: ReportView) -> dict[str, Any]:
+    """
+        SARIF suppression of a known finding hidden by the baseline file of the run (plan 32, TEAM-01).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report (with a baseline).
+
+        Returns
+        ----------
+        dict[str, Any]
+            The suppression object.
+    """
+    baseline = view.report.baseline
+    return {"kind": BASELINE_SUPPRESSION_KIND, "status": SUPPRESSION_STATUS, "justification": f"baseline {baseline.path if baseline is not None else ''}".strip()}
+
+
+def _result(view: ReportView, item: Diagnostic, index: int, component: int | None = None, known: bool = False) -> dict[str, Any]:
     """
         SARIF result of one diagnostic. Review items get `kind: review` (SARIF then requires `level: none`). A rule of
         an addon is referenced by `rule` (its index in the rules of its extension and the index of that extension)
@@ -217,6 +242,8 @@ def _result(view: ReportView, item: Diagnostic, index: int, component: int | Non
             Index of its rule in `tool.driver.rules`, or in the rules of its extension.
         component : int | None
             Index of the extension (`tool.extensions`) that holds the rule, or None for the driver.
+        known : bool
+            Whether the baseline of the run hid the finding (`baselineState: unchanged` and an external suppression).
 
         Returns
         ----------
@@ -240,7 +267,7 @@ def _result(view: ReportView, item: Diagnostic, index: int, component: int | Non
         "message": {"text": f"{view.code(item)}: {view.message(item)}"},
         "locations": [{"physicalLocation": _physical_location(location.path, region)}],
         "partialFingerprints": {FINGERPRINT_KEY: item.fingerprint},
-        "suppressions": _suppressions(item),
+        "suppressions": _suppressions(item) if not known else [_baseline_suppression(view)],
         "properties": {
             "severity": item.severity.value,
             "code": view.code(item),
@@ -249,6 +276,8 @@ def _result(view: ReportView, item: Diagnostic, index: int, component: int | Non
             "data": json_data(item.data),
         },
     }
+    if view.report.baseline is not None:
+        result["baselineState"] = BASELINE_STATE_KNOWN if known else BASELINE_STATE_NEW
     return result
 
 
@@ -258,7 +287,8 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
         addons, `tool.extensions` holds one component per addon (name, version, homepage, the rules of that addon);
         the driver keeps the built-in, custom and internal rules (plan 18, section 10.6). Suppressed diagnostics are
         always in `results`, with a non-empty `suppressions` array, whatever `--show-suppressed` says: SARIF
-        consumers filter them themselves (plan 25, section 8).
+        consumers filter them themselves (plan 25, section 8). With a baseline, the known findings it hid are in
+        `results` too, with an external suppression, and every result has a `baselineState` (plan 32, TEAM-01).
 
         Parameters
         ----------
@@ -273,7 +303,9 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             The SARIF document, with a final newline.
     """
     report = view.report
-    diagnostics: tuple[Diagnostic, ...] = tuple(sorted((*report.result.diagnostics, *view.suppressed), key=lambda item: item.sort_key()))
+    known: tuple[Diagnostic, ...] = report.baseline.hidden if report.baseline is not None else ()
+    known_ids: set[int] = {id(item) for item in known}
+    diagnostics: tuple[Diagnostic, ...] = tuple(sorted((*report.result.diagnostics, *view.suppressed, *known), key=lambda item: item.sort_key()))
     rule_ids: set[str] = {bound.rule.id for bound in report.plan.rules} | {item.rule_id for item in diagnostics}
     components: dict[str, int] = {entry.name: position for position, entry in enumerate(view.addon_entries())}
     extensions: list[dict[str, Any]] = []
@@ -305,7 +337,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             "exitCodeDescription": report.outcome.reason,
         }],
         "columnKind": "unicodeCodePoints",
-        "results": [] if summary_only else [_result(view, item, *index[item.rule_id]) for item in diagnostics],
+        "results": [] if summary_only else [_result(view, item, *index[item.rule_id], known=id(item) in known_ids) for item in diagnostics],
         "properties": {
             "findings": len(view.findings),
             "review": len(view.review_items),

@@ -172,6 +172,50 @@ def JT_help_rendering() -> None:
     Assertion(render_usage(chain) == "Usage: jccs check [FLAGS] [<path> ...]", "invalid usage line")
 
 
+class ClosedPipe(io.StringIO):
+    """
+        Standard output whose reader went away (`jccs ... | head`): every write raises BrokenPipeError.
+        (io.StringIO -> ClosedPipe)
+    """
+
+    def write(self, text: str) -> int:
+        """
+            Refuse the write.
+
+            Parameters
+            ----------
+            text : str
+                The text.
+
+            Returns
+            ----------
+            int
+                Never returns.
+
+            Raises
+            ----------
+            BrokenPipeError
+                Always.
+        """
+        raise BrokenPipeError(32, "Broken pipe")
+
+
+def JT_entry_broken_pipe() -> None:
+    """
+        A closed standard output (`jccs init --list-presets | head -1`) ends the run quietly with exit 0: no error
+        message, no internal error.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    stderr: io.StringIO = io.StringIO()
+    with tempfile.TemporaryDirectory() as directory:
+        code: int = main(["init", "--list-presets"], Services(io.StringIO(), ClosedPipe(), stderr, {}, Path(directory), addon_candidates=()))
+    Assertion.eq((code, stderr.getvalue()), (0, ""), "broken pipe")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

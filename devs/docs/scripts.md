@@ -2,9 +2,10 @@
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
          sources/docs/, scripts/bench_check.py, scripts/bench_fix.py, scripts/bench.py, scripts/fuzz_fixers.py,
-         tests/JT/FIXERS/fuzz_checks.py
+         tests/JT/FIXERS/fuzz_checks.py, scripts/build_archive.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
-         devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md
+         devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md,
+         devs/plans/33-portable-archive.md
 Checked: 2026-12-21
 
 Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
@@ -17,14 +18,15 @@ Maintenance scripts run by maintainers or by the release procedure, never by `jc
 - MUST NOT be imported by `sources/` or by the tests.
 - MAY import `sources.*`: it inserts the repository root at the front of `sys.path` itself.
 
-| File                  | Role                                                                    |
-|-----------------------|-------------------------------------------------------------------------|
-| `write_build_info.py` | Writes `sources/build_info.json`, the build record of a release install |
-| `generate_docs.py`    | Generates the reference pages of `docs/` from the code                  |
-| `bench_check.py`      | Times a cold `check_project` and prints a digest of its diagnostics     |
-| `bench_fix.py`        | Times `fix_project` and prints a digest of the fixes and contents       |
-| `bench.py`            | Runs the benchmark workloads against `tests/bench/baseline.json`        |
-| `fuzz_fixers.py`      | Fuzzes the fixers on mutated rule examples; saves the failing cases     |
+| File                  | Role                                                                       |
+|-----------------------|----------------------------------------------------------------------------|
+| `write_build_info.py` | Writes `sources/build_info.json`, the build record of a release install    |
+| `generate_docs.py`    | Generates the reference pages of `docs/` from the code                     |
+| `bench_check.py`      | Times a cold `check_project` and prints a digest of its diagnostics        |
+| `bench_fix.py`        | Times `fix_project` and prints a digest of the fixes and contents          |
+| `bench.py`            | Runs the benchmark workloads against `tests/bench/baseline.json`           |
+| `fuzz_fixers.py`      | Fuzzes the fixers on mutated rule examples; saves the failing cases        |
+| `build_archive.py`    | Builds and tests the portable archive `jccs-<version>-linux-x86_64.tar.gz` |
 
 ## 2. write_build_info.py
 
@@ -46,13 +48,13 @@ PyPI and GitHub release installs have no `.git`, so the release procedure runs t
 .venv/bin/python scripts/write_build_info.py --source pypi --date 2026-12-02T10:00:00Z --commit <sha>
 ```
 
-| Option      | Required | Default                                | Value                      |
-|-------------|----------|----------------------------------------|----------------------------|
-| `--source`  | yes      | -                                      | `pypi` or `github-release` |
-| `--version` | no       | `sources/constants.py:PROGRAM_VERSION` | Released version           |
-| `--date`    | no       | current UTC time                       | Release date, ISO 8601     |
-| `--commit`  | no       | `unknown`                              | Released commit            |
-| `--output`  | no       | `sources/build_info.json`              | Destination file           |
+| Option      | Required | Default                                | Value                                 |
+|-------------|----------|----------------------------------------|---------------------------------------|
+| `--source`  | yes      | -                                      | `pypi`, `github-release` or `archive` |
+| `--version` | no       | `sources/constants.py:PROGRAM_VERSION` | Released version                      |
+| `--date`    | no       | current UTC time                       | Release date, ISO 8601                |
+| `--commit`  | no       | `unknown`                              | Released commit                       |
+| `--output`  | no       | `sources/build_info.json`              | Destination file                      |
 
 On success the script prints the destination path on stdout and exits `0`. Argument errors exit `2` (`argparse`).
 
@@ -294,7 +296,40 @@ the named proofs of the applied fixes), and no rule with more findings after the
 the files of the variant and `case.json` (rule, addon, scope, mode, seed, problems); the JarTest replays every case,
 so a fixed bug stays fixed. Make `make fuzz` pass before a release; the exit code is 1 when a variant failed.
 
-## 9. Adding a script
+## 9. build_archive.py
+
+The portable archive of plan 33 (`devs/plans/33-portable-archive.md`): a folder that runs without any **Python** on
+the machine, attached to each GitHub release (release rows J15b, J15c, J19).
+
+```bash
+make archive                                   # build into dist/ and run tests 2 to 4
+uv run python scripts/build_archive.py --wheel dist/<wheel> --out dist --full   # the release: tests 1 to 4
+```
+
+| Option         | Default                     | Meaning                                                                   |
+|----------------|-----------------------------|---------------------------------------------------------------------------|
+| `--python`     | `3.15` (`DEFAULT_PYTHON`)   | CPython to embed (`uv python install`, python-build-standalone)           |
+| `--wheel`      | built from this checkout    | Wheel to install; the release passes the one of `dist/`                   |
+| `--out`        | `dist/`                     | Folder of the `.tar.gz` and its `.sha256`                                 |
+| `--test`       | off                         | Tests 2 to 4 of plan 33 section 4 on the unpacked archive                 |
+| `--full`       | off                         | Also test 1: the JarTest suite run by the embedded CPython                |
+
+Build: the interpreter is installed by uv into a work folder and copied to `<folder>/python/`; the wheel is installed
+in it with its `[ui]` extra (`uv pip install --break-system-packages`); `strip_python` removes what JCCS never imports
+(`UNUSED_STDLIB`, Tcl/Tk, `pip`, `setuptools`); `sources/build_info.json` is written with source `archive`;
+`compileall --invalidation-mode unchecked-hash` compiles every module, so the bytecode stays valid wherever the folder
+is unpacked; `bin/jccs` (`LAUNCHER`: `python3 -I -c` the entry point) and `install.sh` (`INSTALLER`: a link in
+`~/.local/bin`) are added with `LICENSE`, `README.md`, `CHANGELOG.md`, `VERSION`; the folder is packed owned by
+root, and `<name>.sha256` holds `<hex>  <name>`.
+
+Tests (on a fresh unpack, a private `HOME`, `PATH` with the system tools only): `--version`, `info --build`
+(`source: archive`), `test --filter 'selftest/*'`, `doctor --offline`; the feature matrix
+(`tests/JT/ARCHIVE/JT_ARCHIVE_JCCS_Matrix.py` with `JCCS_TEST_COMMAND`); the digests of a JSON check (`-p 4`) and of
+`--fix --unsafe-fixes` on a generated project against the same runs from this checkout; with `--full`, the JarTest
+suite of this checkout run by a copy of the interpreter (JarTest and the official addons but `jccs-sample` installed
+in the copy only, as `make install` does, the UI visual group left out with `JCCS_TESTS_SKIP_UI_GROUPS`). The exit code is 1 when a test fails; the archive stays in `--out`.
+
+## 10. Adding a script
 
 1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
 2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
@@ -302,13 +337,15 @@ so a fixed bug stays fixed. Make `make fuzz` pass before a release; the exit cod
 4. Add a row to the table of section 1 and a section to this page.
 5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
 
-## 10. Invariants and limits
+## 11. Invariants and limits
 
 INVARIANT: a benchmark workload fails on a changed digest whatever its time (`bench.py:compare`).
 INVARIANT: the fuzzer and `JT_FIXERS_JCCS_Fuzz` run the same checks (`tests/JT/FIXERS/fuzz_checks.py:check_variant`).
 LIMIT:     the benchmark medians belong to one machine; another machine writes its own baseline before comparing.
+INVARIANT: the archive is published only after its tests passed (release rows J15b and J15c).
+LIMIT:     the archive is built on Linux x86_64 only (`archive_asset_name`); macOS, Windows and musl need other builds.
 LIMIT:     the fuzzer mutates layout and comments only, never tokens on purpose: it tests the fixers, not the parsers.
-INVARIANT: `--source` only accepts `pypi` and `github-release` (`argparse` choices and
+INVARIANT: `--source` only accepts the values of `RELEASE_SOURCES` (`pypi`, `github-release`, `archive`; `argparse` choices and
 `sources/utils/build_info.py:write_build_info`).
 INVARIANT: a checkout never uses the file: `.git` is checked first (`sources/utils/build_info.py:collect_build_info`).
 LIMIT:     `--version`, `--date` and `--commit` are not validated; any text is written as given.

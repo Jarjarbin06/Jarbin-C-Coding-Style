@@ -113,7 +113,7 @@ Disable ANSI colors globally, inherited by every subcommand. Also accepted after
 Example:
 
 ```bash
-jccs --no-color
+jccs --no-color check
 ```
 
 ## `--no-addons`
@@ -128,7 +128,7 @@ subcommand. Also accepted after a subcommand: `jccs check --no-addons`.
 Example:
 
 ```bash
-jccs --no-addons
+jccs --no-addons check
 ```
 
 ## `--completion`

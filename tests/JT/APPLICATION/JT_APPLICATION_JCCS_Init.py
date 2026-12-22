@@ -314,7 +314,7 @@ def JT_init_completion_and_prompt() -> None:
         code, out, _ = _run(["init", "-y", "--install-completion", "--install-prompt"], root, env)
         Assertion("kept      ~/.zshrc                         loads jccs --completion zsh at start-up" in out and "already loads the JCCS prompt segment" in out, out)
         Assertion("after a JCCS update, refresh it with jccs prompt --shell zsh > ~/.jccs-prompt.zsh (the file ~/.zshrc sources)" in out, f"refresh hint: {out}")
-        code, _, err = _run(["init", "--dry-run", "--hooks", "none"], root, env, "\n")
+        code, _, err = _run(["init", "--dry-run", "--hooks", "none"], root, env, "\n\n")
         Assertion(code == 0 and "prompt?" not in err and "completion" not in err, f"no question for what the rc file already loads: {err}")
         code, out, _ = _run(["init", "-y", "--install-prompt"], root, {**env, "HOME": str(Path(directory) / "other"), "SHELL": "/bin/bash"})
         Assertion(code == 0 and "jccs prompt --shell bash > ~/.jccs-prompt.bash" in out, f"bash prompt: {out}")
@@ -338,13 +338,14 @@ def JT_init_wizard() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root, env = _sandbox(Path(directory))
-        code, out, err = _run(["init", "--dry-run"], root, env, "t\ng\n\ny\n")
+        code, out, err = _run(["init", "--dry-run"], root, env, "t\ng\n\ny\n\n")
         Assertion.eq(code, 0, f"wizard exit: {err}")
         for question in ("Preset (none, epitech, gnu, linux, team) [epitech]: ", "Git hook (none, git, pre-commit) [none]: ", "Install the zsh completion in ~/.zfunc/_jccs? [y/N]: ", "Show how to add JCCS to the zsh prompt? [y/N]: "):
             Assertion(question in err, f"question {question!r}: {err}")
         Assertion("Presets:\nc=epitech: Epitech C Coding Style\n  epitech: " in err and "\nc=linux: Linux kernel coding style\n  linux: " in err and "\nDefault rulesets\n  team: Team rules.\n" in err, f"wizard groups: {err}")
         Assertion("preset team" in out and "create    .git/hooks/pre-commit" in out and "~/.zfunc/_jccs" not in out and "jccs prompt --shell zsh" in out, f"answers: {out}")
-        code, _, err = _run(["init", "--dry-run", "--preset", "none", "--hooks", "none", "--install-completion", "--install-prompt"], root, env, "")
+        code, _, err = _run(["init", "--dry-run", "--preset", "none", "--hooks", "none", "--install-completion", "--install-prompt", "--install-update-notice"],
+                            root, env, "")
         Assertion(code == 0 and "?" not in err, f"I12 no question: {err}")
         snapshot = _tree(Path(directory))
         code, _, err = _run(["init"], root, env, "x\ny\nz\n")
@@ -409,6 +410,35 @@ def JT_init_addon_presets() -> None:
         Assertion(text.endswith("\n# [addon:demo]\n# Longest line.\n# width = 80\n\n# [addon:base]\n# (no settings)\n"), f"commented blocks: {text[-200:]!r}")
 
 
+def JT_init_update_notice() -> None:
+    """
+        `--install-update-notice` alone writes the block of the login shell and stores `notice = shell`, with nothing
+        else set up; `--dry-run` writes nothing; `--remove-update-notice` removes it and stores `notice = output`; the
+        two flags are refused together (exit 2); the wizard asks the question, with the current choice as default.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _sandbox(Path(directory))
+        zshrc: Path = Path(env["HOME"]) / ".zshrc"
+        code, out, _ = _run(["init", "--install-update-notice", "--dry-run"], root, env)
+        Assertion(code == 0 and "would change" in out and not zshrc.exists(), f"dry run: {out}")
+        code, out, _ = _run(["init", "--install-update-notice"], root, env)
+        Assertion(code == 0 and f"update notice added to {zshrc}" in out and "# >>> jccs update notice >>>" in zshrc.read_text(encoding="utf-8"), out)
+        Assertion(not (root / ".JCCS").exists(), "the flag alone set up the project")
+        config: Path = Path(env["JCCS_GLOBAL_DIR"]) / "config.ini"
+        Assertion("notice = shell" in config.read_text(encoding="utf-8"), "choice stored")
+        code, out, _ = _run(["init", "--remove-update-notice"], root, env)
+        Assertion(code == 0 and "update notice removed from" in out and "jccs update notice" not in zshrc.read_text(encoding="utf-8"), out)
+        Assertion("notice = output" in config.read_text(encoding="utf-8"), "removal stored")
+        Assertion.eq(_run(["init", "--install-update-notice", "--remove-update-notice"], root, env)[0], int(ExitCode.USAGE), "both flags")
+        code, _, err = _run(["init", "--dry-run", "--hooks", "none", "--preset", "none"], root, env, "\n\n\n")
+        Assertion(code == 0 and "Show update notices in new terminals? [y/N]" in err, f"wizard question, default of the current choice: {err}")
+
+
 def JT_init_addon_presets_wizard() -> None:
     """
         The wizard offers the addon presets after the vanilla ones, in their own group.
@@ -423,7 +453,7 @@ def JT_init_addon_presets_wizard() -> None:
         candidates = sandbox.candidates(fake_with_presets(sandbox, "demo"))
         out: io.StringIO = TerminalStream()
         err: io.StringIO = io.StringIO()
-        code: int = main(["init", "--dry-run"], Services(TerminalStream("demo:strict\n\nn\nn\n"), out, err, env, root, addon_candidates=candidates))
+        code: int = main(["init", "--dry-run"], Services(TerminalStream("demo:strict\n\nn\nn\nn\n"), out, err, env, root, addon_candidates=candidates))
         Assertion.eq(code, 0, f"wizard: {err.getvalue()}")
         Assertion("Preset (none, epitech, gnu, linux, team, demo:relaxed, demo:strict) [epitech]: " in err.getvalue(), f"choices: {err.getvalue()}")
         Assertion("\nDefault rulesets\n  team: Team rules.\nAddon demo\n  demo:relaxed: " in err.getvalue(), "groups")

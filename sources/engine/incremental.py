@@ -14,7 +14,15 @@ from sources.analysis.unit import CUnit, lex_unit
 from sources.cache.codec import decode_diagnostic, decode_directives, encode_diagnostic, encode_directives
 from sources.cache.fingerprint import run_fingerprint
 from sources.cache.store import CacheStore
-from sources.constants import C_LANGUAGE, CRASH_CODES, PROGRESS_READING, SUPPRESSION_HYGIENE_CODES
+from sources.constants import (
+    C_LANGUAGE,
+    CRASH_CODES,
+    PROGRESS_CACHE_READ,
+    PROGRESS_CACHE_WRITE,
+    PROGRESS_INDEXING,
+    PROGRESS_READING,
+    SUPPRESSION_HYGIENE_CODES,
+)
 from sources.diagnostics.directives import DirectiveFile
 from sources.diagnostics.model import Diagnostic
 from sources.diagnostics.suppression import directive_signature, file_directives, may_hold_directives
@@ -29,6 +37,12 @@ from sources.errors.config import ConfigError
 from sources.errors.control import UnstableValueError
 from sources.errors.internal import CacheCodecError
 
+
+# Files hashed between two progress updates of PROGRESS_INDEXING.
+INDEX_BATCH: int = 50
+
+# Files read from the cache between two progress updates of PROGRESS_CACHE_READ.
+CACHE_READ_BATCH: int = 20
 
 # Version of the recipe of the per-file cache keys; changing it makes every stored file entry a miss.
 FILE_KEY_VERSION: int = 2
@@ -481,7 +495,8 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
         project_files : Mapping[str, str] | None
             Text of the declared project files, by relative path.
         progress : StepCallback | None
-            Called after each C/H file lexed (names missing from the cache) and parsed (facts missing from the cache).
+            Called while the files are hashed (`PROGRESS_INDEXING`), then after each C/H file lexed (names missing from the
+            cache) and parsed (facts missing from the cache).
         stop : Callable[[], bool] | None
             Asked before each file to lex or parse (`check --timeout`); once True, the files left are not lexed nor
             parsed (`build_project_context`).
@@ -493,28 +508,46 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
     """
     context: dict[str, Any] = {"languages": languages, "checked": checked, "file_kinds": tuple(file_kinds), "addon_settings": addon_settings,
                                "project_files": project_files, "progress": progress, "stop": stop}
-    hashes: dict[str, str] = {path: hashlib.sha256(content).hexdigest() for path, content in contents.items() if path not in skipped}
-    c_like: list[str] = [path for path in sorted(hashes) if VANILLA_KIND_REGISTRY.language_of(detect_file_kind(path)) == "c" and b"\0" not in contents[path]]
+    indexed: list[str] = [path for path in contents if path not in skipped]
+    c_like: list[str] = [path for path in sorted(indexed) if VANILLA_KIND_REGISTRY.language_of(detect_file_kind(path)) == "c" and b"\0" not in contents[path]]
+    total: int = len(indexed) + 2 * len(c_like)
+    done: int = 0
+
+    def indexing(count: int = 1) -> None:
+        nonlocal done
+        done += count
+        if progress is not None and (done % INDEX_BATCH < count or done == total):
+            progress(PROGRESS_INDEXING, done, total)
+
+    if progress is not None and total:
+        progress(PROGRESS_INDEXING, 0, total)
+    hashes: dict[str, str] = {}
+    for path in indexed:
+        hashes[path] = hashlib.sha256(contents[path]).hexdigest()
+        indexing()
     names: dict[str, frozenset[str]] = {}
     missing: list[str] = []
     for path in c_like:
+        indexing()
         found: frozenset[str] | None = _names_entry(store.get_facts(LEXICAL_KEY_PREFIX + hashes[path]))
         if found is None:
             missing.append(path)
         else:
             names[path] = found
     if missing and not names:
+        indexing(total - done)
         return remember_project(build_project_context(contents, root=root, skipped=skipped, **context), store)
-    for done, path in enumerate(missing, 1):
+    for position, path in enumerate(missing, 1):
         if stop is not None and stop():
             break
         names[path] = lexical_typedef_names(build_source_file(path, contents[path]))
         store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(names[path])})
         if progress is not None:
-            progress(PROGRESS_READING, done, len(missing))
+            progress(PROGRESS_READING, position, len(missing))
     type_hash: str = _type_hash(set().union(*names.values()))
     known: dict[str, FileFacts] = {}
     for path in c_like:
+        indexing()
         data: dict[str, Any] | None = store.get_facts(facts_key(C_LANGUAGE, CFrontend.version, hashes[path], type_hash))
         if data is None:
             continue
@@ -556,7 +589,7 @@ def _decode(path: str, items: list[dict[str, Any]] | None) -> list[Diagnostic] |
     return decoded
 
 
-def _store_files(store: CacheStore, keys: Mapping[str, str], diagnostics: Iterable[Diagnostic]) -> None:
+def _store_files(store: CacheStore, keys: Mapping[str, str], diagnostics: Iterable[Diagnostic], step: StepCallback | None = None) -> None:
     """
         Store the diagnostics of freshly analysed files, one entry per file. A diagnostic is stored with the file
         it is located in: every check reports only on the files it analyses, and `run_plan` drops anything else.
@@ -570,6 +603,8 @@ def _store_files(store: CacheStore, keys: Mapping[str, str], diagnostics: Iterab
             Key of every file to store.
         diagnostics : Iterable[Diagnostic]
             Diagnostics of the cached checks on those files.
+        step : StepCallback | None
+            Called with `PROGRESS_CACHE_WRITE` after each file stored, or None.
 
         Returns
         ----------
@@ -581,12 +616,13 @@ def _store_files(store: CacheStore, keys: Mapping[str, str], diagnostics: Iterab
         bucket: list[Diagnostic] | None = by_path.get(diagnostic.location.path)
         if bucket is not None:
             bucket.append(diagnostic)
-    for path, items in by_path.items():
+    for done, (path, items) in enumerate(by_path.items(), 1):
         try:
-            encoded: list[dict[str, Any]] = [encode_diagnostic(item) for item in items]
+            store.put_file(path, keys[path], [encode_diagnostic(item) for item in items])
         except CacheCodecError:
-            continue
-        store.put_file(path, keys[path], encoded)
+            pass
+        if step is not None:
+            step(PROGRESS_CACHE_WRITE, done, len(by_path))
 
 
 def facts_key(language: str, version: str, content: str, hints: str) -> str:
@@ -758,7 +794,7 @@ def _frontend_version(project: ProjectContext, language: str) -> str:
 
 def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str,
                    on_file: Callable[[Sequence[str]], None] | None = None, workers: int = 1, rebuild: Any = None,
-                   budget: RunBudget | None = None) -> tuple[RunResult, int]:
+                   budget: RunBudget | None = None, step: StepCallback | None = None) -> tuple[RunResult, int]:
     """
         Run a plan like `run_plan`, reusing the cached diagnostics of the files whose key did not change (plan 09,
         section 8). The other files are parsed and checked in one run, and their diagnostics are stored unless a
@@ -790,6 +826,9 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
         budget : RunBudget | None
             Time budget of `check --timeout`: the files served by the cache are always kept; a miss the budget left
             is not stored and gets one `jccs/timeout` diagnostic, and once it is spent the fresh checks do not run.
+        step : StepCallback | None
+            Progress of the steps around the per-file checks: `PROGRESS_CACHE_READ`, `PROGRESS_PROJECT_RULES`,
+            `PROGRESS_CACHE_WRITE` and `PROGRESS_FINISHING`, or None.
 
         Returns
         ----------
@@ -799,15 +838,21 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
     project: ProjectContext = loaded.project
     paths: list[str] = [path for path in sorted(set(targets)) if path in project.files]
     signer: PlanSigner = PlanSigner(plan, settings)
+    if step is not None and paths:
+        step(PROGRESS_CACHE_READ, 0, len(paths))
     keys, used = _file_keys(signer, loaded, paths)
     cached: list[Diagnostic] = []
     misses: list[str] = []
-    for path in paths:
+    for done, path in enumerate(paths, 1):
+        if step is not None and done % CACHE_READ_BATCH == 0:
+            step(PROGRESS_CACHE_READ, done, len(paths))
         decoded: list[Diagnostic] | None = _decode(path, store.get_file(path, keys[path])) if path in keys else None
         if decoded is None:
             misses.append(path)
         else:
             cached.extend(decoded)
+    if step is not None and paths:
+        step(PROGRESS_CACHE_READ, len(paths), len(paths))
     fresh: list[Diagnostic] = []
     crashes: int = 0
     if on_file is not None and len(misses) < len(paths):
@@ -815,18 +860,20 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
         on_file([path for path in paths if path not in missed])
     if misses:
         fresh, _, _, crashes = execute_plan(plan, project, misses, include=signer.is_cached, on_file=on_file, selection=signer.selection,
-                                            workers=workers, rebuild=rebuild, budget=budget)
+                                            workers=workers, rebuild=rebuild, budget=budget, step=step)
         if not crashes:
-            _store_files(store, {path: keys[path] for path in misses if path in keys and not (budget is not None and path in budget.not_analysed)}, fresh)
+            _store_files(store, {path: keys[path] for path in misses if path in keys and not (budget is not None and path in budget.not_analysed)}, fresh,
+                         step)
     spanning: list[Diagnostic] = []
     if signer.fresh and paths and not (budget is not None and budget.expired()):
         spanning, _, _, spanning_crashes = execute_plan(plan, project, paths, include=signer.is_fresh, file_diagnostics=False,
-                                                        selection=signer.selection, workers=workers, rebuild=rebuild)
+                                                        selection=signer.selection, workers=workers, rebuild=rebuild, step=step)
         crashes += spanning_crashes
     left: Collection[str] = budget.not_analysed if budget is not None else ()
     analysed: tuple[str, ...] = tuple(path for path in paths if path not in left)
     timeouts: list[Diagnostic] = budget.diagnostics() if budget is not None else []
-    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning, *timeouts], plan, analysed, directive_reader(store, loaded))
+    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning, *timeouts], plan, analysed, directive_reader(store, loaded),
+                                                             step)
     return RunResult.split(diagnostics, analysed, len(used), crashes), len(paths) - len(misses)
 
 

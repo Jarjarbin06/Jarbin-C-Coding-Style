@@ -52,7 +52,7 @@ Choose the update channel. `<channel>` is one of `stable`, `beta`. Cannot be com
 Example:
 
 ```bash
-jccs update --channel beta
+jccs update --check --channel beta
 ```
 
 ## `--yes`
@@ -94,7 +94,7 @@ Lock the installation to a specific version. Cannot be combined with [`--rollbac
 Example:
 
 ```bash
-jccs update --pin 2.0.0
+jccs update --pin 3.7.0
 ```
 
 ## `--rollback`

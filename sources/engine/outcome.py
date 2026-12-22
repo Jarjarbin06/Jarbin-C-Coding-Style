@@ -233,7 +233,8 @@ def describe_outcome(
     included: str = f" (including {reviewed} heuristic review item(s))" if reviewed else ""
     reason: str = f"{counted} finding(s) >= {fail_on.value}{included} {comparison} max_errors {max_errors}"
     if verdict is not None:
-        reason += f"; {verdict.name} limits {'exceeded' if not verdict.passed else 'respected'} ({verdict.summary()})"
+        label: str = "limits" if verdict.name == DEFAULT_LIMITS_NAME else f"{verdict.name} limits"
+        reason += f"; {label} {'exceeded' if not verdict.passed else 'respected'} ({verdict.summary()})"
     failed: bool = counted > max_errors or (verdict is not None and not verdict.passed)
     return Outcome(ExitCode.FINDINGS if failed else ExitCode.OK, counted, reason, verdict)
 

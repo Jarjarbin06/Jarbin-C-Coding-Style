@@ -91,12 +91,22 @@ From the root of the project, run:
 jccs check
 ```
 
-Without a path, `jccs check` checks the whole project from the current directory. The output looks like this:
+Without a path, `jccs check` checks the whole project from the current directory. In a terminal, the output looks
+like this:
 
 ```text
-src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
-src/main.c:11:16: minor [C-L4:opening] the opening bracket of a function must be alone on its line
-src/main.c:12:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
+src/add.c
+  12:13    minor  C-L3:binary_operator  operator '+' must have one space on both sides
+            return a+b;
+                    ^
+
+src/main.c
+  11:16    minor  C-L4:opening  the opening bracket of a function must be alone on its line
+        int main(void) {
+                       ^
+  12:9     minor  C-V1:snake_case  variable name 'myResult' is not in snake_case
+            int myResult = add(2, 3);
+                ^^^^^^^^
 
 Findings by rule:
   C-L3     1  Spaces
@@ -107,12 +117,31 @@ Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To rev
 Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 ```
 
-The report has two parts: the findings and the summary. The review items are hidden by default.
+The report has two parts: the findings, grouped by file, and the summary. The review items are hidden by default.
 
-While the check runs, a terminal shows its progress on one line of stderr, rewritten in place and erased before the
-report: `Reading`, then `Parsing` the C files, then `Checking` the files of the checked languages, the same files as
-the [long-check warning](../troubleshooting.md#check-may-take-a-while). Other files, such as Markdown, are checked
-too, without counting.
+While the check runs, a terminal shows its progress on one line of stderr, rewritten in place, erased when its step
+is done and before anything else is printed. Every step that can take a while has its count:
+
+| Step                     | Counts                                                     |
+|--------------------------|------------------------------------------------------------|
+| `Loading`                | Files read from disk                                       |
+| `Indexing`               | Files hashed and looked up in the result cache             |
+| `Reading`, `Parsing`     | C files read then parsed, the ones the cache does not know |
+| `Reading cache`          | Files whose results are looked up in the cache             |
+| `Checking`               | Files of the checked languages (see below)                 |
+| `Collecting results`     | Files whose results come back from the worker processes    |
+| `Saving cache`           | Files whose new results are written to the cache           |
+| `Checking project rules` | Checks that look at several files at once                  |
+| `Finishing`              | Files whose suppression comments are read, then findings   |
+| `Writing report`         | The report, then the `--report` files                      |
+| `Recording history`      | The run, written to the history                            |
+
+`Checking` counts the same files as the [long-check warning](../troubleshooting.md#check-may-take-a-while); other
+files, such as Markdown, are checked too, without counting. A step that has nothing to do is not shown.
+
+In a terminal with colours, the line is a bar as wide as the terminal, after the step and the files done: its done
+part goes from red to green, and the percentage sits in its middle, drawn in the opposite colour of the bar under it.
+Without colours (`--no-color`, `NO_COLOR`), or in a terminal too narrow for the bar, the line is the text alone:
 
 ```text
 Checking 80/150 files (53%)
@@ -127,10 +156,13 @@ A large project is checked on every CPU core, with the same report as a run in o
 
 ## Read the findings
 
-The first three lines are findings: results **JCCS** decided from the source. Take the first one:
+The report lists three findings: results **JCCS** decided from the source. Take the first one:
 
 ```text
-src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+src/add.c
+  12:13    minor  C-L3:binary_operator  operator '+' must have one space on both sides
+            return a+b;
+                    ^
 ```
 
 | Part                              | Meaning                                                           |
@@ -141,6 +173,20 @@ src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space o
 | `C-L3`                            | Rule code, as in the **Epitech C Coding Style** (the default)     |
 | `binary_operator`                 | Check of the rule that found the problem                          |
 | `operator '+' must have one ...`  | Message: what is wrong                                            |
+| `return a+b;` and `^`             | The source line, with a caret under the column                    |
+
+When the output is not a terminal (a pipe, a file, CI logs), or with `--ci`, each finding takes one stable line with
+the same parts, which scripts and editors can read:
+
+```bash
+jccs check | head -n 1
+```
+
+The output is:
+
+```text
+src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+```
 
 To read the full description of a rule, look it up in the [rules reference](../reference/rules/README.md), for
 example [`C-L3`](../reference/rules/epitech/layout.md#c-l3-spaces).
@@ -155,15 +201,22 @@ them have the severity `info`. Since 2.1.0, `jccs check` hides diagnostics below
 jccs check --min-severity info
 ```
 
-The review items now follow the findings, and each line ends with `(to review)`:
+The review items now follow the findings, under a `To review` heading:
 
 ```text
-src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
-src/main.c:11:16: minor [C-L4:opening] the opening bracket of a function must be alone on its line
-src/main.c:12:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
-include/my.h:1:1: info [C-O3:logical_entity] Does include/my.h match a single logical entity, grouping only related functions? (to review)
+src/add.c
+  12:13    minor  C-L3:binary_operator  operator '+' must have one space on both sides
 ...
-src/main.c:12:27: info [C-G9] '3' should be defined as a global constant or a macro (to review)
+To review (12):
+include/my.h
+  1:1      info   C-O3:logical_entity  Does include/my.h match a single logical entity, grouping only related functions?
+...
+src/main.c
+  1:1      info   C-O3:logical_entity  Does src/main.c match a single logical entity, grouping only related functions?
+  1:1      info   C-O4:meaning  Is the name of src/main.c (and of its folders) English, clear, precise, explicit and unambiguous?
+  11:1     info   C-F1  Does 'main' do only one thing, at one level of abstraction, with a single reason to change?
+  11:1     info   C-F2:meaning  Does the name 'main' define the task the function executes, in English?
+  12:27    info   C-G9  '3' should be defined as a global constant or a macro
 
 Findings by rule:
   C-L3     1  Spaces
@@ -172,6 +225,12 @@ Findings by rule:
 
 Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 12
 Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+```
+
+In the one-line layout of a pipe or `--ci`, each review item line ends with `(to review)` instead:
+
+```text
+src/main.c:12:27: info [C-G9] '3' should be defined as a global constant or a macro (to review)
 ```
 
 Read each review item and decide yourself. Review items never fail the run by default.
@@ -231,7 +290,8 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 ├── jccs.ini
 ├── cache/
 ├── logs/
-└── rules/
+├── rules/
+└── status
 ```
 
 | Path                | Content                                       | Commit it |
@@ -240,9 +300,10 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 | `.JCCS/rules/`      | Custom rules of the project, empty by default | Yes       |
 | `.JCCS/cache/`      | Results reused by the next run                | No        |
 | `.JCCS/logs/`       | One log file per run                          | No        |
+| `.JCCS/status`      | Result of the last run, for the shell prompt  | No        |
 | `.JCCS/.gitignore`  | Keeps the local state out of git              | Yes       |
 
-`.JCCS/.gitignore` already ignores `logs/` and the other local directories, so you can commit `.JCCS/` as it is.
+`.JCCS/.gitignore` already ignores `logs/`, `status` and the other local state, so you can commit `.JCCS/` as it is.
 
 On your own projects, since 2.2.0, you can create `.JCCS/` before the first check with `jccs init`. It starts the
 configuration from the built-in `epitech` preset, which also says whether the **Epitech** automated tests would reject

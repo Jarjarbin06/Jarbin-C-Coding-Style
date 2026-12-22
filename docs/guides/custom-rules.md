@@ -37,7 +37,12 @@ share rules between projects.
    ```
 
    The command prints the path of the new file, `.JCCS/rules/team/no_todo.ini`. It refuses to overwrite an existing
-   file (exit code `4`).
+   file (exit code `4`):
+
+   ```text
+   jccs: error: '/home/user/demo/.JCCS/rules/team/no_todo.ini' already exists.
+   hint: Delete it first, or choose another name.
+   ```
 
 2. Open the file. Every field of the rule format is present, with a comment, and the values already make a valid rule:
    one check that forbids the word `TODO` in the code, one good and one bad example. The rule starts in `preview`
@@ -65,11 +70,12 @@ share rules between projects.
    on = line
    pattern = @forbidden_word
    mode = forbid
-   message = {{code}}: '{{value}}' must not appear in the code
+   message = {code}: '{value}' must not appear in the code
    ```
 
    A check runs a built-in primitive (`kind`). A value written `@<argument>` reads the effective value of that
-   argument, so users can change it without editing the rule.
+   argument, so users can change it without editing the rule. In `message`, `{value}` is the matched text; the text
+   report leaves out a leading `{code}: `, since it shows the code in brackets.
 
    - **`summary`:** what the rule requires, in one paragraph.
    - **`rationale`:** why the rule exists, in 1 to 4 sentences. Keep the first sentence under 100 characters:
@@ -110,7 +116,14 @@ jccs rule --validate .JCCS/rules/team/no_todo.ini
 - every check, bound with the default argument values, and the `[rule:<id>]` settings of the project for this rule;
 - the examples.
 
-It prints `<path>: valid` and exits with `0`, or one line per problem and exit code `3`. With a code that does not start
+It prints `<path>: valid` and exits with `0`, with the notes that apply:
+
+```text
+/home/user/demo/.JCCS/rules/team/no_todo.ini: valid
+/home/user/demo/.JCCS/rules/team/no_todo.ini: note: jccs check does not run this rule in the project: it is in preview (Turn it on with: jccs rule --enable project:team/no_todo)
+```
+
+Otherwise it prints one line per problem and exits with exit code `3`. With a code that does not start
 with `PRJ-` and an unknown ruleset, the output looks like this:
 
 ```text
@@ -123,7 +136,14 @@ with `PRJ-` and an unknown ruleset, the output looks like this:
 
 Lines with `note:` never make the file invalid: they say what is legal but probably not what you want, such as a rule
 that `jccs check` does not run in the project (and why), an argument no check uses, or a rule without example. A
-failing example gives a line such as `example 'bad_1': missing bad.c:1:4:forbidden_word`. Add `--json` for a
+failing example gives one line per difference, here with `expect = 1:5:forbidden_word`:
+
+```text
+/home/user/demo/.JCCS/rules/team/no_todo.ini: example 'bad_1': missing bad.c:1:5:forbidden_word
+/home/user/demo/.JCCS/rules/team/no_todo.ini: example 'bad_1': unexpected bad.c:1:4:forbidden_word
+```
+
+ Add `--json` for a
 machine-readable result, with the `problems` and the `notes`.
 
 Read the rule as its users will see it:
@@ -158,6 +178,9 @@ Turn off
   For some files only:
     [override:<glob>]
     disable = project:team/no_todo
+
+Suppressible: yes
+  // jccs: ignore[project:team/no_todo] -- <reason>
 ```
 
 `--only` runs a preview rule without enabling it, so you can try it on your code:
@@ -174,7 +197,7 @@ src/compute.c:12:21: minor [project:team/no_todo] 'TODO' must not appear in the 
 Findings by rule:
   project:team/no_todo     1  No TODO markers
 
-Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
+Files analysed: 3  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
 Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -189,6 +212,12 @@ Turn the rule on for the project. This writes `enabled = true` in `[rule:project
 
 ```bash
 jccs rule --enable project:team/no_todo
+```
+
+The output looks like this:
+
+```text
+[rule:project:team/no_todo] enabled = true  (/home/user/demo/.JCCS/jccs.ini)
 ```
 
 Check the result in the list of the category:
@@ -242,7 +271,7 @@ language = make
 applies_to = make
 ```
 
-Validate it and try it as any other rule, here on a Makefile whose second line holds a `TODO` comment:
+Validate it and try it as any other rule, here on a Makefile whose second line is `# Comment TODO`:
 
 ```bash
 jccs check --only project:build/no_todo
@@ -251,12 +280,12 @@ jccs check --only project:build/no_todo
 The output looks like this:
 
 ```text
-Makefile:2:15: minor [project:build/no_todo] 'TODO' must not appear in the code
+Makefile:2:11: minor [project:build/no_todo] 'TODO' must not appear in the code
 
 Findings by rule:
   project:build/no_todo     1  No todo
 
-Files analysed: 2  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
+Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
 Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -304,6 +333,13 @@ jccs rule --disable C-F4
 ```
 
 A code names the rule that owns it before an alias: `C-F4` still names the built-in rule, and `PRJ-C-F4` the copy.
+`jccs rule --list --category functions` shows both:
+
+```text
+  C-F4    number_of_lines               major  stable     on   Number of lines
+...
+  PRJ-C-F4  number_of_lines               major  stable     on  custom  Number of lines
+```
 
 ## Share rules between projects
 
@@ -313,8 +349,14 @@ Write a rule to a file, with the argument values set in the project configuratio
 jccs rule --export project:team/no_todo ../shared/no_todo.ini
 ```
 
-The exported file starts with a comment naming its source. Examples that no longer match the exported values are
-removed. `--export` refuses to overwrite a file (exit code `4`).
+The exported file starts with a comment naming its source:
+
+```ini
+# Exported by jccs from /home/user/demo/.JCCS/rules/team/no_todo.ini
+# with the argument values of /home/user/demo/.JCCS/jccs.ini.
+```
+
+Examples that no longer match the exported values are removed. `--export` refuses to overwrite a file (exit code `4`).
 
 In another project, install the file as a custom rule:
 
@@ -326,6 +368,15 @@ jccs rule --import ../shared/no_todo.ini
 it references and writes it to `.JCCS/rules/<category>/<name>.ini`. The rule keeps its status: enable it if it is in
 preview.
 
+A rule exported from a ruleset keeps its code, so its import stops with exit code `3`:
+
+```text
+jccs: error: g.ini: Code 'C-F4' of 'g.ini' does not start with 'PRJ-', the prefix of the custom rules.
+hint: A rule exported from a ruleset keeps its code: give it a code that starts with 'PRJ-' in the file, or copy the rule with: jccs rule --duplicate C-F4
+```
+
+Change its `ref` under `[epitech]` to a code with your prefix, such as `PRJ-F4`, or use `jccs rule --duplicate C-F4`.
+
 ## Reset or delete a rule
 
 | Command                     | Effect                                                                                   |
@@ -333,8 +384,15 @@ preview.
 | `jccs rule --reset <rule>`  | Rewrites a custom rule file as `--create` made it, in its language; removes its settings |
 | `jccs rule --delete <rule>` | Deletes a custom rule file and its `[rule:<id>]` section                                 |
 
+Each prints what it did:
+
+```text
+reset project:team/no_todo (/home/user/demo/.JCCS/rules/team/no_todo.ini re-rendered)
+deleted /home/user/demo/.JCCS/rules/build/no_todo.ini
+```
+
 On a built-in rule, `--reset` removes its settings from `.JCCS/jccs.ini` and leaves the rule file alone. Built-in
-rules cannot be deleted: turn them off with `jccs rule --disable`.
+rules cannot be deleted (exit code `2`): turn them off with `jccs rule --disable`.
 
 > [!CAUTION]
 > `--reset` and `--delete` discard your edits to the rule file. Commit the file first to keep a copy.

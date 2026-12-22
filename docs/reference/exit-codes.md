@@ -39,6 +39,20 @@ write scripts and CI jobs that react to the result of a run.
 - `5` is returned since 3.6.0 by `jccs check --timeout` when the run reaches its time budget: see
   [When `jccs check` fails](#when-jccs-check-fails).
 
+A script reads the code from `$?`, right after the command:
+
+```bash
+jccs check --ci --super-silent
+echo "exit code: $?"
+```
+
+For a project with two `minor` findings, the output is:
+
+```text
+Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
+exit code: 84
+```
+
 ## Codes by command
 
 | Command                                | `0` | `84` | `1` | `2` | `3` | `4` | `5` | `10` | `130` |
@@ -133,6 +147,14 @@ files it checked are kept, and the result line names the budget:
 Result: TIMEOUT (time budget of 30 s exceeded: 2 file(s) not analysed; 0 finding(s) >= minor in the files analysed)
 ```
 
+Since 3.8.0, a finding that a [baseline](../guides/adopting.md#hide-the-known-findings) hides, or that
+[`--changed-lines`](cli/check.md#--changed-lines) leaves out, is not counted. `jccs check --baseline-write` returns
+`0` once the file is written; a run that crashed (`1`) or reached `--timeout` (`5`) writes no file and keeps its code:
+
+```text
+jccs: baseline not written: time budget of 0.001 s exceeded: 1 file(s) not analysed; 0 finding(s) >= minor in the files analysed
+```
+
 Since 2.2.0, a project with a [`[limits]`](configuration-file.md#limits) section is also compared with them: the
 findings of every severity are counted with the rules above, whatever `fail_on`, and one severity over its limit
 returns `84`, even when the count is within `max_errors`. See [Compare with grader limits](../guides/limits.md).
@@ -152,20 +174,24 @@ Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exc
 
 ## Flags that change the code
 
-| Flag                                            | Effect on the exit code                                                                      |
-|-------------------------------------------------|----------------------------------------------------------------------------------------------|
-| [`--fail-on <level>`](cli/check.md#--fail-on)   | Replaces `fail_on`: lowest severity that counts; the limits still count every severity       |
-| [`--strict`](cli/check.md#--strict)             | Threshold `info`, heuristic review items count; refused with another `--fail-on` (exit `2`)  |
-| [`--max-errors <n>`](cli/check.md#--max-errors) | Replaces `max_errors`: `84` only when more than `<n>` findings count                         |
-| [`--exit-zero`](cli/check.md#--exit-zero)       | Turns `84` into `0`, from findings or limits; `1`, `2`, `3`, `4` and `5` are kept            |
-| [`--timeout <seconds>`](cli/check.md#--timeout) | `5` when the run reaches the budget before it checked every file; refused with `--fix`       |
-| [`--fix`](cli/check.md#--fix)                   | The code reflects the findings left after the fix; a file that cannot be rewritten gives `4` |
-| [`--diff`](cli/check.md#--diff)                 | With `--fix`: the code of the analysis before the fix                                        |
-| [`--rollback`](cli/check.md#--rollback)         | `0` when every file is restored, `4` when a file edited since the fix is kept                |
-| [`--interactive`](cli/check.md#--interactive)   | With `--fix`: `130` after <kbd>Ctrl</kbd>+<kbd>C</kbd>; `2` without a terminal               |
+| Flag                                                       | Effect on the exit code                                                                      |
+|------------------------------------------------------------|----------------------------------------------------------------------------------------------|
+| [`--fail-on <level>`](cli/check.md#--fail-on)              | Replaces `fail_on`: lowest severity that counts; the limits still count every severity       |
+| [`--strict`](cli/check.md#--strict)                        | Threshold `info`, heuristic review items count; refused with another `--fail-on` (exit `2`)  |
+| [`--max-errors <n>`](cli/check.md#--max-errors)            | Replaces `max_errors`: `84` only when more than `<n>` findings count                         |
+| [`--exit-zero`](cli/check.md#--exit-zero)                  | Turns `84` into `0`, from findings or limits; `1`, `2`, `3`, `4` and `5` are kept            |
+| [`--timeout <seconds>`](cli/check.md#--timeout)            | `5` when the run reaches the budget before it checked every file; refused with `--fix`       |
+| [`--fix`](cli/check.md#--fix)                              | The code reflects the findings left after the fix; a file that cannot be rewritten gives `4` |
+| [`--diff`](cli/check.md#--diff)                            | With `--fix`: the code of the analysis before the fix                                        |
+| [`--rollback`](cli/check.md#--rollback)                    | `0` when every file is restored, `4` when a file edited since the fix is kept                |
+| [`--interactive`](cli/check.md#--interactive)              | With `--fix`: `130` after <kbd>Ctrl</kbd>+<kbd>C</kbd>; `2` without a terminal               |
+| [`--baseline <path>`](cli/check.md#--baseline)             | Known findings never count; `3` when the file is missing or invalid                          |
+| [`--baseline-write <path>`](cli/check.md#--baseline-write) | `0` when the file is written, whatever the findings                                          |
+| [`--changed-lines <ref>`](cli/check.md#--changed-lines)    | Only findings on changed lines count; `4` for an unknown ref or outside git                  |
 
 Since 2.1.0, [`--min-severity`](cli/check.md#--min-severity) hides diagnostics below a severity from the output and
-the reports, but never changes the exit code: it does not hide a diagnostic that counts toward failure.
+the reports, but never changes the exit code. Since 3.3.0, it also hides the diagnostics that count toward failure,
+and the totals line names them: `Hidden: 37 below major (7 counted)`.
 
 Since 2.2.0, [`--since-last`](cli/check.md#--since-last), [`--group-by`](cli/check.md#--group-by) and
 [`--top`](cli/check.md#--top) change what is shown, never the exit code. With `--fix --interactive`,
@@ -177,14 +203,14 @@ say `84`. See [Report formats](report-formats.md#run).
 
 ## Causes of each error code
 
-| Exit code | Typical causes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-|----------:|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-|       `1` | A rule check raised an error during the analysis (`jccs/internal-error`); the frontend of a language raised on a file (`jccs/analysis-error`); the settings validator of an addon raised something else than a configuration error; an unexpected error in **JCCS**                                                                                                                                                                                                                                                                          |
-|       `2` | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--timeout`), unknown `--report` extension, 2.x rule ID or unknown ruleset in a flag                                                                                                                                                                                                                                                                                                                                        |
-|       `3` | Invalid `jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`, schema `1` or `2` of **JCCS** 2.x, 2.x rule ID, unknown ruleset), invalid rule file, custom rule code without the `custom_prefix`, unknown selector, no active rule, invalid or 2.x preset, invalid `[addons]` or `[addon:<name>]`, unknown language, addon that does not load (manifest, API version, conflict between addons), addon setting or project file the addon refuses, unreadable project file of an addon language |
-|       `4` | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error`, enabled addon not installed or out of range, no language left to check, a missing module of a dependency (broken installation)                                                                                                                                                                                                              |
-|       `5` | `jccs check --timeout` reached its time budget before it checked every file, or before the checks that span the file set                                                                                                                                                                                                                                                                                                                                                                                                                     |
-|     `130` | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command, except `jccs watch` (`0`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Exit code | Typical causes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+|----------:|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|       `1` | A rule check raised an error during the analysis (`jccs/internal-error`); the frontend of a language raised on a file (`jccs/analysis-error`); the settings validator of an addon raised something else than a configuration error; an unexpected error in **JCCS**                                                                                                                                                                                                                                                                                                                                              |
+|       `2` | Unknown command or flag, missing or invalid flag value, conflicting flags (such as `--baseline` with `--baseline-write`), flag not available in this version, unknown `--report` extension, 2.x rule ID or unknown ruleset in a flag                                                                                                                                                                                                                                                                                                                                                                             |
+|       `3` | Invalid `jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`, schema `1` or `2` of **JCCS** 2.x, 2.x rule ID, unknown ruleset), invalid rule file, custom rule code without the `custom_prefix`, unknown selector, no active rule, invalid or 2.x preset, invalid `[addons]` or `[addon:<name>]`, unknown language, addon that does not load (manifest, API version, conflict between addons), addon setting or project file the addon refuses, unreadable project file of an addon language, baseline file missing, not valid JSON or of a newer schema (3.8.0) |
+|       `4` | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref or no git work tree for `--changed-only` or `--changed-lines`, git or network failure, a `jccs doctor` check in `error`, enabled addon not installed or out of range, no language left to check, a missing module of a dependency (broken installation)                                                                                                                                                                                                                                         |
+|       `5` | `jccs check --timeout` reached its time budget before it checked every file, or before the checks that span the file set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+|     `130` | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command, except `jccs watch` (`0`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 Every error writes `jccs: error: <message>` on standard error, often followed by a `hint:` line.
 

@@ -56,8 +56,13 @@ The steps below use the name `demo`. The outputs are those of the sample addon, 
    grep -rl sample . | xargs sed -i 's/sample/demo/g'
    ```
 
-3. Rename by hand what the command leaves: the class names (`SampleFrontend`, `SampleSettingsError`), the titles of
-   the rulesets, the `description` of `pyproject.toml`, the README and the CHANGELOG.
+3. Rename by hand what the command leaves: the class names (`SampleFrontend`, `SampleSettingsError`), the rule
+   codes and code prefixes (`SMP-`, `SMS-`), the titles of the rulesets, the `description` of `pyproject.toml`, the
+   README and the CHANGELOG. This command lists what is left:
+
+   ```bash
+   grep -rn 'Sample\|SMP-\|SMS-' --include='*.py' --include='*.ini' --include='*.toml' .
+   ```
 
 The copy is a working addon named `demo`. Run `jccs addons --check demo` on it now (see
 [Run it without installing it](#run-it-without-installing-it)), then replace its parts one by one.
@@ -70,6 +75,7 @@ The copy is a working addon named `demo`. Run `jccs addons --check demo` on it n
 
 `pyproject.toml` ties the three names of an addon together: the distribution `jccs-<name>`, the entry point
 `<name>` in the group `jccs.addons`, and the `name` of the manifest. **JCCS** refuses an addon where they differ.
+The `pyproject.toml` of the sample, without its `description`, `readme`, `license`, `classifiers` and sdist lines:
 
 ```toml
 [project]
@@ -87,6 +93,10 @@ dev = [
 
 [project.entry-points."jccs.addons"]
 sample = "jccs_sample.addon:ADDON"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["jccs_sample"]
@@ -157,6 +167,19 @@ name or a glob. The sample language has one kind, `source`, for `*.smp` files; i
 - An exact name (`SConstruct`) wins over a glob, and a glob wins over a shebang word.
 - Between two kinds of your language, the most specific glob wins: `*.d.ts` beats `*.ts` (**JCCS** 3.4.0 or later).
 
+A language with two kinds, a shebang word and a project file:
+
+```python
+Language(
+    name="demo",
+    kinds={"source": ("*.dm",), "build": ("Demofile",)},
+    frontend=ref("jccs_demo.frontend:DemoFrontend"),
+    shebangs=("demo",),
+    comment_syntax=("#",),
+    project_files=("demo.toml",),
+)
+```
+
 `jccs addons --show <name>` prints the kinds with their patterns. An addon that only brings rulesets for C or
 Makefiles declares no language.
 
@@ -170,7 +193,7 @@ class SampleFrontend(LanguageFrontend):
     name = "sample"
     version = "1"
     layers = frozenset({Layer.REPOSITORY, Layer.TEXT, Layer.TOKENS})
-    vocabulary = Vocabulary(token_kinds=TOKEN_KINDS, trivia_kinds=TRIVIA_KINDS, contexts=frozenset({"comment", "string"}))
+    vocabulary = Vocabulary(token_kinds=TOKEN_KINDS, trivia_kinds=TRIVIA_KINDS, contexts=frozenset({"comment", "string"}), aliases=TOKEN_ALIASES)
 
     def analyse(self, source: SourceFile, hints: Mapping[str, Any]) -> SampleUnit:
         return SampleUnit(source, tokenize(source.text))
@@ -196,7 +219,9 @@ jccs_sample/rulesets/
 ├── sample/
 │   ├── ruleset.ini
 │   ├── layout/line_length.ini
-│   └── style/keyword_case.ini
+│   ├── naming/file_names.ini
+│   ├── style/keyword_case.ini
+│   └── style/no_semicolon.ini
 └── strict/
     ├── ruleset.ini
     └── layout/statement_count.ini
@@ -213,6 +238,11 @@ summary = The style of the sample language: lower-case keywords and lines of 40 
 code_prefix = SMP-
 default = true
 silent =
+
+[standard]
+name = Sample style guide
+version = 1
+url =
 ```
 
 A rule names the primitives and fixers of the addon with the addon prefix, `kind = <addon>:<primitive>` and
@@ -277,12 +307,14 @@ max_errors = 0
 max_statements = 10
 ```
 
-`jccs init --list-presets` lists them after the presets of **JCCS**:
+`jccs init --list-presets` lists them after the presets of **JCCS**, one block per addon:
 
 ```text
+...
 Addon sample
-  sample:relaxed  addon:sample  The sample style with room to grow: only major and fatal findings fail the run.
-  sample:strict   addon:sample  Short sample files: the strict set, at most 10 statements per file; any finding fails the run.
+  sample:relaxed     addon:sample      The sample style with room to grow: only major and fatal findings fail the run.
+  sample:strict      addon:sample      Short sample files: the strict set, at most 10 statements per file; any finding fails the run.
+...
 ```
 
 Writing one enables the addon in `[addons] enable`. See [Use a preset of an addon](../guides/init.md#use-a-preset-of-an-addon).
@@ -301,9 +333,21 @@ limit: int = statement_limit(view.settings(ADDON.name))
 `view.settings(<name>)` is empty when the project has no section: read the default of the key yourself. Use a
 setting, rather than a rule argument, for a value that several rules of the addon share.
 
+A value outside the limits of the key, or an unknown key, stops `jccs check` with exit code `3`:
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini:9: Invalid value '0' for 'max_statements' in [addon:sample]: must be >= 1.
+```
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini:9: Unknown key 'max_statement' in [addon:sample].
+hint: Did you mean 'max_statements'?
+```
+
 A rule that the type and limits cannot express goes in the `validate_settings` function of the manifest. **JCCS**
 calls it with the typed values when the configuration loads, so a bad value stops the run with exit code `3` before
-any rule runs. The sample addon refuses a `max_statements` that is not a whole number of 1 or more:
+any rule runs. The sample addon refuses a `max_statements` that is not a whole number of 1 or more (the `minimum=1`
+of its key already refuses `0`; the function shows the contract):
 
 ```python
 def validate_settings(values: Mapping[str, Any]) -> None:
@@ -394,13 +438,16 @@ export JCCS_ADDON_PATH=/home/user/tools/Jarbin-C-Coding-Style/addons/jccs-sample
 jccs addons
 ```
 
-The output looks like this:
+The output looks like this, with the official addons `cpp`, `python` and `typescript` installed:
 
 ```text
 Addons (jccs.addons entry points):
-  sample  0.1.0  path  api 1  available  Sample language (*.smp): the template of JCCS addons.
+  cpp         1.2.2  installed  api 1.2  available  C++ Core Guidelines and Google C++ Style Guide checks for C++ sources.
+  python      1.4.0  installed  api 1.2  available  PEP 8, Google and PEP 257 style checks for Python sources.
+  sample      0.1.0  path       api 1    available  Sample language (*.smp): the template of JCCS addons.
+  typescript  1.1.1  installed  api 1.2  available  Google TypeScript Style Guide and TypeScript team guidance checks for TypeScript sources.
 Vanilla languages: c, make.
-Enable an addon in .JCCS/jccs.ini: [addons] enable = sample
+Enable an addon in .JCCS/jccs.ini: [addons] enable = cpp
 ```
 
 `jccs addons --show <name>` prints what the manifest declares: languages and their project files, settings and their
@@ -480,7 +527,8 @@ Checking addons (jccs.addons entry points):
    jccs check
    ```
 
-   The rules of the default ruleset of the language run:
+   The rules of the default ruleset of the language run. The hidden diagnostic is the `info` review question of
+   `SMP-N1` on the file name; `--min-severity info` shows it:
 
    ```text
    Addons: sample 0.1.0
@@ -493,7 +541,7 @@ Checking addons (jccs.addons entry points):
      SMP-S1     2  Keyword case
      SMP-L1     1  Line length
 
-   Files analysed: 1  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0
+   Files analysed: 1  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0  |  Hidden: 1 below minor
    Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
    ```
 
@@ -511,7 +559,7 @@ Checking addons (jccs.addons entry points):
    Findings by rule:
      SMP-L1     1  Line length
 
-   Files analysed: 1  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
+   Files analysed: 1  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 1 below minor
    Fixed: 2 fix(es) in 1 file(s)
    Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
    ```
@@ -543,12 +591,12 @@ Two test runs cover an addon:
   ```
 
   ```text
-  [1/9] PASS  addons/sample/manifest  (7.0 ms)
-  [2/9] PASS  addons/sample/rules/sample/layout/line_length/good_1  (0.3 ms)
+  [ 1/13] PASS  addons/sample/manifest  (9.8 ms)
+  [ 2/13] PASS  addons/sample/rules/sample/layout/line_length/good_1  (0.4 ms)
   ...
-  [9/9] PASS  addons/sample/selftest/settings-error  (0.1 ms)
+  [13/13] PASS  addons/sample/selftest/settings-error  (0.2 ms)
 
-  Tests: 9 passed, 0 failed, 0 errors (9 total) in 0.009 s
+  Tests: 13 passed, 0 failed, 0 errors (13 total) in 0.015 s
   ```
 
 Every helper of the kit, failures included: [Test an addon](testing.md).
@@ -564,9 +612,10 @@ PYTHONPATH=. uv run --project /home/user/tools/Jarbin-C-Coding-Style python -c \
     "from pathlib import Path; from jccs_api.docs import generate_rule_pages; from jccs_sample.addon import ADDON; generate_rule_pages(ADDON, Path('docs/rules'))"
 ```
 
-It writes `docs/rules/sample/README.md`, `layout.md`, `style.md`, and the same for `strict`. Links to the rest of the
-**JCCS** documentation point online, and unchanged pages are not rewritten. Point `docs_url` of the manifest, or the
-`docs_url` key of each rule, to the published pages.
+It writes `docs/rules/sample/README.md`, `layout.md`, `naming.md`, `style.md`, then `README.md` and `layout.md` for
+`strict`, and returns the paths of every page. Links to the rest of the **JCCS** documentation point online, and
+unchanged pages are not rewritten. Point `docs_url` of the manifest, or the `docs_url` key of each rule, to the
+published pages.
 
 ## Package the addon
 

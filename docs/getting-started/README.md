@@ -7,7 +7,8 @@ ends.
 
 ## Reading order
 
-1. [Installation](installation.md): install **JCCS** from a checkout and check that the `jccs` command works.
+1. [Installation](installation.md): install **JCCS** with **pipx**, from the portable archive or from a checkout,
+   and check that the `jccs` command works.
 2. [First check](first-check.md): check a small C project and read the report line by line.
 3. [First fix](first-fix.md): preview, apply and undo the safe fixes, then fix the rest by hand.
 

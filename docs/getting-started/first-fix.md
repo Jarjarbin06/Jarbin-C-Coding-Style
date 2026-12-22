@@ -25,7 +25,6 @@ finding by hand. This tutorial continues [First check](first-check.md): run it f
    The output looks like this:
 
    ```diff
-   jccs: 2 file(s) would change; 3 finding(s) >= minor exceeded max_errors 0
    --- a/src/add.c
    +++ b/src/add.c
    @@ -9,5 +9,5 @@
@@ -47,11 +46,12 @@ finding by hand. This tutorial continues [First check](first-check.md): run it f
         int myResult = add(2, 3);
 
         printf("%d\n", myResult);
+   jccs: 2 file(s) would change; 3 finding(s) >= minor exceeded max_errors 0
    ```
 
-2. Read the diff. The first line is a summary, printed on standard error. Then each file has its own section:
-   lines starting with `-` are removed, lines starting with `+` are added. The fixes correct rule
-   `C-L3` in `src/add.c` and rule `C-L4` in `src/main.c`. Rule `C-V1` (`myResult`) is not in the diff.
+2. Read the diff. Each file has its own section: lines starting with `-` are removed, lines starting with `+` are
+   added. The last line is a summary, printed on standard error. The fixes correct rule `C-L3` in `src/add.c` and
+   rule `C-L4` in `src/main.c`. Rule `C-V1` (`myResult`) is not in the diff.
 
 The files are unchanged, so the exit code is still `84`.
 
@@ -66,7 +66,10 @@ The files are unchanged, so the exit code is still `84`.
    The output is:
 
    ```text
-   src/main.c:13:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
+   src/main.c
+     13:9     minor  C-V1:snake_case  variable name 'myResult' is not in snake_case
+               int myResult = add(2, 3);
+                   ^^^^^^^^
 
    Findings by rule:
      C-V1     1  Naming identifiers
@@ -128,10 +131,34 @@ Before writing, `jccs check --fix` saves the original files in a fix journal und
 
 ## Fix the rest by hand
 
-`jccs check --fix` does not rename identifiers: that changes the code, not only its layout. `jccs check --fix
---unsafe-fixes` can rename a name that no other file uses (`myResult` becomes `my_result` on both lines), but you
-review that change yourself: see [Apply unsafe fixes](../guides/fixing.md#apply-unsafe-fixes). This guide renames it by
-hand.
+`jccs check --fix` does not rename identifiers: that changes the code, not only its layout.
+`jccs check --fix --unsafe-fixes` can rename a name that no other file uses, but you review that change yourself:
+see [Apply unsafe fixes](../guides/fixing.md#apply-unsafe-fixes). Preview the rename:
+
+```bash
+jccs check --fix --unsafe-fixes --diff
+```
+
+The output is:
+
+```diff
+--- a/src/main.c
++++ b/src/main.c
+@@ -10,8 +10,8 @@
+
+ int main(void)
+ {
+-    int myResult = add(2, 3);
++    int my_result = add(2, 3);
+
+-    printf("%d\n", myResult);
++    printf("%d\n", my_result);
+     return 0;
+ }
+jccs: 1 file(s) would change; 1 finding(s) >= minor exceeded max_errors 0
+```
+
+This tutorial renames it by hand instead.
 
 1. Open `src/main.c` and rename `myResult` to `result` on both lines:
 

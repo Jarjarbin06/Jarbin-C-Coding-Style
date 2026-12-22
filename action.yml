@@ -36,6 +36,10 @@ inputs:
     description: "Git ref for --changed-only; 'auto' uses the pull request base on pull_request events, 'none' checks everything."
     required: false
     default: "auto"
+  changed-lines:
+    description: "Git ref for --changed-lines (only the findings of the changed lines); 'auto' uses the pull request base on pull_request events, 'none' turns it off. When set, it replaces changed-only."
+    required: false
+    default: "none"
   max-annotations:
     description: "Largest number of inline annotations (empty: all)."
     required: false
@@ -91,6 +95,7 @@ runs:
         JCCS_FAIL_ON_INPUT: ${{ inputs.fail-on }}
         JCCS_MAX_ERRORS_INPUT: ${{ inputs.max-errors }}
         JCCS_CHANGED_ONLY: ${{ inputs.changed-only }}
+        JCCS_CHANGED_LINES: ${{ inputs.changed-lines }}
         JCCS_MAX_ANNOTATIONS: ${{ inputs.max-annotations }}
         JCCS_SARIF: ${{ inputs.sarif }}
         JCCS_EXIT_ZERO: ${{ inputs.exit-zero }}
@@ -105,12 +110,17 @@ runs:
         [ -n "$JCCS_MAX_ANNOTATIONS" ] && args+=(--max-annotations "$JCCS_MAX_ANNOTATIONS")
         [ "$JCCS_SARIF" = "true" ] && args+=(--report "sarif:jccs.sarif")
         [ "$JCCS_EXIT_ZERO" = "true" ] && args+=(--exit-zero)
+        flag=--changed-only
         ref="$JCCS_CHANGED_ONLY"
+        if [ -n "$JCCS_CHANGED_LINES" ] && [ "$JCCS_CHANGED_LINES" != "none" ]; then
+          flag=--changed-lines
+          ref="$JCCS_CHANGED_LINES"
+        fi
         if [ "$ref" = "auto" ]; then
           ref=""
           [ "$JCCS_EVENT" = "pull_request" ] && ref="$JCCS_PR_BASE"
         fi
-        [ -n "$ref" ] && [ "$ref" != "none" ] && args+=(--changed-only "$ref")
+        [ -n "$ref" ] && [ "$ref" != "none" ] && args+=("$flag" "$ref")
         if [ -n "$JCCS_PATHS" ]; then
           read -r -a paths <<< "$JCCS_PATHS"
           args+=("${paths[@]}")

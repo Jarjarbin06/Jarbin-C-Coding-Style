@@ -12,14 +12,15 @@ class CheckProgress:
         Attributes
         ----------
         step : str
-            `PROGRESS_READING`, `PROGRESS_PARSING`, `PROGRESS_CHECKING` or `PROGRESS_FIXING` (with its pass,
-            `PROGRESS_PASS`).
+            One of the `PROGRESS_*` steps of `sources/constants.py` (`PROGRESS_LOADING` ... `PROGRESS_REPORT`), or
+            `PROGRESS_FIXING` (with its pass, `PROGRESS_PASS`).
         done : int
             Items of the step done.
         total : int
             Items of the step.
         unit : str
-            What is counted, singular ("file", or `PROGRESS_FIX_GROUP`).
+            What is counted, singular ("file", `PROGRESS_FIX_GROUP`, `PROGRESS_CHECK_UNIT`, `PROGRESS_FINDING_UNIT`,
+            `PROGRESS_REPORT_UNIT`).
     """
 
     step: str
@@ -51,5 +52,6 @@ class CheckProgress:
         return f"{self.step} {self.done}/{self.total} {self.unit}{'s' if self.total != 1 else ''} ({self.percent}%)"
 
 
-# Called with the step, the files done and the files of the step (`sources/analysis/project.py` reports through it).
-StepCallback = Callable[[str, int, int], None]
+# Called with the step, the items done and the items of the step, and optionally the unit counted (`unit=`, "file" by
+# default; `sources/analysis/project.py` and the engine report through it).
+StepCallback = Callable[..., None]

@@ -11,6 +11,7 @@ hook.
 - [Install with jccs init](#install-with-jccs-init)
 - [Use pre-commit](#use-pre-commit)
 - [Use a plain git hook](#use-a-plain-git-hook)
+- [Check only the changed lines](#check-only-the-changed-lines)
 - [Select files in other ways](#select-files-in-other-ways)
 - [Skip or remove a hook](#skip-or-remove-a-hook)
 - [See also](#see-also)
@@ -31,6 +32,12 @@ jccs init --hooks git
 
 ```bash
 jccs init --hooks pre-commit
+```
+
+With `git`, the output names the hook it wrote:
+
+```text
+created   .git/hooks/pre-commit            jccs check --changed-only :staged --ci --cache .JCCS/cache (executable)
 ```
 
 - **`git`:** writes the [plain git hook](#use-a-plain-git-hook) where git looks for it, executable, with a check that
@@ -57,7 +64,7 @@ The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-c
    ```yaml
    repos:
      - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-       rev: v3.7.0
+       rev: v3.8.0
        hooks:
          - id: jccs-check
          - id: jccs-fix
@@ -142,6 +149,43 @@ commit that stages no C file passes.
 > `:staged` selects the staged files but reads their content from the working tree. If you edit a file after
 > `git add`, the hook checks the edited version, not the staged one.
 
+## Check only the changed lines
+
+Since 3.8.0, [`--changed-lines :staged`](../reference/cli/check.md#--changed-lines) blocks a commit only for the
+findings on the lines it adds or changes, and for every finding of a new file. Old findings of the same files no
+longer block it. Use it when the project has findings you have not fixed yet.
+
+- **pre-commit:** add it to the `args` of `jccs-check`:
+
+  ```yaml
+        hooks:
+          - id: jccs-check
+            args: [--changed-lines, ":staged", --cache, .JCCS/cache]
+  ```
+
+- **Plain git hook:** replace `--changed-only :staged`:
+
+  ```bash
+  #!/bin/sh
+  exec jccs check --changed-lines :staged --ci --cache .JCCS/cache
+  ```
+
+A finding on an unchanged line is not reported, even when your change causes it: a prototype edited in a header can
+make a call wrong in a file you did not touch. `:staged` compares the index with `HEAD`, and reads the files from the
+work tree: stage every change of a file before you commit it.
+
+When a commit adds a function with `a-b` to a file that already has findings, the hook reports only the new line:
+
+```text
+src/add.c:17:13: minor [C-L3:binary_operator] operator '-' must have one space on both sides
+...
+Changed lines: 1 file(s), 5 line(s) staged  (6 finding(s) outside them)
+Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+```
+
+ See
+[Adopt JCCS on an existing project](../guides/adopting.md) for the baseline, which hides the old findings everywhere.
+
 ## Select files in other ways
 
 The same selection works outside hooks:
@@ -158,6 +202,13 @@ find src -name '*.c' | jccs check --stdin-filelist
 - **`--stdin-filelist`:** the paths read from standard input, one per line, or separated by NUL characters with
   `--null`. An empty list stops with exit code `2`, and a path that does not exist with exit code `4`:
   `--diff-filter=d` keeps deleted files out of the list.
+
+An empty list prints:
+
+```text
+jccs: error: --stdin-filelist read no path.
+hint: Pipe the files to check, e.g. git diff --name-only | jccs check --stdin-filelist
+```
 
 ## Skip or remove a hook
 
@@ -183,8 +234,11 @@ No `jccs` command removes a hook: it is a file of your repository, which you edi
   so that everyone stops running it. `pre-commit uninstall` removes the git hook of **pre-commit** itself, with every
   other hook of the file.
 
-The hook lives in `.git/`, so deleting a plain git hook changes your clone only. `jccs doctor` then reports
-`ok hooks none (optional)`.
+The hook lives in `.git/`, so deleting a plain git hook changes your clone only. `jccs doctor` then reports no hook:
+
+```text
+  ok       hooks                 none (optional)
+```
 
 ## See also
 

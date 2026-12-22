@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from sources.constants import (
+    CONFIG_FILE_NAME,
     INFO_SCHEMA_VERSION,
     INSTALL_ROOT,
     PROGRAM_AUTHOR,
@@ -14,6 +15,7 @@ from sources.constants import (
     PROGRAM_NAME,
     PROGRAM_URL,
     PROGRAM_VERSION,
+    PROJECT_DIRECTORY_NAME,
     RUNTIME_DEPENDENCIES,
     STATUS_DISABLED,
     STATUS_FAIL,
@@ -22,6 +24,7 @@ from sources.constants import (
     STATUS_OK,
     STATUS_WARN,
 )
+from sources.enums import AddonState
 from sources.errors.base import JccsError
 from sources.services import Services
 from sources.setup.environment import builtin_rules_status, dependency_status, python_status
@@ -29,8 +32,14 @@ from sources.utils.build_info import collect_build_info
 
 
 # Versions of the `check --format json` report contract this program writes (plan 08, section 8); 3.0.0 writes 2 only
-# (plan 22, section 7.1), 3.5.0 writes 3 only (plan 25, section 12.1).
-REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (3,)
+# (plan 22, section 7.1), 3.5.0 writes 3 only (plan 25, section 12.1), 3.8.0 writes 4 only (plan 32, TEAM-01).
+REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (4,)
+
+# Hexadecimal characters of the key printed by `info --cache-key` (plan 32, TEAM-04).
+CACHE_KEY_LENGTH: int = 32
+
+# States of an addon that count in the cache key: loaded by the checks of the project.
+CACHE_KEY_ADDON_STATES: frozenset[str] = frozenset({AddonState.ENABLED.value, AddonState.REQUIRED.value})
 
 # License file of the installation.
 LICENSE_FILE: Path = INSTALL_ROOT / "LICENSE"
@@ -137,6 +146,75 @@ def config_path(services: Services) -> dict[str, str]:
     return {name: str(path) for name, path in project_paths(services.cwd)}
 
 
+def _project_inputs(root: Path) -> list[tuple[str, bytes]]:
+    """
+        Files of a project that change its check results: `.JCCS/jccs.ini` and every file of its custom rules folder
+        (`[paths] rules_dir`, default `rules`), with paths relative to the project root (never absolute: the key is the
+        same wherever the project is).
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+
+        Returns
+        ----------
+        list[tuple[str, bytes]]
+            `(relative path, content)`, sorted.
+    """
+    import configparser
+
+    directory: Path = root / PROJECT_DIRECTORY_NAME
+    config: Path = directory / CONFIG_FILE_NAME
+    rules_dir: str = "rules"
+    files: list[Path] = [config] if config.is_file() else []
+    if files:
+        parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            parser.read_string(config.read_text(encoding="utf-8", errors="replace"))
+            rules_dir = parser.get("paths", "rules_dir", fallback=rules_dir).strip() or rules_dir
+        except configparser.Error:
+            pass
+    rules: Path = directory / rules_dir
+    if rules.is_dir():
+        files.extend(path for path in rules.rglob("*") if path.is_file() and "__pycache__" not in path.parts)
+    return sorted((path.relative_to(root).as_posix() if path.is_relative_to(root) else path.name, path.read_bytes()) for path in files)
+
+
+def cache_key(services: Services, *, no_addons: bool = False) -> str:
+    """
+        `jccs info --cache-key` (plan 32, TEAM-04): a key for the result cache of a CI job, a hash of the JCCS version,
+        the engine fingerprint (`run_fingerprint` without addons), the name and version of each enabled addon, and the
+        configuration of the project of the working directory (`_project_inputs`). The same inputs give the same key on
+        every machine and in every folder.
+
+        Parameters
+        ----------
+        services : Services
+            Process seams (working directory, addon candidates).
+        no_addons : bool
+            Whether `--no-addons` was given (no addon then counts).
+
+        Returns
+        ----------
+        str
+            32 hexadecimal characters.
+    """
+    import hashlib
+
+    from sources.cache.fingerprint import engine_fingerprint
+    from sources.configs.project import find_project_root
+
+    digest: "hashlib._Hash" = hashlib.sha256()
+    digest.update(f"jccs\0{PROGRAM_VERSION}\0engine\0{engine_fingerprint()}\0".encode("utf-8"))
+    for row in addon_rows(services, no_addons=no_addons):
+        if row["state"] in CACHE_KEY_ADDON_STATES:
+            digest.update(f"addon\0{row['name']}\0{row['version']}\0".encode("utf-8"))
+    for path, content in _project_inputs(find_project_root(services.cwd)):
+        digest.update(f"file\0{path}\0".encode("utf-8", "surrogateescape") + hashlib.sha256(content).digest())
+    return digest.hexdigest()[:CACHE_KEY_LENGTH]
+
+
 def license_info() -> dict[str, str | None]:
     """
         License information.
@@ -217,6 +295,7 @@ def info_value(name: str, services: Services, *, no_addons: bool = False) -> Any
         "config_path": lambda: config_path(services),
         "license": license_info,
         "addons": lambda: addon_rows(services, no_addons=no_addons),
+        "cache_key": lambda: cache_key(services, no_addons=no_addons),
     }
     return getters[name]()
 

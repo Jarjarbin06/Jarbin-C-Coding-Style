@@ -36,6 +36,9 @@ are described in the [generated reference](flags.md); this page lists only what 
 2. Colour when `FORCE_COLOR` is set to a non-empty value. `FORCE_COLOR=0` also forces colour.
 3. Otherwise, colour only on a terminal whose `TERM` is not `dumb`.
 
+For example, `FORCE_COLOR=1 jccs check | less -R` keeps the colours through the pipe, and
+`FORCE_COLOR=1 NO_COLOR= jccs check` has none: an empty `NO_COLOR` still counts.
+
 These variables change colours only. The grouped layout of the text report, with source excerpts, depends on standard
 output being a terminal and on `--ci`: see [Report formats](report-formats.md#text).
 
@@ -69,6 +72,16 @@ the report.
 | `GITHUB_OUTPUT`       | File path | `jccs check --ci` | Set by **GitHub** | Step outputs `findings`, `counted`, `exit_code`, `exit_reason`, `limits` are appended |
 
 - An explicit [`--format`](cli/check.md#--format) wins over the `github` default; `--fix --diff` keeps the diff.
+- For a failing run, `GITHUB_OUTPUT` receives lines such as these:
+
+  ```text
+  findings=4
+  counted=4
+  exit_code=84
+  exit_reason=4 finding(s) >= minor exceeded max_errors 0
+  limits=none
+  ```
+
 - Without `--ci`, or when `GITHUB_ACTIONS` is not `true`, **JCCS** ignores the three variables.
 - A file that cannot be written gives `jccs: warning: cannot write <path>: <reason>` on standard error; the exit code
   does not change.
@@ -85,8 +98,14 @@ Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `
 | `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history-3.sqlite`, `projects-3/`, `config.ini`, `backups/`... | `$HOME/.JCCS-global` |
 | `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                               | Home of the user     |
 
-- A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints `jccs: warning: history not recorded: ...` and
-  `jccs history` stops with exit code `4`.
+- A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints a warning, `jccs history` stops with exit code `4`, and
+  `jccs doctor` reports an `error` on `environment.global_dir`:
+
+  ```text
+  jccs: warning: history not recorded: JCCS_GLOBAL_DIR must be an absolute path (got 'rel').
+  jccs: error: JCCS_GLOBAL_DIR must be an absolute path (got 'rel').
+  ```
+
 - Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: nothing is recorded and `jccs history` prints
   `no history yet`. `jccs stats`, `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
 - `projects-3/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. The 2.x files
@@ -99,23 +118,33 @@ See [Follow your progress with the history](../guides/history.md).
 
 ## Updates
 
-Read by `jccs update` only.
+Read by `jccs update`, by `jccs doctor` for `install.update`, and since 3.8.0 by the daily update check that any
+command run in a terminal can start (see
+[Get told about new releases](../guides/updating.md#get-told-about-new-releases)).
 
 | Variable                                | Value                                  | Used for                                                  | Default                             |
 |-----------------------------------------|----------------------------------------|-----------------------------------------------------------|-------------------------------------|
-| `XDG_STATE_HOME`                        | Absolute directory                     | Update state: channel, pin, backup                        | `$HOME/.local/state`                |
+| `XDG_STATE_HOME`                        | Absolute directory                     | Update state: channel, pin, backup, update notice file    | `$HOME/.local/state`                |
 | `HOME`                                  | Directory                              | Update state when `XDG_STATE_HOME` is not set or relative | Home of the user                    |
 | `GITHUB_TOKEN`                          | **GitHub** token                       | Higher API rate limit for release installs                | Not set                             |
 | `JCCS_GITHUB_API_URL`                   | `https://`, `http://` or `file://` URL | Release list of release installs                          | `https://api.github.com`            |
 | `JCCS_PYPI_URL`                         | Same                                   | Release list of PyPI installs                             | `https://pypi.org/pypi`             |
 | `JCCS_GITHUB_RAW_URL`                   | Same                                   | `CHANGELOG.md` for `--notes`                              | `https://raw.githubusercontent.com` |
 | `https_proxy`, `http_proxy`, `no_proxy` | Proxy URLs, host list                  | Every download                                            | Not set                             |
+| `JCCS_NO_UPDATE_CHECK`                  | `1`                                    | No daily check, no question, no notice line (3.8.0)       | Not set                             |
+| `CI`                                    | Any non-empty value                    | No daily check, no question, no notice line (3.8.0)       | Set by CI services                  |
 
 - The state file is `<state directory>/jccs/update.json`; backups for `--rollback` go to
   `<state directory>/jccs/backups/`.
+- The update notice file is `<state directory>/jccs/update-notice`. The block of your shell start-up files and the
+  prompt snippets read it with `${XDG_STATE_HOME:-$HOME/.local/state}`: set `XDG_STATE_HOME` the same way for your
+  shell and for `jccs`.
+- `JCCS_NO_UPDATE_CHECK` turns the daily check off for the commands that see it; only the value `1` counts. The
+  commands `jccs ui` runs for you get it. `jccs update --check` ignores it. The setting that lasts is
+  `[update] check = false` in the [global configuration file](configuration-file.md#update).
 - `GITHUB_TOKEN` is sent only to the `JCCS_GITHUB_API_URL` host, only over `https://`, and is never printed.
 - The `JCCS_*_URL` variables point **JCCS** to a mirror or a local copy. Any other scheme stops `jccs update` with
-  exit code `4`.
+  exit code `4`: `jccs: error: JCCS_GITHUB_API_URL must be an http(s) or file URL.`
 - A git checkout lists its releases with `git ls-remote` on its `origin` remote, not through these URLs.
 - The proxy variables are read by the **Python** standard library.
 
@@ -123,14 +152,14 @@ Read by `jccs update` only.
 
 Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the update variables above and `PATH`.
 
-| Variable                     | Value           | Used for                                                                                | Default              |
-|------------------------------|-----------------|-----------------------------------------------------------------------------------------|----------------------|
-| `SHELL`                      | Path of a shell | Your shell: a missing completion file is a `warning` for it only                        | Not set              |
-| `XDG_DATA_HOME`              | Directory       | **Bash** completion file `bash-completion/completions/jccs` under it                    | `$HOME/.local/share` |
-| `XDG_CONFIG_HOME`            | Directory       | **fish** completion file and `fish/config.fish` under it                                | `$HOME/.config`      |
-| `ZDOTDIR`                    | Directory       | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                            | `$HOME`              |
-| `LC_ALL`, `LC_CTYPE`, `LANG` | Locale          | `environment.encoding`: the first one set must name a UTF-8 character set (since 3.6.0) | Not set              |
-| `TERM`                       | Terminal type   | `environment.terminal`: empty or `dumb` cannot draw `jccs ui` (since 3.6.0)             | Not set              |
+| Variable                     | Value           | Used for                                                                                  | Default              |
+|------------------------------|-----------------|-------------------------------------------------------------------------------------------|----------------------|
+| `SHELL`                      | Path of a shell | Your shell: a missing completion file is a `warning` for it only                          | Not set              |
+| `XDG_DATA_HOME`              | Directory       | **Bash** completion file `bash-completion/completions/jccs` under it                      | `$HOME/.local/share` |
+| `XDG_CONFIG_HOME`            | Directory       | **fish** completion file and `fish/config.fish` under it                                  | `$HOME/.config`      |
+| `ZDOTDIR`                    | Directory       | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                              | `$HOME`              |
+| `LC_ALL`, `LC_CTYPE`, `LANG` | Locale          | `environment.encoding`: the first one set names no other character set than UTF-8 (3.6.0) | Not set              |
+| `TERM`                       | Terminal type   | `environment.terminal`: empty or `dumb` cannot draw `jccs ui` (since 3.6.0)               | Not set              |
 
 - `PATH` tells `install.path` which `jccs` comes first, `install.launchers`, `install.interpreters` and
   `install.checkout` every `jccs` on it, and `integrations.git`, `integrations.notify` and `integrations.pre_commit`
@@ -140,7 +169,10 @@ Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the upda
 - `HOME`, `JCCS_GLOBAL_DIR`, `JCCS_ADDON_PATH` and `JCCS_DISABLE_ADDONS` are checked by the `environment` group
   (since 3.6.0); `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR` tell `integrations.notify` whether a desktop session
   runs.
-- `jccs doctor` only reads these files: it never edits a shell start-up file. See [Doctor](../guides/doctor.md).
+- A locale without a character set, such as `C` or `POSIX`, is accepted: `jccs doctor` then reads the encoding of
+  the output only. `LC_ALL=C` gives `ok  encoding  UTF-8 (C)`; `LANG=fr_FR.ISO-8859-1` gives a `warning`.
+- `jccs doctor` only reads these files. Since 3.8.0, `--fix` edits a shell start-up file only for the update notice
+  block, after a question and a backup. See [Doctor](../guides/doctor.md).
 
 ## Init
 
@@ -156,9 +188,16 @@ Read by `jccs init` (since 2.2.0), besides `PATH` for `git`.
 | `ZDOTDIR`         | Directory          | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                 | `$HOME`              |
 
 - Without a supported `SHELL`, or without `HOME`, `jccs init --install-completion` stops with exit code `4`;
-  `--install-prompt` prints the list of shells instead.
-- `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It never writes
-  it. See [Set up a project](../guides/init.md).
+  `--install-prompt` prints the list of shells instead:
+
+  ```text
+  jccs: error: Cannot install the completion: no supported shell (SHELL=).
+  hint: Write it by hand: jccs --completion <bash|zsh|fish> > <file>
+  ```
+
+- `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It writes the
+  start-up files for the update notice only (since 3.8.0): `--install-update-notice` adds the block for `SHELL` and
+  for every **Bash**, **Zsh** or **fish** found on `PATH`. See [Set up a project](../guides/init.md#update-notice).
 
 ## Watch
 
@@ -208,7 +247,9 @@ Read by every command that loads or lists addons: `jccs check`, `jccs watch`, `j
 | `JCCS_DISABLE_ADDONS` | `1`, `true`, `yes`         | No addon is loaded, as with `--no-addons`           | Not set |
 | `JCCS_ADDON_PATH`     | Directories, `:`-separated | Addons in development, found as if installed        | Not set |
 
-- **`JCCS_DISABLE_ADDONS`:** only the vanilla languages `c` and `make` are checked. Any value turns addons off,
+- **`JCCS_DISABLE_ADDONS`:** only the vanilla languages `c` and `make` are checked, and `jccs check` warns about
+  the files left out: `jccs: warning: addons are disabled (JCCS_DISABLE_ADDONS): the files of the addon(s) python are
+  not checked`. Any value turns addons off,
   except an empty one and `0`, `false`, `no` or `off`, in any case. `jccs ui --no-addons` sets it to `1` for every
   command the UI runs.
 - **`JCCS_ADDON_PATH`:** each directory holds the `pyproject.toml` of an addon, with its

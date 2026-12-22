@@ -111,7 +111,7 @@ Required. Metadata of the rule.
 - **`requires`:** each item is a package name, optionally followed by a version constraint (`jccs>=3.0`). The
   packages are `jccs`, the running **JCCS**, and the addons loaded for the project. The rule is refused when a
   package is not loaded or its version does not match. A comma inside a constraint stays in its item:
-  `requires = jccs>=1.0,<4, fake>=1.0` holds two items, `jccs>=1.0,<4` and `fake>=1.0`.
+  `requires = jccs>=1.0,<4, python>=1.0` holds two items, `jccs>=1.0,<4` and `python>=1.0`.
 - **`supersedes`, `conflicts_with`:** a `<category>/<name>` names a rule of the same ruleset (or of the project, for
   a custom rule); a qualified ID names any rule.
 - **`rulesets`:** a custom rule runs whatever the ruleset of its language, unless `rulesets` lists the ones it runs
@@ -233,11 +233,14 @@ where.min_lines = 5
 question = Can {name} be split into shorter functions?
 ```
 
+In a rule of severity `minor`, with `code = PRJ-L1`, `jccs check --only PRJ-L1` reports:
+
 ```text
-src/main.c:6:1: info [PRJ-L1] Can long_one be split into shorter functions? (to review)
+src/main.c:8:1: minor [PRJ-L1] Can long_one be split into shorter functions? (to review)
 ```
 
-The 4-line `int short_one(void)` and the 6-line `char other(int a)` of the same file are not selected.
+The 6-line `int long_one(int a)` is selected. The 4-line `int short_one(void)` and the 6-line `char other(int a)` of
+the same file are not.
 
 On an addon language, a context that only the position of a node gives, such as `condition`, comes from its frontend
 (see [Positional contexts](../addons/frontend.md#positional-contexts)).
@@ -246,22 +249,32 @@ On an addon language, a context that only the position of a node gives, such as 
 keys of the primitive, and the argument names of the rule. Write a literal brace as `{{` or `}}`. An unknown
 placeholder is refused.
 
-**Fix kinds.** `blank_after_declarations`, `ensure_final_newline`, `fix_spacing`, `indent_directive`,
-`indent_with_spaces`, `normalize_line_endings`, `place_braces`, `remove_blank_line`, `remove_leading_blank_lines`,
-`round_indentation`, `separate_functions`, `strip_trailing_whitespace`, `trim_trailing_blank_lines`. Since 3.0.0,
-`fix = safe` is refused in the rules of a language whose frontend has no fix verifier; Make has one since 3.5.0. The
-layout fixers (`blank_after_declarations`, `fix_spacing`, `indent_directive`, `place_braces`, `separate_functions`) fix
-C only; the others fix every language. Since 3.4.0, unsafe documentation templates (`fix = unsafe`; see
-[Fixing](../guides/fixing.md#apply-unsafe-fixes)): `comment_conditional`, `insert_epitech_header`, `insert_file_header`,
-`insert_function_comment`, `insert_kernel_doc`, `insert_variable_comment`; `insert_epitech_header` also fixes Make,
-because it changes the opening comment only. A fixer of an enabled addon is named `<addon>:<fix kind>`, such as
-`fix.kind = sample:lowercase_keyword`; `jccs check --fix` runs it like a built-in fixer. See [Primitives and fixers](../addons/primitives-and-fixers.md#write-a-fixer).
+**Fix kinds.** An unknown `fix.kind` is refused, and the message lists every fix kind of the running **JCCS**. These
+fix every language: `ensure_final_newline`, `indent_with_spaces`, `normalize_line_endings`, `remove_blank_line`,
+`remove_leading_blank_lines`, `remove_unused_suppression`, `round_indentation`, `strip_trailing_whitespace`,
+`trim_trailing_blank_lines`. `insert_epitech_header` fixes C and Make, because it changes the opening comment only.
+Every other fix kind fixes C only: `add_const`, `add_static`, `blank_after_declarations`, `bool_literals`,
+`break_before_operator`, `close_token_gap`, `column_one`, `comment_conditional`, `comment_sentences`,
+`define_to_enum`, `explicit_int`, `fix_braces`, `fix_spacing`, `gnu_message_text`, `header_file_name`,
+`hoist_condition_assignment`, `hoist_declaration`, `include_instead_of_declaration`, `indent_directive`,
+`indent_with_tabs`, `insert_file_header`, `insert_function_comment`, `insert_include_guard`, `insert_kernel_doc`,
+`insert_variable_comment`, `join_continued_lines`, `join_else_if`, `join_string`, `kernel_alloc`, `kernel_macros`,
+`logic_to_if`, `macro_body`, `move_body_comment`, `move_declaration_up`, `move_export`, `place_braces`,
+`place_form_feed`, `prototype_form`, `reflow_block_comment`, `reindent_line`, `remove_modeline`, `rename_identifier`,
+`replace_escape_e`, `separate_functions`, `split_asm_template`, `split_assignments`, `split_comma_statement`,
+`split_declaration`, `split_record_declaration`, `split_statements`, `standard_keyword`, `ternary_to_if`,
+`void_parameter_list`, `warn_once`. Since 3.0.0, `fix = safe` is refused in the rules of a language whose frontend
+has no fix verifier; Make has one since 3.5.0. Since 3.4.0, unsafe documentation templates (`fix = unsafe`; see
+[Fixing](../guides/fixing.md#apply-unsafe-fixes)) include `comment_conditional`, `insert_epitech_header`,
+`insert_file_header`, `insert_function_comment`, `insert_kernel_doc` and `insert_variable_comment`. A fixer of an
+enabled addon is named `<addon>:<fix kind>`, such as `fix.kind = sample:lowercase_keyword`; `jccs check --fix` runs it
+like a built-in fixer. See [Primitives and fixers](../addons/primitives-and-fixers.md#write-a-fixer).
 
 ## Primitives
 
 The values of `kind`, also accepted as `jccs:<kind>`. Parameters marked *required* must be set in the check.
 `kind = python` and `kind = plugin` are reserved and refused. A primitive of an enabled addon is named
-`<addon>:<kind>`, such as `kind = fake:fake_lines`; `jccs addons --check <addon>` loads them all.
+`<addon>:<kind>`, such as `kind = sample:statement_count`; `jccs addons --check <addon>` loads them all.
 
 Since 3.0.0, a primitive accepts the rules of some languages only. `path_pattern`, `content_sniff`, `text_regex` and
 `line_metric`, which read paths or lines, accept every language. `manual_review`, `token_forbid`, `node_forbid`,
@@ -278,7 +291,7 @@ rule that uses one is refused when it loads.
 | `content_sniff`     | repository | -                                                                         | `name`                                                                           | `formats` (list of `elf`, `mach_o`, `pe`, `archive`, `c_source`, *required*)                                                                                                                                        |
 | `text_regex`        | text       | -                                                                         | -                                                                                | `pattern` (regex, *required*), `on` (`bytes`, `text`, `line`), `mode` (`forbid`, `require`), `anchor` (`any`, `file_start`, `file_end`), `skip_empty_files` (bool)                                                  |
 | `line_metric`       | text       | -                                                                         | -                                                                                | `max` (int, *required*), `measure` (`visual_columns`, `characters`, `bytes`), `tab_width` (int)                                                                                                                     |
-| `blank_lines`       | syntax     | -                                                                         | -                                                                                | `region` (`file_start`, `file_end`, `between:function_definition`, `after:declarations`, *required*), `exact`, `min`, `max` (int)                                                                                   |
+| `blank_lines`       | syntax     | -                                                                         | -                                                                                | `region` (`file_start`, `file_end`, `between:function_definition`, `after:declarations`, `function_body`, *required*), `exact`, `min`, `max` (int)                                                                  |
 | `token_forbid`      | tokens     | -                                                                         | `context`, `not_context`, `name`                                                 | `kinds` (list of token kinds), `values` (list)                                                                                                                                                                      |
 | `directive`         | tokens     | -                                                                         | -                                                                                | `names` (list, *required*), `operand_pattern`, `operand_forbid` (regex), `forbid_continuation`, `require_literal_body`, `any_directive` (bool), `body_forbid` (list)                                                |
 | `include_guard`     | tokens     | -                                                                         | -                                                                                | -                                                                                                                                                                                                                   |
@@ -287,15 +300,39 @@ rule that uses one is refused when it loads.
 | `nesting_depth`     | syntax     | -                                                                         | -                                                                                | `counted` (list of node kinds, *required*), `max` (int, *required*)                                                                                                                                                 |
 | `top_level_items`   | syntax     | -                                                                         | -                                                                                | `forbidden` (list of `function_definition`, `static_inline_function`, `prototype`, `typedef`, `record_declaration`, `extern_variable`, `variable_definition`, `macro`, `conditional_directive`, *required*)         |
 | `global_mutability` | syntax     | -                                                                         | `name`                                                                           | `include_static_locals` (bool)                                                                                                                                                                                      |
-| `spacing`           | syntax     | -                                                                         | -                                                                                | `classes` (list of `comma`, `semicolon`, `for_semicolon`, `keyword`, `else`, `call_paren`, `unary_operator`, `binary_operator`, `ternary_operator`, `separator`, `tab_separator`, `pointer_star`, *required*)       |
-| `brace_placement`   | syntax     | -                                                                         | -                                                                                | `check_open`, `check_close` (bool)                                                                                                                                                                                  |
-| `indentation`       | syntax     | -                                                                         | -                                                                                | `mode` (`tabs`, `multiple_of`, `block`, `preprocessor`, *required*), `unit` (int)                                                                                                                                   |
+| `spacing`           | syntax     | -                                                                         | -                                                                                | `classes` (list of `comma`, `semicolon`, `for_semicolon`, `keyword`, `else`, `call_paren`, `unary_operator`, `binary_operator`, `ternary_operator`, `separator`, `tab_separator`, `pointer_star`, `space_before_paren`, `operator_break`, *required*) |
+| `brace_placement`   | syntax     | -                                                                         | -                                                                                | `check_open`, `check_close` (bool), `open_line` (`end`, `own`), `cuddle` (bool)                                                                                                                                     |
+| `indentation`       | syntax     | -                                                                         | -                                                                                | `mode` (`tabs`, `multiple_of`, `block`, `preprocessor`, *required*), `unit` (int), `brace_levels` (int), `split_heads` (bool)                                                                                       |
 | `naming`            | syntax     | `identifier`, `path_component`                                            | `name`                                                                           | `case.<class>` (regex), `require_word`, `forbid_names` (word set), `require_word_in`, `forbid_names_in` (list of classes), `exempt` (list)                                                                          |
-| `literal_usage`     | syntax     | -                                                                         | `name`                                                                           | `allowed` (list)                                                                                                                                                                                                    |
+| `literal_usage`     | syntax     | -                                                                         | -                                                                                | `allowed` (list)                                                                                                                                                                                                    |
 | `type_accuracy`     | syntax     | -                                                                         | `name`                                                                           | -                                                                                                                                                                                                                   |
 | `node_forbid`       | project    | -                                                                         | `name`, `storage`, `context`, `not_context`, `field.<name>`, `min_lines`         | `node` (list of node kinds, *required*), `pattern.parent`, `pattern.not_parent`, `pattern.ancestor`, `pattern.not_ancestor` (lists of node kinds), `pattern.fields` (list), `location` (`node`, `operator`, `name`) |
 | `symbol_linkage`    | project    | -                                                                         | `name`                                                                           | `symbol_kinds` (list of `function`, `variable`), `exempt` (list)                                                                                                                                                    |
 | `const_correctness` | project    | -                                                                         | `name`                                                                           | -                                                                                                                                                                                                                   |
+| `column_one` | syntax | - | `name` | `items` (list of `function_name`, `function_brace`, `record_braces`, `function_body_openers`, *required*) |
+| `token_regex` | syntax | - | `context`, `not_context` | `kinds` (list of `comment`, `string`, `char`, `whitespace`, *required*), `pattern` (regex, *required*) |
+| `preceding_comment` | syntax | - | `name` | `items` (list of `function_definition`, `exported_function`, `file_scope_variable`, `static_local_variable`, *required*), `opener` (str), `export_macros` (regex) |
+| `header_comment` | syntax | - | - | `mode` (`present`, `file_name`) |
+| `conditional_comments` | tokens | - | - | `mode` (`endif`, `else`, `sense`, *required*), `short_lines` (int) |
+| `result_checked` | syntax | - | - | `functions` (regex, *required*) |
+| `freed_block_use` | syntax | - | - | `functions` (regex) |
+| `shadowing` | project | - | `name` | - |
+| `static_written` | syntax | - | `name` | - |
+| `sentence_start` | tokens | - | - | - |
+| `pointer_integer_cast` | syntax | - | - | `allowed` (list) |
+| `tab_indentation` | syntax | - | - | `mode` (`spaces`, `levels`, `depth`, *required*), `tab_width` (int), `max` (int) |
+| `token_gap` | syntax | - | - | `values` (list), `node` (list of node kinds), `before` (`none`, `any`), `after` (`none`, `any`) |
+| `brace_usage` | syntax | - | - | `aspect` (`unnecessary`, `all_arms`, `loop_body`, *required*) |
+| `block_comment` | tokens | - | - | `parts` (list of `opening`, `leading_star`, `closing`) |
+| `prototype_form` | syntax | - | `name` | `aspect` (`extern`, `parameter_names`, *required*) |
+| `typedef_kind` | syntax | - | `name` | `kinds` (list of `struct`, `union`, `enum`, `pointer`, `function_pointer`, `other`, *required*) |
+| `bool_value` | syntax | - | - | `aspect` (`integer_value`, `double_negation`, `field`, *required*), `type_names` (list) |
+| `asm_template` | tokens | - | - | `aspect` (`one_instruction_per_string`, `size`, *required*), `max` (int) |
+| `split_string` | syntax | - | - | - |
+| `export_placement` | syntax | - | - | `macros` (regex, *required*) |
+| `specifier_body` | syntax | - | `name` | `specifier` (str, *required*), `max` (int, *required*) |
+| `macro_shape` | tokens | - | - | `aspect` (`multiple_statements`, `control_flow`, `unused_parameters`, `void_cast`, `constant_parentheses`, `parameter_parentheses`, *required*) |
+| `conditional_block` | syntax | - | - | `aspect` (`in_function`, `endif_comment`, *required*), `max_lines` (int) |
 
 - Naming classes (`case.<class>`, `require_word_in`, `forbid_names_in`): `function`, `variable`, `constant`,
   `parameter`, `field`, `tag`, `typedef`, `enumerator`, `macro`, `macro_parameter`, `label`, `file`, `directory`.
@@ -350,9 +387,9 @@ table below the first one.
 | `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 5'.)`                                                                     |
 | `rulesets`, `language`, `requires` or `[standard]` in a schema 2 or 3 file      | `The key 'language' needs schema 4. (Set 'schema = 5'.)`                                                                   |
 | `where.field.<name>` or `where.min_lines` in a file older than schema 5         | `The key 'where.min_lines' needs schema 5. (Set 'schema = 5'.)`                                                            |
-| Unknown `language`                                                              | `Unknown language 'python'. (Languages: c, make.)`                                                                         |
+| Unknown `language`                                                              | `Unknown language 'rust'. (Languages: c, make.)`                                                                           |
 | `applies_to` naming a kind of another language                                  | `File kind 'make' in applies_to belongs to language make, not c.`                                                          |
-| `requires` naming a package that is not loaded, or a version it does not match  | `The rule requires fake>=2.0, but fake 1.2.0 is loaded.`                                                                   |
+| `requires` naming a package that is not loaded, or a version it does not match  | `The rule requires python>=2.0, but python 1.4.0 is loaded.`                                                               |
 | `code` of a custom rule without the custom prefix                               | `Code 'C-X1' of custom rule 'project:my_rules/no_todo' does not start with 'PRJ-'.`                                        |
 | `id` different from the location                                                | `the file must be named other.ini to match id my_rules/other`                                                              |
 | Unknown section or key, with a suggestion                                       | `Unknown key 'mde' for text_regex in [check:forbidden_word]. (Did you mean 'mode'?)`                                       |
@@ -400,6 +437,13 @@ Check a file before using it:
 
 ```bash
 jccs rule --validate .JCCS/rules/my_rules/no_todo.ini
+```
+
+For the skeleton of `jccs rule --create my_rules no_todo` with `[check:forbidden_word]` set to `mde = forbid`, the
+output is:
+
+```text
+/home/user/project/.JCCS/rules/my_rules/no_todo.ini:90: Unknown key 'mde' for text_regex in [check:forbidden_word]. (Did you mean 'mode'?)
 ```
 
 ## Complete example

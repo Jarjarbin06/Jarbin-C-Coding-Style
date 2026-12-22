@@ -4,7 +4,7 @@ from sources.constants import DISTRIBUTION_PREFIX
 def install_command(name: str, target: object | None = None) -> str:
     """
         Command that installs an addon for the install method of the running JCCS (plan 18, section 3.2). JCCS never
-        runs it.
+        runs it. The portable archive holds no addon (plan 33, ARCH-07): the command installs JCCS from PyPI with it.
 
         Parameters
         ----------
@@ -18,7 +18,7 @@ def install_command(name: str, target: object | None = None) -> str:
         str
             The command.
     """
-    from sources.constants import INSTALL_ROOT, INSTALLER_PIP, INSTALLER_PIPX, INSTALLER_UV
+    from sources.constants import INSTALL_ROOT, INSTALLER_PIP, INSTALLER_PIPX, INSTALLER_UV, METHOD_ARCHIVE
     from sources.integrations.update.installers import METHOD_GIT, detect_install
 
     distribution: str = DISTRIBUTION_PREFIX + name
@@ -40,4 +40,6 @@ def install_command(name: str, target: object | None = None) -> str:
         return f"uv tool install --with {distribution} jarbin-c-coding-style"
     if installer == INSTALLER_PIP:
         return f"{location}/bin/python -m pip install {distribution}"
+    if method == METHOD_ARCHIVE:
+        return f"pipx install 'jarbin-c-coding-style[ui]' && pipx inject jarbin-c-coding-style {distribution} (the archive holds no addon)"
     return f"pip install {distribution}"

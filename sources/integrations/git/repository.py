@@ -1,6 +1,9 @@
+import re
 import subprocess
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 
 from sources.constants import GIT_TIMEOUT, STAGED_REF
 from sources.errors.environment import ProjectEnvironmentError
@@ -9,6 +12,9 @@ from sources.utils.git import git_run
 
 # Changes kept: added, copied, modified, renamed (reported under the new path); deletions are not files to check.
 DIFF_FILTER: str = "--diff-filter=ACMR"
+
+# Hunk header of a unified diff: the start line and the line count of the new side (`+c,d`; `d` absent means 1).
+HUNK_HEADER: re.Pattern[str] = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 def run_git(directory: Path, *arguments: str, environment: Mapping[str, str] | None = None, timeout: float = GIT_TIMEOUT) -> bytes:
     """
@@ -92,7 +98,7 @@ def repository_root(directory: Path, environment: Mapping[str, str] | None = Non
     try:
         output: bytes = run_git(directory, "rev-parse", "--show-toplevel", environment=environment)
     except ProjectEnvironmentError as error:
-        raise ProjectEnvironmentError(f"'{directory}' is not inside a git work tree ({error.args[0]})", "--changed-only only works in a git repository.") from None
+        raise ProjectEnvironmentError(f"'{directory}' is not inside a git work tree ({error.args[0]})", "--changed-only and --changed-lines only work in a git repository.") from None
     return Path(output.decode("utf-8", "surrogateescape").strip())
 
 
@@ -171,3 +177,124 @@ def changed_files(directory: Path, ref: str, environment: Mapping[str, str] | No
         names.update(_paths(run_git(root, "diff", "--name-only", "-z", DIFF_FILTER, "--ignore-submodules", "HEAD", "--", environment=environment)))
         names.update(_paths(run_git(root, "ls-files", "-z", "--others", "--exclude-standard", environment=environment)))
     return sorted(root / name for name in names)
+
+
+@dataclass(frozen=True, slots=True)
+class ChangedLines:
+    """
+        Lines added or changed since a ref, for `check --changed-lines` (plan 32, TEAM-02).
+        (dataclass)
+
+        Attributes
+        ----------
+        root : Path
+            Work tree root the paths are relative to.
+        lines : Mapping[str, frozenset[int]]
+            1-based lines added or changed in each file (new path of a renamed file).
+        new_files : frozenset[str]
+            Files added since the ref (every line counts), untracked files included.
+    """
+
+    root: Path
+    lines: Mapping[str, frozenset[int]]
+    new_files: frozenset[str]
+
+
+def _unquote(text: str) -> str:
+    """
+        Path of a `+++`/`---` diff header line: without its `a/` or `b/` prefix, and decoded when git quoted it.
+
+        Parameters
+        ----------
+        text : str
+            The header text after `+++ ` or `--- `.
+
+        Returns
+        ----------
+        str
+            The path, or "" for `/dev/null`.
+    """
+    text = text.rstrip("\t")
+    if text.startswith('"') and text.endswith('"'):
+        text = text[1:-1].encode("latin-1", "backslashreplace").decode("unicode_escape").encode("latin-1", "surrogateescape").decode("utf-8", "surrogateescape")
+    if text == "/dev/null":
+        return ""
+    return text[2:] if text[:2] in ("a/", "b/") else text
+
+
+def parse_unified_zero(output: str) -> tuple[dict[str, set[int]], set[str]]:
+    """
+        Added and changed lines of a `git diff -U0` output: the `+c,d` range of each hunk in the new file, and the
+        files whose old side is `/dev/null`.
+
+        Parameters
+        ----------
+        output : str
+            The diff.
+
+        Returns
+        ----------
+        tuple[dict[str, set[int]], set[str]]
+            Lines by path, and the new files.
+    """
+    lines: dict[str, set[int]] = {}
+    new_files: set[str] = set()
+    old: str = ""
+    current: str = ""
+    for row in output.splitlines():
+        if row.startswith("--- "):
+            old = _unquote(row[4:])
+        elif row.startswith("+++ "):
+            current = _unquote(row[4:])
+            if current and not old:
+                new_files.add(current)
+        elif row.startswith("@@ ") and current:
+            match: re.Match[str] | None = HUNK_HEADER.match(row)
+            if match is None:
+                continue
+            start: int = int(match.group(1))
+            count: int = int(match.group(2)) if match.group(2) is not None else 1
+            lines.setdefault(current, set()).update(range(start, start + count))
+    return lines, new_files
+
+
+def changed_lines(directory: Path, ref: str, environment: Mapping[str, str] | None = None) -> ChangedLines:
+    """
+        Lines changed for `--changed-lines` (plan 32, TEAM-02), with renames followed (`-M`):
+        - `:staged`: the index against HEAD;
+        - a ref: the work tree against the merge base of the ref and HEAD (committed, staged and unstaged changes),
+          plus the untracked files (not ignored), which are new.
+
+        Parameters
+        ----------
+        directory : Path
+            A directory inside the work tree.
+        ref : str
+            `:staged` or a git ref.
+        environment : Mapping[str, str] | None
+            Process environment.
+
+        Returns
+        ----------
+        ChangedLines
+            The lines.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            No git, not a work tree, or unknown ref.
+    """
+    root: Path = repository_root(directory, environment)
+    options: tuple[str, ...] = ("-c", "core.quotePath=false", "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/",
+                                DIFF_FILTER, "--ignore-submodules")
+    if ref == STAGED_REF:
+        output: bytes = run_git(root, *options, "--cached", environment=environment)
+        untracked: list[str] = []
+    else:
+        commit: str = verify_ref(root, ref, environment)
+        base: str = run_git(root, "merge-base", commit, "HEAD", environment=environment).decode().strip()
+        output = run_git(root, *options, base, "--", environment=environment)
+        untracked = _paths(run_git(root, "ls-files", "-z", "--others", "--exclude-standard", environment=environment))
+    lines, new_files = parse_unified_zero(output.decode("utf-8", "surrogateescape"))
+    new_files.update(untracked)
+    return ChangedLines(root, MappingProxyType({path: frozenset(numbers) for path, numbers in lines.items()}), frozenset(new_files))

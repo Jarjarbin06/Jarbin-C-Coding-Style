@@ -17,6 +17,8 @@ order of `jccs init --help`.
 - [`--hooks`](#--hooks)
 - [`--install-completion`](#--install-completion)
 - [`--install-prompt`](#--install-prompt)
+- [`--install-update-notice`](#--install-update-notice)
+- [`--remove-update-notice`](#--remove-update-notice)
 - [`--gitignore`](#--gitignore)
 - [`--no-gitignore`](#--no-gitignore)
 - [`--yes`](#--yes)
@@ -42,7 +44,7 @@ Directory to set up (default: the current directory; no upward search).
 Example:
 
 ```bash
-jccs init --root src
+jccs init --root ../other-project
 ```
 
 ## `--preset`
@@ -57,7 +59,7 @@ for the built-in defaults. Cannot be combined with [`--list-presets`](#--list-pr
 Example:
 
 ```bash
-jccs init --preset team
+jccs init --preset epitech
 ```
 
 ## `--list-presets`
@@ -68,7 +70,8 @@ jccs init --preset team
 
 List the available presets and where they come from, then exit. Cannot be combined with [`--preset`](#--preset),
 [`--force`](#--force), [`--hooks`](#--hooks), [`--install-completion`](#--install-completion),
-[`--install-prompt`](#--install-prompt), [`--gitignore`](#--gitignore), [`--no-gitignore`](#--no-gitignore),
+[`--install-prompt`](#--install-prompt), [`--install-update-notice`](#--install-update-notice),
+[`--remove-update-notice`](#--remove-update-notice), [`--gitignore`](#--gitignore), [`--no-gitignore`](#--no-gitignore),
 [`--yes`](#--yes), [`--dry-run`](#--dry-run).
 
 Example:
@@ -89,7 +92,7 @@ Replace an edited jccs.ini, a foreign git hook or a foreign completion file, aft
 Example:
 
 ```bash
-jccs init --preset team --force
+jccs init --preset epitech --force
 ```
 
 ## `--hooks`
@@ -135,6 +138,37 @@ Example:
 
 ```bash
 jccs init --install-prompt
+```
+
+## `--install-update-notice`
+
+| Syntax                    | Default | Since |
+|---------------------------|---------|-------|
+| `--install-update-notice` | off     | 3.8.0 |
+
+Show a line in new terminals when a **JCCS** update is available: add a block to the start-up file of each shell, after
+a backup. Cannot be combined with [`--remove-update-notice`](#--remove-update-notice),
+[`--list-presets`](#--list-presets).
+
+Example:
+
+```bash
+jccs init --install-update-notice
+```
+
+## `--remove-update-notice`
+
+| Syntax                   | Default | Since |
+|--------------------------|---------|-------|
+| `--remove-update-notice` | off     | 3.8.0 |
+
+Remove the update notice block from the shell start-up files; **JCCS** then prints the notice at the end of its output.
+Cannot be combined with [`--install-update-notice`](#--install-update-notice), [`--list-presets`](#--list-presets).
+
+Example:
+
+```bash
+jccs init --remove-update-notice
 ```
 
 ## `--gitignore`

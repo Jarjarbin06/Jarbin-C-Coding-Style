@@ -284,7 +284,7 @@ Add a rule from an external .ini file. Cannot be combined with [`--list`](#--lis
 Example:
 
 ```bash
-jccs rule --import number_of_lines.ini
+jccs rule --import my_rule.ini
 ```
 
 ## `--search`

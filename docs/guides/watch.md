@@ -121,7 +121,9 @@ of the input does not stop it. Stop it with a signal.
 `jccs watch` polls the files: it reads their modification time and size every 0.5 seconds by default. A run starts
 when a file is added, removed or changed among:
 
-- the C sources, headers and `Makefile` files under the project root, or under the paths you gave;
+- the source files under the project root, or under the paths you gave: C sources, headers, `Makefile` files, and
+  the files of the [addon](addons.md) languages of the project, such as `*.py` (a file recognised only by its
+  shebang line is not watched);
 - the project configuration `.JCCS/jccs.ini`, or the file given with `-c`;
 - the custom rules, every `*.ini` file under `.JCCS/rules/`;
 - the global configuration `~/.JCCS-global/config.ini`;
@@ -267,11 +269,11 @@ jccs watch -f json
 The output looks like this, with each `report` object replaced by `{}` to keep the lines short:
 
 ```text
-{"schema_version": 3, "kind": "run", "run": 1, "started_at": "2026-12-15T15:16:48Z", "duration_ms": 161, "changed": [], "exit_code": 84, "new": 0, "fixed": 0, "suppressed": 0, "report": {}}
-{"schema_version": 3, "kind": "run", "run": 2, "started_at": "2026-12-15T15:16:52Z", "duration_ms": 19, "changed": ["src/table.c"], "exit_code": 0, "new": 0, "fixed": 0, "suppressed": 1, "report": {}}
-{"schema_version": 3, "kind": "error", "run": 3, "started_at": "2026-12-15T15:16:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
-{"schema_version": 3, "kind": "run", "run": 4, "started_at": "2026-12-15T15:16:58Z", "duration_ms": 16, "changed": [".JCCS/jccs.ini"], "exit_code": 0, "new": 0, "fixed": 0, "suppressed": 0, "report": {}}
-{"schema_version": 3, "kind": "stop", "runs": 4}
+{"schema_version": 4, "kind": "run", "run": 1, "started_at": "2026-12-15T15:16:48Z", "duration_ms": 161, "changed": [], "exit_code": 84, "new": 0, "fixed": 0, "suppressed": 0, "report": {}}
+{"schema_version": 4, "kind": "run", "run": 2, "started_at": "2026-12-15T15:16:52Z", "duration_ms": 19, "changed": ["src/table.c"], "exit_code": 0, "new": 0, "fixed": 0, "suppressed": 1, "report": {}}
+{"schema_version": 4, "kind": "error", "run": 3, "started_at": "2026-12-15T15:16:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
+{"schema_version": 4, "kind": "run", "run": 4, "started_at": "2026-12-15T15:16:58Z", "duration_ms": 16, "changed": [".JCCS/jccs.ini"], "exit_code": 0, "new": 0, "fixed": 0, "suppressed": 0, "report": {}}
+{"schema_version": 4, "kind": "stop", "runs": 4}
 ```
 
 | `kind`  | Written                    | Fields                                                                           |
@@ -283,8 +285,10 @@ The output looks like this, with each `report` object replaced by `{}` to keep t
 - `report` is the full JSON report of `jccs check -f json`, described in [Report formats](../reference/report-formats.md).
 - `changed` lists the paths seen changed since the previous run, relative to the project root; it is empty for run 1.
 - Each line is flushed at once. There is no header, footer or colour.
-- Since 3.5.0, `schema_version` is `3` (`2` from 3.0.0 to 3.4.x): a `run` line has `suppressed`, the findings of
-  the previous run that an inline directive now suppresses, and the embedded `report` is of contract version `3`.
+- Since 3.8.0, `schema_version` is `4` (`3` from 3.5.0 to 3.7.x, `2` from 3.0.0 to 3.4.x): the embedded `report` is
+  of contract version `4`. The lines themselves have the same fields as in version `3`.
+- Since 3.5.0, a `run` line has `suppressed`: the findings of the previous run that an inline directive now
+  suppresses.
 
 ## Report files
 
@@ -331,9 +335,11 @@ The values are read when `jccs watch` starts; restart it after you change them. 
 
 These flags of `jccs check` work the same way and apply to every run: `-r`, `-c`, `-e`, `--include`, `-R`,
 `--ruleset`, `--cache`, `--no-cache`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`,
-`--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by`, `--top`, and since 3.5.0
-`--show-suppressed` and `--no-suppressions`. The global flag
-`--no-color` works too.
+`--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by`, `--top`, `-p`, and since 3.5.0
+`--show-suppressed` and `--no-suppressions`. The global flags `--no-color` and `--no-addons` work too.
+
+`jccs watch` does not apply a baseline, even with `baseline` set in `.JCCS/jccs.ini`, and has no `--changed-lines`:
+every run shows every finding. Both are [`jccs check`](../reference/cli/check.md) flags only, since 3.8.0.
 
 `--group-by` and `--top` keep the same layout for every run, so the largest groups stay on screen while you fix
 them:
@@ -345,15 +351,16 @@ jccs watch --group-by rule --top 2
 A run looks like this:
 
 ```text
-jccs watch  /home/user/demo  run #1  14:31:43  0.07 s
+jccs watch  /home/user/demo  run #1  09:40:32  0.10 s
 
-C-C1 jccs:epitech/control_structures/conditional_branching (1)
-  src/compute.c:16:13 nested conditional branches with a depth of 3
+C-F2 jccs:epitech/functions/naming_functions (2)
+  src/utils.c:8:5 function name 'myAdd' is not in snake_case
+  src/utils.h:1:5 function name 'myAdd' is not in snake_case
 
-C-G7 jccs:epitech/global_scope/trailing_spaces (1)
-  src/compute.c:13:15 trailing space(s)
+C-G1 jccs:epitech/global_scope/file_header (1)
+  src/utils.h:1:1 missing or invalid standard header
 
-... 2 more rules hidden (--top 2)
+... 1 more rules hidden (--top 2)
 ...
 ```
 
@@ -377,13 +384,21 @@ Every flag is listed in [`jccs watch`](../reference/cli/watch.md).
 | Flag                                                          | Message                                                       |
 |---------------------------------------------------------------|---------------------------------------------------------------|
 | `--fix`, `--diff`, `--rollback`, `--ci`, `--exit-zero`, `-o`, `--stdin`, `--no-history` | `Unknown flag '<flag>' for 'watch'.` |
-| `-f junit`, `-f sarif`, `-f github`                           | `-f <format> is not available with watch.`                    |
+| `--baseline`, `--no-baseline`, `--changed-lines`              | `Unknown flag '<flag>' for 'watch'.`                          |
+| `-f junit`, `-f sarif`, `-f github` and the other formats     | `Invalid value '<format>' for <format> of '-f': ...`          |
+| `--interval 20`, `--debounce 6`                               | `Invalid value '20' for <seconds> of '--interval': ...`       |
 | `--group-by`, `--top` with `-f json` and no text `--report`   | `<flag> only changes the text format.`                        |
 | `--notify-on` without notifications                           | `--notify-on needs --notify.`                                 |
 | `--on-change ''`                                              | `--on-change needs a command.`                                |
 | `--strict` with another `--fail-on`                           | `Flags '--strict', '--fail-on' cannot be used together.`      |
 
-Each one stops with exit code `2`. Write another format to a file with `--report` instead of `-f`.
+Each one stops with exit code `2`. Write another format to a file with `--report` instead of `-f`, as the full
+message says:
+
+```text
+jccs: error: Invalid value 'junit' for <format> of '-f': must be text or json with watch (write other formats with --report FORMAT:PATH)
+hint: Expected one of: text, json.
+```
 
 ## Exit codes
 
@@ -430,9 +445,9 @@ jccs: warning: --notify: 3 notifications failed in a row; notifications disabled
 
 ### A change does not start a run
 
-**Cause:** the file is not a C source, a header or a `Makefile`, it is in a hidden or excluded folder, or it is
-reached through a symbolic link. **Fix:** save a watched file, or press <kbd>Ctrl</kbd>+<kbd>C</kbd> and start
-`jccs watch` again.
+**Cause:** the file is not a source of a checked language (a C source, a header, a `Makefile`, or a file of an enabled
+addon), it is in a hidden or excluded folder, or it is reached through a symbolic link. **Fix:** save a watched file,
+or press <kbd>Ctrl</kbd>+<kbd>C</kbd> and start `jccs watch` again.
 
 ### Quit with q does not work
 

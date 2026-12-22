@@ -114,21 +114,21 @@ src/compute.c:13:12: major [CLINUX-L4:binary_operator] operator '+' must have on
 src/compute.c:13:15: major [CLINUX-G1] trailing whitespace
 src/compute.c:15:1: major [CLINUX-L1:spaces] spaces used for indentation, use tabs
 ...
-src/main.c:14:16: major [CLINUX-G1] trailing whitespace
+src/main.c:12:26: major [CLINUX-G1] trailing whitespace
 
 Findings by rule:
-  CLINUX-L1     5  Indentation
+  CLINUX-L1     7  Indentation
   CLINUX-G1     2  Trailing whitespace
-  CLINUX-L4     2  Spaces
   CLINUX-C1     1  Indentation depth
   CLINUX-C2     1  Braces
+  CLINUX-L4     1  Spaces
 
-Files analysed: 4  |  Findings: 11 (0 fatal, 10 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 33 below minor
-Result: FAILED (11 finding(s) >= minor exceeded max_errors 0)
+Files analysed: 3  |  Findings: 12 (0 fatal, 11 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 25 below minor
+Result: FAILED (12 finding(s) >= minor exceeded max_errors 0)
 ```
 
 The `linux` and `gnu` rulesets also ask questions a checker cannot answer, such as whether a function does one
-thing: these are `info` review items. They are hidden by default (`Hidden: 33 below minor` above), do not fail the
+thing: these are `info` review items. They are hidden by default (`Hidden: 25 below minor` above), do not fail the
 run by default, and `jccs check --ruleset linux --min-severity info` shows them.
 
 The text report starts with `Rulesets:` when a language does not use its default ruleset. `--ruleset` also works with
@@ -158,9 +158,9 @@ jccs check
 The output looks like this:
 
 ```text
-Makefile:1:1: minor [C-G1] missing or invalid standard header
-Makefile:2:78: major [C-F3] line is 108 columns long (max 80)
-src/main.c:1:1: minor [C-G1] missing or invalid standard header
+Makefile:1:1: minor [C-G1:makefile_header] missing or invalid standard header
+Makefile:3:78: major [C-F3] line is 99 columns long (max 80)
+src/main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
 
 Findings by rule:
   C-G1     2  File header
@@ -182,8 +182,8 @@ The output looks like this:
 ```text
 Rulesets: c=linux
 
-Makefile:1:1: minor [C-G1] missing or invalid standard header
-Makefile:2:78: major [C-F3] line is 108 columns long (max 80)
+Makefile:1:1: minor [C-G1:makefile_header] missing or invalid standard header
+Makefile:3:78: major [C-F3] line is 99 columns long (max 80)
 
 Findings by rule:
   C-F3     1  Number of columns
@@ -210,13 +210,14 @@ The output looks like this:
 ```text
 src/compute.c:13:5: minor [C-L6:after_declarations] 0 blank line(s) after the declarations (expected 1)
 src/compute.c:13:15: minor [C-G7] trailing space(s)
+src/main.c:12:26: minor [C-G7] trailing space(s)
 
 Findings by rule:
-  C-G7     1  Trailing spaces
+  C-G7     2  Trailing spaces
   C-L6     1  Blank lines
 
-Files analysed: 4  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0
-Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 ```
 
 To run a whole category, use a group (`jccs:epitech/functions/*`) or a code pattern (`C-F*`). Quote it so the shell
@@ -232,16 +233,35 @@ To run one check of a rule, add `:<check_id>` to the rule. `jccs rule --show <ru
 jccs check --only C-L6:after_declarations
 ```
 
+Only that check reports:
+
+```text
+src/compute.c:13:5: minor [C-L6:after_declarations] 0 blank line(s) after the declarations (expected 1)
+...
+```
+
 `--only` replaces the rule set of the configuration: rules turned off in `[rules]` or with `enabled = false` run when
 you name them, and so do preview rules and the rules of a ruleset that is not selected. Path overrides, per-check
 settings and rule arguments still apply. An unknown rule stops the run with exit code `3` and a suggestion; a 2.x rule
-ID stops it with exit code `2` and the qualified ID to use.
+ID stops it with exit code `2` and the qualified ID to use:
+
+```text
+jccs: error: --only: 'functions/number_of_lines' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/functions/number_of_lines (C-F4)?
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+```
 
 To change a rule argument for one run instead, use
 [`--override`](../reference/cli/check.md#--override) with the rule, the argument and the value:
 
 ```bash
-jccs check --override C-C1 max_depth 2
+jccs check --override C-C1 max_depth 3
+```
+
+With the default `max_depth = 2`, the rule reports the third level of nesting; with `3`, it reports the fourth:
+
+```text
+src/compute.c:17:17: major [C-C1] nested conditional branches with a depth of 4
+...
 ```
 
 ## Turn rules off for the project
@@ -259,7 +279,13 @@ The output looks like this:
 [rule:jccs:epitech/functions/comments_inside_a_function] enabled = false  (/home/user/demo/.JCCS/jccs.ini)
 ```
 
-The rule now shows `off` in `jccs rule --list`, and `jccs rule --enable` turns it back on. To turn off several rules
+The rule now shows `off` in `jccs rule --list --category functions`:
+
+```text
+  C-F8    comments_inside_a_function    minor  stable     off  Comments inside a function
+```
+
+`jccs rule --enable C-F8` turns it back on. To turn off several rules
 at once, or a single check, list selectors in `[rules] disable`:
 
 ```ini

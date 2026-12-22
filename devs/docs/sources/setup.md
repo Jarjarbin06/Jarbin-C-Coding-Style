@@ -4,36 +4,40 @@ Code:    sources/setup/
 Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md
-Checked: 2026-12-17
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
+Checked: 2026-12-22
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
 the domain side of `jccs doctor`; the planning and file operations of `jccs init`: steps, backups, atomic writes,
-wizard questions, git hook, pre-commit merge and root `.gitignore` lines; and the data of `jccs info`.
+wizard questions, git hook, pre-commit merge and root `.gitignore` lines; the data of `jccs info`; and the update
+notice: its shell block and the end of every command of a user session.
 
 ## 1. Responsibility
 
 `sources/setup/` runs the checks of plan 16 §4.3 and describes what `doctor --fix` may repair. It returns results;
-it never prints, asks or exits. The handler `sources/subcommands/doctor/handler.py` builds the context, renders the
-results, asks for the confirmation and applies the repairs (`devs/docs/sources/subcommands.md` §14).
+it never prints, asks or exits, except `update_notice.py:after_command` (section 6.8). The handler
+`sources/subcommands/doctor/handler.py` builds the context, renders the results, asks for the confirmation and applies
+the repairs (`devs/docs/sources/subcommands.md` §14).
 
 - It imports `sources/constants.py`, `sources/enums.py`, `sources/errors/`, `sources/services.py`,
   `sources/cli/completion.py:generate_completion`, `sources/configs/project.py`, `sources/configs/preset.py`
   (`project_init.py`), `sources/rules/catalog.py`, `sources/insights/store.py:global_directory` (`project_init.py`),
   `sources/fixers/journal.py` (`list_journals`, `journals_directory`), `sources/insights/store.py:HistoryStore`,
-  `sources/integrations/update/` (`detect_install`, `available_releases`, `http_fetcher`, `select_latest`),
+  `sources/integrations/update/` (`detect_install`, `available_releases`, `http_fetcher`, `select_latest`, `notice.py`),
   `sources/utils/build_info.py` and `sources/utils/git.py:git_run`.
 - It MUST NOT import `sources/engine/` for `doctor` and `info`: no analysis runs there. The modules of other packages
   are imported inside the check functions, so a group that does not run loads nothing of them. The only `engine`
   import is `sources/engine/plan.py:build_plan`, inside `project_init.py:validated_config` (selection and binding of
   a preset, no analysis, SETUP-36).
 - The checks MUST NOT write: every file is opened read-only (SQLite with a `mode=ro` URI). Only the `Repair.apply`
-  callables write, and only when the handler calls them.
+  callables write, and only when the handler calls them. One exception since 3.8.0: an online `install.update`
+  records the release it found in the update state directory (`remember_latest`, plan 35 §6.4).
 - `environment.py` is also used by `sources/setup/info.py:environment_checks` (`info --check-env`).
 - `project_init.py` holds the logic of `jccs init` moved out of `sources/subcommands/init/handler.py` (section 6.6):
   configuration state, presets, step planning, refusals and application. `actions.py`, `hooks.py`, `precommit.py` and
   `gitignore.py` build or apply its steps. The handler keeps the questions (`_choose`, `wizard.py`) and the output.
-  `wizard.py` is the only module that reads stdin and writes stderr, through `Services`.
+  `wizard.py` reads stdin and writes stderr, through `Services`; `update_notice.py:after_command` is the other module
+  that writes stderr (the first-call question through `wizard.py:ask_yes_no`, the notice line), section 6.8.
 - `info.py` holds the data of `jccs info` moved out of `sources/subcommands/info/handler.py` (section 6.7); the
   handler keeps the human rendering and the exit codes.
 - Callers outside `sources/subcommands/`: `sources/ui/backend/project.py` (`project_init.py`, the init wizard of the
@@ -43,26 +47,30 @@ results, asks for the confirmation and applies the repairs (`devs/docs/sources/s
 
 ## 2. Files
 
-| File              | Holds                                                                                                                                           |
-|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
-| `__init__.py`     | Empty                                                                                                                                           |
-| `actions.py`      | `Action`, `DONE_WORDS`, `next_backup`, `copy_file`, `write_atomic`, `apply_actions`                                                             |
-| `wizard.py`       | `ask_choice`, `ask_yes_no`, `match_answer`, `MAXIMUM_ATTEMPTS`                                                                                  |
-| `hooks.py`        | `render_git_hook`, `hook_state`, `git_top_level`, `git_hook_path`, `git_ignores`, `shell_quote`                                                 |
-| `precommit.py`    | `PreCommitMerge`, `entry_block`, `merge_pre_commit`                                                                                             |
-| `gitignore.py`    | `ROOT_GITIGNORE_COMMENT`, `root_gitignore_lines`, `missing_lines`, `appended_text`                                                              |
-| `doctor.py`       | `Repair`, `CheckResult`, `DoctorContext`, one function per group, `GROUP_CHECKS`, `run_checks`                                                  |
-| `environment.py`  | `python_status`, `dependency_status`, `builtin_rules_status` (shared with `info --check-env`)                                                   |
-| `repairs.py`      | `move_aside`, `regenerate_completion`, `make_private`                                                                                           |
-| `shells.py`       | `home_of`, `login_shell`, `completion_candidates`, `rc_file`, `rc_mentions` (read-only)                                                         |
-| `project_init.py` | `InitChoices`, `InitContext`, `config_state`, `initial_preset`, `refuse_edited`, `validated_config`, `plan_init`, `build_actions`, `apply_init` |
-| `project_init.py` | Step builders: `config_actions`, `gitignore_action`, `git_hook_actions`, `pre_commit_actions`, `completion_actions`, `prompt_actions`           |
-| `project_init.py` | `render_presets`, `group_presets`, `parent_project`, `global_dir`, `shown`, `prompt_loaded`, `next_step`, `load_rules`                          |
-| `project_init.py` | UI side: `InitAnswers`, `InitPlan`, `plan_answers`, `StepPreview`, `InitInspection`, `inspect_init`                                             |
-| `info.py`         | `EnvironmentCheck`, `environment_checks`, `info_summary`, `info_value`, `rules_count`, `config_path`, `license_info`                            |
-| `info.py`         | `flatten`, `render_plain`, `REPORT_SCHEMA_VERSIONS`, `SUMMARY_KEYS`                                                                             |
-| `info.py`         | `addon_rows`, `addon_checks`                                                                                                                    |
-| `addons.py`       | `project_requirements`, `installed_statuses`, `usable_manifests`, `required_chain`, `addon_presets`, `completion_addons`                        |
+| File               | Holds                                                                                                                                           |
+|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| `__init__.py`      | Empty                                                                                                                                           |
+| `actions.py`       | `Action`, `DONE_WORDS`, `next_backup`, `copy_file`, `write_atomic`, `apply_actions`                                                             |
+| `wizard.py`        | `ask_choice`, `ask_yes_no`, `match_answer`, `MAXIMUM_ATTEMPTS`                                                                                  |
+| `hooks.py`         | `render_git_hook`, `hook_state`, `git_top_level`, `git_hook_path`, `git_ignores`, `shell_quote`                                                 |
+| `precommit.py`     | `PreCommitMerge`, `entry_block`, `merge_pre_commit`                                                                                             |
+| `gitignore.py`     | `ROOT_GITIGNORE_COMMENT`, `root_gitignore_lines`, `missing_lines`, `appended_text`                                                              |
+| `doctor.py`        | `Repair`, `CheckResult`, `DoctorContext`, one function per group, `GROUP_CHECKS`, `run_checks`                                                  |
+| `environment.py`   | `python_status`, `dependency_status`, `builtin_rules_status` (shared with `info --check-env`)                                                   |
+| `repairs.py`       | `move_aside`, `regenerate_completion`, `make_private`                                                                                           |
+| `shells.py`        | `home_of`, `login_shell`, `completion_candidates`, `rc_file`, `rc_mentions` (read-only)                                                         |
+| `notice_block.py`  | `BLOCK_START`, `BLOCK_END`, `BLOCK_VERSION`, `BlockState`, `BlockChange`, `render_block`, `block_state`, `present_shells`                       |
+| `notice_block.py`  | `install_block`, `remove_block`, `block_states` (plan 35, NOTICE-03)                                                                            |
+| `update_notice.py` | `after_command`, `QUIET_COMMANDS`, `SCREEN_COMMANDS`, `QUIET_FLAGS`, `quiet_line`, `save_notice_choice`, `apply_choice`, `describe_changes`     |
+| `project_init.py`  | `InitChoices`, `InitContext`, `config_state`, `initial_preset`, `refuse_edited`, `validated_config`, `plan_init`, `build_actions`, `apply_init` |
+| `project_init.py`  | Step builders: `config_actions`, `gitignore_action`, `git_hook_actions`, `pre_commit_actions`, `completion_actions`, `prompt_actions`           |
+| `project_init.py`  | `render_presets`, `group_presets`, `parent_project`, `global_dir`, `shown`, `prompt_loaded`, `next_step`, `load_rules`                          |
+| `project_init.py`  | UI side: `InitAnswers`, `InitPlan`, `plan_answers`, `StepPreview`, `InitInspection`, `inspect_init`                                             |
+| `info.py`          | `EnvironmentCheck`, `environment_checks`, `info_summary`, `info_value`, `rules_count`, `config_path`, `license_info`                            |
+| `info.py`          | `flatten`, `render_plain`, `REPORT_SCHEMA_VERSIONS`, `SUMMARY_KEYS`                                                                             |
+| `info.py`          | `addon_rows`, `addon_checks`                                                                                                                    |
+| `info.py`          | `cache_key`, `_project_inputs`, `CACHE_KEY_LENGTH`, `CACHE_KEY_ADDON_STATES` (`info --cache-key`, plan 32)                                      |
+| `addons.py`        | `project_requirements`, `installed_statuses`, `usable_manifests`, `required_chain`, `addon_presets`, `completion_addons`                        |
 
 Model (`doctor.py`, frozen slotted dataclasses):
 
@@ -122,6 +130,7 @@ of every ID below (`<name>` for an addon) that the fault catalogue of `tests/JT/
 | `install.pipx`             | `warning`: pipx venv of JCCS without its `jccs` link                 | confirm: move aside, reinstall      |
 | `install.pipx_path`        | `warning`: the pipx command directory is not on `PATH`               | -                                   |
 | `install.update`           | `warning`: newer stable release, or check failed                     | -                                   |
+| `install.update_notice`    | `warning`: the notice file exists, no newer release known (stale)    | `move <path> aside`                 |
 | `install.ui`               | `warning`: textual at another version than its pin                   | confirm: `textual==<pin>`           |
 | `environment.home`         | `error`: `HOME` unset or not a writable directory                    | -                                   |
 | `environment.global_dir`   | `error`: `JCCS_GLOBAL_DIR` a file, or cannot be created              | -                                   |
@@ -130,6 +139,7 @@ of every ID below (`<name>` for an addon) that the fault catalogue of `tests/JT/
 | `environment.terminal`     | `warning`: `TERM` empty or `dumb` on a terminal                      | -                                   |
 | `shell.completion.<shell>` | `warning` stale, foreign or missing; zsh `error` (old)               | `regenerate <path>` (JCCS header)   |
 | `shell.prompt`             | `warning`: the rc file loads `jccs prompt`, no `jccs` on `PATH`      | -                                   |
+| `shell.update_notice`      | `warning`: block missing, outdated, unwanted, or without end marker  | confirm: write or remove the block  |
 | `project.directory`        | `warning`: no `.JCCS/`; the other project checks skip                | `create <path>`                     |
 | `project.writable`         | `error`: `.JCCS/`, `jccs.ini`, `cache/` or `status` not writable     | -                                   |
 | `project.config`           | `error`: the config, its selectors or rulesets fail                  | -                                   |
@@ -200,7 +210,14 @@ Details of the checks:
 
 - `install.update` is the only network access: `available_releases` with `http_fetcher(env, DOCTOR_HTTP_TIMEOUT)`
   and `git_timeout=DOCTOR_HTTP_TIMEOUT`. A `JccsError` becomes `could not check for updates: <first line>`. With
-  `offline`, it is `skipped`.
+  `offline`, it is `skipped`. A release found is recorded with `sources/integrations/update/notice.py:remember_latest`
+  (state keys and notice file, plan 35), the only write of a check outside a `Repair`.
+- `install.update_notice` (`_update_notice_file_check`) is `ok` without the notice file, or when
+  `notice.py:newer_release` knows a newer release; else `warning` with an `auto` repair, `move_aside` of the file.
+- `shell.update_notice` (`_update_notice_block_check`) compares `notice_block.py:block_states` with `[update] notice`
+  of the global config (`update_notice.py:read_global`): a `BROKEN` block is a `warning` without repair; with
+  `notice = shell`, a block `ABSENT` from the rc file of the login shell, or one `OUTDATED` anywhere, gets the
+  `confirm` repair `install_block`; with another value, a block anywhere gets the `confirm` repair `remove_block`.
 - `install.path` compares `shutil.which("jccs", path=$PATH)` with the resolved `sys.argv[0]`; when the running entry
   is not named `jccs` (tests, `python -m sources`), the found path is `ok`.
 - `install.launchers` (3.5.1, IDEAS 8.3) lists every executable `jccs` of the `PATH` entries (`_launchers`, one per
@@ -276,8 +293,9 @@ Details of the checks:
 | `set_precommit_rev`     | `back_up`, then sets the `rev:` of the repository holding `id: jccs-check` (confirm)        |
 | `doctor.run_command`    | Runs an installer (confirm): `services.env`, `DOCTOR_INSTALL_TIMEOUT`, output to stderr     |
 
-No repair edits a shell rc file, writes a hook JCCS did not write, or deletes a file. Only a `confirm` repair runs an
-installer or edits a committed file (`jccs.ini`, `.pre-commit-config.yaml`), and only after its own `y` on a terminal.
+No repair writes a hook JCCS did not write or deletes a file. Only a `confirm` repair runs an installer, edits a
+committed file (`jccs.ini`, `.pre-commit-config.yaml`) or edits a shell rc file (the update notice block of
+`shell.update_notice`, after `back_up`), and only after its own `y` on a terminal.
 
 ## 6. init operations
 
@@ -388,8 +406,15 @@ stops before the first write when the `signature` differs from the reviewed plan
   `custom` from the `RuleDefinition` properties), and three mappings sorted by name: `by_ruleset`, rules per
   qualified set (`RuleDefinition.qualified_set`, custom rules under `PROJECT_PACKAGE`); `by_package`, rules per
   `RuleDefinition.package` (`jccs`, `project`); `by_language`, rules per `RuleDefinition.language` (plan 21 §8).
-- `REPORT_SCHEMA_VERSIONS` is `(3,)`: the JSON report contract versions this program writes, listed as
-  `report_schema_versions` (plan 22 §7.1; version 3 since 3.5.0, plan 25 §8).
+- `REPORT_SCHEMA_VERSIONS` is `(4,)`: the JSON report contract versions this program writes, listed as
+  `report_schema_versions` (plan 22 §7.1; version 3 since 3.5.0, plan 25 §8; version 4 since 3.8.0, plan 32).
+- `cache_key(services, no_addons=)` is `info --cache-key` (plan 32, TEAM-04): the first `CACHE_KEY_LENGTH` (32)
+  hexadecimal characters of a sha256 over `PROGRAM_VERSION`, `sources/cache/fingerprint.py:engine_fingerprint`, the
+  name and version of each `addon_rows` row whose state is in `CACHE_KEY_ADDON_STATES` (`enabled`, `required`), and
+  `_project_inputs` of the project root (`find_project_root` of the working directory). `_project_inputs(root)` lists
+  `.JCCS/jccs.ini` and every file of its custom rules folder (`[paths] rules_dir`, default `rules`, read with a
+  lenient `configparser`; `__pycache__` skipped), as `(path relative to the root, bytes)` sorted, so the key never
+  holds an absolute path. The key is not in `SUMMARY_KEYS`: `info --json` without a query flag does not compute it.
 - `environment_checks(services, dependencies=)` gives the `EnvironmentCheck` lines of `info --check-env` (plan 08
   §8): Python version, pinned dependencies (`RUNTIME_DEPENDENCIES`) and built-in rule catalog fail (`STATUS_FAIL`);
   git and the project config only warn (`STATUS_WARN`).
@@ -409,6 +434,50 @@ primitive or fixer. `usable_manifests` leaves out addons disabled for the run or
 
 `sources/subcommands/info/handler.py` re-exports `REPORT_SCHEMA_FILE`, `EnvironmentCheck`, `environment_checks` and
 `render_plain` (`__all__`), so `sources/selftest/cases.py` keeps importing them from there.
+
+### 6.8 Update notice
+
+Plan 35 (NOTICE-03, NOTICE-04, NOTICE-05). `notice_block.py` owns the block of the shell rc files;
+`update_notice.py` runs at the end of every command of a user session and holds the choice of the user.
+
+Block (`render_block(shell)`): `BLOCK_START` (`# >>> jccs update notice >>>`), the version line `BLOCK_VERSION_LINE`
+(`# jccs update notice 1`), a body, `BLOCK_END` (`# <<< jccs update notice <<<`). `POSIX_BODY` (bash, zsh) runs only
+when `$-` holds `i` and prints `${XDG_STATE_HOME:-$HOME/.local/state}/jccs/update-notice` with `read` and `printf`;
+`FISH_BODY` does the same under `status is-interactive`. No body starts a process.
+
+| Function         | Does                                                                                                                                              |
+|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
+| `block_state`    | `ABSENT` (no start marker), `BROKEN` (no end marker after it), `CURRENT` or `OUTDATED` (version line)                                             |
+| `present_shells` | Every `Shell` found by `shutil.which` on `PATH`, plus `shells.py:login_shell`                                                                     |
+| `install_block`  | Per present shell with an rc file (created for the login shell only): append, rewrite an `OUTDATED` block in place, keep `CURRENT`, skip `BROKEN` |
+| `remove_block`   | Per existing rc file of every `Shell`: cut from the start marker to the end marker line, skip `BROKEN`                                            |
+| `block_states`   | `{Shell: (path, BlockState)}` of every existing rc file, for `shell.update_notice`                                                                |
+
+Each write goes through `repairs.py:back_up` (`<file>.bak-<UTC stamp>`, `-2` when taken) when the file exists, then
+`_write`: a temporary `.<name>.jccs-tmp`, the mode of the replaced file (`0o644` for a new one), `os.replace`.
+`BlockChange.action` is `written`, `rewritten`, `kept`, `removed`, `absent`, `skipped` or `planned` (`dry_run`).
+An appended block is separated from the previous text by one blank line; removing a block at the end of the file also
+removes the blank line before it.
+
+`update_notice.py:after_command(services, tokens)`, called by `sources/application.py:_after_command`:
+
+1. Returns at once for `QUIET_COMMANDS` (`update`, `prompt`), `--completion`, and `JCCS_NO_UPDATE_CHECK=1`.
+2. `interactive` is stdin or stderr a terminal, no `--ci`, `CI` unset; `start_check` runs with `[update] check`
+   (`GlobalConfig.update_check`) and `Services.update_starter`.
+3. Returns for a non-interactive run, `SCREEN_COMMANDS` (`ui`, `watch`), `quiet_line` (a flag of `QUIET_FLAGS`, or
+   `-f`/`--format` other than `text`) or stderr not a terminal.
+4. `[update] notice` unset, stdin a terminal, `check` true and a global directory: `_ask` puts `NOTICE_QUESTION` with
+   `ask_yes_no(default=True)`, then `apply_choice` and one `jccs: <line>` per `describe_changes` line. An interrupted
+   question stores nothing; an `OSError` of the rc files prints a warning and stores `output`.
+5. Else, with `notice` neither `shell` nor `off` and `check` true, `notice.py:output_notice` gives the line, written
+   dim on stderr as `jccs: notice: <text>`.
+
+`apply_choice(services, shell, dry_run)` calls `install_block` or `remove_block`, then `save_notice_choice` with
+`UPDATE_NOTICE_SHELL` or `UPDATE_NOTICE_OUTPUT` (not on a dry run). `save_notice_choice` edits
+`~/.JCCS-global/config.ini` with `sources/configs/editor.py:IniEditor`, creates the folder (`0o700`) and the file when
+missing, writes with `write_atomically`, and restores the old text when the result does not load. The `init` handler
+(`sources/subcommands/init/handler.py:_update_notice`) calls `apply_choice` for `--install-update-notice` and
+`--remove-update-notice` and turns an `OSError` into `ProjectEnvironmentError` (exit `4`).
 
 ## 7. Extension points
 
@@ -432,7 +501,9 @@ tested in the `SETUP` group (`tests/JT/SETUP/JT_SETUP_JCCS_Hooks.py`, `JT_SETUP_
 ## 8. Invariants and limits
 
 INVARIANT: `run_checks` writes nothing and creates no directory (`JT_APPLICATION_JCCS_Doctor:JT_doctor_report`
-compares the tree of the project, `HOME` and the global directory).
+compares the tree of the project, `HOME` and the global directory), except the update state of an online
+`install.update` (plan 35).
+INVARIANT: `install.update_notice` never deletes the notice file: a stale one is moved aside (`auto` repair).
 INVARIANT: `sources/setup/` imports no `sources/engine/` module except `engine/plan.py:build_plan`, inside
 `project_init.py:validated_config` (preset validation of `init`, SETUP-36).
 INVARIANT: `plan_answers` and `inspect_init` write nothing; the UI writes only through `apply_init`, with the steps
@@ -472,4 +543,18 @@ LIMIT:     `pipx inject` takes no pin for JCCS itself: pip may upgrade JCCS when
            the command.
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
 LIMIT:     `hooks.py` holds its own `GIT_SETUP_TIMEOUT` (5 s) while `doctor.py` uses a literal 2 s.
+INVARIANT: the update notice block is written only after a yes, a flag of `init` or a `confirm` repair, with a backup
+of an existing file; removal cuts exactly the marked lines
+(`JT_SETUP_JCCS_NoticeBlock:JT_notice_block_write_and_remove`).
+INVARIANT: the rendered blocks print the notice in interactive bash, zsh and fish and start no process
+(`JT_notice_block_bash`, `JT_notice_block_zsh`, `JT_notice_block_fish`).
+INVARIANT: services not built by `Services.from_process` never start a check, ask or print the notice line
+(`JT_APPLICATION_JCCS_UpdateNotice:JT_notice_tests_never_check`).
+LIMIT:     a block with a start marker and no end marker is never changed automatically; the user edits it.
+LIMIT:     `shell.update_notice` requires the block in the rc file of the login shell only; another present shell
+without its block is not reported.
+LIMIT:     `after_command` runs only when the command returns: a command stopped by a `JccsError` starts no check.
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test for `doctor --json` (plan 16 §4.5).
+INVARIANT: `info --cache-key` gives the same key for a copy of the project in another folder, and another key when
+           `.JCCS/jccs.ini` or a custom rule file changes (`JT_APPLICATION_JCCS_Info:JT_info_cache_key`).
+LIMIT:     the cache key hashes the configuration files as bytes: a comment edit in `jccs.ini` changes the key.

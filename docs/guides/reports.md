@@ -28,14 +28,16 @@ report files, and make CI runs reproducible.
 
 `jccs check` prints a text report by default. Choose another format with `--format` (`-f`):
 
-| Format   | For                                                     | `--format` | `--report` |
-|----------|---------------------------------------------------------|------------|------------|
-| `text`   | People, terminals, log files                            | Yes        | Yes        |
-| `json`   | Scripts and dashboards (versioned schema)               | Yes        | Yes        |
-| `junit`  | CI test views (**GitLab**, **Jenkins**)                 | Yes        | Yes        |
-| `sarif`  | Code scanning tools (**GitHub** code scanning, editors) | Yes        | Yes        |
-| `github` | **GitHub Actions** annotations on the pull request      | Yes        | Yes        |
-| `html`   | One self-contained page to open in a browser or archive | No         | Yes        |
+| Format        | For                                                         | `--format` | `--report` |
+|---------------|-------------------------------------------------------------|------------|------------|
+| `text`        | People, terminals, log files                                | Yes        | Yes        |
+| `json`        | Scripts and dashboards (versioned schema)                   | Yes        | Yes        |
+| `junit`       | CI test views (**GitLab**, **Jenkins**)                     | Yes        | Yes        |
+| `sarif`       | Code scanning tools (**GitHub** code scanning, editors)     | Yes        | Yes        |
+| `github`      | **GitHub Actions** annotations on the pull request          | Yes        | Yes        |
+| `html`        | One self-contained page to open in a browser or archive     | No         | Yes        |
+| `codeclimate` | **GitLab** Code Quality in merge requests; since 3.8.0      | Yes        | Yes        |
+| `checkstyle`  | **Jenkins** Warnings NG and other Checkstyle readers; 3.8.0 | Yes        | Yes        |
 
 ```bash
 jccs check --format json
@@ -81,7 +83,9 @@ Without a `FORMAT:` prefix, the extension decides the format:
 | `.sarif`        | `sarif` |
 | `.html`, `.htm` | `html`  |
 
-Use the prefix for any other extension, and for the `github` format: `--report github:annotations.txt`.
+Use the prefix for any other extension, and for the `github`, `codeclimate` and `checkstyle` formats:
+`--report github:annotations.txt`, `--report codeclimate:gl-code-quality.json`,
+`--report checkstyle:jccs-checkstyle.xml`. Without it, a `.json` path is `json` and a `.xml` path is `junit`.
 
 - Every report of a run describes the same result, whatever the console level (`--super-silent` included).
 - Two reports cannot share a destination, and a report cannot overwrite `--output`: **JCCS** stops with exit code
@@ -141,10 +145,10 @@ jccs check --min-severity info
 The setting applies to the console report and to every `--output` and `--report` file, and hides results that count
 toward failure too; it never hides an internal `jccs/*` item. The verdict and the exit code do not change. The summary
 of a plain `jccs check` counts what was left out, and how many of the hidden results count
-(`Hidden: 26 below major (19 counted)`):
+(`Hidden: 37 below major (7 counted)`):
 
 ```text
-Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 26 below minor
+Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 30 below minor
 Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -190,8 +194,8 @@ The output looks like this:
 ```text
 C-L3 jccs:epitech/layout_inside_a_function_scope/spaces (5)
   src/main.c:10:18 no space before a comma and one space after it
-  src/main.c:12:22 no space before a comma and one space after it
-  src/main.c:14:14 operator '>' must have one space on both sides
+  src/main.c:12:26 no space before a comma and one space after it
+  src/main.c:17:32 operator '>' must have one space on both sides
   src/utils.c:10:14 no space before a comma and one space after it
   src/utils.c:12:13 operator '+' must have one space on both sides
 
@@ -263,8 +267,8 @@ The output looks like this:
 ```text
 C-L3 jccs:epitech/layout_inside_a_function_scope/spaces (5)
   src/main.c:10:18 no space before a comma and one space after it
-  src/main.c:12:22 no space before a comma and one space after it
-  src/main.c:14:14 operator '>' must have one space on both sides
+  src/main.c:12:26 no space before a comma and one space after it
+  src/main.c:17:32 operator '>' must have one space on both sides
   src/utils.c:10:14 no space before a comma and one space after it
   src/utils.c:12:13 operator '+' must have one space on both sides
 
@@ -279,7 +283,7 @@ Findings by rule:
   C-G1     1  File header
   C-L2     1  Indentation
 
-Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 26 below minor
+Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 30 below minor
 Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -303,12 +307,12 @@ After you fix the `+` operator of `src/utils.c` and add a function with a new co
 this:
 
 ```text
-src/utils.c:20:15: minor [C-L3:comma] no space before a comma and one space after it
+src/utils.c:20:14: minor [C-L3:comma] no space before a comma and one space after it
 
 Findings by rule:
   C-L3     1  Spaces
 
-Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 30 below minor
+Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 33 below minor
 New: 1  Fixed: 1
 Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
 ```
@@ -338,6 +342,10 @@ jccs: note: the previous run used a different rule selection; new and fixed may 
 The `json` report holds the counts in `summary.since_last`, the `html` report has a `New: <n>  Fixed: <m>`
 paragraph, and the other formats list the new findings only. See [Report formats](../reference/report-formats.md).
 `--since-last` cannot be combined with `--stdin`, `--diff` or `--rollback` (exit code `2`).
+
+Since 3.8.0, two more filters show only what is new, without the history: a baseline hides the known findings, and
+`--changed-lines <ref>` keeps the findings on the lines changed since a git reference. Both add a line after the totals
+and a `summary` object to the `json` report. See [Adopt JCCS on an existing project](adopting.md).
 
 ## Read the rulesets of a run
 
@@ -374,7 +382,8 @@ reports need the new IDs: see [Migrate to JCCS 3](migrating-to-3.md).
 ## Read the addons of a run
 
 Since 3.0.0, when the project enables an [addon](addons.md), the reports name it and the language of each result.
-With an addon `sample` that checks `*.sample` files:
+With the official addon `python` enabled (`[addons] enable = python`) in a project with `src/main.c` and
+`scripts/build.py`:
 
 ```bash
 jccs check --ci
@@ -383,21 +392,20 @@ jccs check --ci
 The text report starts with an `Addons` line:
 
 ```text
-Addons: sample 1.0.0
+Addons: python 1.4.0
 
-scripts/build.sample:1:1: minor [FL-L1:marker] marker
-scripts/build.sample:1:11: minor [FL-L1:width] line is 25 columns long (max 10)
+scripts/build.py:3:10: minor [PYPEP8-W291] trailing whitespace
 src/main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
 ...
 ```
 
 | Report   | Where                                                                                  |
 |----------|----------------------------------------------------------------------------------------|
-| `text`   | `Addons: sample 1.0.0` first line                                                      |
+| `text`   | `Addons: python 1.4.0` first line                                                      |
 | `json`   | `tool.addons` (name, version, API), `run.languages`, and `language` in each diagnostic |
 | `sarif`  | One `tool.extensions` entry per addon, with the rules of that addon                    |
-| `junit`  | `<property name="addon.sample" value="1.0.0" />` in each `<testsuite>`                 |
-| `html`   | `addons sample 1.0.0` in the header; a **Language** filter when items mix languages    |
+| `junit`  | `<property name="addon.python" value="1.4.0" />` in each `<testsuite>`                 |
+| `html`   | `addons python 1.4.0` in the header; a **Language** filter when items mix languages    |
 | `github` | Annotations unchanged; an `Addons:` line in the job summary                            |
 
 Without an enabled addon, none of these appear and the reports do not change. With
@@ -487,6 +495,16 @@ Each `jccs check` run also writes a log of what it did (configuration, active ru
 
 ```bash
 jccs check --no-log
+```
+
+With `--show-log`, the log follows the report on standard error. It starts like this:
+
+```text
+════════════════════════════════════════════════════════════════════════════
+jar-log v2  run=ca01e480-82ac-4f4e-8654-d721f0ca6c44  start=2026-12-22 09:45:05,350851
+────────────────────────────────────────────────────────────────────────────
+seq    timestamp                     level     scope        message
+...
 ```
 
 `.JCCS/.gitignore` lists `logs/`, so logs are never committed. **JCCS** does not delete old logs: add `--no-log` to

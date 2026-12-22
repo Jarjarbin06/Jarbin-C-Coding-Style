@@ -178,6 +178,9 @@ Add this line to your init file to check the current file with <kbd>C-c</kbd> <k
 3. The `*compilation*` buffer lists the findings, each path a link:
 
    ```text
+   -*- mode: compilation; default-directory: "~/project/" -*-
+   Compilation started at Tue Dec 22 09:36:09
+
    jccs check --ci --no-log src/add.c
    src/add.c:12:16: minor [C-L3:binary_operator] operator '+' must have one space on both sides
    src/add.c:13:20: minor [C-L3:binary_operator] operator '*' must have one space on both sides

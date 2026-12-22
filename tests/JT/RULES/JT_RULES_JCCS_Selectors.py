@@ -146,6 +146,21 @@ def JT_selectors_unknown_language() -> None:
     expect_error(UnknownSelectorError, catalog.resolve, "language:python", message="language:python accepted")
 
 
+def JT_selector_hint_never_repeats_itself() -> None:
+    """
+        An unknown selector is never suggested as its own correction (a selector of a ruleset that is not selected).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    error: UnknownSelectorError = UnknownSelectorError("language:make", ["language:make"])
+    Assertion(error.hint is None, f"hint repeats the selector: {error.hint}")
+    error = UnknownSelectorError("C-F44", ["C-F4", "C-F5"])
+    Assertion.eq(error.hint, "Did you mean 'C-F4' or 'C-F5'?", "other suggestions kept")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

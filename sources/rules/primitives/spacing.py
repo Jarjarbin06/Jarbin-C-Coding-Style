@@ -174,7 +174,7 @@ class Spacing(Primitive):
                 if gap_after(unit, token) != "":
                     yield _finding(unit, token, "unary_operator")
         if "binary_operator" in classes:
-            for node in unit.nodes(NodeKind.BINARY_EXPRESSION, NodeKind.LOGICAL_EXPRESSION, NodeKind.ASSIGNMENT_EXPRESSION):
+            for node in unit.nodes(NodeKind.BINARY_EXPRESSION, NodeKind.LOGICAL_EXPRESSION, NodeKind.ASSIGNMENT_EXPRESSION, NodeKind.INIT_DECLARATOR):
                 token = node.fields["operator_token"]
                 if gap_before(unit, token) not in OPERATOR_BEFORE or gap_after(unit, token) not in OPERATOR_AFTER:
                     yield _finding(unit, token, "binary_operator")

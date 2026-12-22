@@ -92,7 +92,26 @@ All fields are keyword-only.
 - **`module`:** leave it unset; it is recorded from the module that creates the `Addon`.
 
 Two read-only properties help tests: `api_version` gives `(major, revision)`, and `required_names` the names in
-`requires` without their constraints.
+`requires` without their constraints:
+
+```python
+from jccs_api import Addon
+
+ADDON: Addon = Addon(name="demo", api=(1, 2), title="Demo", summary="Demo language.", requires=("cpp>=1.0,<2",))
+print(ADDON.api_version, ADDON.required_names)
+```
+
+The output looks like this:
+
+```text
+(1, 2) ('cpp',)
+```
+
+A project that enables an addon with `requires=("cpp>=1.0",)` loads both, as the first line of `jccs check` shows:
+
+```text
+Addons: cpp 1.2.2, sample 0.1.0
+```
 
 ## `Language`
 
@@ -124,6 +143,19 @@ Two read-only properties help tests: `api_version` gives `(major, revision)`, an
   without tokens needs its markers here. A language with neither has no inline suppression.
 - **`native_suppressions`:** needs `comment_syntax` and `jccs_api.require(2)` (or `api=(1, 2)`); see below.
 
+A language with two kinds, a shebang word and a project file:
+
+```python
+Language(
+    name="demo",
+    kinds={"source": ("*.dm",), "build": ("Demofile",)},
+    frontend=ref("jccs_demo.frontend:DemoFrontend"),
+    shebangs=("demo",),
+    comment_syntax=("#",),
+    project_files=("demo.toml",),
+)
+```
+
 ## `NativeSuppression`
 
 A suppression comment of another tool that **JCCS** honours in the files of your language, such as `# noqa: E501`
@@ -138,7 +170,7 @@ A suppression comment of another tool that **JCCS** honours in the files of your
 | `scope` | `NativeScope` | `LINE` | `LINE`, `NEXT_LINE`, `BEGIN`, `END` or `FILE` |
 | `next_line` | `NextLine` | `PHYSICAL` | For `NEXT_LINE`: the very next line, or `CODE`, the next line of code |
 | `separator` | `str` | `","` | Regular expression between two names (`[ \t]*,[ \t]*\|[ \t]+` for commas or spaces); never empty |
-| `names` | `Mapping[str, str]` | `{}` | Native name -> rule code of your language, for names that are not codes or aliases |
+| `names` | `Mapping[str, str \| tuple[str, ...]]` | `{}` | Native name -> rule code of your language, or one code per ruleset, for names that are not codes or aliases |
 | `case_sensitive` | `bool` | `False` | Whether the pattern and the names match with case |
 | `position` | `NativePosition` | `ANY` | `HEADER`: before the first line of code only; `TRAILING`: after code on the line only |
 | `header_file` | `bool` | `False` | For a `BEGIN` form: never closed before the first line of code, it covers the whole file |
@@ -157,7 +189,8 @@ Language(name="python", kinds={"source": ("*.py",)}, frontend=ref("my_addon.fron
 ```
 
 - **Names:** a name goes through `names` first, then the codes and aliases of your language. Map a name only when
-  your rule checks the same statement as the tool's check. A name that matches nothing is skipped silently.
+  your rule checks the same statement as the tool's check. Map it to a tuple when rules of several rulesets check
+  that statement: the active ruleset decides. A name that matches nothing is skipped silently.
 - **Bare forms:** a match whose `names` group is empty (`# noqa`) is reported as `jccs/ignored-suppression` and never
   honoured. Write the group optional so that bare comments are recognised.
 - **Wrapped lists:** in a block comment, a name list that goes on over the next lines is read whole: the next lines
@@ -191,11 +224,29 @@ A key of the `[addon:<name>]` section of `.JCCS/jccs.ini`. The first two fields 
 The types are those of rule arguments: `int`, `float`, `bool`, `str`, `enum`, `regex`, `list`, `glob`, `path`,
 `template` and `word_set`. The default must have the type of the key and fit its limits and choices.
 
+An `enum` key with its choices:
+
+```python
+ConfigKey("indent", "enum", default="spaces", choices=("spaces", "tabs"), description="Indentation of sample files.")
+```
+
 `jccs addons --show` prints each key the way users read it:
 
 ```text
   config        [addon:sample]
+                indent (enum, default spaces, choices spaces, tabs): Indentation of sample files.
                 max_statements (int, default 20, minimum 1): Most statements in one sample file.
+```
+
+A value that does not fit the key, or a key the manifest does not declare, stops `jccs check` with exit code `3`:
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini:10: Invalid value 'tab' for 'indent' in [addon:sample]: must be one of: spaces, tabs.
+```
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini:10: Unknown key 'max_statement' in [addon:sample].
+hint: Did you mean 'max_statements'?
 ```
 
 ## Validate the settings
@@ -294,9 +345,21 @@ language can take them. The constant `jccs_api.addon.RESERVED_NAMES` holds the l
 | The configuration of a project loads | The `[addon:<name>]` values, by `validate_settings` |
 | `jccs addons --check` or `check_manifest` | Every reference, the rulesets and presets, no import of `sources`; `check_manifest` also calls `validate_settings` with the defaults |
 
-An addon that fails one of the first two checks is listed as `invalid` by `jccs addons`. A broken reference is only
-found by the command that needs it: `jccs addons` still lists the addon as `available`, and `jccs addons --check`
-reports it.
+`check_manifest` of `jccs_api.testing` returns the problems it finds as a tuple of messages, empty when the manifest
+is sound. A validator that refuses the defaults gives:
+
+```text
+('validate_settings: the default values are refused: RuntimeError: boom',)
+```
+
+An addon that fails one of the first two checks is listed as `invalid` by `jccs addons`:
+
+```text
+  sample      0.1.0  path       api -    invalid    jccs-sample 0.1.0: invalid manifest: Invalid addon 'my_sample': the name must be lower-case letters and digits, words joined by '-'.
+```
+
+A broken reference is only found by the command that needs it: `jccs addons` still lists the addon as `available`,
+and `jccs addons --check` reports it and exits with `3`.
 
 ## Validation messages
 

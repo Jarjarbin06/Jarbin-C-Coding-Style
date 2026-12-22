@@ -25,6 +25,7 @@ from sources.ui.backend.addons import (
     run_addons_command,
 )
 from sources.ui.backend.rules import RulesModel
+from sources.ui.shell.bars import Banner
 from tests.JT.ADDONS.sandbox import addon_sandbox
 from tests.JT.APPLICATION.addon_fixtures import fake_with_presets, run_with_addons
 from tests.JT.UI.helpers import (
@@ -233,6 +234,8 @@ def JT_addons_backend_disabled_and_languages() -> None:
                  "Unset JCCS_DISABLE_ADDONS, or add a vanilla language (c, make) to [jccs] languages. Project > Addons (7) shows why.", "E140 banner")
     Assertion.eq(no_language_banner("jccs: \x1b[31merror\x1b[39m: " + error.removeprefix("jccs: error: ")), no_language_banner(error), "coloured stderr")
     Assertion(no_language_banner("jccs: error: something else\n") is None and no_language_banner(None) is None, "other failures unchanged")
+    banner: Banner = Banner(no_language_banner(error) or "", "error")
+    Assertion("to [jccs] languages." in str(banner.content), f"banner markup swallowed [jccs]: {banner.content}")
     Assertion.eq(languages_line(None), "", "no report")
     plain: SimpleNamespace = SimpleNamespace(languages=SimpleNamespace(checked=("c",), skipped=(), skipped_addons=(), reason=None), addons=())
     Assertion.eq(languages_line(plain), "", "run without addons")

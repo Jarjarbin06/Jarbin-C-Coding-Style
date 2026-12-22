@@ -12,6 +12,7 @@ a job summary and downloadable reports.
 - [What the job produces](#what-the-job-produces)
 - [Flag a rejected project](#flag-a-rejected-project)
 - [Upload SARIF to code scanning](#upload-sarif-to-code-scanning)
+- [Report only the changed lines](#report-only-the-changed-lines)
 - [Cache results between runs](#cache-results-between-runs)
 - [Use several cores](#use-several-cores)
 - [Use the JCCS action](#use-the-jccs-action)
@@ -51,7 +52,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.7.0"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.8.0"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -109,7 +110,19 @@ then gives 12 review notices. The exit code does not change.
 
 **GitHub** displays a limited number of annotations per job. Past that limit, **JCCS** adds a notice that points to
 the log. To emit fewer annotations, most severe first, add
-[`--max-annotations <n>`](../reference/cli/check.md#--max-annotations), where `<n>` is the largest number to emit.
+[`--max-annotations <n>`](../reference/cli/check.md#--max-annotations), where `<n>` is the largest number to emit:
+
+```bash
+jccs check --ci --max-annotations 1
+```
+
+The findings left out are counted in a notice:
+
+```text
+::warning file=src/add.c,line=12,col=18,endLine=12,endColumn=21,title=C-G7::trailing space(s)
+::notice title=jccs::1 more finding(s) not annotated (--max-annotations 1); see the full report (--report)
+jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 0 to review; 2 finding(s) >= minor exceeded max_errors 0
+```
 
 The job summary is Markdown appended to `$GITHUB_STEP_SUMMARY`:
 
@@ -208,21 +221,39 @@ Since 3.0.0, the SARIF rule IDs are qualified, such as `jccs:epitech/global_scop
 names its ruleset in `properties.ruleset`. Uploads made by **JCCS** 2.x used other rule IDs
 (`global_scope/trailing_spaces`). See [Report formats](../reference/report-formats.md#sarif).
 
+## Report only the changed lines
+
+Since 3.8.0, [`--changed-lines <git-ref>`](../reference/cli/check.md#--changed-lines) reports only the findings on the
+lines a pull request adds or changes, and every finding of a new file. Replace `--changed-only` in the `Run jccs` step:
+
+```bash
+jccs check --ci --report json:jccs.json --changed-lines "$BASE_SHA"
+```
+
+- **Scope:** only the changed files are analysed, as with `--changed-only`, and the annotations land on the changed
+  lines only. `summary.changed_lines` of `jccs.json` gives the counts.
+- **History:** keep `fetch-depth: 0`. The lines are compared with the merge base of the ref and `HEAD`.
+- **Known findings:** add a baseline to also hide the findings that the changed lines already had. See
+  [Adopt JCCS on an existing project](../guides/adopting.md).
+
 ## Cache results between runs
 
 Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci` the cache is off; turn it on with
 [`--cache <dir>`](../reference/cli/check.md#--cache) and keep the directory with the **GitHub** cache actions. Save it
 from pushes to the default branch only, so pull requests read a cache they could not write.
 
-1. Restore the cache before the `Run jccs` step:
+1. Compute the cache key, then restore the cache, before the `Run jccs` step:
 
    ```yaml
+         - name: Compute the jccs cache key
+           id: cachekey
+           run: echo "key=$(jccs info --cache-key)" >> "$GITHUB_OUTPUT"
          - name: Restore the jccs cache
            uses: actions/cache/restore@v4
            with:
              path: .JCCS/cache
-             key: jccs-${{ github.sha }}
-             restore-keys: jccs-
+             key: jccs-${{ steps.cachekey.outputs.key }}-${{ github.sha }}
+             restore-keys: jccs-${{ steps.cachekey.outputs.key }}-
    ```
 
 2. Add `--cache .JCCS/cache` to the `jccs check` commands of the `Run jccs` step:
@@ -239,17 +270,20 @@ from pushes to the default branch only, so pull requests read a cache they could
            uses: actions/cache/save@v4
            with:
              path: .JCCS/cache
-             key: jccs-${{ github.sha }}
+             key: jccs-${{ steps.cachekey.outputs.key }}-${{ github.sha }}
    ```
 
-- **`key`:** a **GitHub** cache entry cannot be overwritten, so the key carries the commit. `restore-keys` picks the
-  most recent entry that starts with `jccs-`.
+- **`jccs info --cache-key`:** since 3.8.0, prints a hash of the **JCCS** version, the enabled addons and the project
+  configuration. A pipeline restores only a cache written with the same inputs. See
+  [Key the CI cache](../guides/caching.md#key-the-ci-cache).
+- **`key`:** a **GitHub** cache entry cannot be overwritten, so the key also carries the commit. `restore-keys` picks
+  the most recent entry written with the same cache key.
 - **`if: always()`:** saves the cache even when `jccs check` fails the step with exit code `84`.
 - **Reports:** with a cache, `summary.files.cache_hits` of the JSON report changes between runs; the findings and the
   exit code do not.
 
-A cache from another **JCCS** version is cleared on the first run, so it needs no version in its key. Read
-[CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) before you change where the cache is saved from.
+Before 3.8.0, use `jccs-${{ github.sha }}` and `restore-keys: jccs-`: a cache from another **JCCS** version is cleared
+on the first run. Read [CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) before you change where the cache is saved from.
 
 ## Use several cores
 
@@ -280,7 +314,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.7.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.8.0
         with:
           fail-on: minor
           sarif: true
@@ -295,21 +329,39 @@ jobs:
 | `fail-on`         | empty   | `--fail-on`; empty uses the configuration                                      |
 | `max-errors`      | empty   | `--max-errors`; empty uses the configuration                                   |
 | `changed-only`    | `auto`  | `--changed-only`; `auto` uses the pull request base, `none` checks everything  |
+| `changed-lines`   | `none`  | `--changed-lines`, same values; when set, replaces `changed-only`; since 3.8.0 |
 | `max-annotations` | empty   | `--max-annotations`; empty emits every annotation                              |
 | `sarif`           | `false` | `true` writes `jccs.sarif` and uploads it to code scanning, except from forks  |
 | `exit-zero`       | `false` | `true` adds `--exit-zero`: findings never fail the job                         |
 
 The action has three outputs: `findings` (the number of findings), `exit_code` (the exit code of `jccs check`) and
-`limits` (`accepted`, `rejected`, or `none` without `[limits]`).
-It does not expose `limits`: to read the verdict, run `jccs check --ci` in a step of your own, as in
-[Flag a rejected project](#flag-a-rejected-project).
-With `changed-only: auto`, a `push` event checks the whole project. The action has no cache input: it runs every
-check without the cache.
+`limits` (`accepted`, `rejected`, or `none` without `[limits]`). Give the action step an `id` to read them. These
+steps never fail on findings, and warn on a rejected project:
+
+```yaml
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.8.0
+        id: jccs
+        with:
+          exit-zero: true
+      - name: Warn when the TA would reject the project
+        if: steps.jccs.outputs.limits == 'rejected'
+        run: echo "::warning::The Epitech TA would reject this project."
+```
+
+With `changed-only: auto` or `changed-lines: auto`, a `push` event checks the whole project. The `changed-lines`
+input exists in the action of 3.8.0 and later: write `changed-lines: auto` under `with:` to report only the changed
+lines of a pull request. The action has no cache input: it runs every check without the cache.
 
 ## Limits
 
-- **Shallow clones:** `actions/checkout` fetches one commit by default. `--changed-only` then stops with exit code
-  `4` and the hint `This is a shallow clone: fetch the history (actions/checkout with fetch-depth: 0)`.
+- **Shallow clones:** `actions/checkout` fetches one commit by default. `--changed-only` and `--changed-lines` then
+  stop with exit code `4`:
+
+  ```text
+  jccs: error: Unknown git ref '60a5f86189db173905bedcc34a2bdec5a839be8a'.
+  hint: This is a shallow clone: fetch the history (actions/checkout with fetch-depth: 0) or run git fetch origin 60a5f86189db173905bedcc34a2bdec5a839be8a.
+  ```
+
 - **Forks:** pull requests from forks run with a read-only token. Annotations and the job summary still work; the
   SARIF upload does not.
 - **Code scanning:** it needs a repository where code scanning is available. Private repositories may need

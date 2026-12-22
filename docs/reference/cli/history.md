@@ -41,7 +41,7 @@ Project whose history is shown.
 Example:
 
 ```bash
-jccs history --root src
+jccs history --root ../other-project
 ```
 
 ## `--limit`

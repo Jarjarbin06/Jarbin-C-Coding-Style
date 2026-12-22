@@ -3,8 +3,8 @@
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
          VERSION, STATUS, BADGES, DEPENDS, resources/, .github/workflows/, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
-         devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-21
+         devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Checked: 2026-12-22
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -48,7 +48,7 @@ No test job is a required check of `main` (ruleset `Main protection`), so a canc
 | Key                                | Value                                                     | Kept in sync with                                        |
 |------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `3.7.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `3.8.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -92,16 +92,17 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `install`              | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, `install-addons`, then `install-bin`                                                |
 | `update`               | `uv sync`, then `install-addons` (dependencies only; not `jccs update`)                                                                                 |
 | `install-addons`       | `uv pip install --no-deps --editable` of every `INSTALL_ADDON_DIRS` folder into `.venv` (after `uv sync`, which removes them)                           |
-| `uninstall`            | `uninstall-bin`, then removes `.venv/`                                                                                                                  |
-| `reinstall`            | `uninstall`, then `install`                                                                                                                             |
+| `uninstall`            | `bin/jccs init --remove-update-notice` unless `KEEP_UPDATE_NOTICE` (plan 35), `uninstall-bin`, removes `.venv/`                                         |
+| `reinstall`            | `uninstall KEEP_UPDATE_NOTICE=1` (the update notice block and choice are kept), then `install`                                                          |
 | `install-bin`          | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                                                                        |
-| `uninstall-bin`        | Removes the launcher from `PREFIX`                                                                                                                      |
+| `uninstall-bin`        | Removes the launcher from `PREFIX`                                                                                                                       |
 | `tests`                | `uv run python -m tests` (`devs/docs/tests.md`)                                                                                                         |
 | `tests-addons`         | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                                              |
 | `tests-doctor-install` | Warms the uv cache online, then `jccs doctor` on each install method, offline (`devs/docs/tests.md` §5.12); not run by `tests`, run by its own workflow |
 | `bench`                | `uv run python scripts/bench.py`: the benchmark workloads against `tests/bench/baseline.json` (`devs/docs/scripts.md` §7)                               |
 | `bench-update`         | `scripts/bench.py --update`: writes the baseline                                                                                                        |
 | `fuzz`                 | `scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save` (`devs/docs/scripts.md` §8); fails on a failing variant                           |
+| `archive`              | `scripts/build_archive.py --python $(ARCHIVE_PYTHON) --out dist --test`: the portable archive of plan 33, tested (`devs/docs/scripts.md` §9)            |
 | `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                                                    |
 | `clean`                | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                                                         |
 
@@ -116,6 +117,7 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `INSTALL_ADDON_DIRS` | `ADDON_DIRS` without `addons/jccs-sample`            | Addons installed by `install-addons` |
 | `SEED`               | `1`                                                  | First seed of `make fuzz`            |
 | `VARIANTS`           | `5`                                                  | Variants per example of `make fuzz`  |
+| `ARCHIVE_PYTHON`     | `3.15`                                               | CPython embedded by `make archive`   |
 
 Every target prints a coloured start and end line (`YELLOW`, `GREEN`). All targets are `.PHONY`.
 
@@ -146,7 +148,7 @@ without it, the API major follows the JCCS major and the revision is unknown. Wr
 
 ## 6. VERSION and profile files
 
-`VERSION` holds one line, the version as a tag name (`v3.7.0`). `STATUS`, `BADGES` and `DEPENDS` describe the project
+`VERSION` holds one line, the version as a tag name (`v3.8.0`). `STATUS`, `BADGES` and `DEPENDS` describe the project
 for the profile README of the owner (`Jarjarbin06/Jarjarbin06`), which reads the four files on the default branch;
 the `Notify profile` workflow (section 1) asks it to sync when one of them changes. No code, script or test of JCCS
 reads them.
@@ -202,6 +204,9 @@ User guide: `docs/integrations/ci-github.md`.
 - Inputs reach the scripts only through `env:` variables; no `${{ }}` expression appears inside a `run:` block, so an
   input cannot inject shell code (`JT_APPLICATION_JCCS_Integrations` checks it).
 - `changed-only: auto` passes the pull request base SHA to `--changed-only` on `pull_request` events.
+- `changed-lines` (default `none`, plan 32 TEAM-02): any other value replaces `changed-only` and is passed to
+  `--changed-lines` (`JCCS_CHANGED_LINES`); `auto` gives the pull request base SHA on `pull_request` events, as
+  `changed-only` does (`JT_APPLICATION_JCCS_ChangedLines:JT_changed_lines_action_input`).
 - The step outputs `findings` and `exit_code` come from `$GITHUB_OUTPUT`, written by `jccs check --ci` itself
   (`sources/integrations/ci/github.py:write_github_files`).
 - The exit code is kept until the last step, so the reports are uploaded even when the check fails.

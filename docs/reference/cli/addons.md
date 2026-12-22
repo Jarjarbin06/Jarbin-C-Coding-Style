@@ -68,7 +68,7 @@ Cannot be combined with [`--list`](#--list), [`--check`](#--check) (one of them 
 Example:
 
 ```bash
-jccs addons --show sample
+jccs addons --show python
 ```
 
 ## `--check`
@@ -129,7 +129,7 @@ With --test: run only the tests whose ID matches a glob, or a group (addons/samp
 Example:
 
 ```bash
-jccs addons --test --filter addons/sample/selftest
+jccs addons --test --filter addons/python/selftest
 ```
 
 ## `--format`

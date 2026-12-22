@@ -8,6 +8,7 @@ from sources.constants import EVENT_CHECK_FAILED, EVENT_INSTALL, EVENT_REPORT
 from sources.enums import ExitCode
 from sources.ui.backend.system import DoctorRun, LogEntry
 from sources.ui.jobs import Job, JobKind, JobResult, JobSpec, JobState
+from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import PaletteEntry, TabPane
 from sources.ui.tabs.system.common import SystemView
 from sources.ui.tabs.system.doctor import DoctorView
@@ -74,13 +75,15 @@ class Pane(TabPane):
 
     def compose(self) -> Any:
         """
-            Build the pane.
+            Build the pane: the update notice banner (plan 35, NOTICE-07), then the sub-tabs.
 
             Returns
             ----------
             Any
                 The widgets.
         """
+        notice: str | None = getattr(self.jccs, "update_notice", None)
+        yield Banner(f"{notice} (Update sub-tab)." if notice else "", "information", id="system-update-notice")
         with ContentSwitcher(id="system-switcher", initial="system-doctor"):
             yield DoctorView()
             yield UpdateView()

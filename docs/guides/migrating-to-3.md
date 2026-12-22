@@ -49,7 +49,7 @@ and is checked as before; see [Use addons](addons.md).
 A 2.x configuration stops the run with exit code `3` and points here:
 
 ```text
-jccs: error: /home/me/project/.JCCS/jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
+jccs: error: /home/me/project/.JCCS/jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later read schema 3 or later.
 hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
 ```
 
@@ -61,6 +61,8 @@ hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://githu
    [jccs]
    version = 3
    ```
+
+   Schema 3 still loads in later versions, which write a newer schema in new files (`version = 5` since 3.8.0).
 
 2. Replace every 2.x rule ID: in `[rules] enable` and `disable`, in the `enable` and `disable` keys of the
    `[override:<glob>]` sections, and in the names of the `[rule:<id>]` sections. The code is the shortest form, and
@@ -87,6 +89,15 @@ hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://githu
    hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
    ```
 
+   A section named by a 2.x ID gives its own message:
+
+   ```text
+   jccs: error: /home/me/project/.JCCS/jccs.ini: [rule:functions/number_of_lines] names a rule by its 2.x ID; write [rule:jccs:epitech/functions/number_of_lines].
+   hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+   ```
+
+   The code works there too: `[rule:C-F4]`.
+
 Codes and `*` work as before. `*` now means every rule of the selected rulesets, plus the custom rules.
 
 ## Update custom rules and presets
@@ -97,7 +108,13 @@ Codes and `*` work as before. `*` now means every rule of the selected rulesets,
   codes already use.
 - **Custom rules on Makefiles:** a custom rule checks one language, the one its `applies_to` names. A rule with
   `applies_to = make` is a Make rule and keeps working; a rule with `applies_to = c, h, make` is refused when it loads:
-  split it into a rule for C and a rule for Makefiles.
+  split it into a rule for C and a rule for Makefiles. The error names the line of `applies_to`:
+
+  ```text
+  jccs: error: /home/me/project/.JCCS/rules/team/no_todo.ini:25: applies_to names files of several languages (c, make).
+  hint: A rule checks one language: split it into one rule per language.
+  ```
+
 - **Presets** of `~/.JCCS-global/presets/`: raise `schema` in `[preset]` to 2 and update their rule IDs, as in the
   configuration. A 2.x preset is refused with the same message.
 
@@ -114,6 +131,17 @@ Rule flags take one rule, by code or qualified ID, instead of a category and a n
 | `jccs rule --set functions number_of_lines max_lines 25`         | `jccs rule --set C-F4 max_lines 25`       |
 | `jccs rule --disable functions number_of_lines`                  | `jccs rule --disable C-F4`                |
 | `jccs rule --duplicate functions number_of_lines long_functions` | `jccs rule --duplicate C-F4`              |
+
+A 2.x form stops with exit code `2` and suggests the new selector:
+
+```bash
+jccs check --only functions number_of_lines
+```
+
+```text
+jccs: error: --only: 'functions' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/functions/*?
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+```
 
 `jccs rule --duplicate` now copies the rule under the same name, as `project:<category>/<name>`, with the code
 `PRJ-<code>`; the original code becomes an alias of the copy. A tool that reads the JSON report must accept the
@@ -188,8 +216,9 @@ Makefiles have their own language and ruleset since 3.0.0, `make` (see
 | `C-F3`  | `functions/number_of_columns` | `jccs:make/functions/number_of_columns`  |
 | `C-G1`  | `global_scope/file_header`    | `jccs:make/global_scope/file_header`     |
 
-A selector by code (`C-G1`) selects the rule of C and the rule of Make; a selector by qualified ID selects one of
-them. A tool that reads the `json` or `sarif` report, or the history, finds the `jccs:make/` IDs on Makefile findings.
+Since 3.4.0, the `make` ruleset also has `C-G6`, `jccs:make/global_scope/line_endings`, which has no 2.x equivalent. A
+selector by code (`C-G1`) selects the rule of C and the rule of Make; a selector by qualified ID selects one of them. A
+tool that reads the `json` or `sarif` report, or the history, finds the `jccs:make/` IDs on Makefile findings.
 
 ## See also
 
