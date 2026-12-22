@@ -69,13 +69,14 @@ update:
 
 uninstall:
 	@echo -e "$(YELLOW) [UNINSTALL] ($(SCRIPT_NAME)) Uninstalling package$(NC)"
+	@if [ -z "$(KEEP_UPDATE_NOTICE)" ] && [ -x bin/jccs ] && [ -d .venv ]; then bin/jccs init --remove-update-notice >/dev/null 2>&1 || true; fi
 	@make --no-print-directory uninstall-bin
 	@rm -rf .venv
 	@echo -e "$(GREEN) [UNINSTALL] ($(SCRIPT_NAME)) Package uninstalled$(NC)"
 
 reinstall:
 	@echo -e "$(YELLOW) [REINSTALL] ($(SCRIPT_NAME)) Reinstalling package$(NC)"
-	@make --no-print-directory uninstall install
+	@make --no-print-directory uninstall install KEEP_UPDATE_NOTICE=1
 	@echo -e "$(GREEN) [REINSTALL] ($(SCRIPT_NAME)) Package reinstalled$(NC)"
 
 # `uv sync` removes packages the lock file does not list, so `install` and `update` install the addons after it.

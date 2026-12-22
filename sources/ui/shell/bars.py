@@ -95,7 +95,8 @@ class HeaderBar(Static):
         app: JccsApp = self.jccs
         session = app.session
         symbols = app.symbols
-        parts: list[tuple[str, str, str]] = [("product", f"{PROGRAM_NAME} {PROGRAM_VERSION}", "bold")]
+        mark: str = f" {symbols['update']}" if getattr(app, "update_notice", None) else ""
+        parts: list[tuple[str, str, str]] = [("product", f"{PROGRAM_NAME} {PROGRAM_VERSION}{mark}", "bold")]
         if session.root is None:
             parts.append(("project", "no project", ""))
         else:

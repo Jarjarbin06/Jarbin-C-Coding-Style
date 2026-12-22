@@ -4,7 +4,8 @@ Code:    sources/ui/, sources/subcommands/ui/
 Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00-coverage.md,
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md
+         devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md,
+         devs/plans/35-update-notice.md
 Checked: 2026-12-22
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
@@ -119,6 +120,13 @@ when its generation is the newest, then broadcasts `EVENT_REPORT`.
   `last_project`, broadcasts `EVENT_PROJECT`, then shows the last tab of the project and runs a check. An invalid
   configuration shows Project > Configuration and runs nothing (UIE-04). `CoreBackend.validate_config` loads the file,
   then resolves its selectors with `sources/engine/plan.py:build_plan`, so a bare 2.x rule ID is refused there.
+- Update notice (plan 35, NOTICE-07): `JccsApp.update_notice` is
+  `sources/integrations/update/notice.py:known_notice(services.env)`, read once in `__init__`, never refreshed and
+  never written. While it is set, the `product` part of `HeaderBar.parts` is `jccs <version> <symbols["update"]>`
+  (`⬆`, ASCII `^`, key `update` of `symbols.py`), and `tabs/system/pane.py:Pane.compose` yields a `Banner` of level
+  `information`, id `system-update-notice`, with `<notice text> (Update sub-tab).` above the sub-tabs (empty text
+  otherwise). The UI never starts a check: the `jccs ui` process does it in `sources/setup/update_notice.py`
+  (`SCREEN_COMMANDS`: check only, no question, no notice line).
 - `HeaderBar.parts` builds the header; parts are dropped in `HEADER_DROP_ORDER` when the line is too long. The
   `progress` part is `check_progress_text(app.jobs.running())`: the `CheckProgress.text()` of the first running CHECK
   job whose `JobProgress` has a total; a click opens the jobs panel. `CheckBackend.check_body` passes
@@ -227,9 +235,13 @@ never call JCCS code in the UI thread for project data.
   `install`; the rest is `free`.
 - `in_process_body` calls `sources/application.py:main(argv, context.services)`: same entry point, same error output
   as the command line (UIC-06).
+  The services of a job (`jobs.py`) keep `Services.user_session` False, so an in-process command never runs
+  `application._after_command` (no update check, question or notice line).
 - `test` and `update` (`CHILD_COMMANDS`) run in a child: `children.py:child_command` is `[sys.executable, "-I", "-c",
   <import of sources.application.run>, *argv]`, never a shell; in a compiled binary (`compiled_binary`), the binary
-  itself with `argv`. `run_child` copies the output lines to the job
+  itself with `argv`. `ChildLauncher.start` and `backend/system.py:PtyChildLauncher` add `JCCS_NO_UPDATE_CHECK=1` to
+  the environment of every child, so no child starts an update check, asks or prints the notice line (plan 35).
+  `run_child` copies the output lines to the job
   streams; on cancel the watchdog sends `SIGINT`, `SIGTERM`, then `SIGKILL`, `CANCEL_GRACE` (3 s) apart.
 - `ConsoleCompleter` completes from the command specifications (`sources/cli/completion.py:collect_commands`), the
   same data as the shell completion.
@@ -432,6 +444,8 @@ cover the `check` flags for `JT_UI_JCCS_Coverage`; `--show-suppressed` is the to
   executors, clocks, child launchers and backends; parity groups compare files and outputs with the command line;
   `Visual` compares text snapshots.
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Ui.py`: the start-up checks of `run_ui` through `main`.
+- `JT_UI_JCCS_System:JT_system_update_notice_banner`: the header mark and the System banner with and without a newer
+  release in the update state.
 
 ## 15. Extension points
 

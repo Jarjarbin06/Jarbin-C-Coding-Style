@@ -74,6 +74,10 @@ produced by `jccs` itself; paths in them are examples.
 - [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
 - [Global configuration ignored](#global-configuration-ignored)
 - [History not recorded](#history-not-recorded)
+- [Update notice stays after an update](#update-notice-stays-after-an-update)
+- [Update notice printed twice](#update-notice-printed-twice)
+- [Update notice block without end marker](#update-notice-block-without-end-marker)
+- [Remove the update notice by hand](#remove-the-update-notice-by-hand)
 - [Addon is not installed](#addon-is-not-installed)
 - [Addon version out of range](#addon-version-out-of-range)
 - [Addon requirement refused](#addon-requirement-refused)
@@ -1310,6 +1314,76 @@ jccs doctor --fix --only global
 ```
 
 Before 3.6.0, `--fix` made only the store writable. See [History](guides/history.md).
+
+## Update notice stays after an update
+
+```text
+jccs 3.9.0 is available (you have 3.8.0): run jccs update
+```
+
+**Cause:** the notice file `~/.local/state/jccs/update-notice` is removed by `jccs update` and by the next daily
+check. After an update made another way (`pipx upgrade`, `git pull`, a new archive), it can stay for up to one day.
+A terminal opened before the update also keeps the line on its screen.
+
+**Fix:** let `jccs doctor` move the stale file aside, then open a new terminal:
+
+```bash
+jccs doctor --fix --only install
+```
+
+`install.update_notice` reads `stale update notice: no newer release is known`, and `--fix` renames the file
+`update-notice.corrupt-<time>`. Deleting the file yourself works too. See
+[Get told about new releases](guides/updating.md#get-told-about-new-releases).
+
+## Update notice printed twice
+
+**Cause:** **JCCS** writes one block per start-up file, and writing it again changes nothing. A new terminal prints
+the line twice when it runs two blocks: one start-up file sources another (`~/.zshrc` sourcing `~/.bashrc`), or a copy
+of the block was pasted into another file, such as `~/.bash_profile` or `~/.profile`.
+
+**Fix:** list the blocks, then keep one per shell:
+
+```bash
+grep -n ">>> jccs update notice" ~/.bashrc ~/.bash_profile ~/.profile ~/.zshrc ~/.zprofile ~/.config/fish/config.fish
+```
+
+Each block starts with `# >>> jccs update notice >>>`. Remove the copies that **JCCS** did not write, as described in
+[Remove the update notice by hand](#remove-the-update-notice-by-hand), or stop sourcing one start-up file from the
+other.
+
+## Update notice block without end marker
+
+```text
+  warning  update_notice         /home/user/.zshrc: update notice block without its end marker
+           fix: remove the lines from '# >>> jccs update notice >>>' in /home/user/.zshrc, then run jccs init --install-update-notice
+```
+
+**Cause:** the line `# <<< jccs update notice <<<` was deleted or changed. **JCCS** never edits a block it cannot
+delimit: `jccs init` prints `update notice left as is (no end marker) in <file>`, and `jccs doctor --fix` does not
+repair it.
+
+**Fix:** open the file, delete the line `# >>> jccs update notice >>>` and the lines of the block after it, then write
+the block again:
+
+```bash
+jccs init --install-update-notice
+```
+
+## Remove the update notice by hand
+
+**Cause:** you want the block out of a start-up file without `jccs`, for example after removing **JCCS**.
+
+**Fix:** delete the lines from `# >>> jccs update notice >>>` to `# <<< jccs update notice <<<`, both included. With
+**GNU sed**, for each start-up file, after a copy:
+
+```bash
+cp ~/.bashrc ~/.bashrc.bak
+sed -i '/^# >>> jccs update notice >>>$/,/^# <<< jccs update notice <<<$/d' ~/.bashrc
+```
+
+While `jccs` still runs, `jccs init --remove-update-notice` does the same for every start-up file and keeps a backup
+of each. Then set `[update] notice = output` or `off` in `~/.JCCS-global/config.ini`, else `jccs doctor` reports a
+missing block when `notice = shell`.
 
 ## Addon is not installed
 

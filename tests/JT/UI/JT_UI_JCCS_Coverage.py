@@ -11,6 +11,7 @@ CONSOLE_ONLY_FLAGS: dict[str, frozenset[str]] = {
                         "baseline", "baseline_write", "no_baseline", "changed_lines"}),
     "watch": frozenset({"no_clear"}),
     "info": frozenset({"cache_key"}),
+    "init": frozenset({"install_update_notice", "remove_update_notice"}),
 }
 
 

@@ -90,6 +90,31 @@ def _report_renamed_configs(services: Services) -> None:
         services.stderr.write(f"{PROGRAM_NAME}: notice: renamed {path.with_name(LEGACY_CONFIG_FILE_NAME)} to {path.name} (JCCS 3.2.0); commit the rename.\n")
 
 
+def _after_command(services: Services, tokens: Sequence[str]) -> None:
+    """
+        End of a command of the real process: the update check, question and notice of plan 35
+        (`sources/setup/update_notice.py:after_command`); nothing it does may change the exit code.
+
+        Parameters
+        ----------
+        services : Services
+            Process seams.
+        tokens : Sequence[str]
+            Arguments after the program name.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    try:
+        from sources.setup.update_notice import after_command
+
+        after_command(services, tokens)
+    except (JccsError, OSError, ValueError):
+        pass
+
+
 def _silence_closed_stdout(services: Services) -> None:
     """
         The reader of standard output went away (`jccs ... | head`): point the process stdout at the null device, so
@@ -137,7 +162,10 @@ def main(argv: Sequence[str] | None = None, services: Services | None = None) ->
     try:
         from sources.subcommands.runner import dispatch
 
-        return int(dispatch(ArgumentParser(ROOT_COMMAND).parse(tokens), services))
+        code: int = int(dispatch(ArgumentParser(ROOT_COMMAND).parse(tokens), services))
+        if services.user_session:
+            _after_command(services, tokens)
+        return code
     except JccsError as error:
         report_error(services, error)
         return int(error.exit_code)

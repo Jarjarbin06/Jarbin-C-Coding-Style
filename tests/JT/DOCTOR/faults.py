@@ -713,6 +713,63 @@ def _global_dir_file(box: Sandbox) -> None:
     box.env["JCCS_GLOBAL_DIR"] = str(path)
 
 
+def _notice_wanted(box: Sandbox) -> None:
+    """
+        `[update] notice = shell` in the global config, with bash as the login shell and no block yet (plan 35).
+
+        Parameters
+        ----------
+        box : Sandbox
+            The sandbox.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    box.env["SHELL"] = "/bin/bash"
+    box.global_dir.mkdir(parents=True, exist_ok=True)
+    (box.global_dir / "config.ini").write_text("[update]\nnotice = shell\n", encoding="utf-8")
+
+
+def _notice_stray(box: Sandbox) -> None:
+    """
+        An update notice block in `~/.bashrc` while `[update] notice` is not set (plan 35).
+
+        Parameters
+        ----------
+        box : Sandbox
+            The sandbox.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.enums import Shell
+    from sources.setup.notice_block import render_block
+
+    (box.home / ".bashrc").write_text("alias ll='ls -l'\n\n" + render_block(Shell.BASH), encoding="utf-8")
+
+
+def _has_block(box: Sandbox) -> bool:
+    """
+        Whether `~/.bashrc` holds the update notice block.
+
+        Parameters
+        ----------
+        box : Sandbox
+            The sandbox.
+
+        Returns
+        ----------
+        bool
+            True when it does.
+    """
+    path: Path = box.home / ".bashrc"
+    return path.exists() and "# >>> jccs update notice >>>" in path.read_text(encoding="utf-8")
+
+
 def _dumb_terminal(box: Sandbox) -> None:
     """
         A terminal of type `dumb`.
@@ -1156,6 +1213,11 @@ FAULTS: tuple[Fault, ...] = (
           installer=(*ADD_PACKAGE_CALL, f"textual=={constants.UI_DEPENDENCIES['textual']}")),
     Fault("no_home", "environment.home", "error", LEVEL_HINT, lambda box: box.env.pop("HOME"), "HOME is not set"),
     Fault("global_dir_file", "environment.global_dir", "error", LEVEL_HINT, _global_dir_file, "is a file"),
+    Fault("update_notice_missing", "shell.update_notice", "warning", LEVEL_CONFIRM, _notice_wanted, "missing from the start-up file", _has_block, ("home/.bashrc",)),
+    Fault("update_notice_stray", "shell.update_notice", "warning", LEVEL_CONFIRM, _notice_stray, "while [update] notice = not set",
+          lambda box: not _has_block(box), ("home/.bashrc",)),
+    Fault("update_notice_stale", "install.update_notice", "warning", LEVEL_AUTO, _write("home/.local/state/jccs/update-notice", "jccs 0.1.0 is available\n"),
+          "stale update notice", lambda box: not (box.home / ".local/state/jccs/update-notice").exists(), ("home/.local/state/jccs",)),
     Fault("global_dir_relative", "environment.global_dir", "error", LEVEL_HINT, lambda box: box.env.__setitem__("JCCS_GLOBAL_DIR", "relative/global"),
           "is not an absolute path"),
     Fault("stdout_latin1", "environment.encoding", "warning", LEVEL_HINT, lambda box: box.env.__setitem__("LANG", "fr_FR.ISO-8859-1"), "not UTF-8"),

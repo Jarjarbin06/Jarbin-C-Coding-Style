@@ -33,6 +33,7 @@ from .APPLICATION.JT_APPLICATION_JCCS_Suppressions import JTT_JCCS_APPLICATION_S
 from .APPLICATION.JT_APPLICATION_JCCS_SuppressionInsights import JTT_JCCS_APPLICATION_SuppressionInsights
 from .APPLICATION.JT_APPLICATION_JCCS_Baseline import JTT_JCCS_APPLICATION_Baseline
 from .APPLICATION.JT_APPLICATION_JCCS_ChangedLines import JTT_JCCS_APPLICATION_ChangedLines
+from .APPLICATION.JT_APPLICATION_JCCS_UpdateNotice import JTT_JCCS_APPLICATION_UpdateNotice
 
 
 # ---------------------------------------------------------------------------

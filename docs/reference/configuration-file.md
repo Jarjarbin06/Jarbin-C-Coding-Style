@@ -17,6 +17,7 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [Schema versions](#schema-versions)
 - [Global configuration file](#global-configuration-file)
 - [`[ui]`](#ui)
+- [`[update]`](#update)
 - [`[paths]`](#paths)
 - [`[rules]`](#rules)
 - [`[rulesets]`](#rulesets)
@@ -301,9 +302,11 @@ To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
 | `[watch]`   | every key | Defaults of `jccs watch` for the keys the project file does not set        |
 | `[ui]`      | every key | Settings of `jccs ui`; global file only                                    |
 | `[addons]`  | `disable` | Addons never loaded on this machine, whatever the projects enable; 3.0.0   |
+| `[update]`  | every key | The daily update check and where its notice shows; global file only; 3.8.0 |
 
 - The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
-  creates it with the first recorded run; create `config.ini` yourself.
+  creates it with the first recorded run. Create `config.ini` yourself; since 3.8.0, **JCCS** also creates it, or
+  adds `[update] notice` to it, when you answer the update notice question.
 - Keys that change the result of a check (`fail_on`, `max_errors`, rules, `[limits]`) are project-only, so a
   project gives the same result on every machine.
 - An invalid global file never stops a check: `jccs check` prints `jccs: warning: global config ignored: <reason>`
@@ -353,6 +356,37 @@ keys = run:f6, quit:ctrl+x
 bell = true
 symbols = ascii
 ```
+
+## `[update]`
+
+The update check of **JCCS** and its notice. Since 3.8.0; the section is accepted in the
+[global configuration file](#global-configuration-file) only. Every key is optional. See
+[Get told about new releases](../guides/updating.md#get-told-about-new-releases).
+
+| Key      | Type                       | Default | Effect                                                                  |
+|----------|----------------------------|---------|-------------------------------------------------------------------------|
+| `check`  | `true` or `false`          | `true`  | `false`: no daily background check, no question and no notice line      |
+| `notice` | `shell`, `output` or `off` | not set | Where a new release is announced; not set, the next terminal run asks   |
+
+- **`shell`:** the block of your shell start-up files prints the notice in each new terminal. Set by `y` to the
+  question and by `jccs init --install-update-notice`, which also write the block.
+- **`output`:** one line at the end of the output of a `jccs` command run in a terminal, at most once a day. Set by
+  `n` to the question and by `jccs init --remove-update-notice`, which also remove the block.
+- **`off`:** neither; the daily check still runs, for the prompt mark and `jccs ui`.
+- **Hand edits:** changing `notice` by hand does not add or remove the block: run the `jccs init` flag, or
+  `jccs doctor --fix`, which reports a block that does not match the value.
+- **Environment:** `JCCS_NO_UPDATE_CHECK=1` has the effect of `check = false` for one process.
+- **Invalid value:** like any other key, it invalidates the whole global file:
+  `jccs: warning: global config ignored: Invalid value 'always' for 'notice' in [update]: must be one of: shell,
+  output, off.`
+
+```ini
+[update]
+check = true
+notice = output
+```
+
+In `.JCCS/jccs.ini`, `[update]` is an unknown section and stops the command with exit code `3`.
 
 ## `[paths]`
 

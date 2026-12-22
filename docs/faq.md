@@ -14,6 +14,7 @@ Short answers about what **JCCS** is, what it covers, where it runs and how to g
 - [Licence](#licence)
 - [Files written without fix](#files-written-without-fix)
 - [What to commit from .JCCS](#what-to-commit-from-jccs)
+- [Changes to shell start-up files](#changes-to-shell-start-up-files)
 - [Offline use](#offline-use)
 - [Reporting a bug](#reporting-a-bug)
 - [See also](#see-also)
@@ -148,9 +149,11 @@ Full text: https://www.gnu.org/licenses/gpl-3.0.html
 `jccs rule` changes `.JCCS/jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
 `--create`...). `jccs init` writes `.JCCS/`, the root `.gitignore`, a hook and a completion script, only when you run
 it; `--dry-run` lists them first. `jccs check --fix --diff` prints the changes and writes nothing, and
-`jccs check --fix -i` writes only the fixes you accept. `jccs explain` only reads: it never creates `.JCCS/`.
-`jccs watch` writes what `jccs check` writes at each run, except the history, and never changes your sources: it has
-no `--fix`.
+`jccs check --fix -i` writes only the fixes you accept.
+
+`jccs explain` only reads: it never creates `.JCCS/`. `jccs watch` writes what `jccs check` writes at each run, except
+the history, and never changes your sources: it has no `--fix`. Since 3.8.0, any command run in a terminal may also
+write the update state in `~/.local/state/jccs/` (see [Offline use](#offline-use)).
 
 ## What to commit from .JCCS
 
@@ -159,12 +162,39 @@ shares. Since 3.8.0, commit the [baseline](guides/adopting.md) file too, such as
 project uses one. The `.JCCS/.gitignore` that **JCCS** creates keeps the local state out of git: run logs, fix
 journals and cache.
 
+## Changes to shell start-up files
+
+**JCCS** writes in a shell start-up file for one thing only: the update notice block, since 3.8.0. It does so after
+you answer yes to `Show a line in new terminals when a JCCS update is available? [Y/n]`, or when you run
+`jccs init --install-update-notice` or accept the repair of `jccs doctor --fix`.
+
+- **Files:** `~/.bashrc`, `${ZDOTDIR:-~}/.zshrc` and `${XDG_CONFIG_HOME:-~/.config}/fish/config.fish`, for each of
+  those shells found on your `PATH`, plus the shell of `$SHELL`.
+- **Content:** a block between `# >>> jccs update notice >>>` and `# <<< jccs update notice <<<`, which prints the
+  file `~/.local/state/jccs/update-notice` when it exists. It runs no program: see
+  [The line in new terminals](guides/updating.md#the-line-in-new-terminals).
+- **Backup:** each change keeps a copy, `<file>.bak-<time>`, next to the file.
+
+Remove the block from every file with:
+
+```bash
+jccs init --remove-update-notice
+```
+
+The completion and the prompt segment are never added to a start-up file: `jccs init` prints the line to add, and
+you add it yourself. See [Remove the update notice by hand](troubleshooting.md#remove-the-update-notice-by-hand) when
+**JCCS** is already uninstalled.
+
 ## Offline use
 
-`jccs check`, `jccs watch`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network. Only
+`jccs check`, `jccs watch`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network themselves.
 `jccs update` and the update check of `jccs doctor` contact the release server (`jccs doctor --offline` skips it), so
 **JCCS** works on a machine without network access once it is installed. In [`jccs ui`](guides/ui.md), only
 **System** > **Update** and the update check of **System** > **Doctor** (without **Offline**) use the network.
+
+Since 3.8.0, a command run in a terminal also starts a background update check once a day; offline, it fails silently
+and is tried again the next day. Turn it off with `[update] check = false` in `~/.JCCS-global/config.ini`, or with
+`JCCS_NO_UPDATE_CHECK=1`.
 
 ## Reporting a bug
 

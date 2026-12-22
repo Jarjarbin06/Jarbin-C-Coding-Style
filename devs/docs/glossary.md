@@ -7,7 +7,7 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md,
-         devs/plans/32-team-adoption.md
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
 Checked: 2026-12-22
 
 One line per term used in the code, with the symbol that defines it.
@@ -248,18 +248,24 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 11. Init
 
-| Term               | Meaning                                                                                  | Defined by                                   |
-|--------------------|------------------------------------------------------------------------------------------|----------------------------------------------|
-| preset             | `jccs.ini` overlay with a `[preset]` section, rendered by `jccs init --preset`           | `sources/configs/preset.py:Preset`           |
-| default preset     | Preset of `init` without `--preset`: `epitech`; `none` means no preset                   | `sources/constants.py:DEFAULT_PRESET`        |
-| preset source      | Where a preset was found: `built-in`, `global` (`<global>/presets/`) or `file` (a path)  | `sources/enums.py:PresetSource`              |
-| preset chain       | Names of the presets applied through `extends`, deepest base first                       | `sources/configs/preset.py:Preset.chain`     |
-| untouched config   | `.JCCS/jccs.ini` whose bytes equal the built-in rendering of the running version         | `sources/setup/project_init.py:config_state` |
-| edited config      | Any other existing `.JCCS/jccs.ini`; only `--force` replaces it, after a backup          | `sources/setup/project_init.py:config_state` |
-| step (init action) | One planned operation of `init`: kind, target, detail, apply callable                    | `sources/setup/actions.py:Action`            |
-| JCCS-owned file    | Git hook with the `# jccs-hook:` marker, or completion file with the JCCS header         | `sources/setup/hooks.py:hook_state`          |
-| next steps         | The `print` steps of `init`, listed after the applied ones                               | `sources/setup/project_init.py:next_step`    |
-| init plan          | Steps `init` runs for answers given as flags with `-y`; its signature compares two plans | `sources/setup/project_init.py:InitPlan`     |
+| Term               | Meaning                                                                                                      | Defined by                                           |
+|--------------------|--------------------------------------------------------------------------------------------------------------|------------------------------------------------------|
+| preset             | `jccs.ini` overlay with a `[preset]` section, rendered by `jccs init --preset`                               | `sources/configs/preset.py:Preset`                   |
+| default preset     | Preset of `init` without `--preset`: `epitech`; `none` means no preset                                       | `sources/constants.py:DEFAULT_PRESET`                |
+| preset source      | Where a preset was found: `built-in`, `global` (`<global>/presets/`) or `file` (a path)                      | `sources/enums.py:PresetSource`                      |
+| preset chain       | Names of the presets applied through `extends`, deepest base first                                           | `sources/configs/preset.py:Preset.chain`             |
+| untouched config   | `.JCCS/jccs.ini` whose bytes equal the built-in rendering of the running version                             | `sources/setup/project_init.py:config_state`         |
+| edited config      | Any other existing `.JCCS/jccs.ini`; only `--force` replaces it, after a backup                              | `sources/setup/project_init.py:config_state`         |
+| step (init action) | One planned operation of `init`: kind, target, detail, apply callable                                        | `sources/setup/actions.py:Action`                    |
+| JCCS-owned file    | Git hook with the `# jccs-hook:` marker, or completion file with the JCCS header                             | `sources/setup/hooks.py:hook_state`                  |
+| next steps         | The `print` steps of `init`, listed after the applied ones                                                   | `sources/setup/project_init.py:next_step`            |
+| init plan          | Steps `init` runs for answers given as flags with `-y`; its signature compares two plans                     | `sources/setup/project_init.py:InitPlan`             |
+| update notice      | Text `jccs <latest> is available (you have <current>): run jccs update` shown while a newer release is known | `sources/integrations/update/notice.py:notice_text`  |
+| notice file        | `<state directory>/jccs/update-notice`: the notice line, present only while a newer release is known         | `sources/integrations/update/notice.py:write_notice` |
+| background check   | Detached update check started at most once a day by a terminal command                                       | `sources/integrations/update/notice.py:start_check`  |
+| notice block       | Marked block of a shell start-up file that prints the notice file in new interactive shells                  | `sources/setup/notice_block.py:render_block`         |
+| notice line        | `jccs: notice: <update notice>` at the end of a terminal command, at most once a day                         | `sources/setup/update_notice.py:after_command`       |
+| user session       | Services of the real process; only they start checks, ask and print the notice line                          | `sources/services.py:Services.user_session`          |
 
 ## 12. Terminal UI
 

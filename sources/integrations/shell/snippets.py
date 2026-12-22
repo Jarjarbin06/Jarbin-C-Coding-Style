@@ -1,6 +1,6 @@
 from types import MappingProxyType
 
-from sources.constants import SEGMENT_LABEL, STALE_AFTER_SECONDS, SYMBOL_SETS
+from sources.constants import NOTICE_FILE_NAME, SEGMENT_LABEL, STALE_AFTER_SECONDS, SYMBOL_SETS
 from sources.enums import PromptShell, PromptSymbols
 from sources.integrations.shell.symbols import SymbolSet
 
@@ -35,6 +35,7 @@ _jccs_prompt() {
         printf -v now '%(%s)T' -1
         if (( now - t > @@STALE_AFTER@@ )); then seg+='@@STALE@@'; fi
     fi
+    [[ -r ${XDG_STATE_HOME:-$HOME/.local/state}/jccs/@@NOTICE@@ ]] && seg+='@@UPDATE@@'
     seg="@@LABEL@@($seg)"
     export JCCS_PROMPT=$seg
     case $s in
@@ -72,6 +73,7 @@ _jccs_prompt() {
         (*) return 0 ;;
     esac
     if [[ -n $EPOCHSECONDS && $t == <-> ]] && (( EPOCHSECONDS - t > @@STALE_AFTER@@ )); then seg+='@@STALE@@'; fi
+    [[ -r ${XDG_STATE_HOME:-$HOME/.local/state}/jccs/@@NOTICE@@ ]] && seg+='@@UPDATE@@'
     seg="@@LABEL@@($seg)"
     export JCCS_PROMPT=$seg
     export JCCS_PROMPT_${(U)s}=$seg
@@ -148,6 +150,9 @@ function _jccs_prompt --on-event fish_prompt
     if test -n "$age"; and test "$age" -gt @@STALE_AFTER@@
         set seg "$seg@@STALE@@"
     end
+    set -l state $HOME/.local/state
+    set -q XDG_STATE_HOME; and set state $XDG_STATE_HOME
+    test -r "$state/jccs/@@NOTICE@@"; and set seg "$seg@@UPDATE@@"
     set seg "@@LABEL@@($seg)"
     set -gx JCCS_PROMPT $seg
     set -gx JCCS_PROMPT_(string upper $v[1]) $seg
@@ -220,6 +225,8 @@ def render_snippet(shell: PromptShell, symbols: PromptSymbols, version: str) -> 
         "@@FAIL@@": _checked(texts.failed),
         "@@ERROR@@": _checked(texts.error),
         "@@STALE@@": _checked(texts.stale),
+        "@@UPDATE@@": _checked(texts.update),
+        "@@NOTICE@@": NOTICE_FILE_NAME,
         "@@STALE_AFTER@@": str(STALE_AFTER_SECONDS),
         "@@LABEL@@": _checked(SEGMENT_LABEL),
     }

@@ -201,6 +201,8 @@ jccs init
 [x] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
 [x] --install-completion - Install the completion script of the current shell (--completion before 3.0.0)
 [x] --install-prompt - Print the shell prompt snippet instructions (--prompt before 3.0.0)
+[x] --install-update-notice - Show a line in new terminals when a JCCS update is available (block in the shell start-up files) (3.8.0)
+[x] --remove-update-notice - Remove the update notice block of the shell start-up files (3.8.0)
 [x] --gitignore - Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore, default (2.2.0)
 [x] --no-gitignore - Leave .gitignore unchanged (2.2.0)
 [x] -y, --yes - No wizard: use the flags and the defaults (2.2.0)

@@ -7,7 +7,8 @@ Code:    sources/constants.py, sources/outputs/json/renderer.py, sources/outputs
          sources/integrations/update/state.py, sources/analysis/project.py, sources/setup/hooks.py, sources/ui/state.py,
          sources/insights/baseline.py, jccs_api/__init__.py
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/12-distribution-and-maintenance.md,
-         devs/plans/13-insights.md, devs/plans/22-rulesets.md, devs/plans/32-team-adoption.md
+         devs/plans/13-insights.md, devs/plans/22-rulesets.md, devs/plans/32-team-adoption.md,
+         devs/plans/35-update-notice.md
 Checked: 2026-12-22
 
 Every versioned format of JCCS (JSON outputs, files it reads and writes, cache keys, the addon API), its constant, and
@@ -56,7 +57,8 @@ in the same change.
 | History snapshots             | `SNAPSHOT_SCHEMA_VERSION`                        | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
 | Baseline file                 | `BASELINE_SCHEMA_VERSION`                        | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   |
 | Fix journal manifest          | `MANIFEST_VERSION`                               | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| Update state file             | `STATE_VERSION`                                  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| Update state file             | `STATE_VERSION`                                  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   |
+| Update notice block           | `BLOCK_VERSION`                                  | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   |
 | Git hook script               | `HOOK_VERSION`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 | `jccs ui` state file          | `STATE_SCHEMA`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 | Addon API                     | `API_VERSION`                                    | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
@@ -274,9 +276,12 @@ Constant: `sources/fixers/journal.py:MANIFEST_VERSION`. Versions: `.JCCS/fix-jou
 
 | Constant                                             | Versions                                | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 | 3.1.0 | 3.2.0 | 3.3.0 | 3.4.0 | 3.5.0 | 3.6.0 |
 |------------------------------------------------------|-----------------------------------------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|
-| `sources/integrations/update/state.py:STATE_VERSION` | Update state file of the global folder  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 | `sources/constants.py:HOOK_VERSION`                  | `# jccs-hook: <n>` line of the git hook | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 | `sources/ui/state.py:STATE_SCHEMA`                   | `<global>/ui/state.json` of `jccs ui`   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+
+The update state file has its own section (4.9). `sources/setup/notice_block.py:BLOCK_VERSION` (3.8.0, `1`) is the
+`# jccs update notice <n>` line of the update notice block of the shell start-up files; a block of another version is
+rewritten in place by `install_block` and reported by `jccs doctor` (`shell.update_notice`).
 
 ### 4.8 Baseline file
 
@@ -287,6 +292,21 @@ Constant: `sources/constants.py:BASELINE_SCHEMA_VERSION`. Versions: `schema_vers
 | Release | Version | Change        |
 |---------|---------|---------------|
 | 3.8.0   | `1`     | First version |
+
+### 4.9 Update state file
+
+Constant: `sources/integrations/update/state.py:STATE_VERSION`. Versions: `schema_version` of
+`$XDG_STATE_HOME/jccs/update.json` (default `~/.local/state/jccs/update.json`), written by `save_state`
+(`devs/docs/sources/integrations.md` §5.3). `load_state` reads any version: a missing or invalid key takes its
+default, and a version 1 file loads with the keys of version 2 absent (None).
+
+| Release | Version | Change                                                                                     |
+|---------|---------|--------------------------------------------------------------------------------------------|
+| 2.0.0   | `1`     | First version: `channel`, `pinned`, `previous`                                             |
+| 3.8.0   | `2`     | Added `last_check`, `latest`, `checked_version` and `last_notice` (update notice, plan 35) |
+
+The global config `~/.JCCS-global/config.ini` has no schema version: its `[update]` section (3.8.0) is checked by the
+keys of `sources/constants.py:GLOBAL_SECTIONS` only.
 
 ## 5. Addon API
 

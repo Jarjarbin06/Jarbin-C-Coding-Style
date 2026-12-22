@@ -26,6 +26,7 @@ from sources.constants import (
     FIXED_SECTIONS,
     GIT_MARKER,
     GLOBAL_ADDONS_KEYS,
+    GLOBAL_UPDATE_KEYS,
     GLOBAL_SECTIONS,
     IDENTIFIER_PATTERN,
     HISTORY_KEYS,
@@ -1670,6 +1671,10 @@ class GlobalConfig:
             `[ui]`: settings of `jccs ui`.
         disabled_addons : tuple[str, ...]
             `[addons] disable`: addons never loaded on this machine (plan 18, section 7.4).
+        update_check : bool
+            `[update] check`: whether JCCS looks for a new release in the background (plan 35, NOTICE-01).
+        update_notice : str | None
+            `[update] notice`: `shell`, `output`, `off`, or None when the user was not asked yet (NOTICE-04).
     """
 
     source: str | None = None
@@ -1678,6 +1683,8 @@ class GlobalConfig:
     watch: WatchConfig = WatchConfig()
     ui: UiConfig = UiConfig()
     disabled_addons: tuple[str, ...] = ()
+    update_check: bool = True
+    update_notice: str | None = None
 
 
 def load_global_config(config_file: Path | None) -> GlobalConfig:
@@ -1717,6 +1724,8 @@ def load_global_config(config_file: Path | None) -> GlobalConfig:
         watch=read_watch_section(reader),
         ui=UiConfig(**{spec.name: reader.typed("ui", spec) for spec in UI_KEYS}),
         disabled_addons=reader.typed("addons", GLOBAL_ADDONS_KEYS[0]),
+        update_check=reader.typed("update", GLOBAL_UPDATE_KEYS[0]),
+        update_notice=reader.typed("update", GLOBAL_UPDATE_KEYS[1]),
     )
 
 

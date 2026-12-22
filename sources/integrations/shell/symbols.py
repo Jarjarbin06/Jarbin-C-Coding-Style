@@ -18,9 +18,13 @@ class SymbolSet:
             Mark of a project whose last run ended with an error.
         stale : str
             Added after the mark when the status is older than STALE_AFTER_SECONDS.
+        update : str
+            Added at the end of the segment while a JCCS update is available (the update notice file exists, plan 35,
+            NOTICE-06).
     """
 
     passed: str
     failed: str
     error: str
     stale: str
+    update: str = " ^"

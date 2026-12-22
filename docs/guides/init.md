@@ -3,8 +3,8 @@
 [Documentation](../README.md) › Guides › Set up a project
 
 Prepare a C project for **JCCS** in one command with `jccs init` (since 2.2.0): the `.JCCS/` directory and its
-configuration from a preset (the built-in `epitech` one by default), a git hook, the shell completion and the
-`.gitignore` lines.
+configuration from a preset (the built-in `epitech` one by default), a git hook, the shell completion, the
+`.gitignore` lines and, since 3.8.0, the update notice of your shell.
 
 ## Contents
 
@@ -20,6 +20,7 @@ configuration from a preset (the built-in `epitech` one by default), a git hook,
 - [Git hooks](#git-hooks)
 - [Shell completion](#shell-completion)
 - [Shell prompt](#shell-prompt)
+- [Update notice](#update-notice)
 - [Exit codes](#exit-codes)
 - [Troubleshooting](#troubleshooting)
 - [See also](#see-also)
@@ -103,20 +104,24 @@ Preset (none, epitech, gnu, linux, school, team) [epitech]: t
 Git hook (none, git, pre-commit) [none]: git
 Install the zsh completion in ~/.zfunc/_jccs? [y/N]: y
 Show how to add JCCS to the zsh prompt? [y/N]:
+Show update notices in new terminals? [Y/n]:
 ```
 
-| Question   | Answers                     | Default   | Asked when                                                                  |
-|------------|-----------------------------|-----------|-----------------------------------------------------------------------------|
-| Preset     | `none` and each preset name | `epitech` | The configuration is written and `--preset` is absent                       |
-| Git hook   | `none`, `git`, `pre-commit` | `none`    | `--hooks` is absent; `git` is offered inside a git work tree only           |
-| Completion | `y`, `n`                    | `n`       | `--install-completion` is absent, `$SHELL` is supported, not loaded already |
-| Prompt     | `y`, `n`                    | `n`       | `--install-prompt` is absent, `$SHELL` is supported, not loaded already     |
+| Question      | Answers                     | Default     | Asked when                                                                  |
+|---------------|-----------------------------|-------------|-----------------------------------------------------------------------------|
+| Preset        | `none` and each preset name | `epitech`   | The configuration is written and `--preset` is absent                       |
+| Git hook      | `none`, `git`, `pre-commit` | `none`      | `--hooks` is absent; `git` is offered inside a git work tree only           |
+| Completion    | `y`, `n`                    | `n`         | `--install-completion` is absent, `$SHELL` is supported, not loaded already |
+| Prompt        | `y`, `n`                    | `n`         | `--install-prompt` is absent, `$SHELL` is supported, not loaded already     |
+| Update notice | `y`, `n`                    | Your choice | No update notice flag (since 3.8.0)                                         |
 
 - **Answers:** an empty answer takes the default, and a unique prefix is enough (`t` for `team`, `g` for `gnu`). A
   prefix that matches several answers is asked again.
 - **Groups:** presets are grouped by the ruleset they select (`c=linux`); a preset without `[rulesets]` is listed
   under **Default rulesets**.
 - **Mistakes:** an invalid answer is asked again. After three, the command stops with exit code `2`.
+- **Update notice:** the default is `y` when `[update] notice` is `shell` or not set yet, else `n`. See
+  [Update notice](#update-notice).
 - **Stop:** <kbd>Ctrl</kbd>+<kbd>C</kbd> or the end of input stops with exit code `130`. Nothing is written: every
   write happens after the last answer.
 
@@ -364,6 +369,7 @@ The steps always run in this order. `--dry-run` lists them without writing.
 | pre-commit entry   | `.pre-commit-config.yaml`            | `--hooks pre-commit`                                  |
 | Completion script  | Path of your shell, in your home     | `--install-completion`                                |
 | Prompt             | Nothing: steps are printed           | `--install-prompt`                                    |
+| Update notice      | The start-up files of your shells    | `--install-update-notice`, or `y` to its question     |
 
 The root `.gitignore` gets these lines under the comment `# JCCS local state (jccs init)`:
 
@@ -380,7 +386,8 @@ The root `.gitignore` gets these lines under the comment `# JCCS local state (jc
 - Outside a git work tree and without a `.gitignore`, the step reads `kept .gitignore not a git work tree`.
 - `--no-gitignore` leaves the root `.gitignore` alone; `--gitignore`, the default, cannot be combined with it.
 
-`jccs init` never touches your custom rules, logs, cache or fix journals, and never writes a shell start-up file.
+`jccs init` never touches your custom rules, logs, cache or fix journals. It writes a shell start-up file for the
+[update notice](#update-notice) only, after a backup.
 
 ## Preview with a dry run
 
@@ -551,6 +558,48 @@ For **fish**, the step prints the command that saves the snippet in `~/.config/f
 **fish** loads by itself.
 When your start-up file already loads the segment, the step is `kept`. Without a supported `$SHELL`, it prints the
 command with `--shell <bash|zsh|fish|p10k>` to adapt.
+
+## Update notice
+
+Since 3.8.0, **JCCS** can print a line in each new terminal when a new release exists (see
+[Get told about new releases](updating.md#get-told-about-new-releases)). Two flags add or remove the block that prints
+it, at the end of `~/.bashrc`, `${ZDOTDIR:-~}/.zshrc` and `${XDG_CONFIG_HOME:-~/.config}/fish/config.fish`:
+
+| Flag                      | Effect                                                                             |
+|---------------------------|------------------------------------------------------------------------------------|
+| `--install-update-notice` | Adds the block for each shell found, after a backup; sets `[update] notice = shell` |
+| `--remove-update-notice`  | Removes exactly the block, after a backup; sets `[update] notice = output`          |
+
+Alone, or with `--dry-run`, they do only this step: no `.JCCS/` is created and the current folder does not need to be
+a project. The choice is stored in `~/.JCCS-global/config.ini`.
+
+```bash
+jccs init --install-update-notice
+```
+
+The output looks like this:
+
+```text
+jccs init: update notice
+  update notice added to /home/user/.bashrc (backup .bashrc.bak-20261222T104315Z)
+  update notice added to /home/user/.zshrc
+```
+
+- **Files:** the start-up file of each shell found on your `PATH` that exists, and the one of `$SHELL`, created when
+  missing. A new file has no backup.
+- **Again:** a second run prints `update notice already in place`; a block of an older **JCCS** is rewritten, and the
+  line reads `update notice updated in <file>`.
+- **Removal:** `jccs init --remove-update-notice` prints `update notice removed from <file> (backup ...)` for each
+  file, or `no update notice to remove`. It removes the lines from `# >>> jccs update notice >>>` to
+  `# <<< jccs update notice <<<` and nothing else.
+- **Dry run:** `--dry-run` prints `would change <file>` for each file and writes nothing.
+- **Broken block:** a start marker without its end marker is left as it is:
+  `update notice left as is (no end marker) in <file>`. See
+  [Troubleshooting](../troubleshooting.md#update-notice-block-without-end-marker).
+
+The two flags cannot be used together (exit code `2`). With other flags, such as `--preset`, the step runs after the
+project steps. Without them, in a terminal and without `-y`, the wizard asks `Show update notices in new terminals?`,
+with your current choice as the default.
 
 ## Exit codes
 

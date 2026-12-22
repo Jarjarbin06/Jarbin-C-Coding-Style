@@ -9,17 +9,20 @@ one with `jccs update`.
 
 - [Before you start](#before-you-start)
 - [Check for an update](#check-for-an-update)
+- [Get told about new releases](#get-told-about-new-releases)
 - [Read the release notes](#read-the-release-notes)
 - [Install the update](#install-the-update)
 - [Keep your addons](#keep-your-addons)
 - [Choose a channel](#choose-a-channel)
 - [Pin a version](#pin-a-version)
 - [Roll back](#roll-back)
+- [Uninstall](#uninstall)
 - [See also](#see-also)
 
 ## Before you start
 
-- `jccs update` is the only command of **JCCS** that uses the network. Behind a proxy, set `HTTPS_PROXY`.
+- `jccs update` and the [daily update check](#the-daily-check) are the only parts of **JCCS** that use the network.
+  Behind a proxy, set `HTTPS_PROXY`.
 - Find out how **JCCS** was installed; `jccs update` works differently for each method:
 
   ```bash
@@ -70,6 +73,157 @@ example on a git checkout that cannot reach its `origin` remote:
 ```text
 jccs: error: git ls-remote failed: fatal: Could not read from remote repository.
 ```
+
+Since 3.8.0, `jccs update --check` also records what it found for the [update notice](#get-told-about-new-releases):
+a newer release shows in the next terminal without another check.
+
+## Get told about new releases
+
+Since 3.8.0, **JCCS** tells you when a new release exists, without `jccs update --check`. It never installs anything:
+`jccs update` stays your decision.
+
+### The daily check
+
+When you run any `jccs` command in a terminal, **JCCS** looks at the time of the last check. After 24 hours, it starts
+one check in the background and finishes your command at once: no command waits for the network.
+
+- **Source:** the same release list as `jccs update --check` for your install method and channel, with a 5-second
+  limit.
+- **Result:** the latest release is written in the update state file. While it is newer than the running version, one
+  line is kept in `${XDG_STATE_HOME:-~/.local/state}/jccs/update-notice`, the notice file:
+
+  ```text
+  jccs 3.9.0 is available (you have 3.8.0): run jccs update
+  ```
+
+- **Failure:** offline, a timeout or a server error changes nothing but the time of the check. The next try is the
+  next day, and nothing is printed.
+- **Never checked:** under `--ci`, when `CI` is set, without a terminal, with a [pinned version](#pin-a-version), when
+  [turned off](#turn-the-notice-off), and by `jccs update`, `jccs prompt` and `jccs --completion`. A command that
+  stops with an error starts no check either.
+
+`jccs update --check` and the `install.update` check of [`jccs doctor`](doctor.md) record their result the same way.
+The notice file goes away when the background check finds no newer release, and after a successful `jccs update` or
+`jccs update --rollback`.
+
+### The question
+
+The first time a `jccs` command ends in a terminal, it asks once, on standard error, after its own output:
+
+```text
+Show a line in new terminals when a JCCS update is available? [Y/n]:
+```
+
+| Answer                | What **JCCS** does                                                         | `[update] notice` |
+|-----------------------|----------------------------------------------------------------------------|-------------------|
+| <kbd>Enter</kbd>, `y` | Adds the [notice block](#the-line-in-new-terminals) to your start-up files | `shell`           |
+| `n`                   | Removes the block if any, then prints the [notice line](#the-line-after-jccs-output) | `output` |
+
+With <kbd>Enter</kbd>, the output looks like this:
+
+```text
+Show a line in new terminals when a JCCS update is available? [Y/n]:
+jccs: update notice added to /home/user/.bashrc (backup .bashrc.bak-20261222T104547Z)
+jccs: update notice added to /home/user/.zshrc (backup .zshrc.bak-20261222T104547Z)
+jccs: update notice added to /home/user/.config/fish/config.fish (backup config.fish.bak-20261222T104547Z)
+```
+
+The answer goes to `~/.JCCS-global/config.ini` and the question never comes back. <kbd>Ctrl</kbd>+<kbd>C</kbd> stores
+nothing: the next command asks again. The question is not asked with `--ci`, `-y`,
+`--json`, `--plain`, `--stdin`, `-s` and the quieter levels, `-f` other than `text`, `--help`, `--version`, by
+`jccs ui` and `jccs watch`, or when standard input or standard error is not a terminal. Change your answer later with
+[`jccs init`](init.md#update-notice).
+
+### The line in new terminals
+
+With `[update] notice = shell`, **JCCS** adds a block at the end of the start-up file of each shell it finds:
+`~/.bashrc`, `${ZDOTDIR:-~}/.zshrc` and `${XDG_CONFIG_HOME:-~/.config}/fish/config.fish`.
+
+- **Shells:** every shell among **Bash**, **Zsh** and **fish** found on your `PATH`, and the shell of `$SHELL`. A
+  start-up file that does not exist is created for the shell of `$SHELL` only.
+- **Backup:** before each change, the file is copied to `<file>.bak-<time>`, with the UTC time as
+  `YYYYMMDDTHHMMSSZ`. The file keeps its permissions.
+- **Once:** running the install again changes nothing; a block of an older **JCCS** is rewritten in place.
+
+The block for **Bash** and **Zsh**:
+
+```bash
+# >>> jccs update notice >>>
+# jccs update notice 1
+case $- in *i*)
+    _jccs_notice="${XDG_STATE_HOME:-$HOME/.local/state}/jccs/update-notice"
+    if [ -r "$_jccs_notice" ]; then while IFS= read -r _jccs_line || [ -n "$_jccs_line" ]; do printf '%s\n' "$_jccs_line"; done < "$_jccs_notice"; fi
+    unset _jccs_notice _jccs_line ;;
+esac
+# <<< jccs update notice <<<
+```
+
+The block for **fish**:
+
+```bash
+# >>> jccs update notice >>>
+# jccs update notice 1
+if status is-interactive
+    set -l _jccs_state $HOME/.local/state
+    set -q XDG_STATE_HOME; and set _jccs_state $XDG_STATE_HOME
+    test -r $_jccs_state/jccs/update-notice; and while read -l _jccs_line; echo $_jccs_line; end < $_jccs_state/jccs/update-notice
+end
+# <<< jccs update notice <<<
+```
+
+The block uses shell builtins only: opening a terminal runs neither **Python** nor `jccs`, and never the network. It
+prints the notice file in every new interactive shell while the file exists, and nothing in scripts:
+
+```text
+jccs 3.9.0 is available (you have 3.8.0): run jccs update
+```
+
+> [!NOTE]
+> A terminal opened before the background check ended shows the notice only from the next terminal on. The notice can
+> come up to one day after a release.
+
+### The line after jccs output
+
+With `[update] notice = output`, a command run in a terminal ends with one dim line on standard error, at most once a
+day, while a newer release is known:
+
+```text
+jccs: notice: jccs 3.9.0 is available (you have 3.8.0): run jccs update
+```
+
+The line follows the same exclusions as the question, and needs standard error to be a terminal. It also shows while
+`notice` is not set and the question cannot be asked, for example when standard input is a pipe. It is never printed
+with `[update] notice = shell`, where the start-up files show the notice, nor with `notice = off`.
+
+### Other places that show it
+
+- **Prompt:** the [prompt segment](../integrations/shell-prompt.md#update-mark) ends with `⬆` while the notice file
+  exists, for example `JCCS(✔ ⬆)`.
+- **Terminal UI:** [`jccs ui`](ui.md#update-notice) shows `⬆` next to the version in its header and an information
+  banner on the **System** tab.
+- **Doctor:** [`jccs doctor`](doctor.md#update-notice-checks) checks the block of your start-up files and a notice file
+  left behind.
+
+### Turn the notice off
+
+| Setting                            | Effect                                                                  |
+|------------------------------------|-------------------------------------------------------------------------|
+| `[update] notice = off`            | No notice line and no question; the check, the prompt mark and the UI stay |
+| `[update] check = false`           | No daily check, no question, no notice line                             |
+| `JCCS_NO_UPDATE_CHECK=1`           | Same as `check = false`, for the commands that see the variable         |
+| `jccs init --remove-update-notice` | Removes the block from the start-up files and sets `notice = output`    |
+
+The two keys go in the `[update]` section of `~/.JCCS-global/config.ini`:
+
+```ini
+[update]
+check = false
+```
+
+A pinned version and CI jobs never check and never print a notice: nothing to turn off there. With `check = false`,
+the notice file of an earlier check stays, and with it the prompt mark, until `jccs update` removes it: delete
+`~/.local/state/jccs/update-notice` to remove it at once. See
+[Configuration file](../reference/configuration-file.md#update).
 
 ## Read the release notes
 
@@ -214,9 +368,28 @@ jccs update --rollback
 - It works only with the install method used for the update (a `git` update cannot be rolled back after a switch
   to **pipx**).
 
-Channel, pin and previous version are stored per user in `$XDG_STATE_HOME/jccs/update.json` (by default
-`~/.local/state/jccs/update.json`), with the kept binaries of `github-release` updates and the kept folders of archive
-updates in `backups/` next to it.
+Channel, pin, previous version and the result of the last update check are stored per user in
+`$XDG_STATE_HOME/jccs/update.json` (by default `~/.local/state/jccs/update.json`), with the notice file
+`update-notice`, the kept binaries of `github-release` updates and the kept folders of archive updates in `backups/`
+next to it.
+
+## Uninstall
+
+Remove the [notice block](#the-line-in-new-terminals) from your start-up files first, while `jccs` still runs:
+
+```bash
+jccs init --remove-update-notice
+```
+
+```text
+jccs init: update notice
+  update notice removed from /home/user/.bashrc (backup .bashrc.bak-20261222T104430Z)
+  update notice removed from /home/user/.zshrc (backup .zshrc.bak-20261222T104430Z)
+  update notice removed from /home/user/.config/fish/config.fish (backup config.fish.bak-20261222T104430Z)
+```
+
+Then uninstall **JCCS** as described in [Installation](../getting-started/installation.md#uninstall). From a checkout,
+`make uninstall` runs this step for you. The block alone does no harm: without the notice file it prints nothing.
 
 ## See also
 

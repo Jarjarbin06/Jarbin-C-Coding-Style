@@ -53,6 +53,7 @@ install
   ok       interpreters          1 jccs with an existing interpreter
   ok       checkout              1 checkout launcher with a usable checkout
   skipped  update                offline
+  ok       update_notice         no update notice
   ok       ui                    textual 8.2.8 installed
 environment
   ok       home                  /home/user
@@ -67,6 +68,7 @@ shell
            fix: jccs --completion zsh > ~/.zfunc/_jccs && rm -f ~/.zcompdump*   (jccs doctor --fix)
   skipped  completion.fish       not installed
   ok       prompt                not installed (optional)
+  ok       update_notice         not in the start-up files ([update] notice = not set, asked once)
 project
   ok       directory             /home/user/project/.JCCS
   ok       writable              /home/user/project/.JCCS writable
@@ -102,7 +104,7 @@ addons
 ...
   ok       project               the project enables no addon
 
-Summary: 44 ok, 4 warning, 1 error, 6 skipped. 4 problems can be repaired with jccs doctor --fix.
+Summary: 46 ok, 4 warning, 1 error, 6 skipped. 4 problems can be repaired with jccs doctor --fix.
 ```
 
 This run used `--offline`, so the update check is `skipped`. The first line names the **JCCS** version and the
@@ -132,20 +134,21 @@ used by the [JSON output](#use-the-json-output).
 
 ### Installation checks
 
-| Check                  | Looks at                                             | Typical fix                                   |
-|------------------------|------------------------------------------------------|-----------------------------------------------|
-| `install.python`       | Python version, error under the required minimum     | Install a newer Python, then reinstall        |
-| `install.dependencies` | Each pinned package installed at its pinned version  | Reinstall **JCCS** with its installer         |
-| `install.rules`        | The built-in rulesets and their rules load           | Reinstall **JCCS**                            |
-| `install.method`       | How **JCCS** was installed (`git`, `pipx`, ...)      | Reinstall with **pipx** or from a checkout    |
-| `install.path`         | The `jccs` found first on `PATH` is the one running  | Fix the order of `PATH`, or add its directory |
-| `install.launchers`    | One `jccs` on `PATH`, with the Python of **JCCS**    | Remove the extra copy, reinstall the other    |
-| `install.interpreters` | Each `jccs` on `PATH` names a Python that exists     | `pipx reinstall jarbin-c-coding-style`        |
-| `install.checkout`     | A checkout launcher names a checkout and its `.venv` | `make install` in the checkout                |
-| `install.pipx`         | The `jccs` link of a **pipx** install is in place    | `pipx reinstall jarbin-c-coding-style`        |
-| `install.pipx_path`    | The command folder of **pipx** is on `PATH`          | `pipx ensurepath`                             |
-| `install.update`       | A newer stable release exists                        | `jccs update`                                 |
-| `install.ui`           | **Textual** at the version `jccs ui` is tested with  | The install command of the fix line           |
+| Check                   | Looks at                                             | Typical fix                                   |
+|-------------------------|------------------------------------------------------|-----------------------------------------------|
+| `install.python`        | Python version, error under the required minimum     | Install a newer Python, then reinstall        |
+| `install.dependencies`  | Each pinned package installed at its pinned version  | Reinstall **JCCS** with its installer         |
+| `install.rules`         | The built-in rulesets and their rules load           | Reinstall **JCCS**                            |
+| `install.method`        | How **JCCS** was installed (`git`, `pipx`, ...)      | Reinstall with **pipx** or from a checkout    |
+| `install.path`          | The `jccs` found first on `PATH` is the one running  | Fix the order of `PATH`, or add its directory |
+| `install.launchers`     | One `jccs` on `PATH`, with the Python of **JCCS**    | Remove the extra copy, reinstall the other    |
+| `install.interpreters`  | Each `jccs` on `PATH` names a Python that exists     | `pipx reinstall jarbin-c-coding-style`        |
+| `install.checkout`      | A checkout launcher names a checkout and its `.venv` | `make install` in the checkout                |
+| `install.pipx`          | The `jccs` link of a **pipx** install is in place    | `pipx reinstall jarbin-c-coding-style`        |
+| `install.pipx_path`     | The command folder of **pipx** is on `PATH`          | `pipx ensurepath`                             |
+| `install.update`        | A newer stable release exists                        | `jccs update`                                 |
+| `install.update_notice` | The update notice file names a newer release         | `jccs doctor --fix` moves a stale one aside   |
+| `install.ui`            | **Textual** at the version `jccs ui` is tested with  | The install command of the fix line           |
 
 `install.launchers` and `install.pipx` find a second install that hides the first one, such as a `pip install --user`
 next to **pipx**: each copy has its own packages, so `jccs ui` can miss **Textual** although you installed it.
@@ -173,7 +176,8 @@ With a `pip install --user` copy in `~/.local/bin`, the lines read:
 ```
 
 The fix line of the second one is `jccs update`, of the third one `retry later, or use --offline`. `--offline`
-skips the check (see [Run only some checks](#run-only-some-checks)).
+skips the check (see [Run only some checks](#run-only-some-checks)). Since 3.8.0, the release found is also recorded
+for the [update notice](updating.md#get-told-about-new-releases), as the daily background check does.
 
 ### Environment checks
 
@@ -206,6 +210,7 @@ environment
 | `shell.completion.zsh`  | The **Zsh** completion file                                 |
 | `shell.completion.fish` | The **fish** completion file                                |
 | `shell.prompt`          | Whether the start-up file of your shell loads `jccs prompt` |
+| `shell.update_notice`   | The update notice block of your start-up files (3.8.0)      |
 
 Each completion check takes the first file that exists among:
 
@@ -238,6 +243,34 @@ rewritten: it may be yours, or come from a package. The start-up files are `~/.b
 
 `shell.prompt` is `ok` with or without the [shell prompt](../integrations/shell-prompt.md), which is optional. It is a
 `warning` when the start-up file loads `jccs prompt` but no `jccs` is on `PATH`.
+
+### Update notice checks
+
+Since 3.8.0, two checks follow the [update notice](updating.md#get-told-about-new-releases):
+
+| Check                   | Status    | Message                                                                   | Repaired by `--fix`   |
+|-------------------------|-----------|---------------------------------------------------------------------------|-----------------------|
+| `install.update_notice` | `ok`      | `no update notice`, or `<version> is available (running <version>)`       | -                     |
+| `install.update_notice` | `warning` | `stale update notice: no newer release is known`                          | Yes: moved aside      |
+| `shell.update_notice`   | `ok`      | `installed in <n> start-up file(s)`, or `not in the start-up files (...)` | -                     |
+| `shell.update_notice`   | `warning` | `update notice missing from the start-up file of the login shell`         | Yes, after a question |
+| `shell.update_notice`   | `warning` | `update notice <file>: block of another JCCS version`                     | Yes, after a question |
+| `shell.update_notice`   | `warning` | `<file>: update notice block while [update] notice = <value>`             | Yes, after a question |
+| `shell.update_notice`   | `warning` | `<file>: update notice block without its end marker`                      | No                    |
+
+- **Stale file:** the notice file exists, but the update state knows no newer release, for example after an update
+  made outside `jccs update`, or with a pinned version. `--fix` renames it `update-notice.corrupt-<time>`.
+- **Block:** it must be in the start-up file of your login shell (`$SHELL`) when `[update] notice = shell`, and in no
+  start-up file otherwise. The fix line is `jccs init --install-update-notice` or `jccs init --remove-update-notice`.
+- **No end marker:** **JCCS** never removes a block it cannot delimit. The fix line tells you to delete the lines from
+  `# >>> jccs update notice >>>` yourself, then to run `jccs init --install-update-notice`.
+
+For example, with the block in `~/.bashrc` after you chose `notice = output`:
+
+```text
+  warning  update_notice         /home/user/.bashrc: update notice block while [update] notice = output
+           fix: jccs init --remove-update-notice   (jccs doctor --fix, asks first)
+```
 
 ### Project checks
 
@@ -366,7 +399,7 @@ jccs doctor  JCCS 3.7.0  /home/user/project
 ...
   ok       completion.zsh        ~/.zfunc/_jccs: current
 ...
-Summary: 48 ok, 2 warning, 0 error, 5 skipped.
+Summary: 50 ok, 2 warning, 0 error, 5 skipped.
 ```
 
 The **Bash** file is still a `warning`: it is not writable by you, so it is not repaired. In a terminal, the second
@@ -385,6 +418,7 @@ run also checks `environment.terminal`, here a `warning` because `TERM` is not s
 | `global.directory`         | Sets the mode of the global folder to `700`                                                                      |
 | `global.history`           | Moves a corrupt history aside; makes a read-only history yours, with its `-wal` and `-shm` files, writable again |
 | `global.projects`          | Moves the unreadable snapshots aside                                                                             |
+| `install.update_notice`    | Moves a stale update notice file aside (since 3.8.0)                                                             |
 
 A file moved aside is renamed `<name>.corrupt-<time>` in its folder, with the UTC time as `YYYYMMDDTHHMMSSZ`
 (`cache.sqlite.corrupt-20261208T111945Z`). You can still inspect it, or delete it yourself. A rewritten git hook is
@@ -397,7 +431,8 @@ After a **Zsh** script is regenerated, open a new terminal, or run `exec zsh`: a
 ### Repairs after a question
 
 Since 3.6.0, some problems are repaired by running the installer of **JCCS**, or by editing a file of the project
-that you commit. `--fix` asks about each of them on its own, after the other repairs, with the command it runs:
+that you commit, or, since 3.8.0, a shell start-up file. `--fix` asks about each of them on its own, after the other
+repairs, with the command it runs:
 
 ```text
 repair: move ~/project/.JCCS/cache/cache.sqlite aside
@@ -415,6 +450,7 @@ skipped: set rev: v3.7.0 for jccs-check in .pre-commit-config.yaml (backup .bak-
 | `install.interpreters`                      | `pipx reinstall jarbin-c-coding-style` when only the **pipx** link names a missing Python |
 | `install.checkout`                          | Moves aside a launcher whose checkout is gone, or runs `make install` in the checkout     |
 | `install.pipx`                              | Moves aside the file that takes the place of the **pipx** link, then reinstalls with pipx |
+| `shell.update_notice`                       | Writes, rewrites or removes the update notice block of the start-up files, after a backup |
 | `project.schema`                            | Sets `[jccs] version` of `.JCCS/jccs.ini` to the current schema, after a backup           |
 | `project.hooks`                             | Sets the `rev:` of the `jccs-check` entry of `.pre-commit-config.yaml`, after a backup    |
 | `addons.project`                            | Installs the one addon that is missing or out of range, with the installer of **JCCS**    |
@@ -449,7 +485,8 @@ These repairs never run without your answer:
 - It never installs, upgrades or removes a package without a question of its own: run `jccs update` to upgrade.
 - It never removes a copy of **JCCS** installed by another installer (a `pip install --user` copy): the fix line
   names it, and you remove it.
-- It never edits a shell start-up file (`~/.bashrc`, `~/.zshrc`, `config.fish`).
+- It never edits a shell start-up file (`~/.bashrc`, `~/.zshrc`, `config.fish`) without a question, and then only the
+  update notice block of **JCCS**, after a backup.
 - It never writes a git hook that **JCCS** did not write.
 - It never deletes a file: it moves corrupt files aside, and backs up the files it edits.
 - It never touches the network beyond the update check and the installers you accept.
@@ -629,19 +666,20 @@ directory, and `--fix` without a terminal and without `-y` when there are repair
 
 ## Troubleshooting
 
-| Message or problem                                  | Cause and fix                                                   |
-|-----------------------------------------------------|-----------------------------------------------------------------|
-| `--fix needs a terminal to confirm.`                | No terminal to ask: add `-y` to repair without a question       |
-| `Flag '-y' requires '--fix'.`                       | `-y` only skips the question of `--fix`: add `--fix`            |
-| `needs a terminal: <action> ...`                    | A repair that asks first: run `jccs doctor --fix` in a terminal |
-| `repair failed: run <command> ...: exited with 1`   | The installer failed: read its output above, fix, run it again  |
-| `Invalid value 'nope' for <group> of '--only': ...` | Use a group of the hint, such as `shell` or `project`           |
-| `'/home/user/project/nowhere' is not a directory.`  | Give `-r` an existing folder                                    |
-| `could not check for updates: ...`                  | No network or a slow server: retry later, or add `--offline`    |
-| `not generated by jccs (not repaired)`              | Replace the file yourself with the command of the fix line      |
-| The **Zsh** `error` stays after `--fix`             | The file is not writable: run the command of the fix line       |
-| Project checks are all `skipped`                    | No `.JCCS/` or `.git` above: run it in the project, or use `-r` |
-| `config` says `... is not a rule ID in JCCS 3.0.0`  | A 2.x rule ID: use the one suggested, see the migration guide   |
+| Message or problem                                  | Cause and fix                                                      |
+|-----------------------------------------------------|--------------------------------------------------------------------|
+| `--fix needs a terminal to confirm.`                | No terminal to ask: add `-y` to repair without a question          |
+| `Flag '-y' requires '--fix'.`                       | `-y` only skips the question of `--fix`: add `--fix`               |
+| `needs a terminal: <action> ...`                    | A repair that asks first: run `jccs doctor --fix` in a terminal    |
+| `repair failed: run <command> ...: exited with 1`   | The installer failed: read its output above, fix, run it again     |
+| `Invalid value 'nope' for <group> of '--only': ...` | Use a group of the hint, such as `shell` or `project`              |
+| `'/home/user/project/nowhere' is not a directory.`  | Give `-r` an existing folder                                       |
+| `could not check for updates: ...`                  | No network or a slow server: retry later, or add `--offline`       |
+| `not generated by jccs (not repaired)`              | Replace the file yourself with the command of the fix line         |
+| `update notice block without its end marker`        | Delete the block by hand, then `jccs init --install-update-notice` |
+| The **Zsh** `error` stays after `--fix`             | The file is not writable: run the command of the fix line          |
+| Project checks are all `skipped`                    | No `.JCCS/` or `.git` above: run it in the project, or use `-r`    |
+| `config` says `... is not a rule ID in JCCS 3.0.0`  | A 2.x rule ID: use the one suggested, see the migration guide      |
 
 The usage errors print a hint, for example:
 

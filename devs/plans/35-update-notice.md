@@ -7,7 +7,7 @@ Code:    sources/integrations/update/state.py, sources/integrations/update/notic
 Plans:   12-distribution-and-maintenance.md, 14-watch-and-shell.md, 16-project-setup.md, 29-doctor-coverage.md,
          33-portable-archive.md
 Checked: 2026-12-22
-Status:  accepted
+Status:  implemented
 Version: 3.8.0
 Prefix:  NOTICE-
 
@@ -41,7 +41,8 @@ the start-up file never runs Python nor the network.
   `NOTICE_CHECK_INTERVAL` (24 hours), or absent, the command starts one detached process
   (`subprocess.Popen(..., start_new_session=True)`, stdio to `/dev/null`) and goes on at once: no command ever waits
   for the check.
-- The detached process runs `jccs update --check --record` (a hidden flag, `NOTICE-09`): the same source as
+- The detached process runs `record_main` of `sources/integrations/update/notice.py` with the interpreter of the running
+  JCCS (`check_command`; none for a compiled binary): the same source as
   `jccs update --check` for the install method (`available_releases`, PyPI, GitHub releases for the archive, git
   tags for a checkout), the remembered channel (`stable` or `beta`), a timeout of `NOTICE_HTTP_TIMEOUT` (5 s). It
   writes `last_check`, `latest` and `checked_version` (the running version) in the state file, then writes or removes
@@ -75,9 +76,12 @@ nothing and removing it removes exactly what JCCS wrote.
 
 ```bash
 # >>> jccs update notice >>>
-_jccs_notice="${XDG_STATE_HOME:-$HOME/.local/state}/jccs/update-notice"
-[ -r "$_jccs_notice" ] && printf '%s\n' "$(cat "$_jccs_notice")"
-unset _jccs_notice
+# jccs update notice 1
+case $- in *i*)
+    _jccs_notice="${XDG_STATE_HOME:-$HOME/.local/state}/jccs/update-notice"
+    if [ -r "$_jccs_notice" ]; then while IFS= read -r _jccs_line || [ -n "$_jccs_line" ]; do printf '%s\n' "$_jccs_line"; done < "$_jccs_notice"; fi
+    unset _jccs_notice _jccs_line ;;
+esac
 # <<< jccs update notice <<<
 ```
 
@@ -85,8 +89,12 @@ fish:
 
 ```fish
 # >>> jccs update notice >>>
-set -l _jccs_notice (set -q XDG_STATE_HOME; and echo $XDG_STATE_HOME; or echo $HOME/.local/state)/jccs/update-notice
-test -r $_jccs_notice; and cat $_jccs_notice
+# jccs update notice 1
+if status is-interactive
+    set -l _jccs_state $HOME/.local/state
+    set -q XDG_STATE_HOME; and set _jccs_state $XDG_STATE_HOME
+    test -r $_jccs_state/jccs/update-notice; and while read -l _jccs_line; echo $_jccs_line; end < $_jccs_state/jccs/update-notice
+end
 # <<< jccs update notice <<<
 ```
 
@@ -117,12 +125,13 @@ today. The block is therefore written only after a yes.
   `--yes`, nothing is asked and `notice` stays unset (the next terminal run asks).
 - **On request:** `jccs init --install-update-notice` writes the block (alone, or with the other `init` flags);
   `jccs init --remove-update-notice` removes it and sets `notice = output`. Both accept `--dry-run`.
-- **Wizard:** `jccs init` without flags in a terminal shows one more question, `Show update notices in new
-  terminals?`, with the current choice as default.
+- **Wizard:** `jccs init` in a terminal, without `-y` and without the two flags below, shows one more question,
+  `Show update notices in new terminals?`, with the current choice as default.
 - **Repair:** `jccs doctor --fix` offers to write a missing block when `notice = shell` (level `confirm`), to rewrite an
   outdated one, and to remove a block when `notice` is not `shell`.
-- **Uninstall:** `make uninstall-bin` (and the archive `install.sh --uninstall`) runs `jccs init
-  --remove-update-notice` before removing the launcher, when it still exists.
+- **Uninstall:** `make uninstall` (not `make reinstall`) runs `jccs init --remove-update-notice` before removing the
+  launcher, when the checkout still has its environment; the guides tell pipx and archive users to run it before
+  uninstalling.
 
 ## 6. Other surfaces
 
@@ -154,8 +163,8 @@ today. The block is therefore written only after a yes.
 - `shell.update_notice`: the block is missing while `notice = shell`, is of an older version, or is present while
   `notice` is not `shell`; repaired by writing, rewriting or removing it (level `confirm`). A start marker without its
   end marker is reported with a hint only.
-- `install.update_notice`: the notice file names a version the running JCCS already has (stale), or the state file
-  cannot be read; repaired by removing the file (level `auto`).
+- `install.update_notice`: the notice file exists while no newer release is known (stale); repaired by moving it aside
+  (`.corrupt-<time>`, level `auto`).
 
 `install.update` (the network check of plan 29) records its result in the state file too, so that a `doctor` run
 refreshes the notice.
@@ -170,8 +179,11 @@ refreshes the notice.
 
 - `[update]` is a new section of the global config (`~/.JCCS-global/config.ini`); `jccs ui` edits it in Project >
   Configuration > Global.
-- `update --check --record` is a hidden flag (not in the help, not in the completion), used only by the background
-  process; the CLI specification lists it with `hidden=True`.
+- The background process is started with the interpreter and `-c` (`check_command`), not through a hidden flag, so the
+  CLI, its help and its completion are unchanged. `jccs update --check` and the `install.update` check of `jccs doctor`
+  record their result in the state file too (`remember_latest`).
+- Only the services of the real process (`Services.user_session`, set by `Services.from_process`) start checks, ask
+  and print the notice: every test helper builds services without it and never touches the real state.
 - `STATE_VERSION` 1 -> 2 (section 2), recorded in `devs/docs/schemas.md` once for 3.8.0; the global config gets a
   section, without a schema version of its own.
 
@@ -182,7 +194,7 @@ refreshes the notice.
   - the check starts only when the last one is older than a day, never under `--ci`, `CI`, a pin, the variable or the
     setting, never twice with the lock; the command never waits for it (the detached process is replaced by a fake
     starter that records its argv);
-  - `update --check --record` writes the state keys and the notice file for a newer release, removes it when up to
+  - `record_check` writes the state keys and the notice file for a newer release, removes it when up to
     date, keeps it on a network failure;
   - the output line: shown once a day in a terminal, never with the excluded flags and commands;
   - the first-call question: asked once, answer stored, not asked without a terminal.
@@ -201,14 +213,14 @@ refreshes the notice.
   `docs/guides/ui.md` (the banner), `docs/reference/configuration-file.md` (`[update]` of the global file),
   `docs/reference/environment-variables.md` (`JCCS_NO_UPDATE_CHECK`), `docs/troubleshooting.md` (a notice that does not
   go away, a terminal that prints it twice), the FAQ (what JCCS writes in start-up files and how to remove it).
-- Developer: `devs/docs/sources/integrations.md` (state and notice), `setup.md` (shell block, doctor), `cli.md` (hidden
-  flag), `ui.md`, `devs/docs/schemas.md`, `devs/docs/tests.md`, `CHANGELOG.md`.
+- Developer: `devs/docs/sources/integrations.md` (state and notice), `setup.md` (shell block, doctor), `ui.md`,
+  `devs/docs/schemas.md`, `devs/docs/tests.md`, `CHANGELOG.md`.
 
 ## 10. Order of work
 
 | Step | Work                                                                    | Done when                                        |
 |------|-------------------------------------------------------------------------|--------------------------------------------------|
-| 1    | State keys, `--record`, notice file, `notice_text` (NOTICE-01, 02)      | State and notice tests                           |
+| 1    | State keys, `record_check`, notice file, `notice_text` (NOTICE-01, 02)  | State and notice tests                           |
 | 2    | Background start from `application.py`, lock, exclusions (NOTICE-01)    | Start tests with the fake starter                |
 | 3    | Shell block write and remove, `init` flags and wizard (NOTICE-03, 04)   | Shell tests, real shells in a scratch `HOME`     |
 | 4    | First-call question and `[update]` settings (NOTICE-04, 09)             | Question tests                                   |
@@ -218,17 +230,17 @@ refreshes the notice.
 
 ## 11. Decisions
 
-| ID          | Topic          | Decision                                                                                     | Status   |
-|-------------|----------------|----------------------------------------------------------------------------------------------|----------|
-| `NOTICE-01` | Check          | Detached process at most once a day, from any terminal command; never waits, never in CI     | accepted |
-| `NOTICE-02` | Notice file    | One plain line in the state directory, present only while a newer release is known           | accepted |
-| `NOTICE-03` | Shell block    | Marked block per shell, builtins only, every new interactive shell, backup, idempotent       | accepted |
-| `NOTICE-04` | Consent        | Asked once (`[Y/n]`) at the first terminal call; `init` flags, wizard, `doctor`, uninstall   | accepted |
-| `NOTICE-05` | Output line    | One stderr line a day for users without the block, text output in a terminal only           | accepted |
-| `NOTICE-06` | Prompt         | `⬆` after the status segment when the notice file exists, read with builtins                  | accepted |
-| `NOTICE-07` | UI             | Information banner in System and a header mark; the UI never starts a check                  | accepted |
-| `NOTICE-08` | Doctor         | `shell.update_notice` and `install.update_notice` checks with their repairs                  | accepted |
-| `NOTICE-09` | Settings       | `[update] check` and `notice` in the global config, `JCCS_NO_UPDATE_CHECK`, hidden `--record` | accepted |
+| ID          | Topic          | Decision                                                                                     | Status      |
+|-------------|----------------|----------------------------------------------------------------------------------------------|-------------|
+| `NOTICE-01` | Check          | Detached process at most once a day, from any terminal command; never waits, never in CI     | implemented |
+| `NOTICE-02` | Notice file    | One plain line in the state directory, present only while a newer release is known           | implemented |
+| `NOTICE-03` | Shell block    | Marked block per shell, builtins only, every new interactive shell, backup, idempotent       | implemented |
+| `NOTICE-04` | Consent        | Asked once (`[Y/n]`) at the first terminal call; `init` flags, wizard, `doctor`, uninstall   | implemented |
+| `NOTICE-05` | Output line    | One stderr line a day for users without the block, text output in a terminal only           | implemented |
+| `NOTICE-06` | Prompt         | `⬆` after the status segment when the notice file exists, read with builtins                  | implemented |
+| `NOTICE-07` | UI             | Information banner in System and a header mark; the UI never starts a check                  | implemented |
+| `NOTICE-08` | Doctor         | `shell.update_notice` and `install.update_notice` checks with their repairs                  | implemented |
+| `NOTICE-09` | Settings       | `[update] check` and `notice` in the global config, `JCCS_NO_UPDATE_CHECK`, `record_main`     | implemented |
 
 ## 12. Invariants and limits
 

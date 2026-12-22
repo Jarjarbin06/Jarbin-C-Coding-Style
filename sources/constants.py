@@ -315,9 +315,9 @@ DOCTOR_ID_ALIASES: dict[str, str] = {"addons.path": "environment.addons"}
 # doctor fault catalogue (`tests/JT/DOCTOR/`) checks this list against the code and holds a fault for each entry.
 DOCTOR_CHECK_IDS: tuple[str, ...] = (
     "install.python", "install.dependencies", "install.rules", "install.method", "install.path", "install.launchers",
-    "install.interpreters", "install.checkout", "install.pipx", "install.pipx_path", "install.update", "install.ui",
+    "install.interpreters", "install.checkout", "install.pipx", "install.pipx_path", "install.update", "install.update_notice", "install.ui",
     "environment.home", "environment.global_dir", "environment.encoding", "environment.addons", "environment.terminal",
-    "shell.completion.bash", "shell.completion.zsh", "shell.completion.fish", "shell.prompt",
+    "shell.completion.bash", "shell.completion.zsh", "shell.completion.fish", "shell.prompt", "shell.update_notice",
     "project.directory", "project.writable", "project.config", "project.schema", "project.rules", "project.cache",
     "project.journal", "project.hooks", "project.hook_languages", "project.gitignore",
     "global.directory", "global.config", "global.history", "global.history_old", "global.projects", "global.backups",
@@ -918,6 +918,27 @@ UI_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("animations", ArgumentType.BOOL, default=None, description="Whether jccs ui animates drawers and scrolling (not set: true)."),
 )
 
+# File of the update state directory holding the notice line while a newer release is known (plan 35, NOTICE-02),
+# read by the shell block and the prompt snippets.
+NOTICE_FILE_NAME: str = "update-notice"
+
+# Variable that turns the background update check off for one process (plan 35, NOTICE-09).
+NO_UPDATE_CHECK_VARIABLE: str = "JCCS_NO_UPDATE_CHECK"
+
+# Where the update notice shows (plan 35, NOTICE-04): the block of the shell start-up files, a line at the end of the
+# output, or nowhere.
+UPDATE_NOTICE_SHELL: str = "shell"
+UPDATE_NOTICE_OUTPUT: str = "output"
+UPDATE_NOTICE_OFF: str = "off"
+
+# Keys of the `[update]` section of the global config (plan 35, NOTICE-09). `notice` has no default in the file: unset
+# means not asked yet.
+GLOBAL_UPDATE_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("check", ArgumentType.BOOL, default=True, description="Look for a new JCCS release once a day, in the background (false: never)."),
+    ArgumentSpec("notice", ArgumentType.ENUM, default=None, choices=(UPDATE_NOTICE_SHELL, UPDATE_NOTICE_OUTPUT, UPDATE_NOTICE_OFF),
+                 description="Where a new release is announced: shell (new terminals), output (end of jccs output) or off (not set: asked once)."),
+)
+
 # Sections and keys of the global config `~/.JCCS-global/config.ini` (plan 05, section 2).
 GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
     "jccs": GLOBAL_JCCS_KEYS,
@@ -925,6 +946,7 @@ GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyT
     "watch": WATCH_KEYS,
     "ui": UI_KEYS,
     "addons": GLOBAL_ADDONS_KEYS,
+    "update": GLOBAL_UPDATE_KEYS,
 })
 
 # Prefix of per-rule sections.
@@ -1385,9 +1407,9 @@ SEGMENT_LABEL: str = "JCCS"
 # Segment texts of each symbol set. Nerd glyphs are Font Awesome code points of Nerd Fonts (check, times, warning,
 # clock).
 SYMBOL_SETS: MappingProxyType[PromptSymbols, SymbolSet] = MappingProxyType({
-    PromptSymbols.UNICODE: SymbolSet("✔", "✘", "!", "~"),
-    PromptSymbols.ASCII: SymbolSet("+", "x", "!", "~"),
-    PromptSymbols.NERD: SymbolSet("\uf00c", "\uf00d", "\uf071", " \uf017"),
+    PromptSymbols.UNICODE: SymbolSet("✔", "✘", "!", "~", " ⬆"),
+    PromptSymbols.ASCII: SymbolSet("+", "x", "!", "~", " ^"),
+    PromptSymbols.NERD: SymbolSet("\uf00c", "\uf00d", "\uf071", " \uf017", " \uf062"),
 })
 
 # Install methods (build_info sources, plan 12).
@@ -3359,7 +3381,8 @@ INIT_FLAGS: tuple[FlagSpec, ...] = (
         name="list_presets",
         long="--list-presets",
         description="List the available presets and where they come from, then exit.",
-        conflicts=("preset", "force", "hooks", "install_completion", "install_prompt", "gitignore", "no_gitignore", "yes", "dry_run"),
+        conflicts=("preset", "force", "hooks", "install_completion", "install_prompt", "install_update_notice", "remove_update_notice", "gitignore",
+                   "no_gitignore", "yes", "dry_run"),
         since="2.2.0",
     ),
     # Replace.
@@ -3390,6 +3413,22 @@ INIT_FLAGS: tuple[FlagSpec, ...] = (
         long="--install-prompt",
         description="Print how to add the JCCS segment to the prompt of the shell of $SHELL (jccs prompt prints the segment).",
         since="3.0.0",
+    ),
+    # Update notice in new terminals (plan 35, NOTICE-04).
+    FlagSpec(
+        name="install_update_notice",
+        long="--install-update-notice",
+        description="Show a line in new terminals when a JCCS update is available: add a block to the start-up file of each shell, after a backup.",
+        conflicts=("remove_update_notice",),
+        since="3.8.0",
+    ),
+    # Remove the update notice block (plan 35, NOTICE-04).
+    FlagSpec(
+        name="remove_update_notice",
+        long="--remove-update-notice",
+        description="Remove the update notice block from the shell start-up files; JCCS then prints the notice at the end of its output.",
+        conflicts=("install_update_notice",),
+        since="3.8.0",
     ),
     # Root .gitignore.
     FlagSpec(

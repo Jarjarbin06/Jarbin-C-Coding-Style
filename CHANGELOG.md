@@ -9,7 +9,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 - **Breaking for JSON readers:** the JSON report `schema_version` is `4` (adds `summary.baseline` and
   `summary.changed_lines`), `watch -f json` lines are `4` (they embed that report), `jccs info --json` is `3` (adds the
-  `cache_key` query), and new `.JCCS/jccs.ini` files say `version = 5` (adds `baseline`). Older files are still read;
+  `cache_key` query), new `.JCCS/jccs.ini` files say `version = 5` (adds `baseline`), and the update state file
+  (`~/.local/state/jccs/update.json`) is `2` (adds the update notice keys). Older files are still read;
   `jccs doctor` offers the upgrade.
 - Internal: JCCS knows when it runs as a binary compiled by Nuitka (`compiled_binary`): `jccs ui` then runs its
   child commands with the binary and its checks on one core, instead of failing on Python options the binary does not
@@ -17,6 +18,15 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Added
 
+- JCCS tells you when a new release exists, without slowing anything down: once a day at most, a command run in a
+  terminal starts a check in the background, and the next terminals show
+  `jccs 3.9.0 is available (you have 3.8.0): run jccs update`. The first command run in a terminal asks once whether
+  to show it in new terminals (`[Y/n]`): yes adds a marked block to `~/.bashrc`, `~/.zshrc` or `config.fish`, after
+  a backup, that only reads a file; no prints the line at the end of `jccs` output once a day instead. Also: a `⬆`
+  mark in the prompt segment and in the `jccs ui` header, a banner on the System tab, `jccs init
+  --install-update-notice` and `--remove-update-notice`, the `[update] check` and `notice` keys of the global
+  config, `JCCS_NO_UPDATE_CHECK=1`, and two `jccs doctor` checks (`shell.update_notice`, `install.update_notice`).
+  CI runs and pinned versions never check.
 - The progress line of `jccs check` and `--fix` is a coloured bar as wide as the terminal: the done part goes from
   red to green, and the percentage sits in its middle in the opposite colour of the bar. Without colours it stays the
   text line. The line is erased as soon as its step is done, and before anything else is printed, such as the

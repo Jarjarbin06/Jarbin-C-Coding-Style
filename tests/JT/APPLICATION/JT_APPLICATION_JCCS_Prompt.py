@@ -274,6 +274,38 @@ def JT_prompt_snippets_in_shells() -> None:
             Assertion.eq(fields[0], "", f"{shell}: segment outside a project")
 
 
+def JT_prompt_update_mark() -> None:
+    """
+        While the update notice file exists (plan 35, NOTICE-06), each snippet ends its segment with the update mark of
+        its symbol set; the ASCII and nerd sets have their own mark.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import SYMBOL_SETS
+
+    Assertion.eq([SYMBOL_SETS[symbols].update for symbols in (PromptSymbols.UNICODE, PromptSymbols.ASCII)], [" ⬆", " ^"], "marks")
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = Path(directory).resolve()
+        (root / "project" / "src").mkdir(parents=True)
+        (root / "project" / ".JCCS").mkdir()
+        (root / "project" / ".JCCS" / "status").write_text(f"pass 0 0 100 {int(time.time())} full\n", encoding="ascii")
+        (root / "home" / ".local" / "state" / "jccs").mkdir(parents=True)
+        (root / "home" / ".local" / "state" / "jccs" / "update-notice").write_text("jccs 9.9.9 is available\n", encoding="utf-8")
+        env: dict[str, str] = _shell_env(root / "home")
+        for shell, (command, script) in SHELL_RUNS.items():
+            if shutil.which(command[0]) is None:
+                Assertion(True, f"{shell} not installed: skipped")
+                continue
+            snippet: Path = root / f"snippet.{shell}"
+            snippet.write_text(render_snippet(PromptShell(shell), PromptSymbols.UNICODE, "9.9.9"), encoding="utf-8")
+            completed = subprocess.run([*command, script.format(snippet=snippet, directory=root / "project" / "src")], capture_output=True, text=True,
+                                       check=False, timeout=30, env=env)
+            Assertion.eq(completed.stdout.strip().split("|")[0], "JCCS(✔ ⬆)", f"{shell}: update mark")
+
+
 def JT_prompt_snippet_p10k() -> None:
     """
         The powerlevel10k segment calls `p10k segment` with the colour of the state and the segment text.

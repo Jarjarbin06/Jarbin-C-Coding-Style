@@ -360,11 +360,12 @@ ruleset: the fixed text is a fixpoint (`fixed`), every refused case is left unch
 Aggregator `tests/JT/JT_SETUP.py` (`JTT_JCCS_SETUP`), imported by `tests/__main__.py` after `JT_FIXERS`. The doctor
 checks are not here: they go through the command line in `JT_APPLICATION_JCCS_Doctor` (SETUP-24).
 
-| Group       | Tests                                                                                                                                      |
-|-------------|--------------------------------------------------------------------------------------------------------------------------------------------|
-| `Presets`   | Preset reader, any `jccs.ini` key, default rendering unchanged, `extends`, refusals, listing, built-in presets, `epitech`, `linux`, `gnu`  |
-| `Hooks`     | Git hook script, existing-hook table, backups and atomic writes, step lines, root `.gitignore`, wizard answers                             |
-| `PreCommit` | `.pre-commit-config.yaml` creation and keep, insertion, refused layouts                                                                    |
+| Group         | Tests                                                                                                                                     |
+|---------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| `Presets`     | Preset reader, any `jccs.ini` key, default rendering unchanged, `extends`, refusals, listing, built-in presets, `epitech`, `linux`, `gnu` |
+| `Hooks`       | Git hook script, existing-hook table, backups and atomic writes, step lines, root `.gitignore`, wizard answers                            |
+| `PreCommit`   | `.pre-commit-config.yaml` creation and keep, insertion, refused layouts                                                                   |
+| `NoticeBlock` | Plan 35 update notice block: write, backup, mode, idempotence, rewrite of an older block, exact removal, broken block kept; real shells   |
 
 `tests/JT/SETUP/JT_SETUP_JCCS_Presets.py` (`JTT_JCCS_SETUP_Presets`) has `JT_preset_parse_keeps_layout`,
 `JT_preset_sets_any_key` (every key of every section, `[rule:<id>]` and `[override:<glob>]`: the rendered file loads and
@@ -376,7 +377,10 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 `JT_preset_sets_any_key` also sets `[limits]`. `JT_SETUP_JCCS_Hooks.py` has `JT_git_hook_script`, `JT_hook_state_table`,
 `JT_backups_and_atomic_writes`, `JT_action_lines` (also the target column widened to a long completion path),
 `JT_root_gitignore_lines` and `JT_wizard_answers`; `JT_SETUP_JCCS_PreCommit.py` has `JT_pre_commit_create_and_keep`,
-`JT_pre_commit_insert` and `JT_pre_commit_refusals`.
+`JT_pre_commit_insert` and `JT_pre_commit_refusals`. `JT_SETUP_JCCS_NoticeBlock.py` (`JTT_JCCS_SETUP_NoticeBlock`) has
+`JT_notice_block_write_and_remove` (`sources/setup/notice_block.py` in a scratch `HOME`) and `JT_notice_block_bash`,
+`JT_notice_block_zsh`, `JT_notice_block_fish`, which run the rendered block in the real shell (interactive: the
+notice is printed; a script or `-c` alone: nothing) and pass when the shell is not installed.
 
 ### 5.7 JT_APPLICATION
 
@@ -392,13 +396,13 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 | `Test`                | `jccs test`: list, filter, formats, seed, failures and timeout                                                                                                                                                                                                                                 |
 | `Integrations`        | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                                                                                                                         |
 | `Update`              | `jccs update` with a fake network and runner, real git remote for checkouts, archive install, update and rollback                                                                                                                                                                              |
-| `Prompt`              | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget                                                                                                        |
+| `Prompt`              | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; update mark; p10k segment; 1000-hook budget                                                                                           |
 | `History`             | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals, long-run estimate                                                                                  |
 | `Explain`             | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, SARIF, html, config key, refusal                                                                                                                     |
 | `Stats`               | `jccs stats`: density, wording, Next block, check snapshot (kept, forgotten), no analysis, `--by`, `--top`, `--all-rows`, `--json`, `--graph`, `--fail-on`, `--min-severity`, `-r`, refusals                                                                                                   |
 | `Score`               | `jccs score`: badge (deterministic SVG, grade colour, text widths), shields object, text equals the recorded score, trend, no analysis, `--json`, `--badge`, `--strict`, `--fail-under`, refusals                                                                                              |
 | `Doctor`              | `jccs doctor`: read-only report, completion decision table, `--fix` (terminal, `-y`, repairs, log), project checks, refusals, launchers on a fake `PATH`, pipx link                                                                                                                            |
-| `Init`                | `jccs init`: creation and idempotence, dry run, presets and existing configuration, git hook, pre-commit entry, completion and prompt, wizard                                                                                                                                                  |
+| `Init`                | `jccs init`: creation and idempotence, dry run, presets and existing configuration, git hook, pre-commit entry, completion and prompt, wizard, update notice flags and question                                                                                                                |
 | `Watch`               | `jccs watch`: first run and quit, refusals and start errors, `[watch]` precedence, session runs (new/fixed, error run, reports, hook), poller and loop with fakes, notifications                                                                                                               |
 | `Ui`                  | `jccs ui` start-up: no TTY, `TERM=dumb`, bad PATH, `--screen` without project, unknown flag and theme, Textual missing (exit `4` and hint, the interpreter named, unknown installer), lazy import, `install_command`                                                                           |
 | `Display`             | `check --group-by` layouts and `[jccs] group_by`, `--top` and its refusals (K20, K21, K30), `--since-last` (text, JSON, K22), `--fix --interactive` with a fake terminal (answers, journal, K16, K17, K19)                                                                                     |
@@ -412,6 +416,7 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 | `Suppressions`        | Plan 25 reports: `--show-suppressed` text section and `Suppressed:` line, `--no-suppressions` and its conflict (exit 2), JSON schema 3 keys validated against the schema, SARIF `suppressions`, JUnit skipped testcases, GitHub and HTML, `policy = forbid`                                    |
 | `SuppressionInsights` | Plan 25 through `run_main`: `history` `Supp.` column and JSON `suppressed`, snapshot without reasons, `stats` suppressed total and column, `--since-last` and `watch` Suppressed counts, `explain` of the three directive codes and `Suppressible:`, `rule --show` and `--json` `suppressible` |
 | `Baseline`            | Plan 32 TEAM-01: `--baseline-write` file, known findings hidden, fixed count and prune, partial run, `[jccs] baseline` and `--no-baseline`, refusals (exit 2, 3), JSON `summary.baseline` and SARIF `baselineState`, `--fix`, once per entry                                                   |
+| `UpdateNotice`        | Plan 35: background check start rules (fake starter, lock, interval, CI, pin, variable, setting), `record_check` with a fake network, first-call question, notice line once a day and its exclusions, `JCCS_NO_UPDATE_CHECK`, test services never check                                        |
 | `ChangedLines`        | Plan 32 TEAM-02: `parse_unified_zero`, span overlap, `--changed-lines` in a scratch git repository, refusals (exit 2, 4), composition with `--baseline`, `action.yml` input `changed-lines`                                                                                                    |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
@@ -527,7 +532,10 @@ unknown preset reported before the edited refusal, `.bak` then `.bak.1`, `--pres
 file and the unknown selector, `--list-presets`), `JT_init_git_hook` (also the `jccs: warning:` lines of a nested
 project and of `--hooks pre-commit` outside a work tree), `JT_init_pre_commit`, `JT_init_completion_and_prompt` and
 `JT_init_wizard` (the default preset `epitech` in the steps, the listing and the wizard; the wizard question offers
-`none`, `epitech`, `gnu`, `linux` and the global presets, grouped by ruleset, `strict` and `relaxed` absent). Together
+`none`, `epitech`, `gnu`, `linux` and the global presets, grouped by ruleset, `strict` and `relaxed` absent), and
+`JT_init_update_notice` (`--install-update-notice` alone writes the block of the login shell and stores
+`notice = shell` with nothing else set up, `--dry-run` writes nothing, `--remove-update-notice` removes it and stores
+`notice = output`, the two flags together exit `2`, the wizard question takes the current choice as default). Together
 they cover the
 interactions I1 to I10, I12 to I15, I17 and I18 of plan 16 §3.11; I11 and I16 have no assertion of their own. Its
 `_sandbox` builds a temporary `HOME` with `SHELL=/bin/zsh`, a global directory holding a `team` preset, and a project in
@@ -564,7 +572,7 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | `Explain`       | Explain viewer and browser equal to `jccs explain`, example modes, disable through the diff                                                                                                                                           |
 | `Insights`      | History, stats and score payloads equal to the commands, store states, forget, record a full check                                                                                                                                    |
 | `Project`       | Projects tab, init wizard equal to `jccs init`, configuration drafts and saves, maintenance, paths                                                                                                                                    |
-| `System`        | Doctor, update (fake network, child install, restart), self-test, info, shell, logs                                                                                                                                                   |
+| `System`        | Doctor, update (fake network, child install, restart), self-test, info, shell, logs; update notice banner and header mark                                                                                                             |
 | `Parity`        | Same files and outputs as the command line for check, fix all, rule toggle, init, export, forget, console                                                                                                                             |
 | `Addons`        | Project > Addons (list, check, test, export, enable, disable, settings, machine disable), `addons off`, addon rules, Language Select, E135 to E140, presets                                                                           |
 | `Suppressed`    | Plan 25 in the UI: `ReportModel.suppressed`, since-last `suppressed` and banner, Findings toggle `u` and `suppressed <n>` tile, `directive:` detail line, no mark on a suppressed row, `jccs ui --no-suppressions`                    |
@@ -800,6 +808,9 @@ section 6.1): `jccs doctor` against a sandbox machine, through `sources/applicat
 | `no_home`                          | `environment.home`        | `error`   | hint    |
 | `global_dir_file`                  | `environment.global_dir`  | `error`   | hint    |
 | `global_dir_relative`              | `environment.global_dir`  | `error`   | hint    |
+| `update_notice_missing`            | `shell.update_notice`     | `warning` | confirm |
+| `update_notice_stray`              | `shell.update_notice`     | `warning` | confirm |
+| `update_notice_stale`              | `install.update_notice`   | `warning` | auto    |
 | `stdout_latin1`                    | `environment.encoding`    | `warning` | hint    |
 | `dumb_terminal`                    | `environment.terminal`    | `warning` | hint    |
 | `prompt_without_jccs`              | `shell.prompt`            | `warning` | hint    |

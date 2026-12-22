@@ -92,10 +92,10 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `install`              | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, `install-addons`, then `install-bin`                                                |
 | `update`               | `uv sync`, then `install-addons` (dependencies only; not `jccs update`)                                                                                 |
 | `install-addons`       | `uv pip install --no-deps --editable` of every `INSTALL_ADDON_DIRS` folder into `.venv` (after `uv sync`, which removes them)                           |
-| `uninstall`            | `uninstall-bin`, then removes `.venv/`                                                                                                                  |
-| `reinstall`            | `uninstall`, then `install`                                                                                                                             |
+| `uninstall`            | `bin/jccs init --remove-update-notice` unless `KEEP_UPDATE_NOTICE` (plan 35), `uninstall-bin`, removes `.venv/`                                         |
+| `reinstall`            | `uninstall KEEP_UPDATE_NOTICE=1` (the update notice block and choice are kept), then `install`                                                          |
 | `install-bin`          | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                                                                        |
-| `uninstall-bin`        | Removes the launcher from `PREFIX`                                                                                                                      |
+| `uninstall-bin`        | Removes the launcher from `PREFIX`                                                                                                                       |
 | `tests`                | `uv run python -m tests` (`devs/docs/tests.md`)                                                                                                         |
 | `tests-addons`         | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                                              |
 | `tests-doctor-install` | Warms the uv cache online, then `jccs doctor` on each install method, offline (`devs/docs/tests.md` §5.12); not run by `tests`, run by its own workflow |

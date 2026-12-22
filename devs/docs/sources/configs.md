@@ -5,7 +5,7 @@ Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
 Checked: 2026-12-22
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/jccs.ini` and its schema), the
@@ -288,6 +288,7 @@ holds personal settings shared by every project:
 | `[watch]`   | `WATCH_KEYS` (section 6.10)                                       |
 | `[ui]`      | `UI_KEYS` (section 6.12)                                          |
 | `[addons]`  | `GLOBAL_ADDONS_KEYS`: `disable` (section 6.13)                    |
+| `[update]`  | `GLOBAL_UPDATE_KEYS`: `check`, `notice` (section 6.16)            |
 
 `sources/configs/project.py:load_global_config(config_file)` returns `GlobalConfig()` (no `source`, `history` true,
 no limit) when the path is `None` or the file does not exist. Otherwise it opens the file with `_open_config` and
@@ -553,6 +554,20 @@ the message lists it.
 - `PROJECT_CONFIG_VERSION` is `5` for this key; the key is not gated by a schema (it is in `[jccs]`, and
   `CONFIG_SECTION_SCHEMAS` gates sections only), so a schema `3` or `4` file may set it.
 - `render_config_template` writes `baseline =` with the description of its `ArgumentSpec`.
+
+### 6.16 Update keys (plan 35)
+
+The `[update]` section of the global config only (`GLOBAL_SECTIONS["update"]`; `jccs.ini` refuses it as an unknown
+section). No schema version: the global config has none.
+
+| Key      | Spec                               | Field                        | Default                             |
+|----------|------------------------------------|------------------------------|-------------------------------------|
+| `check`  | `BOOL`                             | `GlobalConfig.update_check`  | `true`                              |
+| `notice` | `ENUM` of `shell`, `output`, `off` | `GlobalConfig.update_notice` | None: the question is not asked yet |
+
+`sources/setup/update_notice.py:save_notice_choice` writes `notice` with `editor.py:IniEditor` and loads the result
+before keeping it (`devs/docs/sources/setup.md` §6.8). An invalid value invalidates the whole global file, as for the
+other sections.
 
 ## 7. Extension points
 

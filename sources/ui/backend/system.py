@@ -18,6 +18,7 @@ from sources.constants import (
     INSTALL_ROOT,
     LOG_DIRECTORY_NAME,
     LOG_LOAD_LIMIT,
+    NO_UPDATE_CHECK_VARIABLE,
     PROGRAM_NAME,
     PROGRAM_VERSION,
     PROJECT_DIRECTORY_NAME,
@@ -349,7 +350,7 @@ class PtyChildLauncher(ChildLauncher):
         master, slave = pty.openpty()
         try:
             process: subprocess.Popen[str] = subprocess.Popen(
-                list(command), env=dict(env), cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=slave,
+                list(command), env={**env, NO_UPDATE_CHECK_VARIABLE: "1"}, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=slave,
                 text=True, encoding="utf-8", errors="replace", start_new_session=True,
             )
         except BaseException:

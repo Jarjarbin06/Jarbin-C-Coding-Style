@@ -118,20 +118,30 @@ See [Follow your progress with the history](../guides/history.md).
 
 ## Updates
 
-Read by `jccs update` only.
+Read by `jccs update`, by `jccs doctor` for `install.update`, and since 3.8.0 by the daily update check that any
+command run in a terminal can start (see
+[Get told about new releases](../guides/updating.md#get-told-about-new-releases)).
 
 | Variable                                | Value                                  | Used for                                                  | Default                             |
 |-----------------------------------------|----------------------------------------|-----------------------------------------------------------|-------------------------------------|
-| `XDG_STATE_HOME`                        | Absolute directory                     | Update state: channel, pin, backup                        | `$HOME/.local/state`                |
+| `XDG_STATE_HOME`                        | Absolute directory                     | Update state: channel, pin, backup, update notice file    | `$HOME/.local/state`                |
 | `HOME`                                  | Directory                              | Update state when `XDG_STATE_HOME` is not set or relative | Home of the user                    |
 | `GITHUB_TOKEN`                          | **GitHub** token                       | Higher API rate limit for release installs                | Not set                             |
 | `JCCS_GITHUB_API_URL`                   | `https://`, `http://` or `file://` URL | Release list of release installs                          | `https://api.github.com`            |
 | `JCCS_PYPI_URL`                         | Same                                   | Release list of PyPI installs                             | `https://pypi.org/pypi`             |
 | `JCCS_GITHUB_RAW_URL`                   | Same                                   | `CHANGELOG.md` for `--notes`                              | `https://raw.githubusercontent.com` |
 | `https_proxy`, `http_proxy`, `no_proxy` | Proxy URLs, host list                  | Every download                                            | Not set                             |
+| `JCCS_NO_UPDATE_CHECK`                  | `1`                                    | No daily check, no question, no notice line (3.8.0)       | Not set                             |
+| `CI`                                    | Any non-empty value                    | No daily check, no question, no notice line (3.8.0)       | Set by CI services                  |
 
 - The state file is `<state directory>/jccs/update.json`; backups for `--rollback` go to
   `<state directory>/jccs/backups/`.
+- The update notice file is `<state directory>/jccs/update-notice`. The block of your shell start-up files and the
+  prompt snippets read it with `${XDG_STATE_HOME:-$HOME/.local/state}`: set `XDG_STATE_HOME` the same way for your
+  shell and for `jccs`.
+- `JCCS_NO_UPDATE_CHECK` turns the daily check off for the commands that see it; only the value `1` counts. The
+  commands `jccs ui` runs for you get it. `jccs update --check` ignores it. The setting that lasts is
+  `[update] check = false` in the [global configuration file](configuration-file.md#update).
 - `GITHUB_TOKEN` is sent only to the `JCCS_GITHUB_API_URL` host, only over `https://`, and is never printed.
 - The `JCCS_*_URL` variables point **JCCS** to a mirror or a local copy. Any other scheme stops `jccs update` with
   exit code `4`: `jccs: error: JCCS_GITHUB_API_URL must be an http(s) or file URL.`
@@ -161,7 +171,8 @@ Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the upda
   runs.
 - A locale without a character set, such as `C` or `POSIX`, is accepted: `jccs doctor` then reads the encoding of
   the output only. `LC_ALL=C` gives `ok  encoding  UTF-8 (C)`; `LANG=fr_FR.ISO-8859-1` gives a `warning`.
-- `jccs doctor` only reads these files: it never edits a shell start-up file. See [Doctor](../guides/doctor.md).
+- `jccs doctor` only reads these files. Since 3.8.0, `--fix` edits a shell start-up file only for the update notice
+  block, after a question and a backup. See [Doctor](../guides/doctor.md).
 
 ## Init
 
@@ -184,8 +195,9 @@ Read by `jccs init` (since 2.2.0), besides `PATH` for `git`.
   hint: Write it by hand: jccs --completion <bash|zsh|fish> > <file>
   ```
 
-- `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It never writes
-  it. See [Set up a project](../guides/init.md).
+- `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It writes the
+  start-up files for the update notice only (since 3.8.0): `--install-update-notice` adds the block for `SHELL` and
+  for every **Bash**, **Zsh** or **fish** found on `PATH`. See [Set up a project](../guides/init.md#update-notice).
 
 ## Watch
 

@@ -303,6 +303,8 @@ Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore
 | [`--hooks`](cli/init.md#--hooks) | `<none\|git\|pre-commit>` | - | Install a git pre-commit hook, a pre-commit framework entry, or none |
 | [`--install-completion`](cli/init.md#--install-completion) | - | off | Install the completion script of the shell of $SHELL (jccs --completion <shell> prints it) |
 | [`--install-prompt`](cli/init.md#--install-prompt) | - | off | Print how to add the **JCCS** segment to the prompt of the shell of $SHELL (jccs prompt prints the segment) |
+| [`--install-update-notice`](cli/init.md#--install-update-notice) | - | off | Show a line in new terminals when a **JCCS** update is available: add a block to the start-up file of each shell, after a backup |
+| [`--remove-update-notice`](cli/init.md#--remove-update-notice) | - | off | Remove the update notice block from the shell start-up files; **JCCS** then prints the notice at the end of its output |
 | [`--gitignore`](cli/init.md#--gitignore) | - | on | Add .JCCS/cache/, .JCCS/logs/ and .JCCS/status to the root .gitignore (default) |
 | [`--no-gitignore`](cli/init.md#--no-gitignore) | - | off | Leave the root .gitignore unchanged |
 | [`-y`, `--yes`](cli/init.md#--yes) | - | off | Ask no question: use the flags and the defaults |

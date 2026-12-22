@@ -845,7 +845,7 @@ def JT_project_configuration_global_file() -> None:
             await wait_idle(app, pilot)
             return sections, existed, addons
         sections, existed, addons = run_pilot(app, scenario)
-        Assertion.eq(sorted(sections), sorted(["jccs", "history", "watch", "ui", "addons"]), "global sections")
+        Assertion.eq(sorted(sections), sorted(["jccs", "history", "watch", "ui", "addons", "update"]), "global sections")
         Assertion.eq(addons, [("disable", "applies to every project on this machine")], "global [addons] fields")
         Assertion(not existed, "config.ini written before the save")
         Assertion.eq(global_path.read_text(encoding="utf-8"), "[ui]\nbell = true\n", "global save")

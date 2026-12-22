@@ -4,7 +4,8 @@ Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sourc
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
-         devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+         devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md,
+         devs/plans/35-update-notice.md
 Checked: 2026-12-22
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
@@ -38,6 +39,12 @@ in a package with its own page (section 7). `jccs_api/`, next to it, is the publ
 `main` parses with `sources/cli/parser.py:ArgumentParser(ROOT_COMMAND)` and hands the result to
 `sources/subcommands/runner.py:dispatch`, imported inside `main` so that importing `application` stays cheap.
 
+When `dispatch` returns and `Services.user_session` is true, `main` calls `_after_command(services, tokens)` before it
+returns the exit code (plan 35). `_after_command` imports and runs `sources/setup/update_notice.py:after_command`: start
+the background update check when due, ask the update notice question once, or print the notice line
+(`devs/docs/sources/setup.md` §6.8). It catches `JccsError`, `OSError` and `ValueError`, so nothing it does changes the
+exit code. A command that raises (a `JccsError` mapped to its exit code) skips it.
+
 ### 2.2 Error mapping
 
 | Raised                                                   | Output on stderr                                                                           | Exit code                    |
@@ -57,19 +64,23 @@ Standard streams are flushed in a `finally` block; flush errors are ignored.
 ## 3. services.py
 
 `sources/services.py:Services` is a frozen dataclass of the process seams: `stdin`, `stdout`, `stderr`, `env`, `cwd`,
-and `addon_candidates`. Handlers receive it and never read `sys.stdin`, `sys.stdout`, `os.environ` or `Path.cwd()`
-themselves.
+`addon_candidates`, `user_session` and `update_starter`. Handlers receive it and never read `sys.stdin`,
+`sys.stdout`, `os.environ` or `Path.cwd()` themselves.
 
-| Member                   | Role                                                                                                  |
-|--------------------------|-------------------------------------------------------------------------------------------------------|
-| `Services.from_process`  | Real streams, a frozen copy of `os.environ`, the current directory                                    |
-| `Services.is_tty`        | Whether a stream is a terminal (false on any error)                                                   |
-| `Services.color_enabled` | Off with a flag, `NO_COLOR` or `JCCS_NO_COLOR`; on with `FORCE_COLOR`; else tty and `TERM` not `dumb` |
-| `Services.candidates`    | `addon_candidates` when injected, else `sources/addons/discovery.py:find_candidates(env, cwd)`        |
+| Member                    | Role                                                                                                  |
+|---------------------------|-------------------------------------------------------------------------------------------------------|
+| `Services.from_process`   | Real streams, a frozen copy of `os.environ`, the current directory, `user_session=True`               |
+| `Services.user_session`   | True only for the real process: enables `application._after_command` (update notice, plan 35)         |
+| `Services.update_starter` | Starter of the background update check (`notice.Starter`); None starts a detached process             |
+| `Services.is_tty`         | Whether a stream is a terminal (false on any error)                                                   |
+| `Services.color_enabled`  | Off with a flag, `NO_COLOR` or `JCCS_NO_COLOR`; on with `FORCE_COLOR`; else tty and `TERM` not `dumb` |
+| `Services.candidates`     | `addon_candidates` when injected, else `sources/addons/discovery.py:find_candidates(env, cwd)`        |
 
 Tests build `Services(io.StringIO(), stdout, stderr, env, cwd)` and call `main` in-process
 (`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Entry.py:run_main`). The addon tests also pass `addon_candidates`, so that
-no test reads the entry points of the real environment (ADD-15, `devs/docs/sources/addons.md`).
+no test reads the entry points of the real environment (ADD-15, `devs/docs/sources/addons.md`). Test services keep
+`user_session` False, so no test starts an update check or touches the real update state; the update notice tests set
+it with a recording `update_starter` (`tests/JT/APPLICATION/JT_APPLICATION_JCCS_UpdateNotice.py`).
 
 ## 4. constants.py
 
@@ -146,6 +157,12 @@ without a default), `UI_DEFAULT_THEME` (`jccs-dark`, when neither `--theme` nor 
 `--theme`, `--no-mouse`, `-c`) and `UI_COMMAND` (one optional path operand). See `devs/docs/sources/configs.md` §6.12
 and `devs/docs/sources/ui.md`.
 
+Constants of the update notice (plan 35): `NOTICE_FILE_NAME` (`update-notice`), `NO_UPDATE_CHECK_VARIABLE`
+(`JCCS_NO_UPDATE_CHECK`), `UPDATE_NOTICE_SHELL`, `UPDATE_NOTICE_OUTPUT`, `UPDATE_NOTICE_OFF` (values of
+`[update] notice`), `GLOBAL_UPDATE_KEYS` (`check`, `notice`; the `[update]` section of `GLOBAL_SECTIONS`), and the
+`update` mark of each `SYMBOL_SETS` entry (` ⬆`, ` ^`, nerd U+F062). The intervals, timeout and lock name are in
+`sources/integrations/update/notice.py` (`devs/docs/sources/integrations.md` §5.6).
+
 Constants of `jccs watch`, in its CLI block: `WATCH_SHARED_FLAGS` (check flags copied into `WATCH_FLAGS`),
 `WATCH_UNAVAILABLE_FLAGS` (`group_by`, `top`), `WATCH_FORMATS` (`text`, `json`), `WATCH_DEFAULT_INTERVAL` (0.5 s),
 `WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`4`),
@@ -198,6 +215,7 @@ bin/jccs or python -m sources
   -> sources/cli/parser.py:ArgumentParser.parse(argv)
   -> sources/subcommands/runner.py:dispatch
   -> sources/subcommands/registry.py:load_command -> <Command>.run -> <handler>
+  -> sources/application.py:_after_command  user_session only: sources/setup/update_notice.py:after_command
   <- ExitCode, or a JccsError mapped by main
 ```
 
@@ -233,6 +251,8 @@ bin/jccs or python -m sources
 
 INVARIANT: `sys.exit` is called only by `sources/application.py:run`.
 INVARIANT: no exception escapes `sources/application.py:main`; every path returns an `int`.
+INVARIANT: `_after_command` never changes the exit code of a command and runs only for `Services.user_session`
+(`JT_APPLICATION_JCCS_UpdateNotice:JT_notice_tests_never_check`).
 INVARIANT: every flag description ends with a period (`tests/JT/JT_JCCS_Constants.py:JT_tree_flags_documented`).
 LIMIT:     `UI_DEPENDENCIES` mirrors `[project.optional-dependencies] ui` of `pyproject.toml` by hand; no test compares
 them, and `info --check-env` does not check it (`sources/subcommands/ui/handler.py` and the System tab of `jccs ui`

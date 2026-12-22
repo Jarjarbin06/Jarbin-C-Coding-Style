@@ -2,7 +2,7 @@
 
 Code:    bin/jccs, bin/install-launcher.sh, Makefile
 Plans:   devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-21
+Checked: 2026-12-22
 
 The `jccs` command of a source checkout: the POSIX shell launcher and the script that installs it on the `PATH`.
 
@@ -97,12 +97,15 @@ error.
 
 ## 4. Makefile targets
 
-| Target          | Runs                                                         |
-|-----------------|--------------------------------------------------------------|
-| `install`       | `uv venv`, `uv sync`, then `install-bin`                     |
-| `install-bin`   | `sh bin/install-launcher.sh install "$(CURDIR)" "$(PREFIX)"` |
-| `uninstall`     | `uninstall-bin`, then removes `.venv`                        |
-| `uninstall-bin` | `sh bin/install-launcher.sh uninstall "$(PREFIX)"`           |
+| Target          | Runs                                                                                                                |
+|-----------------|---------------------------------------------------------------------------------------------------------------------|
+| `install`       | `uv venv`, `uv sync`, then `install-bin`                                                                            |
+| `install-bin`   | `sh bin/install-launcher.sh install "$(CURDIR)" "$(PREFIX)"`                                                        |
+| `uninstall`     | `bin/jccs init --remove-update-notice` unless `KEEP_UPDATE_NOTICE`, `uninstall-bin`, removes `.venv`                |
+| `uninstall-bin` | `sh bin/install-launcher.sh uninstall "$(PREFIX)"`                                                                  |
+
+The update notice step of `uninstall` (plan 35, NOTICE-04) ignores its output and its exit code, so the target never
+fails on it; `reinstall` passes `KEEP_UPDATE_NOTICE=1`, so a reinstall keeps the block and the choice.
 
 `PREFIX` defaults to `~/.local/bin`, or `/usr/local/bin` when `make` runs as root, so `sudo make install` never
 installs into root's home. Override with `make install PREFIX=<directory>`.

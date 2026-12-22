@@ -4,7 +4,7 @@ Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md,
-         devs/plans/32-team-adoption.md
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
 Checked: 2026-12-22
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
@@ -22,8 +22,9 @@ Adapters to the world outside the project: the git executable, the CI environmen
 - `sources/constants.py` imports `shell/symbols.py`: `symbols.py` MUST NOT import `sources/constants.py`.
 - It never reads `os.environ` implicitly when an environment mapping is passed: callers pass
   `sources/services.py:Services.env`.
-- Network access exists only in `update/` and is reached only from `jccs update` and from the `install.update` check
-  of `jccs doctor` (plan 01 confines the network to `update`; plan 16 §4.6 adds the doctor check, 3 s timeout).
+- Network access exists only in `update/` and is reached only from `jccs update`, from the `install.update` check
+  of `jccs doctor` (plan 01 confines the network to `update`; plan 16 §4.6 adds the doctor check, 3 s timeout), and
+  from the detached background check of `update/notice.py:record_main` (plan 35, `NOTICE_HTTP_TIMEOUT`, 5 s).
 - Every external process runs with an argument list (never a shell) and a timeout.
 
 | Sub-package | Used by                                                                                           |
@@ -32,6 +33,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 |             | `check --changed-lines` (`read_options`, `changed_lines_report`)                                  |
 | `ci/`       | `check --ci` under GitHub Actions (`subcommands/check/handler.py:_github_files`, `read_settings`) |
 | `update/`   | `jccs update` (`subcommands/update/handler.py`)                                                   |
+|             | update notice: `setup/update_notice.py:after_command`, `setup/doctor.py`, `ui/app.py` (plan 35)   |
 | `shell/`    | `jccs prompt` (`subcommands/prompt/handler.py:run_prompt`)                                        |
 | `notify/`   | `jccs watch --notify` (`subcommands/watch/handler.py:build_session`, `watch/session.py:_notify`)  |
 | `editors/`  | Nothing: empty package reserved for editor integrations (plan 10 §9)                              |
@@ -48,6 +50,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
+| `update/notice.py`     | `notice_text`, `notice_path`, `newer_release`, `check_due`, `check_wanted`, `check_command`, `start_check`, `record_check`           |
+| `update/notice.py`     | `write_notice`, `remember_latest`, `output_notice`, `known_notice`, `record_main` (plan 35)                                          |
 | `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`, `manual_command`, `ui_extra_installed`, `requirement` |
 | `update/installers.py` | `addon_requirement`, `reinject_command`, `_reinject` (addons kept by an update, plan 18 §11.8)                                       |
 | `update/addons.py`     | `AddonDistribution`, `installed_addons`, `jccs_constraint`, `incompatible`, `conflict_warning`, `normalised`                         |
@@ -166,8 +170,22 @@ subcommands.update.handler.run_update
 ### 5.3 state.py
 
 Per-user state in `$XDG_STATE_HOME/jccs/` (default `~/.local/state/jccs/`, `state_directory`): `update.json`
-(`UpdateState`: channel, pin, previous install) and `backups/` for kept binaries. `load_state` returns defaults on a
-missing or invalid file; `save_state` writes through a temporary file and `os.replace`.
+(`UpdateState`), `backups/` for kept binaries and folders, the notice file `update-notice` and the lock `update.lock`
+(§5.6). `load_state` returns defaults on a missing or invalid file; `save_state` writes through a temporary file and
+`os.replace`, with `schema_version` = `STATE_VERSION` (2 since 3.8.0, `devs/docs/schemas.md`).
+
+| Key               | Type             | Written by                                                     |
+|-------------------|------------------|----------------------------------------------------------------|
+| `channel`         | `stable`, `beta` | `jccs update` (an update or a pin with `--channel`)            |
+| `pinned`          | version or null  | `jccs update --pin`, cleared by `--pin latest` and a rollback  |
+| `previous`        | object or null   | an update or a rollback (`PreviousInstall`)                    |
+| `last_check`      | UTC time or null | `record_check`, `remember_latest` (since 3.8.0)                |
+| `latest`          | version or null  | `record_check` on success, `remember_latest` (since 3.8.0)     |
+| `checked_version` | version or null  | the running version at that check (since 3.8.0)                |
+| `last_notice`     | UTC time or null | `output_notice`, when the notice line is printed (since 3.8.0) |
+
+Times use `notice.py:TIME_FORMAT` (`%Y-%m-%dT%H:%M:%SZ`). A version 1 file loads with the four new keys None; a key
+that is not a non-empty string loads as None.
 
 ### 5.4 installers.py
 
@@ -230,6 +248,60 @@ Update confirmation of `jccs ui` lists the same lines through `SystemBackend.upd
 the target states an older revision of the same major; it returns the names of the addons that would be invalid, and
 `_addons_kept` sets `compatible` false for them.
 
+### 5.6 notice.py
+
+The update notice of plan 35: a background check at most once a day, its result in the state file, and the notice
+file read by the shells.
+
+```text
+application.main -> application._after_command -> setup.update_notice.after_command
+  -> update.notice.start_check        check_wanted, check_due, check_command, _take_lock, Starter (detached)
+       (child) python -I -c ... record_main -> record_check
+             -> installers.detect_install, available_releases, releases.select_latest (state channel)
+             -> state.save_state       last_check, latest, checked_version
+             -> write_notice           update-notice written or removed; _release_lock
+  -> update.notice.output_notice      notice line once per NOTICE_LINE_INTERVAL, last_notice saved
+subcommands.update.handler.run_update -> remember_latest (--check: latest; update, rollback: None removes the file)
+setup.doctor._update_check            -> remember_latest (install.update)
+ui.app.JccsApp                        -> known_notice (read only)
+```
+
+| Constant                | Value         | Meaning                                                           |
+|-------------------------|---------------|-------------------------------------------------------------------|
+| `NOTICE_CHECK_INTERVAL` | 24 h          | Age of `last_check` past which a terminal command starts a check  |
+| `NOTICE_LINE_INTERVAL`  | 24 h          | Age of `last_notice` past which the notice line prints again      |
+| `NOTICE_HTTP_TIMEOUT`   | 5 s           | Time budget of each request of the background check               |
+| `LOCK_FILE_NAME`        | `update.lock` | Lock of the state directory, `O_CREAT` and `O_EXCL`               |
+| `LOCK_STALE_SECONDS`    | 600 s         | Age past which a lock left by a dead check is taken over          |
+| `CI_VARIABLE`           | `CI`          | Set: no check                                                     |
+
+- `notice_text(current, latest)` is the only builder of the text,
+  `jccs <latest> is available (you have <current>): run jccs update`; the notice file, the notice line, the UI banner
+  and the prompt mark (through the file) all come from it.
+- `notice_path(env)` is `state_directory(env) / sources/constants.py:NOTICE_FILE_NAME` (`update-notice`).
+- `newer_release(state, current)` is `state.latest` when it parses and is greater than the running version and the
+  version is not pinned, else None.
+- `check_wanted(env, interactive, enabled, state)`: a terminal without `--ci`, `[update] check` true, `CI` unset,
+  `JCCS_NO_UPDATE_CHECK` (`sources/constants.py:NO_UPDATE_CHECK_VARIABLE`) not `1`, no pin. `check_due(state, now)`:
+  no `last_check`, an unreadable one, one older than `NOTICE_CHECK_INTERVAL`, or one in the future.
+- `check_command()` is `[sys.executable, "-I", "-c", <code>]`, the code putting `INSTALL_ROOT` first on `sys.path` and
+  calling `record_main`; None for a compiled binary (`sources/utils/build_info.py:compiled_binary`). No hidden CLI flag
+  is involved.
+- `start_check` takes the lock in the calling process, then runs the `Starter` (default `_detached`:
+  `subprocess.Popen` with stdio on `/dev/null`, `start_new_session=True`, `close_fds=True`); an `OSError` releases the
+  lock. The child releases it at the end of `record_check`.
+- `record_check(env, fetch, target, now, current)` lists the releases of `detect_install` with `http_fetcher(env,
+  NOTICE_HTTP_TIMEOUT)` and keeps `select_latest` of the state channel. On success it sets `latest` and
+  `checked_version` and calls `write_notice` (None when pinned); on `JccsError`, `OSError` or `ValueError` only
+  `last_check` changes and the notice file stays.
+- `write_notice(env, latest, current)` writes the line and a newline through `.update-notice.tmp` and `os.replace`, or
+  removes the file when `latest` is None or not newer; write errors are ignored.
+- `remember_latest(env, latest)` records an explicit check like `record_check`; `latest` None only removes the notice
+  file (after an update or a rollback, `subcommands/update/handler.py`).
+- `output_notice(env, now)` returns the text and saves `last_notice` when a newer release is known and the last line is
+  older than `NOTICE_LINE_INTERVAL`; None otherwise. `known_notice(env)` returns the text without writing.
+- `record_main()` is the entry point of the child: it never prints and catches every exception, releasing the lock.
+
 ## 6. shell
 
 ### 6.1 Segment
@@ -252,6 +324,9 @@ the target states an older revision of the same major; it returns the names of t
 | `ascii`   | `+`   | `x`       | `!`   | `~`   |
 | `nerd`    | glyph | glyph     | glyph | glyph |
 
+`SymbolSet.update` (a space then `⬆` for unicode, `^` for ascii, U+F062 for nerd) is used by the snippets only (§6.2):
+`render_segment`, and so `jccs prompt --status`, never adds the update mark.
+
 The segment is `SEGMENT_LABEL(<mark><stale>)`, e.g. `JCCS(✘ 12)` or `JCCS(✔~)`
 (`sources/integrations/shell/status.py:render_segment`, label `sources/constants.py:SEGMENT_LABEL`; the snippets
 build the same text).
@@ -263,10 +338,10 @@ a space and `jccs`, like the other sets.
 
 `shell/snippets.py:render_snippet(shell, symbols, version)` returns `HEADER` plus the body of `SNIPPETS[shell]`, with
 the `@@...@@` placeholders replaced: `@@VERSION@@`, `@@SHELL@@`, `@@SYMBOLS@@`, `@@PASS@@`, `@@FAIL@@`, `@@ERROR@@`,
-`@@STALE@@` and `@@STALE_AFTER@@`. Placeholders are plain text replacements, not `str.format`, because the bodies are
-full of shell braces. Each symbol text goes through `_checked`, which raises `ValueError` on a quote, a backslash, a
-dollar, a backquote or a line feed (`UNSAFE_SYMBOL_CHARACTERS`), since the texts are written inside quoted shell
-strings.
+`@@STALE@@`, `@@UPDATE@@`, `@@NOTICE@@` and `@@STALE_AFTER@@`. Placeholders are plain text replacements, not
+`str.format`, because the bodies are full of shell braces. Each symbol text goes through `_checked`, which raises
+`ValueError` on a quote, a backslash, a dollar, a backquote or a line feed (`UNSAFE_SYMBOL_CHARACTERS`), since the
+texts are written inside quoted shell strings.
 
 Design common to every snippet (plan 14 §5.3 to §5.9):
 
@@ -275,6 +350,9 @@ Design common to every snippet (plan 14 §5.3 to §5.9):
 - It reads the first line with `read`, builds the segment, appends the stale suffix, and exports `JCCS_PROMPT` and
   one of `JCCS_PROMPT_PASS`, `JCCS_PROMPT_FAIL`, `JCCS_PROMPT_ERROR`, after unsetting all four. Outside a project
   every variable is unset.
+- After the stale suffix, the hook appends the update mark (`@@UPDATE@@`) when
+  `${XDG_STATE_HOME:-$HOME/.local/state}/jccs/update-notice` (`@@NOTICE@@`) is readable: `[[ -r ... ]]` in bash and
+  zsh, `test -r` in fish (plan 35, NOTICE-06). The exported variables carry it.
 - Sourcing a snippet twice installs the hook and the prompt change once: each change is guarded by a test on the
   current `PROMPT_COMMAND`, `PS1`, `PROMPT` or function.
 
@@ -385,6 +463,18 @@ LIMIT:     the `Addon API:` line is a convention of the CHANGELOG section of a r
 LIMIT:     the API version of the target release is not read: a conflict comes from `Requires-Dist` only.
 LIMIT:     `ui_extra_installed` checks only that `textual` is importable, not its version; a `textual` installed
 outside the extra also keeps it.
+INVARIANT: no command waits for the update check: `start_check` starts a detached process and returns
+(`JT_APPLICATION_JCCS_UpdateNotice:JT_notice_start_check_rules`).
+INVARIANT: a failed background check changes only `last_check` and keeps the notice file
+(`JT_APPLICATION_JCCS_UpdateNotice:JT_notice_record_check`).
+INVARIANT: a pinned version, `CI`, `--ci`, `JCCS_NO_UPDATE_CHECK=1` and `[update] check = false` never start a check
+(`notice.py:check_wanted`, `JT_notice_start_check_rules`).
+LIMIT:     a compiled binary has no background check (`check_command` returns None); `jccs update --check` still
+records.
+LIMIT:     the notice comes up to `NOTICE_CHECK_INTERVAL` after a release, and a shell opened before the check ended
+shows it only in the next terminal.
+LIMIT:     `known_notice` and the notice line read `latest` of the state file, not the notice file: after a rollback,
+they announce the newer release again while the notice file stays absent until the next background check.
 INVARIANT: nothing in this package writes outside the project, the JCCS installation, the state directory or the
 GitHub files named by the environment.
 INVARIANT: the prompt snippets start no process: no command substitution, no backquote, no `date`, `cat`, `stat`

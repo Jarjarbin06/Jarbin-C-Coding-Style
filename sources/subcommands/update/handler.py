@@ -41,6 +41,7 @@ from sources.integrations.update.installers import (
     restore,
     run_command,
 )
+from sources.integrations.update.notice import remember_latest
 from sources.integrations.update.releases import Fetcher, Release, Version, find_release, http_fetcher, parse_release_version, release_notes, select_latest
 from sources.integrations.update.state import PreviousInstall, UpdateState, load_state, save_state, state_directory
 from sources.services import Services
@@ -421,6 +422,7 @@ def _rollback(context: UpdateContext, as_json: bool, assume_yes: bool) -> ExitCo
     context.state.previous = PreviousInstall(context.current.text, context.target.method, reference)
     context.state.pinned = None
     _save(context)
+    remember_latest(context.services.env, None)
     _emit(context, as_json, _payload(context, "rollback", context.state.channel, None, result="rolled_back", to=previous.version, **({"addons": entries} if entries else {})),
           f"Rolled back {PROGRAM_NAME} from {context.current.text} to {previous.version}." + (f"\n{line}" if line else ""))
     return ExitCode.OK
@@ -498,6 +500,8 @@ def run_update(
             text = f"{_describe(context)}: update available: {latest.version.text} ({channel})"
         else:
             text = f"{_describe(context)}: up to date ({channel})"
+        if latest is not None and channel == context.state.channel:
+            remember_latest(services.env, latest.version.text, current=context.current.text)
         _emit(context, as_json, _payload(context, "check", channel, latest, update_available=available), text)
         return ExitCode.UPDATE_AVAILABLE if available else ExitCode.OK
     new_pin: str | None = context.state.pinned
@@ -534,6 +538,7 @@ def run_update(
         fetch=context.fetch, runner=context.runner, environment=context.environment, state_directory=context.state_directory, addons=context.addons,
     )
     entries, line = _addons_kept(context, desired.version.text, failed, invalid)
+    remember_latest(services.env, None)
     context.state.previous = previous
     context.state.channel = channel
     context.state.pinned = new_pin

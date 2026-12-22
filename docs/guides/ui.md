@@ -23,6 +23,7 @@ Run every `jccs` command from one full-screen terminal application, with the key
 - [The command console](#the-command-console)
 - [Jobs](#jobs)
 - [Writes and confirmations](#writes-and-confirmations)
+- [Update notice](#update-notice)
 - [Themes and symbols](#themes-and-symbols)
 - [Settings](#settings)
 - [Limits](#limits)
@@ -106,6 +107,8 @@ From top to bottom:
 - **Verdict:** `PASSED <n>`, `FAILED <n>` or `ERROR` after its symbol (`✘ FAILED 6`), `not checked` before the
   first run, with `(stale)` when the files or the run settings changed since the run. `<n>` is the number of findings
   that count toward failure.
+- **Update mark:** since 3.8.0, `⬆` (`^` with ASCII symbols) follows the version while a newer release of **JCCS**
+  is known, as in `jccs 3.8.0 ⬆`. See [Update notice](#update-notice).
 - **Check progress:** while a check runs, the header shows its step and the files done, as `Checking 80/150 files
   (53%)` (steps `Reading`, `Parsing`, `Checking`).
 - **Clicks:** a click on the verdict opens **Overview**, on the live mark toggles live mode, on the check progress or
@@ -571,6 +574,20 @@ Every action that writes a file shows what it changes first, then asks:
 After an update from **System** > **Update** or the console, the UI asks `Restart jccs ui?`. Until it restarts, every
 new action is refused with `JCCS was updated: restart jccs ui before running anything else (System > Update).`, and
 the header shows `restart needed`.
+
+## Update notice
+
+Since 3.8.0, the UI tells you when a newer release of **JCCS** is known, from the result of the last update check
+(see [Get told about new releases](updating.md#get-told-about-new-releases)):
+
+- **Header:** `⬆` (`^` with ASCII symbols) next to the version.
+- **System tab:** an information banner above the sub-tabs, with the notice text and where to update:
+  `jccs 3.9.0 is available (you have 3.8.0): run jccs update (Update sub-tab).`
+
+The UI reads the result once, when it starts, and never starts a check itself: the `jccs ui` command starts the
+daily check like any other command, without asking the question of the first run. The commands the UI runs for you
+get `JCCS_NO_UPDATE_CHECK=1`, so they neither check nor print the notice line. After an update from **System** >
+**Update**, the mark and the banner go away when the UI restarts.
 
 ## Themes and symbols
 

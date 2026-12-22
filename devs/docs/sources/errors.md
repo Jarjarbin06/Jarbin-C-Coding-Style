@@ -182,6 +182,11 @@ raise SomeError(...) -> ... -> application.py:main
 
 `application.py:run` is the only call to `sys.exit`.
 
+`application.py:_after_command` (the update notice, plan 35) runs after a successful dispatch and swallows
+`JccsError`, `OSError` and `ValueError`: it never reports an error nor changes the exit code. The `init` flags
+`--install-update-notice` and `--remove-update-notice` raise `ProjectEnvironmentError` (exit `4`,
+`Cannot change the shell start-up files: <reason>.`) when a start-up file cannot be read or written.
+
 ## 6. Extension points
 
 - New error: subclass the base whose exit code fits (`UsageError`, `ConfigError`, `ProjectEnvironmentError`), with a

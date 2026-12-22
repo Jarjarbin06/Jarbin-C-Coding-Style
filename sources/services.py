@@ -30,6 +30,12 @@ class Services:
         addon_candidates : tuple[Any, ...] | None
             Addons JCCS can see (`AddonCandidate`); None discovers them from the environment (entry points and
             JCCS_ADDON_PATH). Tests inject their own, never touching the real environment (plan 18, ADD-15).
+        user_session : bool
+            Whether the services are those of the real process of a user (`from_process`): only then do commands start
+            the background update check, ask the update notice question and print the notice line (plan 35).
+        update_starter : Any
+            Starts the background update check (`notice.Starter`); None starts a detached process. Tests inject a
+            recorder.
     """
 
     stdin: TextIO
@@ -38,6 +44,8 @@ class Services:
     env: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     cwd: Path = field(default_factory=Path.cwd)
     addon_candidates: tuple[Any, ...] | None = None
+    user_session: bool = False
+    update_starter: Any = None
 
     def candidates(self) -> tuple[Any, ...]:
         """
@@ -68,7 +76,7 @@ class Services:
         for stream in (sys.stdout, sys.stderr):
             if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
                 stream.reconfigure(errors="backslashreplace")
-        return cls(sys.stdin, sys.stdout, sys.stderr, MappingProxyType(dict(os.environ)), Path.cwd())
+        return cls(sys.stdin, sys.stdout, sys.stderr, MappingProxyType(dict(os.environ)), Path.cwd(), user_session=True)
 
     def is_tty(self, stream: TextIO) -> bool:
         """

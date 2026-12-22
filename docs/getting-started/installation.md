@@ -125,7 +125,7 @@ dependencies, the terminal UI and its own **Python**, so nothing else is needed 
 4. Check that `jccs info --build` says `source: archive`.
 
 `jccs update` replaces the folder with the archive of the new release (see [Updating](../guides/updating.md)). To
-uninstall, remove the link `~/.local/bin/jccs` and the folder.
+uninstall, run `jccs init --remove-update-notice`, then remove the link `~/.local/bin/jccs` and the folder.
 
 ## Install from a checkout
 
@@ -260,6 +260,16 @@ Without **Textual**, the line reads `not installed (optional, needed by jccs ui)
 
 ## Uninstall
 
+Since 3.8.0, first remove the update notice block that **JCCS** may have added to your shell start-up files, while
+`jccs` still runs:
+
+```bash
+jccs init --remove-update-notice
+```
+
+It prints `no update notice to remove` when there is none. See
+[Get told about new releases](../guides/updating.md#get-told-about-new-releases).
+
 With **pipx**:
 
 ```bash
@@ -282,7 +292,8 @@ From a checkout:
 
 2. Delete the checkout directory.
 
-`make uninstall` removes the `jccs` launcher only if it is the one **JCCS** installed. The `.JCCS/` directories that
+`make uninstall` runs `jccs init --remove-update-notice` first, then removes the `jccs` launcher only if it is the one
+**JCCS** installed. The `.JCCS/` directories that
 `jccs check` created in your projects stay in place: delete them by hand if you no longer need them.
 
 ## See also

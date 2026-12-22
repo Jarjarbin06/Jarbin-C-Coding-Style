@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from sources.constants import INSTALL_ROOT
+from sources.constants import INSTALL_ROOT, NO_UPDATE_CHECK_VARIABLE
 from sources.enums import ExitCode
 from sources.ui.jobs import JobContext, JobResult
 from sources.utils.build_info import compiled_binary
@@ -207,7 +207,7 @@ class ChildLauncher:
                 The child.
         """
         process: subprocess.Popen[str] = subprocess.Popen(
-            list(command), env=dict(env), cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            list(command), env={**env, NO_UPDATE_CHECK_VARIABLE: "1"}, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=True,
         )
         return _PopenChild(process)
