@@ -12,7 +12,7 @@ from sources.application import main
 from sources.cli.parser import ArgumentParser
 from sources.configs.project import WatchConfig
 from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND
-from sources.enums import ExitCode, NotifyOn
+from sources.enums import ExitCode, NotifyOn, WatchKey
 from sources.integrations.notify.notifier import (
     BACKEND_GDBUS,
     BACKEND_NOTIFY_SEND,
@@ -23,7 +23,7 @@ from sources.integrations.notify.notifier import (
 )
 from sources.services import Services
 from sources.subcommands.watch.handler import build_session, watch_settings
-from sources.watch.loop import watch_loop
+from sources.watch.loop import key_of, watch_loop
 from sources.watch.poller import Poller, changed_paths
 from tests.JT.helpers import suite_exit_code
 
@@ -178,10 +178,10 @@ class FakePoller:
 
 class FakeKeyboard:
     """
-        Keyboard that asks to quit after a number of waits.
+        Keyboard that asks to quit after a number of waits, and to run again at chosen waits.
     """
 
-    def __init__(self, quit_after: int) -> None:
+    def __init__(self, quit_after: int, rerun_at: tuple[int, ...] = ()) -> None:
         """
             Set the number of waits before quitting.
 
@@ -189,6 +189,8 @@ class FakeKeyboard:
             ----------
             quit_after : int
                 Waits before quitting.
+            rerun_at : tuple[int, ...]
+                Waits (1-based) that return RERUN.
 
             Returns
             ----------
@@ -197,8 +199,9 @@ class FakeKeyboard:
         """
         self.waits: int = 0
         self.quit_after: int = quit_after
+        self.rerun_at: tuple[int, ...] = rerun_at
 
-    def wait(self, timeout: float) -> bool:
+    def wait(self, timeout: float) -> WatchKey:
         """
             Count a wait.
 
@@ -209,11 +212,13 @@ class FakeKeyboard:
 
             Returns
             ----------
-            bool
-                True once the waits are used up.
+            WatchKey
+                QUIT once the waits are used up, RERUN at the chosen waits, else NONE.
         """
         self.waits += 1
-        return self.waits > self.quit_after
+        if self.waits > self.quit_after:
+            return WatchKey.QUIT
+        return WatchKey.RERUN if self.waits in self.rerun_at else WatchKey.NONE
 
 
 class FakeSession:
@@ -253,7 +258,7 @@ def JT_watch_first_run_and_quit() -> None:
     """
         `jccs watch` runs a check at once, shows the header, the report and `New: 0  Fixed: 0  (first run)`, and stops
         with exit 0 on `q` + Enter; on a non-terminal stdout there is no ANSI sequence and no footer; `-f json` prints
-        one run line and a stop line; watch never records the history.
+        one run line and a stop line; `r` + Enter runs again without a change; watch never records the history.
 
         Returns
         ----------
@@ -274,6 +279,9 @@ def JT_watch_first_run_and_quit() -> None:
         Assertion.eq([line["kind"] for line in lines], ["run", "stop"], "JSON lines")
         Assertion(lines[0]["exit_code"] == 84 and lines[0]["changed"] == [] and "summary" in lines[0]["report"], f"run line: {lines[0]}")
         Assertion.eq(lines[1]["runs"], 1, "stop line")
+        code, out, _ = _run(["watch", "-f", "json", "--interval", "0.1"], root, env, stdin="r\nq\n")
+        lines = [json.loads(line) for line in out.splitlines()]
+        Assertion.eq(([line["kind"] for line in lines], lines[1]["changed"], lines[-1]["runs"]), (["run", "run", "stop"], [], 2), "r + Enter runs again (WATCH-16)")
         code, out, _ = _run(["watch", "--group-by", "severity"], root, env)
         Assertion(code == 0 and "\nminor (1)\n  main.c:1:1 [C-G1:c_header]" in out, f"--group-by applies to every run: {out}")
         code, out, _ = _run(["watch", "-s", "--summary-only"], root, env)
@@ -419,6 +427,32 @@ def JT_watch_poller_addon_kinds() -> None:
         Assertion(str(root / "tool.smp") not in vanilla and str(root / "main.c") in vanilla, f"vanilla poller: {sorted(vanilla)}")
 
 
+def JT_watch_poller_shebang_files() -> None:
+    """
+        A file without extension whose first line is the shebang a language claims is polled (plan 36, POLISH-05); a
+        file without extension and without that shebang, and a file with an extension, are not read for it.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import GLOB_STRENGTH, SHEBANG_STRENGTH
+    from sources.languages.kinds import VANILLA_KINDS, Claim, KindRegistry, KindSpec
+
+    with tempfile.TemporaryDirectory() as directory:
+        root, _ = _project(Path(directory))
+        (root / "bin").mkdir()
+        (root / "bin" / "tool").write_text("#!/usr/bin/env sample\nx\n", encoding="utf-8")
+        (root / "bin" / "other").write_text("#!/bin/sh\nx\n", encoding="utf-8")
+        (root / "bin" / "run.sh").write_text("#!/usr/bin/env sample\nx\n", encoding="utf-8")
+        claims: tuple[Claim, ...] = (Claim("*.smp", GLOB_STRENGTH), Claim("sample", SHEBANG_STRENGTH))
+        kinds: KindRegistry = KindRegistry((*VANILLA_KINDS, KindSpec("sample:source", "sample", "Sample source", claims, "sample")))
+        polled = Poller(root=root, kinds=kinds).snapshot()
+        Assertion(str(root / "bin" / "tool") in polled, f"shebang file not polled: {sorted(polled)}")
+        Assertion(str(root / "bin" / "other") not in polled and str(root / "bin" / "run.sh") not in polled, f"other files polled: {sorted(polled)}")
+
+
 def JT_watch_poller_and_loop() -> None:
     """
         The poller sees modified, added and removed source files and config inputs, ignores hidden directories,
@@ -456,6 +490,14 @@ def JT_watch_poller_and_loop() -> None:
     session = FakeSession()
     watch_loop(FakePoller([a]), session, FakeKeyboard(3), root, 0.1, 0.1)
     Assertion.eq(session.runs, [], "no change, no run")
+    session = FakeSession()
+    watch_loop(FakePoller([a]), session, FakeKeyboard(3, rerun_at=(2,)), root, 0.1, 0.1)
+    Assertion.eq(session.runs, [()], "r + Enter runs without a change (WATCH-16)")
+    session = FakeSession()
+    watch_loop(FakePoller([a, b, b, b]), session, FakeKeyboard(3, rerun_at=(2,)), root, 0.1, 0.1)
+    Assertion.eq(session.runs, [("a.c",)], "r + Enter during a debounce runs with the paths changed so far, once")
+    Assertion.eq([key_of(line) for line in ("r\n", " RUN ", "q\n", "quit", "x", "")],
+                 [WatchKey.RERUN, WatchKey.RERUN, WatchKey.QUIT, WatchKey.QUIT, WatchKey.NONE, WatchKey.NONE], "typed lines")
 
 
 def JT_watch_notifications() -> None:

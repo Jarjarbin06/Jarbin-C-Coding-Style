@@ -48,7 +48,7 @@ Jarbin-C-Coding-Style/
     docs/                     developer documentation (devs/docs/STYLE.md)
     plans/                    plans, ui/ (plans of jccs ui), flags.md, flags-status.xit, this page
   resources/                  Epitech coding style PDF, logo
-  .github/workflows/          codeql.yml, tests.yml, tests-addons.yml, tests-doctor-install.yml, notify-profile.yml
+  .github/workflows/          codeql.yml, tests.yml, tests-addons.yml, tests-doctor-install.yml, quality.yml, notify-profile.yml
   action.yml                  composite GitHub Action
   .pre-commit-hooks.yaml      pre-commit hooks for other repositories
   pyproject.toml              metadata, pins, hatchling build of the packages sources and jccs_api; [ui] extra;

@@ -5,10 +5,11 @@ Code:    sources/constants.py, sources/outputs/json/renderer.py, sources/outputs
          sources/insights/history_view.py, sources/setup/info.py, sources/engine/incremental.py,
          sources/subcommands/test/render.py, sources/subcommands/update/handler.py, sources/fixers/journal.py,
          sources/integrations/update/state.py, sources/analysis/project.py, sources/setup/hooks.py, sources/ui/state.py,
-         sources/insights/baseline.py, jccs_api/__init__.py
+         sources/insights/baseline.py, sources/outputs/jsonl/renderer.py, sources/outputs/json/doctor.schema.json,
+         sources/outputs/json/explain.schema.json, jccs_api/__init__.py
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/12-distribution-and-maintenance.md,
          devs/plans/13-insights.md, devs/plans/22-rulesets.md, devs/plans/32-team-adoption.md,
-         devs/plans/35-update-notice.md
+         devs/plans/35-update-notice.md, devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
 Every versioned format of JCCS (JSON outputs, files it reads and writes, cache keys, the addon API), its constant, and
@@ -31,37 +32,39 @@ in the same change.
 
 ## 2. Overview
 
-| Schema                        | Constant                                         | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 | 3.1.0 | 3.2.0 | 3.3.0 | 3.4.0 | 3.5.0 | 3.6.0 | 3.7.0 | 3.8.0 |
-|-------------------------------|--------------------------------------------------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|
-| JSON report                   | `JSON_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   |
-| `rule --list/--show --json`   | `RULE_JSON_SCHEMA_VERSION`                       | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
-| `rule --validate --json`      | `RULE_VALIDATE_SCHEMA_VERSION`                   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| `rule --list-rulesets --json` | `RULESETS_JSON_SCHEMA_VERSION`                   | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `info --json` / `--plain`     | `INFO_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   |
-| `explain --json`              | `EXPLAIN_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
-| `doctor --json`               | `DOCTOR_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   |
-| `score --json`                | `SCORE_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| `stats --json`                | `STATS_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
-| `history --json`              | `HISTORY_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
-| `watch -f json`               | `WATCH_JSON_SCHEMA_VERSION`                      | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   |
-| `addons --json`               | `ADDONS_SCHEMA_VERSION`                          | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `test --format json`          | `TEST_REPORT_VERSION`                            | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| `update --json`               | `UPDATE_REPORT_VERSION`                          | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `jccs.ini`                    | `PROJECT_CONFIG_VERSION`                         | `1`   | `1`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `5`   |
-| Rule files                    | `RULE_SCHEMA_VERSION`                            | `2`   | `2`   | `3`   | `4`   | `4`   | `4`   | `4`   | `5`   | `5`   | `5`   | `5`   | `5`   |
-| Presets                       | `PRESET_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
-| Result cache                  | `CACHE_SCHEMA_VERSION`                           | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| Cache file keys               | `FILE_KEY_VERSION`                               | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| Dependency digest             | `DIGEST_VERSION`                                 | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| History store                 | `SCHEMA_VERSION`                                 | -     | -     | `1`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   |
-| History snapshots             | `SNAPSHOT_SCHEMA_VERSION`                        | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
-| Baseline file                 | `BASELINE_SCHEMA_VERSION`                        | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   |
-| Fix journal manifest          | `MANIFEST_VERSION`                               | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| Update state file             | `STATE_VERSION`                                  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   |
-| Update notice block           | `BLOCK_VERSION`                                  | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   |
-| Git hook script               | `HOOK_VERSION`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `jccs ui` state file          | `STATE_SCHEMA`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| Addon API                     | `API_VERSION`                                    | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| Schema                        | Constant                                         | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 | 3.1.0 | 3.2.0 | 3.3.0 | 3.4.0 | 3.5.0 | 3.6.0 | 3.7.0 | 3.8.0 | 3.9.0 |
+|-------------------------------|--------------------------------------------------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|
+| JSON report                   | `JSON_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   | `4`   |
+| `rule --list/--show --json`   | `RULE_JSON_SCHEMA_VERSION`                       | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   |
+| `rule --validate --json`      | `RULE_VALIDATE_SCHEMA_VERSION`                   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
+| `rule --list-rulesets --json` | `RULESETS_JSON_SCHEMA_VERSION`                   | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| `info --json` / `--plain`     | `INFO_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   |
+| `explain --json`              | `EXPLAIN_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   |
+| `doctor --json`               | `DOCTOR_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
+| `score --json`                | `SCORE_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
+| `stats --json`                | `STATS_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   |
+| `history --json`              | `HISTORY_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `4`   |
+| `watch -f json`               | `WATCH_JSON_SCHEMA_VERSION`                      | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   | `4`   |
+| `addons --json`               | `ADDONS_SCHEMA_VERSION`                          | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| `test --format json`          | `TEST_REPORT_VERSION`                            | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
+| `update --json`               | `UPDATE_REPORT_VERSION`                          | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| `jccs.ini`                    | `PROJECT_CONFIG_VERSION`                         | `1`   | `1`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `5`   | `6`   |
+| Rule files                    | `RULE_SCHEMA_VERSION`                            | `2`   | `2`   | `3`   | `4`   | `4`   | `4`   | `4`   | `5`   | `5`   | `5`   | `5`   | `5`   | `6`   |
+| Presets                       | `PRESET_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   |
+| Result cache                  | `CACHE_SCHEMA_VERSION`                           | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
+| Cache file keys               | `FILE_KEY_VERSION`                               | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
+| Dependency digest             | `DIGEST_VERSION`                                 | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| History store                 | `SCHEMA_VERSION`                                 | -     | -     | `1`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   | `5`   |
+| History snapshots             | `SNAPSHOT_SCHEMA_VERSION`                        | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   |
+| Baseline file                 | `BASELINE_SCHEMA_VERSION`                        | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   |
+| Fix journal manifest          | `MANIFEST_VERSION`                               | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
+| Update state file             | `STATE_VERSION`                                  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   |
+| Update notice block           | `BLOCK_VERSION`                                  | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   |
+| Git hook script               | `HOOK_VERSION`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| `jccs ui` state file          | `STATE_SCHEMA`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| Review report                 | `REVIEW_SCHEMA_VERSION`                          | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   |
+| `jsonl` report                | `JSONL_SCHEMA_VERSION`                           | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   |
+| Addon API                     | `API_VERSION`                                    | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
 
 ## 3. Command outputs
 
@@ -126,6 +129,10 @@ Constant: `sources/constants.py:EXPLAIN_SCHEMA_VERSION`. Versions: `explain --js
 | 3.0.0   | `2`     | Qualified `rule_id`; list entries gain `language`, `ruleset`, `ruleset_title`, `selected` |
 | 3.5.0   | `3`     | `explanations[].suppressible` (`source` `rule`, `fatal`, `project` or `internal`)         |
 
+Since 3.9.0 the contract is also written as a JSON Schema, `sources/outputs/json/explain.schema.json` (a `oneOf` of
+the explanation document and the list document), checked by `JT_APPLICATION_JCCS_Explain:JT_explain_json_schema`; a
+bump changes its two `schema_version` constants in the same change.
+
 ### 3.6 Doctor
 
 Constant: `sources/constants.py:DOCTOR_SCHEMA_VERSION`. Versions: `doctor --json`.
@@ -135,6 +142,9 @@ Constant: `sources/constants.py:DOCTOR_SCHEMA_VERSION`. Versions: `doctor --json
 | 2.2.0   | `1`     | First version                                                                                                                   |
 | 3.0.0   | `2`     | Group `addons`; checks of the selectors and rulesets; messages with qualified IDs                                               |
 | 3.6.0   | `3`     | `level` per check, `summary.confirm`, group `environment`, new checks (plan 29); `addons.path` kept as a copy with `deprecated` |
+
+Since 3.9.0 the contract is also written as a JSON Schema, `sources/outputs/json/doctor.schema.json`, checked by
+`JT_APPLICATION_JCCS_Doctor:JT_doctor_json_schema`; a bump changes its `schema_version` constant in the same change.
 
 ### 3.7 Score
 
@@ -165,6 +175,7 @@ and with `--forget`.
 | 2.2.0   | `1`     | First version                                                                  |
 | 3.0.0   | `2`     | `runs[].rulesets` and `runs[].addons`; `delta` is `null` across other rulesets |
 | 3.5.0   | `3`     | `runs[].suppressed` (`0` for a run recorded before 3.5.0)                      |
+| 3.9.0   | `4`     | `runs[].rules` (`null` for a run recorded before 3.9.0)                        |
 
 ### 3.10 Watch
 
@@ -196,6 +207,25 @@ Constants: `sources/subcommands/test/render.py:TEST_REPORT_VERSION` (`test --for
 | 2.0.0      | `update --json`      | `1`     | First version                                                                 |
 | 3.1.0      | `test --format json` | `2`     | Status `skipped` and `summary.skipped` (also the version of `--list -f json`) |
 
+### 3.13 Review report
+
+Constant: `sources/constants.py:REVIEW_SCHEMA_VERSION`. Versions: the `review:` report of `check --report` (plan 36,
+POLISH-06), read by `sources/integrations/review/post.py`.
+
+| Release | Version | Change        |
+|---------|---------|---------------|
+| 3.9.0   | `1`     | First version |
+
+### 3.14 JSON Lines report
+
+Constant: `sources/constants.py:JSONL_SCHEMA_VERSION`. Versions: the `schema_version` of the `run` line of the
+`jsonl` report (plan 36, POLISH-16). Its `diagnostic` and `summary` lines follow the JSON report (section 3.1): a
+change there that is not additive also bumps this version.
+
+| Release | Version | Change        |
+|---------|---------|---------------|
+| 3.9.0   | `1`     | First version |
+
 ## 4. Files
 
 ### 4.1 Project configuration
@@ -211,11 +241,12 @@ Constant: `sources/constants.py:PROJECT_CONFIG_VERSION`, with `MIN_PROJECT_CONFI
 | 3.0.0   | `3`     | Qualified rule IDs; `[rulesets]`, `[addons]`, `[files]`; versions `1` and `2` are refused |
 | 3.5.0   | `4`     | `[suppressions]` and `[rule:<id>] suppressible`; version `3` still loads                  |
 | 3.8.0   | `5`     | `[jccs] baseline` (plan 32); versions `3` and `4` still load                              |
+| 3.9.0   | `6`     | `[jccs] editorconfig` (plan 36); versions `3` to `5` still load                           |
 
 ### 4.2 Rule files
 
 Constant: `sources/constants.py:RULE_SCHEMA_VERSION`, with `SUPPORTED_RULE_SCHEMAS`, `RULE_KEY_SCHEMAS`,
-`RULE_SECTION_SCHEMAS` and `WHERE_KEY_SCHEMAS` (`sources/rules/loader.py` before 2.2.0). Versions: `[rule] schema` of
+`RULE_SECTION_SCHEMAS`, `WHERE_KEY_SCHEMAS` and `ARGUMENT_KEY_SCHEMAS` (`sources/rules/loader.py` before 2.2.0). Versions: `[rule] schema` of
 a rule `.ini` file.
 
 | Release | Version | Change                                                                                  |
@@ -224,6 +255,7 @@ a rule `.ini` file.
 | 2.2.0   | `3`     | `[rule] advice`; schema `2` still loads                                                 |
 | 3.0.0   | `4`     | `[rule] rulesets`, `language`, `requires`; section `[standard]`; `2` and `3` still load |
 | 3.4.0   | `5`     | Check keys `where.field.<name>` and `where.min_lines`; `2` to `4` still load            |
+| 3.9.0   | `6`     | `[argument:*]` keys `editorconfig`, `editorconfig.min`, `.max`; `2` to `5` still load   |
 
 ### 4.3 Presets
 
@@ -258,6 +290,7 @@ Constants: `sources/constants.py:SCHEMA_VERSION` (`meta.schema_version` of the h
 | 2.2.0   | `1`   | `1`      | First version: `history.sqlite`, `projects/`                                             |
 | 3.0.0   | `3`   | `2`      | New files `history-3.sqlite`, `projects-3/`; `runs.rulesets`; qualified IDs, `language`  |
 | 3.5.0   | `4`   | `3`      | `runs.suppressed` (migration 3 to 4); suppressed diagnostics with `suppressed: "inline"` |
+| 3.9.0   | `5`   | `3`      | `runs.rules`, findings per rule of each run (migration 4 to 5, `''` for older runs)      |
 
 The store went from `1` to `3`: no release has schema `2`, and no 2.x file is migrated (`devs/docs/sources/insights.md`
 §5.2).
@@ -318,6 +351,7 @@ stability rule is in `devs/docs/jccs_api.md`.
 | 3.0.0   | `1`     | First version                                                                                                                                                                                                                                           |
 | 3.4.0   | `1`     | Revision `1`: keyword parameter `unsafe` of `testing.run_fix`; `FixContext.root`, `FixContext.indent`, `FixContext.insert_line`, `fixers.IndentStyle`; `Fixer.proves_comments_only`, `proofs`, `proof`, `declared_proofs`, `fallback`, `fallback_proof` |
 | 3.5.0   | `1`     | Revision `2`: `NativeSuppression`, `NativeScope`, `NextLine`, `NativePosition`, `NativeExample`; `Language.native_suppressions`                                                                                                                         |
+| 3.9.0   | `1`     | Revision `3`: rule files of schema 6 (`editorconfig` keys of `[argument:*]`); no new name; addons using them require `(1, 3)`                                                                                                                           |
 
 ## 6. Invariants and limits
 

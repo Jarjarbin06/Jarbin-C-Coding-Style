@@ -1,7 +1,8 @@
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 
 from sources.constants import PACKAGE_SEPARATOR, WHERE_FIELD_NONE
@@ -384,6 +385,28 @@ class ExampleDefinition:
 
 
 @dataclass(frozen=True, slots=True)
+class EditorconfigBinding:
+    """
+        `.editorconfig` property a rule argument takes its value from (`[argument:<name>] editorconfig`, schema 6,
+        plan 36 POLISH-04), with the bounds the standard of the ruleset allows.
+        (dataclass)
+
+        Attributes
+        ----------
+        property : str
+            The property (`max_line_length`, `indent_size`...).
+        minimum : float | None
+            Smallest value taken (`editorconfig.min`), for an int argument.
+        maximum : float | None
+            Largest value taken (`editorconfig.max`), for an int argument.
+    """
+
+    property: str
+    minimum: float | None = None
+    maximum: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RuleDefinition:
     """
         A rule loaded from its `.ini` file (schema 2 to 4).
@@ -458,6 +481,8 @@ class RuleDefinition:
             `[standard]` section: the guide section the rule follows.
         requires : tuple[str, ...]
             `[rule] requires`: packages and version constraints the rule needs (schema 4).
+        editorconfig : Mapping[str, EditorconfigBinding]
+            Arguments that `.editorconfig` may set, by argument name (schema 6).
     """
 
     id: str
@@ -493,6 +518,7 @@ class RuleDefinition:
     rulesets: tuple[str, ...] = ()
     standard: StandardInfo = StandardInfo()
     requires: tuple[str, ...] = ()
+    editorconfig: Mapping[str, EditorconfigBinding] = field(default_factory=lambda: MappingProxyType({}))
 
     @property
     def builtin(self) -> bool:

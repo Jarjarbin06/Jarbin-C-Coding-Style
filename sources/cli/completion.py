@@ -2,6 +2,8 @@ import configparser
 import importlib.util
 import json
 import re
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -694,6 +696,28 @@ def ruleset_rows(folders: list[Path]) -> list[tuple[str, str, str]]:
     return rows
 
 
+def ruleset_candidates(rows: Iterable[tuple[str, str, str]]) -> list[tuple[tuple[str, ...], str, str]]:
+    """
+        Completion words of each ruleset (plan 36, POLISH-05): the bare name and `<language>=<name>` for a name only
+        one language has, `<language>=<name>` alone for a name several languages share (`google`), so that the shells
+        list one candidate per language instead of merging them under the bare name.
+
+        Parameters
+        ----------
+        rows : Iterable[tuple[str, str, str]]
+            (name, language, title) of each ruleset.
+
+        Returns
+        ----------
+        list[tuple[tuple[str, ...], str, str]]
+            (words, language, title) of each ruleset, in the order of `rows`.
+    """
+    listed: list[tuple[str, str, str]] = list(rows)
+    shared: Counter[str] = Counter(name for name, _, _ in listed)
+    return [((f"{_safe(language)}={name}",) if shared[name] > 1 else (_safe(name), f"{_safe(language)}={name}"), language, title)
+            for name, language, title in listed]
+
+
 def builtin_ruleset_rows() -> list[tuple[str, str, str]]:
     """
         Built-in rulesets, from their `ruleset.ini`: name, language and title.
@@ -1336,7 +1360,7 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: 
     lines.extend([f"{prefix}_selector_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {group_rows}", "}", ""])
     internal_rows: str = " ".join(_row(_safe(code), "", title) for code, title in builtin_explain_codes() if code.startswith(INTERNAL_CODE_PREFIX))
     lines.extend([f"{prefix}_code_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {internal_rows}", "}", ""])
-    set_rows: str = " ".join(_row(f"{_safe(name)} {_safe(language)}={name}", "", f"{language}: {title}") for name, language, title in (*builtin_ruleset_rows(), *addons.rulesets))
+    set_rows: str = " ".join(_row(" ".join(words), "", f"{language}: {title}") for words, language, title in ruleset_candidates((*builtin_ruleset_rows(), *addons.rulesets)))
     lines.extend([f"{prefix}_ruleset_rows() {{", f"    printf '%s\\n' {set_rows or chr(39) + chr(39)}", "}", ""])
     lines.extend([f"{prefix}_rule_arguments() {{", '    case "$1" in'])
     for words, arguments in rule_argument_groups(rules):
@@ -2396,7 +2420,8 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         "",
         "# Built-in rulesets, alone or as <language>=<set>.",
         "function __jccs_rulesets",
-        *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{language}: {title}')} {_fish_quote(f'{language}={name}\t{language}: {title}')}" for name, language, title in (*builtin_ruleset_rows(), *addons.rulesets)),
+        *(f"    printf '%s\\n' " + " ".join(_fish_quote(f"{word}\t{language}: {title}") for word in words)
+          for words, language, title in ruleset_candidates((*builtin_ruleset_rows(), *addons.rulesets))),
         "end",
         "",
         *FISH_VALUE_FUNCTIONS.strip("\n").replace("__PROJECT__", _safe(PROJECT_DIRECTORY_NAME)).replace("__JOURNALS__", _safe(JOURNAL_DIRECTORY)).split("\n"),

@@ -160,6 +160,8 @@ class FindingRow:
             The diagnostic.
         language : str
             Language of its rule, else of its file (`c`, `make`, an addon language; "" when unknown).
+        known : bool
+            Whether the baseline of the run hid the diagnostic (a known finding, plan 36 POLISH-03).
     """
 
     index: int
@@ -181,6 +183,7 @@ class FindingRow:
     fingerprint: str
     diagnostic: Any = field(compare=False, repr=False)
     language: str = ""
+    known: bool = False
 
     @property
     def location(self) -> str:
@@ -334,6 +337,11 @@ class ReportModel:
         suppressed : tuple[FindingRow, ...]
             Rows of the diagnostics an inline directive suppresses, kept by the minimum severity (the Suppressed
             toggle, plan 25, section 11); their indexes follow those of `rows`.
+        known : tuple[FindingRow, ...]
+            Rows of the known findings the baseline hid, kept by the minimum severity (the Known toggle, plan 36
+            POLISH-03); their indexes follow those of `suppressed`.
+        baseline : str
+            Baseline file of the run, "" without one.
     """
 
     rows: tuple[FindingRow, ...]
@@ -360,6 +368,8 @@ class ReportModel:
     titles: Mapping[str, str]
     languages: tuple[str, ...] = ()
     suppressed: tuple[FindingRow, ...] = ()
+    known: tuple[FindingRow, ...] = ()
+    baseline: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -757,7 +767,9 @@ class CheckBackend:
         multi: frozenset[str] = multi_check_rules(report.catalog.rules.values())
         titles: dict[str, str] = {rule.id: rule.title for rule in report.catalog.rules.values()}
         rows: list[FindingRow] = []
-        for index, item in enumerate((*report.result.diagnostics, *report.result.suppressed)):
+        known_items: tuple[Any, ...] = tuple(report.baseline.hidden) if report.baseline is not None else ()
+        known_from: int = len(report.result.diagnostics) + len(report.result.suppressed)
+        for index, item in enumerate((*report.result.diagnostics, *report.result.suppressed, *known_items)):
             prefix: str = f"{item.code}: "
             message: str = item.message[len(prefix):] if item.message.startswith(prefix) else item.message
             rule = report.catalog.rules.get(item.rule_id)
@@ -768,10 +780,13 @@ class CheckBackend:
                 code=f"{item.code}:{item.check_id}" if item.rule_id in multi and item.check_id else item.code,
                 rule_code=item.code, rule_id=item.rule_id, category=rule.category if rule is not None else item.rule_id.split("/")[0],
                 title=titles.get(item.rule_id, item.rule_id), message=message,
-                counted=counts_toward_failure(item, report.fail_on, report.strict_heuristics),
+                counted=index < known_from and counts_toward_failure(item, report.fail_on, report.strict_heuristics),
                 safe_fix=item.fix is FixApplicability.SAFE, fingerprint=item.fingerprint, diagnostic=item,
                 language=rule.language if rule is not None else (source.language if (source := report.project.files.get(item.location.path)) is not None else ""),
+                known=index >= known_from,
             ))
+        known_rows: list[FindingRow] = rows[known_from:]
+        rows = rows[:known_from]
         hidden_rows: list[FindingRow] = rows[len(report.result.diagnostics):]
         rows = rows[:len(report.result.diagnostics)]
         minimum: SeverityLevel = effective_min_severity(SeverityLevel(min_severity), report.fail_on)
@@ -793,6 +808,8 @@ class CheckBackend:
             root=report.root, titles=MappingProxyType(titles),
             languages=tuple(sorted({row.language for row in rows if row.language})) if report.addons is not None and len(report.addons) else (),
             suppressed=tuple(row for row in hidden_rows if rank[row.severity] >= rank[minimum.value]),
+            known=tuple(row for row in known_rows if rank[row.severity] >= rank[minimum.value]),
+            baseline=report.baseline.path if report.baseline is not None else "",
         )
 
     @staticmethod
@@ -958,7 +975,7 @@ class CheckBackend:
             cache_dir=Path(config.cache_dir).as_posix(), explain=bool(config.explain), group_by=str(config.group_by),
             history=bool(config.history) and global_history, limits=limits, source=config.source or "defaults",
             set_keys=frozenset(set_keys), rulesets=MappingProxyType(sets), ruleset_sources=MappingProxyType(set_sources),
-            ruleset_choices=MappingProxyType(set_choices),
+            ruleset_choices=MappingProxyType(set_choices), baseline=str(config.baseline or ""),
         )
 
     def outcome_preview(self, report: CheckReport | None, fail_on: str, max_errors: int, strict: bool) -> tuple[bool, int, str] | None:

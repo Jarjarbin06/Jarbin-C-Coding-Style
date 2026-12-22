@@ -2,7 +2,7 @@
   "jccs_api": {
     "API_REVISION": {
       "kind": "constant",
-      "value": 2
+      "value": 3
     },
     "API_VERSION": {
       "kind": "constant",

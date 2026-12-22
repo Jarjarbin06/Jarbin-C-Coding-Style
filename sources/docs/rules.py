@@ -98,6 +98,35 @@ def fixable(rule: RuleDefinition) -> bool:
     return any(check.fix is FixApplicability.SAFE for check in rule.checks)
 
 
+def argument_effect(rule: RuleDefinition, argument: ArgumentSpec) -> str:
+    """
+        Effect column of a rule argument: its description, and the `.editorconfig` property that may set it with its
+        bounds (plan 36, POLISH-04).
+
+        Parameters
+        ----------
+        rule : RuleDefinition
+            The rule.
+        argument : ArgumentSpec
+            One of its arguments.
+
+        Returns
+        ----------
+        str
+            The cell text.
+    """
+    text: str = argument.description or "-"
+    binding: Any = rule.editorconfig.get(argument.name)
+    if binding is None:
+        return text
+    bounds: str = ""
+    if binding.minimum is not None or binding.maximum is not None:
+        low: str = str(int(binding.minimum)) if binding.minimum is not None else "-"
+        high: str = str(int(binding.maximum)) if binding.maximum is not None else "-"
+        bounds = f", {low} to {high}"
+    return f"{text.rstrip('.')}; `.editorconfig` `{binding.property}` may set it{bounds}"
+
+
 def argument_default(argument: ArgumentSpec) -> str:
     """
         Default column of a rule argument.
@@ -239,7 +268,7 @@ def rule_section(rule: RuleDefinition) -> tuple[str, list[str]]:
     ]), ""])
     if rule.arguments:
         body.extend(["Arguments:", "", *table(("Argument", "Type", "Default", "Effect"), [
-            (code(argument.name), code(argument.type.value), argument_default(argument), argument.description or "-")
+            (code(argument.name), code(argument.type.value), argument_default(argument), argument_effect(rule, argument))
             for argument in rule.arguments.values()
         ]), ""])
     good: ExampleDefinition | None = next((example for example in rule.examples if example.kind is ExampleKind.GOOD), None)

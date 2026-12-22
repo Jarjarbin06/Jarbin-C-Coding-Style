@@ -54,6 +54,20 @@
    "passes": 1,
    "rejected": 0
   },
+  "mixed-check-400-warm": {
+   "cache_hits": 452,
+   "diagnostics": 9108,
+   "digest": "ab5c94174fd12bc0",
+   "files": 452,
+   "median_s": 0.309
+  },
+  "mixed-check-400-warm-p4": {
+   "cache_hits": 452,
+   "diagnostics": 9108,
+   "digest": "ab5c94174fd12bc0",
+   "files": 452,
+   "median_s": 0.278
+  },
   "python-check-100": {
    "diagnostics": 1404,
    "digest": "db8d5ada1e84d513",

@@ -2,7 +2,7 @@
 
 Code:    sources/watch/
 Plans:   devs/plans/14-watch-and-shell.md, devs/plans/02-cli-specification.md, devs/plans/17-terminal-ui.md,
-         devs/plans/ui/05-live-mode.md, devs/plans/25-inline-suppression.md
+         devs/plans/ui/05-live-mode.md, devs/plans/25-inline-suppression.md, devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
 The session of `jccs watch`: what is polled, the loop and its debounce, one run, the frames, the JSON lines, the
@@ -28,7 +28,7 @@ settings and builds the objects of this package; `run_watch` drives them.
 | File         | Holds                                                                                                                 |
 |--------------|-----------------------------------------------------------------------------------------------------------------------|
 | `poller.py`  | `Stamp`, `Snapshot`, `Poller` (`snapshot`, `_walk`, `_stat`, `_excluded`), `changed_paths`                            |
-| `loop.py`    | `Polling`, `Running` (protocols), `Keyboard` (`wait`), `WatchStepper`, `watch_loop`                                   |
+| `loop.py`    | `Polling`, `Running` (protocols), `Keyboard` (`wait`), `key_of`, `WatchStepper`, `watch_loop`                         |
 | `session.py` | `WatchSettings`, `RunOutcome`, `WatchSession` (`run`, `frame`, `json_line`, `stop`), `FOOTER`                         |
 | `session.py` | Helpers: `fingerprints`, `counted_fingerprints`, `new_and_fixed`, `new_fixed_suppressed`, `notification`, `hook_runs` |
 | `session.py` | Helpers: `hook_environment`, `run_json_line`, `stop_json_line`, `write_report_targets`                                |
@@ -68,6 +68,10 @@ WatchSession.stop -> stop JSON line | Screen.stop (normal screen, last frame)
 | `inputs`                 | Stat-ed on every poll; an absent file is `(-1, -1)`, so its creation is a change     |
 | `input_directories`      | Every `*.ini` under them (`rglob`), stat-ed                                          |
 
+A walked file without extension that `assign_kind` puts in `other` is read for its first `SHEBANG_HEAD_BYTES` (256)
+when a kind of `kinds` has a shebang claim (`_has_shebang_claims`), and kept when its shebang makes it a source (plan
+36, POLISH-05): the `jccs ui` live mode uses the same poller (`build_poller`).
+
 - The walk skips names starting with `.` (so `.git` and `.JCCS` are never entered) and does not follow symlinks
   (`is_dir` and `is_file` with `follow_symlinks=False`).
 - `_excluded` prunes a directory or skips a file whose root-relative path matches an `exclude` glob
@@ -94,15 +98,18 @@ The states live in `WatchStepper(poller, root, debounce, clock)`, one poll per `
 
 `watch_loop(poller, session, keyboard, root, interval, debounce, clock)` drives a stepper:
 `keyboard.wait(stepper.delay(interval))`, then `stepper.step()`, then `session.run(due)` when a run is due. Every wait
-returns `True` when the user asks to quit, and the loop returns. The live mode of `jccs ui` drives its own stepper in
+returns a `WatchKey` (`sources/enums.py`): `QUIT` ends the loop; `RERUN` (WATCH-16, plan 36 POLISH-12) runs at once
+with the paths of the debounce so far (`stepper.changed`, often none) after `stepper.start()`, so the debounce does not
+start a second run; `NONE` goes on. The live mode of `jccs ui` drives its own stepper in
 its worker (`sources/ui/backend/live.py`).
 
 `Keyboard.wait(timeout)`:
 
 - stdin not a terminal: sleeps, never reads (EOF does not stop watch).
-- terminal with a file descriptor: `select.select([fd], [], [], timeout)`; a ready line equal to a member of
-  `WATCH_QUIT_WORDS` (`q`, `quit`, stripped, lower case) quits; any other line is ignored and the wait ends early.
-- terminal without a file descriptor (test doubles): reads a line, then sleeps.
+- terminal with a file descriptor: `select.select([fd], [], [], timeout)`; a ready line goes through `key_of`:
+  `WATCH_QUIT_WORDS` (`q`, `quit`) gives `QUIT`, `WATCH_RERUN_WORDS` (`r`, `run`) gives `RERUN`, stripped and lower
+  case; any other line gives `NONE` and the wait ends early.
+- terminal without a file descriptor (test doubles): reads a line; sleeps unless it gives `QUIT` or `RERUN`.
 
 ## 6. Run
 
@@ -204,7 +211,7 @@ JSON report `4`, plan 32).
 | Change                  | Where                                                                               |
 |-------------------------|-------------------------------------------------------------------------------------|
 | Another polled input    | `sources/subcommands/watch/handler.py:build_poller` (`inputs`, `input_directories`) |
-| Another key in the loop | `WATCH_QUIT_WORDS`, or a return value of `Keyboard.wait` read by `watch_loop`       |
+| Another key in the loop | A `WatchKey` member, its words in `sources/constants.py`, `key_of`, `watch_loop`    |
 | Another JSON line field | `WatchSession.json_line`; bump `WATCH_JSON_SCHEMA_VERSION` for a breaking change    |
 | Another hook variable   | `session.py:hook_environment`                                                       |
 | Another run decision    | A helper of `session.py` (section 6.1), called by `WatchSession` and the UI         |
@@ -226,10 +233,11 @@ INVARIANT: a finding gone because a directive now suppresses it is counted as su
 frame, the JSON line and `JCCS_FIXED` (`JT_ENGINE_JCCS_SuppressionInsights:JT_watch_new_fixed_suppressed`).
 INVARIANT: the live mode of `jccs ui` counts Fixed like `jccs watch`: a finding a directive now suppresses is not fixed
 (`sources/ui/backend/live.py:LiveBackend.new_and_fixed`, `sources/ui/tabs/live/session.py`).
+INVARIANT: `r` + Enter during a debounce runs once, with the paths seen so far (`JT_APPLICATION_JCCS_Watch`, the loop
+           test with `FakeKeyboard(rerun_at=...)`).
 LIMIT:     a change that keeps the same size within the same `st_mtime_ns` tick is not seen.
 LIMIT:     a poll stats every source file; its cost grows with the number of files.
 LIMIT:     the hook and the notification command block polling while they run.
 LIMIT:     the hook output is shown only when the hook exits, not while it runs.
 LIMIT:     only C sources, headers and Makefiles start a run; another analysed file (a `README.md`) does not.
 LIMIT:     a run started by a change of the global `config.ini` or of `[watch]` keys does not reload the watch settings.
-TODO:      `r` + Enter to force a run (WATCH-16, proposed).

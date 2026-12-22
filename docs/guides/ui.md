@@ -18,6 +18,7 @@ Run every `jccs` command from one full-screen terminal application, with the key
 - [Addons](#addons)
 - [Configurations from JCCS 2.x](#configurations-from-jccs-2x)
 - [Suppressed findings](#suppressed-findings)
+- [Known findings of a baseline](#known-findings-of-a-baseline)
 - [Fix files](#fix-files)
 - [Live mode](#live-mode)
 - [The command console](#the-command-console)
@@ -91,7 +92,7 @@ Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 From top to bottom:
 
 ```text
- jccs 3.8.0 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
+ jccs 3.9.0 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System•
 ```
 
@@ -108,7 +109,7 @@ From top to bottom:
   first run, with `(stale)` when the files or the run settings changed since the run. `<n>` is the number of findings
   that count toward failure.
 - **Update mark:** since 3.8.0, `⬆` (`^` with ASCII symbols) follows the version while a newer release of **JCCS**
-  is known, as in `jccs 3.8.0 ⬆`. See [Update notice](#update-notice).
+  is known, as in `jccs 3.9.0 ⬆`. See [Update notice](#update-notice).
 - **Check progress:** while a check runs, the header shows its step and the files done, as `Checking 80/150 files
   (53%)` (steps `Reading`, `Parsing`, `Checking`).
 - **Clicks:** a click on the verdict opens **Overview**, on the live mark toggles live mode, on the check progress or
@@ -205,8 +206,8 @@ Every table and list takes the same keys:
 | <kbd>x</kbd>                                               | Clear the filters             |
 
 In **Findings**, `F`, `M`, `W`, `i` and `v` show or hide the `fatal`, `major`, `minor` and `info` findings and the
-review items, and `u` the suppressed findings. `<` and `>` lower and raise the minimum severity, `b` cycles the
-grouping, `f` fixes the selection.
+review items, `u` the suppressed findings, and `K` the known findings of a baseline. `<` and `>` lower and raise the
+minimum severity, `b` cycles the grouping, `f` fixes the selection.
 
 With the mouse, click a tab, a button, a row or a header part. Drag over text to select it, then press
 <kbd>Ctrl</kbd>+<kbd>C</kbd> to copy it. `--no-mouse` leaves the mouse to the terminal, for its own selection.
@@ -449,6 +450,22 @@ toggle `suppressed <n>`:
 
 `jccs ui --no-suppressions` honours no directive in any check of the session, and the Run panel shows
 `--no-suppressions` in its command line. Those checks are not recorded in the history.
+
+## Known findings of a baseline
+
+Since 3.9.0, the [baseline](adopting.md) and the changed lines of `jccs check` have their place in `jccs ui`:
+
+- **Run panel, Advanced section:** `Baseline` takes a baseline file for the run (`--baseline`; empty follows
+  `[jccs] baseline`), `No baseline` ignores the project baseline (`--no-baseline`), and `Changed lines` keeps only the
+  findings of the lines changed since a ref (`--changed-lines`), with `Pick` for the refs and `:staged`. `Changed
+  lines` cannot be used with the `Changed since` or list scopes, and a baseline file not with `Since last`.
+- **Findings:** when the baseline hid findings, the filter bar shows `known <n>`; `K` or a click lists them too,
+  dimmed, with `known` in the `New` column. The detail pane reads `known: the baseline <file> hides it, never
+  counted`. A known finding can still be fixed.
+- **Overview:** the `KNOWN` tile counts them, next to `NEW`, when the run has a baseline; a click opens them in
+  **Findings**.
+- **Project > Maintenance:** `Baseline (B)` writes the baseline (`check --baseline-write`) to `[jccs] baseline`, or
+  to a file it asks for, after a confirmation that says what the file will hold.
 
 ## Fix files
 

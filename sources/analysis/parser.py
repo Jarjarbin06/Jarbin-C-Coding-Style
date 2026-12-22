@@ -1521,6 +1521,42 @@ class Parser:
             stars += 1
         return stars > 1 and self._at(")", ahead=ahead + stars)
 
+    def _parse_argument(self) -> Node:
+        """
+            Parse one argument of a call: an expression, or a type name when the argument is only a type (a macro
+            such as `offsetof(struct s, f)`, `va_arg(ap, int)` or `sizeof_field(struct s, f)`, plan 36 POLISH-08). A
+            type name starts with a type keyword or a known typedef name (never the `_t` suffix guess alone, which a
+            variable may carry) and must be followed by `,` or `)`; anything else is read as an expression.
+
+            Returns
+            ----------
+            Node
+                The expression, or the TYPE_NAME node.
+
+            Raises
+            ----------
+            ParseError
+                The argument is not valid.
+        """
+        token: Token | None = self._peek()
+        typed: bool = token is not None and (
+            (token.kind is TokenKind.KEYWORD and self._starts_type_name(0))
+            or (token.kind is TokenKind.IDENTIFIER and (token.text in self.type_names or token.text in STANDARD_TYPE_NAMES))
+        )
+        if typed:
+            start: int = self._position
+            recorded: int = len(self.errors)
+            type_name: Node | None = None
+            try:
+                type_name = self._parse_type_name()
+            except ParseError:
+                type_name = None
+            if type_name is not None and (self._at(",") or self._at(")")):
+                return type_name
+            self._position = start
+            del self.errors[recorded:]
+        return self._parse_assignment()
+
     def _parse_cast(self) -> Node:
         """
             Parse a cast or compound literal, or fall back to a unary expression.
@@ -1612,9 +1648,9 @@ class Parser:
                 opening: Token = self._advance()
                 arguments: list[Node] = []
                 if not self._at(")"):
-                    arguments.append(self._parse_assignment())
+                    arguments.append(self._parse_argument())
                     while self._accept(","):
-                        arguments.append(self._parse_assignment())
+                        arguments.append(self._parse_argument())
                 closing = self._expect(")")
                 callee_name: str | None = expression.name if expression.kind is NodeKind.IDENTIFIER else None
                 expression = Node(

@@ -75,7 +75,7 @@ Turn off
 Suppressible: yes
   // jccs: ignore[C-F4] -- <reason>
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.8.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.9.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
@@ -172,7 +172,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.8.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.9.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -293,7 +293,7 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 ```json
 {
   "schema_version": 3,
-  "jccs_version": "3.8.0",
+  "jccs_version": "3.9.0",
   "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {
@@ -319,7 +319,8 @@ Each explanation holds `kind` (`rule` or `internal`), `code`, `rule_id`, `title`
 rule has no rationale; `none` when it has neither), `summary`, `advice`, `doc`, `selected_check`, `arguments`, `checks`,
 `examples`, `suppressible` and `turn_off`. JSON examples are never cut. `jccs explain --list --json` prints the list as
 `codes`, each with `code`, `title`, `rule_id`, `kind`, `builtin`, and since 3.0.0 `language`, `ruleset`, `ruleset_title`
-and `selected`.
+and `selected`. Since 3.9.0, a JSON Schema of both outputs ships with **JCCS**:
+`sources/outputs/json/explain.schema.json`, next to the schema of the `check` report.
 
 Since 3.0.0, `rule_id` is a qualified ID, and the `--list` entries gain the fields above. Since 3.5.0,
 `schema_version` is `3`: each explanation has `suppressible`, with `suppressible` (`true` or `false`), `source`

@@ -15,6 +15,7 @@ every team member uses the same settings.
 - [Choose the ruleset](#choose-the-ruleset)
 - [Enable addons and languages](#enable-addons-and-languages)
 - [Change rule arguments](#change-rule-arguments)
+- [Use .editorconfig](#use-editorconfig)
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
 - [Hide the known findings](#hide-the-known-findings)
@@ -59,9 +60,9 @@ another one with `--preset <name>`: the built-in `linux` or `gnu` (each selects 
 preset is a set of values and comments, built-in or written by your team, for any key of the file. The file is then
 edited like any other. See [Set up a project](init.md#use-a-preset).
 
-Files written since 3.8.0 say `version = 5` in `[jccs]` (`4` since 3.5.0, `3` since 3.0.0). A file of **JCCS** 2.x
-(`version = 1` or `2`) stops every command with exit code `3`: update it as [Migrate to JCCS 3](migrating-to-3.md)
-shows.
+Files written since 3.9.0 say `version = 6` in `[jccs]` (`5` since 3.8.0, `4` since 3.5.0, `3` since 3.0.0). A
+file of **JCCS** 2.x (`version = 1` or `2`) stops every command with exit code `3`: update it as
+[Migrate to JCCS 3](migrating-to-3.md) shows.
 
 **JCCS** looks for the project root from the working directory upwards: the first directory that holds `.JCCS/` or
 `.git` is the root. The search stops at the root of the git repository, so a `.JCCS/` above it is never used.
@@ -183,6 +184,10 @@ main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
 build/generated/*.c = none
 ```
 
+Since 3.9.0, [`jccs ui`](ui.md) lists `[files]` in **Project** > **Configuration**: press `l` to add a glob, then pick
+its value among `none`, the languages and the `<language>:<kind>` forms of the installed addons. An entry whose value
+the run does not know is shown as invalid.
+
 An addon is enabled by the project only. To keep one off on your machine, list it in `[addons] disable` of
 `~/.JCCS-global/config.ini`. [Use addons](addons.md) covers installing, versions and turning addons off.
 
@@ -221,6 +226,57 @@ A `[rule:<id>]` section also accepts universal keys:
 | `check.<check_id>.severity`  | Severity of one check                                   |
 
 `jccs rule --show <rule>` prints the arguments of a rule, their types, defaults and check IDs.
+
+## Use .editorconfig
+
+Since 3.9.0, **JCCS** reads the `.editorconfig` files of the project, so that your editor and the checks agree. A rule
+argument takes a value from `.editorconfig` only where its standard leaves room, within the bounds the ruleset
+allows:
+
+| Rule                      | Argument          | `.editorconfig` property | Accepted values |
+|---------------------------|-------------------|--------------------------|-----------------|
+| `CLINUX-F1` (`linux`)     | `max_columns`     | `max_line_length`        | `80` to `100`   |
+| `PYPEP8-E501` (`pep8`)    | `max_line_length` | `max_line_length`        | `79` to `99`    |
+
+The other rulesets impose their values: the Epitech coding style, for example, always uses 80 columns and spaces.
+
+With this `.editorconfig` at the root of a project that uses the `linux` ruleset, a line of 97 columns passes:
+
+```ini
+[*.{c,h}]
+max_line_length = 100
+```
+
+```text
+Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
+```
+
+Without it, the same line fails at the ruleset value:
+
+```text
+src/a.c:3:74: minor [CLINUX-F1:columns] line is 97 columns long (max 80)
+```
+
+- **Precedence:** a value in [`[rule:<id>]`](#change-rule-arguments) or `--override` wins over `.editorconfig`.
+- **Out of bounds:** a value the ruleset does not allow keeps the ruleset value, with one warning per run:
+
+  ```text
+  jccs: warning: .editorconfig sets max_line_length = 120 (outside 80..100); the linux ruleset keeps max_columns = 80 for jccs:linux/functions/line_length
+  ```
+
+- **One value per language:** the argument applies to every file of the rule's language. When the `.editorconfig`
+  files give different values to files of one language, the ruleset value stays, with a warning.
+- **Search:** each file reads the `.editorconfig` files from its folder up to the project root; `root = true` stops
+  the search, and nearer files win.
+- **Turn it off:** set `editorconfig = false` in `[jccs]`.
+
+```ini
+[jccs]
+editorconfig = false
+```
+
+Custom rules can accept a property too: see [Rule file format](../reference/rule-file-format.md#argumentname).
 
 ## Turn rules on and off
 

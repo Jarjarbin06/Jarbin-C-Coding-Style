@@ -10,10 +10,12 @@ from typing import Any
 from sources.configs.ini import IniDocument, IniEntry, IniSection, parse_ini
 from sources.constants import (
     ARGUMENT_KEYS,
+    ARGUMENT_KEY_SCHEMAS,
     ARGUMENT_NAME_PATTERN,
     BUILTIN_PACKAGE,
-    C_LANGUAGE,
     CHECK_GENERIC_KEYS,
+    C_LANGUAGE,
+    EDITORCONFIG_PROPERTY_TYPES,
     EPITECH_KEYS,
     EXAMPLE_FILE_KEYS,
     EXAMPLE_KEYS,
@@ -23,8 +25,8 @@ from sources.constants import (
     PROGRAM_VERSION,
     PROJECT_PACKAGE,
     RESERVED_KINDS,
-    RULE_KEY_SCHEMAS,
     RULE_KEYS,
+    RULE_KEY_SCHEMAS,
     RULE_SCHEMA_VERSION,
     RULE_SECTION_SCHEMAS,
     STANDARD_PLACEHOLDERS,
@@ -32,8 +34,8 @@ from sources.constants import (
     VANILLA_FIXER_LANGUAGES,
     WHERE_FIELD_NAME_PATTERN,
     WHERE_FIELD_PREFIX,
-    WHERE_KEY_SCHEMAS,
     WHERE_KEYS,
+    WHERE_KEY_SCHEMAS,
     WHERE_PREFIX,
 )
 from sources.enums import (
@@ -56,6 +58,7 @@ from sources.errors.usage import ValueConversionError
 from sources.rules.arguments import ArgumentSpec, adapt_reference_value, types_compatible
 from sources.rules.definition import (
     CheckDefinition,
+    EditorconfigBinding,
     EpitechInfo,
     ExampleDefinition,
     ExampleFile,
@@ -575,6 +578,65 @@ class RuleFileReader:
                 spec.name, spec.type, default, spec.minimum, spec.maximum, spec.choices, spec.item_type, spec.description,
             )
         return arguments
+
+    def _read_editorconfig(self, arguments: Mapping[str, ArgumentSpec]) -> dict[str, EditorconfigBinding]:
+        """
+            Read the `editorconfig` keys of the `[argument:<name>]` sections (schema 6, plan 36 POLISH-04): the
+            property must be known and fit the argument type, and the bounds (int arguments only) must lie within the
+            bounds of the argument.
+
+            Parameters
+            ----------
+            arguments : Mapping[str, ArgumentSpec]
+                Arguments read by `_read_arguments`.
+
+            Returns
+            ----------
+            dict[str, EditorconfigBinding]
+                Bindings by argument name.
+
+            Raises
+            ----------
+            RuleDefinitionError
+                A key is used before schema 6, or a binding is invalid.
+        """
+        bindings: dict[str, EditorconfigBinding] = {}
+        for name, section in self.document.sections.items():
+            if not name.startswith("argument:"):
+                continue
+            argument: str = name[len("argument:"):]
+            for key, since in ARGUMENT_KEY_SCHEMAS.items():
+                if key in section.entries and self.schema < since:
+                    raise self._error(f"The key '{key}' needs schema {since}.", section.entries[key].line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")
+            prop: str | None = section.text("editorconfig")
+            if prop is None:
+                if "editorconfig.min" in section.entries or "editorconfig.max" in section.entries:
+                    raise self._error(f"Argument '{argument}' has editorconfig bounds without 'editorconfig'.", section.line)
+                continue
+            spec: ArgumentSpec = arguments[argument]
+            prop = prop.strip().lower()
+            wanted: str | None = EDITORCONFIG_PROPERTY_TYPES.get(prop)
+            if wanted is None:
+                raise self._error(f"Unknown .editorconfig property '{prop}' for argument '{argument}'.", section.entries["editorconfig"].line,
+                                  "Properties: " + ", ".join(sorted(EDITORCONFIG_PROPERTY_TYPES)) + ".")
+            if spec.type.value != wanted:
+                raise self._error(f"The .editorconfig property '{prop}' needs an argument of type {wanted}, not {spec.type.value}.", section.entries["editorconfig"].line)
+            bounds: dict[str, float | None] = {}
+            for bound in ("min", "max"):
+                key = f"editorconfig.{bound}"
+                text: str | None = section.text(key)
+                if text is not None and wanted != "int":
+                    raise self._error(f"'{key}' applies to an int argument only.", section.entries[key].line)
+                try:
+                    bounds[bound] = float(text) if text is not None else None
+                except ValueError:
+                    raise self._error(f"Invalid {key} '{text}' for argument '{argument}'.", section.entries[key].line) from None
+            low, high = bounds["min"], bounds["max"]
+            if (low is not None and spec.minimum is not None and low < spec.minimum) or (high is not None and spec.maximum is not None and high > spec.maximum) \
+                    or (low is not None and high is not None and low > high):
+                raise self._error(f"The editorconfig bounds of argument '{argument}' lie outside its own bounds.", section.line)
+            bindings[argument] = EditorconfigBinding(prop, low, high)
+        return bindings
 
     def _vocabulary(self) -> Any:
         """
@@ -1140,6 +1202,7 @@ class RuleFileReader:
                 manual_part=epitech_section.text("manual_part") or "",
             )
         arguments: dict[str, ArgumentSpec] = self._read_arguments()
+        bindings: dict[str, EditorconfigBinding] = self._read_editorconfig(arguments)
         checks: list[CheckDefinition] = self._read_checks(rule, arguments, detection)
         examples: list[ExampleDefinition] = self._read_examples({check.id for check in checks})
         if status is RuleStatus.STABLE:
@@ -1180,6 +1243,7 @@ class RuleFileReader:
             language=language,
             rulesets=restriction,
             standard=standard,
+            editorconfig=MappingProxyType(bindings),
         )
 
 

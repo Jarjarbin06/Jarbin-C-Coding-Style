@@ -5,8 +5,9 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.constants import EXPLAIN_SCHEMA_VERSION
+from sources.constants import EXPLAIN_SCHEMA_FILE, EXPLAIN_SCHEMA_VERSION
 from sources.enums import ExitCode
+from sources.utils.schema import schema_errors
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
 
@@ -237,6 +238,36 @@ def JT_explain_list() -> None:
         Assertion("C-F4\t" not in out and "CLINUX-G1\tTrailing whitespace" in out, "only the selected set")
         limited = json.loads(run_main(["explain", "--list", "--json", "--ruleset", "c=gnu"], cwd)[1])
         Assertion.eq({entry["ruleset"] for entry in limited["codes"]}, {"jccs:gnu", None}, "JSON with --ruleset")
+
+
+def JT_explain_json_schema() -> None:
+    """
+        `sources/outputs/json/explain.schema.json` (plan 36, POLISH-14) accepts the `--json` documents of a rule with
+        project values, a check selector, an internal code and `--list`, carries EXPLAIN_SCHEMA_VERSION, and refuses a
+        document with a missing key, a wrong type or two shapes at once.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    schema = json.loads(EXPLAIN_SCHEMA_FILE.read_text(encoding="utf-8"))
+    Assertion.eq([option["properties"]["schema_version"]["const"] for option in schema["oneOf"]], [EXPLAIN_SCHEMA_VERSION] * 2, "schema version")
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = Path(directory)
+        run_main(["init", "-y"], root)
+        with (root / ".JCCS" / "jccs.ini").open("a", encoding="utf-8") as handle:
+            handle.write(PROJECT_SETTINGS)
+        documents: list[dict] = [json.loads(run_main(["explain", *query, "--json"], root)[1])
+                                 for query in (["C-F4"], ["C-L3:comma"], ["JCCS/encoding"], ["--list"])]
+        for document in documents:
+            Assertion.eq(schema_errors(schema, document), [], f"valid document: {str(document)[:80]}")
+        broken: dict = json.loads(json.dumps(documents[0]))
+        del broken["explanations"][0]["checks"]
+        Assertion(schema_errors(schema, broken), "missing key accepted")
+        Assertion(schema_errors(schema, {**documents[0], "query": 4}), "wrong type accepted")
+        Assertion(schema_errors(schema, {**documents[0], "codes": []}), "both shapes accepted")
+        Assertion(schema_errors(schema, {"schema_version": EXPLAIN_SCHEMA_VERSION}), "list without codes accepted")
 
 
 def JT_explain_refusals() -> None:

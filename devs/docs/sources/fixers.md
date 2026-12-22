@@ -5,7 +5,7 @@ Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/p
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md,
          devs/plans/30-fix-speed.md
-Checked: 2026-12-21
+Checked: 2026-12-22
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -435,6 +435,8 @@ LIMIT:     `InsertFunctionComment` and `InsertVariableComment` refuse an item th
            offset 0 conflict and the rule ID decides (section 6.2), so the item comment would win and take the place
            of the CGNU-G3 header. The header is inserted instead, and `preceding_comment` then counts it as the
            comment of that item.
+INVARIANT: `verify.py:significant_stream` reads positions in the tuple it is given, never `Token.index`, so the proofs
+           of `StatementRewrite` work on slices of the tokens (`JT_FIXERS_JCCS_Movers:JT_movers_split_assignments`; 3.9.0).
 INVARIANT: a template fix changes comments and layout only (`comments_only`), and is never proposed where a comment
            already precedes the item, so a second `--fix --unsafe-fixes` changes nothing.
 
@@ -683,9 +685,10 @@ declaration lies in; `project_units` gives the units of every C file of the proj
 reads the templates with `rules/primitives/constructs.py:_asm_templates` and proposes its fix on the first string the
 check reports only, so that the diagnostics of one template give one fix.
 
-LIMIT:     CLINUX-A2 `sizeof_field` (V-27) has no fix, and `KernelAlloc` refuses a `sizeof` of a type name: the C parser
-           does not read a type name as a macro argument (`sizeof_field(struct s, f)`, `kzalloc_objs(struct s, n, g)`),
-           so the fixed file would get a parse error region and fail `health`.
+Since 3.9.0 the C parser reads a type name as a macro argument (plan 36, POLISH-08), so `KernelMacros` fixes CLINUX-A2
+`sizeof_field` (V-27: `sizeof(((struct s *)0)->f)` becomes `sizeof_field(struct s, f)` when `<linux/stddef.h>` or a
+use makes the macro known) and `KernelAlloc` takes a `sizeof` of a type name (`kzalloc(n * sizeof(struct s), g)`
+becomes `kzalloc_objs(struct s, n, g)`); both stay proved by `health`.
 LIMIT:     `DefineToEnum` detects a header shared with assembly by `__ASSEMBLY__` or `__ASSEMBLER__` in the file only;
            an assembly file that includes the header is not a C file of the project and is not seen.
 LIMIT:     `JoinString` is rejected by the regression check (plan 28, C3) when the joined line passes the CLINUX-F1

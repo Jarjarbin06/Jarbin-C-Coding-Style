@@ -293,12 +293,12 @@ jccs check --config .JCCS/jccs.ini
 
 ## `--format`
 
-| Syntax                                                                     | Default | Since |
-|----------------------------------------------------------------------------|---------|-------|
-| `-f, --format <text\|json\|junit\|sarif\|github\|codeclimate\|checkstyle>` | `text`  | 2.0.0 |
+| Syntax                                                                                      | Default | Since |
+|---------------------------------------------------------------------------------------------|---------|-------|
+| `-f, --format <text\|json\|junit\|sarif\|github\|codeclimate\|checkstyle\|jsonl\|markdown>` | `text`  | 2.0.0 |
 
 Report format written to stdout or to --output. `<format>` is one of `text`, `json`, `junit`, `sarif`, `github`,
-`codeclimate`, `checkstyle`.
+`codeclimate`, `checkstyle`, `jsonl`, `markdown`.
 
 Example:
 
@@ -326,8 +326,8 @@ jccs check --format json --output jccs.json
 |-------------------|---------|-------|
 | `--report <path>` | none    | 2.0.0 |
 
-Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html). Can
-be given several times; the values add up.
+Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html,
+.jsonl, .md). Can be given several times; the values add up.
 
 Example:
 

@@ -276,7 +276,9 @@ def write_snapshot(global_directory: Path, project: str, document: dict[str, Any
             path.parent.mkdir(parents=True, exist_ok=True)
             descriptor, temporary = tempfile.mkstemp(prefix=".snapshot-", dir=path.parent)
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump(document, handle, separators=(",", ":"))
+                # `json.dumps` uses the C encoder; `json.dump` streams through the Python one, 4 s slower on 130 000
+                # findings (plan 36, POLISH-01).
+                handle.write(json.dumps(document, separators=(",", ":")))
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, path)

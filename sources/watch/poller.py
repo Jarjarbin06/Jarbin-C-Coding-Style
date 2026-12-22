@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from sources.analysis.source import detect_file_kind
+from sources.constants import SHEBANG_STRENGTH
 from sources.enums import FileKind
 from sources.languages.kinds import OTHER_KIND, assign_kind
 from sources.utils.globs import match_any_glob
@@ -15,6 +16,27 @@ Stamp = tuple[int, int]
 
 # Snapshot of a poll: stamp of each polled path (absolute, as text).
 Snapshot = Mapping[str, Stamp]
+
+
+# Bytes read at the start of a file without extension to find its shebang (`Poller._source`).
+SHEBANG_HEAD_BYTES: int = 256
+
+
+def _has_shebang_claims(kinds: Any) -> bool:
+    """
+        Whether a kind registry has a kind that claims files by their shebang.
+
+        Parameters
+        ----------
+        kinds : KindRegistry
+            The registry.
+
+        Returns
+        ----------
+        bool
+            True when one of its kinds has a shebang claim.
+    """
+    return any(claim.strength == SHEBANG_STRENGTH for spec in kinds.kinds.values() for claim in spec.claims)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +99,8 @@ class Poller:
     def _source(self, path: Path) -> bool:
         """
             Whether a file is a source of the project: a vanilla kind, or with `kinds`, a kind of one of its languages
-            (`assign_kind` on the name and the `[files]` entries; shebang-only files are not polled).
+            (`assign_kind` on the name and the `[files]` entries). A file without extension is read for its first
+            line when a language claims a shebang (plan 36, POLISH-05: a `bin/tool` Python script is polled too).
 
             Parameters
             ----------
@@ -95,7 +118,16 @@ class Poller:
             relative: str = path.relative_to(self.root).as_posix()
         except ValueError:
             relative = path.name
-        return assign_kind(relative, registry=self.kinds, files=self.file_kinds) != OTHER_KIND
+        if assign_kind(relative, registry=self.kinds, files=self.file_kinds) != OTHER_KIND:
+            return True
+        if "." in path.name or not _has_shebang_claims(self.kinds):
+            return False
+        try:
+            with path.open("rb") as handle:
+                head: bytes = handle.read(SHEBANG_HEAD_BYTES)
+        except OSError:
+            return False
+        return assign_kind(relative, head, registry=self.kinds, files=self.file_kinds) != OTHER_KIND
 
     def _walk(self, directory: Path, stamps: dict[str, Stamp]) -> None:
         """

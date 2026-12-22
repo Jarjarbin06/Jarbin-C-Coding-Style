@@ -247,6 +247,10 @@ def JT_history_listing() -> None:
         Assertion.eq([run["scope"] for run in payload["runs"]], ["partial", "full", "full"], "JSON runs")
         Assertion.eq((payload["runs"][1]["counted"], payload["runs"][1]["delta"], payload["runs"][2]["delta"]), (0, -2, None), "JSON deltas")
         Assertion("message" not in json.dumps(payload), "message stored")
+        rules: list[dict[str, int] | None] = [run["rules"] for run in payload["runs"]]
+        sums: list[int] = [sum(run[level] for level in ("fatal", "major", "minor", "info")) for run in payload["runs"]]
+        Assertion(all(rule is not None and sum(rule.values()) == total and all(name.startswith("jccs:") for name in rule) for rule, total in zip(rules, sums)), f"JSON rules: {rules}")
+        Assertion(set(rules[2]) > set(rules[1]), f"rules fixed between the two full runs: {rules}")
 
 
 def JT_history_graph_and_projects() -> None:
@@ -309,7 +313,7 @@ def JT_history_restart_and_rulesets() -> None:
         root: Path = _project(base / "project")
         store: Path = base / "global"
         env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(store), "COLUMNS": "40"}
-        Assertion.eq((HISTORY_FILE_NAME, SNAPSHOT_DIRECTORY_NAME, SCHEMA_VERSION), ("history-3.sqlite", "projects-3", 4), "3.0.0 store names, schema 4 since 3.5.0")
+        Assertion.eq((HISTORY_FILE_NAME, SNAPSHOT_DIRECTORY_NAME, SCHEMA_VERSION), ("history-3.sqlite", "projects-3", 5), "3.0.0 store names, schema 5 since 3.9.0")
         store.mkdir()
         legacy: Path = store / LEGACY_HISTORY_FILE_NAME
         legacy.write_bytes(b"2.x history kept as is" * 50)

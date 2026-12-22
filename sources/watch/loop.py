@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TextIO
 
-from sources.constants import WATCH_DEBOUNCE_CAP, WATCH_QUIT_WORDS
+from sources.constants import WATCH_DEBOUNCE_CAP, WATCH_QUIT_WORDS, WATCH_RERUN_WORDS
+from sources.enums import WatchKey
 from sources.watch.poller import Snapshot, changed_paths
 
 
@@ -54,8 +55,9 @@ class Running(Protocol):
 @dataclass(slots=True)
 class Keyboard:
     """
-        Waits between two polls while listening for `q` + Enter on a terminal (plan 14, section 2.8). When stdin is not
-        a terminal it is never read (EOF does not stop watch, so it runs under nohup or `< /dev/null`).
+        Waits between two polls while listening for `q` + Enter (quit) and `r` + Enter (run again, WATCH-16) on a
+        terminal (plan 14, section 2.8). When stdin is not a terminal it is never read (EOF does not stop watch, so it
+        runs under nohup or `< /dev/null`).
         (dataclass)
 
         Attributes
@@ -72,9 +74,9 @@ class Keyboard:
     terminal: bool
     sleep: Callable[[float], None] = field(default=time.sleep)
 
-    def wait(self, timeout: float) -> bool:
+    def wait(self, timeout: float) -> WatchKey:
         """
-            Wait up to `timeout` seconds.
+            Wait up to `timeout` seconds, or until a line is typed.
 
             Parameters
             ----------
@@ -83,25 +85,45 @@ class Keyboard:
 
             Returns
             ----------
-            bool
-                True when the user asked to quit.
+            WatchKey
+                What the typed line asks for, NONE without one.
         """
         if not self.terminal:
             self.sleep(timeout)
-            return False
+            return WatchKey.NONE
         try:
             descriptor: int = self.stdin.fileno()
         except (OSError, ValueError, io.UnsupportedOperation):
-            line: str = self.stdin.readline()
-            if line.strip().lower() in WATCH_QUIT_WORDS:
-                return True
-            self.sleep(timeout)
-            return False
+            key: WatchKey = key_of(self.stdin.readline())
+            if key is WatchKey.NONE:
+                self.sleep(timeout)
+            return key
         ready, _, _ = select.select([descriptor], [], [], timeout)
         if not ready:
-            return False
-        line = self.stdin.readline()
-        return line.strip().lower() in WATCH_QUIT_WORDS
+            return WatchKey.NONE
+        return key_of(self.stdin.readline())
+
+
+def key_of(line: str) -> WatchKey:
+    """
+        What a line typed on the terminal asks for.
+
+        Parameters
+        ----------
+        line : str
+            The line (case and surrounding spaces ignored).
+
+        Returns
+        ----------
+        WatchKey
+            QUIT, RERUN, or NONE for another line.
+    """
+    word: str = line.strip().lower()
+    if word in WATCH_QUIT_WORDS:
+        return WatchKey.QUIT
+    if word in WATCH_RERUN_WORDS:
+        return WatchKey.RERUN
+    return WatchKey.NONE
 
 
 @dataclass(slots=True)
@@ -224,7 +246,7 @@ def watch_loop(poller: Polling, session: Running, keyboard: Keyboard, root: Path
         States of `jccs watch` after the first run (plan 14, sections 2.1 and 2.4), driven by WatchStepper: IDLE polls
         every `interval` seconds; a change starts DEBOUNCE, which polls again every `debounce` seconds until a poll sees
         no change or `debounce + WATCH_DEBOUNCE_CAP` seconds have passed; then RUNNING takes the snapshot of the run
-        and runs. Returns when the user asks to quit.
+        and runs. `r` + Enter runs at once, with the paths changed so far (WATCH-16). Returns when the user asks to quit.
 
         Parameters
         ----------
@@ -233,7 +255,7 @@ def watch_loop(poller: Polling, session: Running, keyboard: Keyboard, root: Path
         session : Running
             What runs.
         keyboard : Keyboard
-            Wait and quit detection.
+            Wait, quit and run requests.
         root : Path
             Project root (changed paths are shown relative to it).
         interval : float
@@ -251,8 +273,14 @@ def watch_loop(poller: Polling, session: Running, keyboard: Keyboard, root: Path
     stepper: WatchStepper = WatchStepper(poller, root, debounce, clock)
     stepper.start()
     while True:
-        if keyboard.wait(stepper.delay(interval)):
+        key: WatchKey = keyboard.wait(stepper.delay(interval))
+        if key is WatchKey.QUIT:
             return
+        if key is WatchKey.RERUN:
+            pending: tuple[str, ...] = tuple(sorted(stepper.changed))
+            stepper.start()
+            session.run(pending)
+            continue
         due: tuple[str, ...] | None = stepper.step()
         if due is not None:
             session.run(due)

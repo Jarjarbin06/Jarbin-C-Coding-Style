@@ -151,6 +151,9 @@ Descriptions:
   every rule of `builtin_rule_details` with its title, then the internal codes of `INTERNAL_CODES`.
 - `builtin_ruleset_rows` reads `[ruleset] language` and `title` of each `ruleset.ini`; `RULESET_FLAG_KINDS` gives
   `--ruleset` the kind `ruleset` (`KIND_RULESET`), completed with `<set>` and `<language>=<set>`.
+  `ruleset_candidates` builds the words of each set for every shell: a name that several languages share (`google`
+  of the python, cpp and typescript addons) is offered only as `<language>=<set>`, once per language, since
+  `--ruleset google` is refused as ambiguous; zsh used to merge the rows under the bare name (plan 36, POLISH-05).
 - Value kinds of rules come from the metavar (`_value_kind`): `rule` for the flags that take one rule (`rule --show`,
   `--set`... and `check -S`; `KIND_RULE`, the code and the qualified ID of every rule of every set), `selector` for
   `check -R` (`KIND_SELECTOR`, the rules plus the groups), `code` for `explain`.

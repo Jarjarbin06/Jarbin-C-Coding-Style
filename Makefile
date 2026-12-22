@@ -153,6 +153,35 @@ fuzz:
 	@$(UV) run python scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save
 	@echo -e "$(GREEN) [FUZZ] ($(SCRIPT_NAME)) Every variant passed$(NC)"
 
+# Real-world corpus gate (plan 36, POLISH-09): pinned open-source projects, network needed for the first clone.
+corpus:
+	@echo -e "$(YELLOW) [CORPUS] ($(SCRIPT_NAME)) Checking the pinned corpus against tests/corpus/baseline.json$(NC)"
+	@$(UV) run python scripts/corpus.py
+	@echo -e "$(GREEN) [CORPUS] ($(SCRIPT_NAME)) No crash, no new parse error, no slow project$(NC)"
+
+corpus-update:
+	@echo -e "$(YELLOW) [CORPUS] ($(SCRIPT_NAME)) Writing the corpus baseline$(NC)"
+	@$(UV) run python scripts/corpus.py --update
+
+# ------------------------------------------------------------
+# RELEASE (plan 36, POLISH-15)
+# ------------------------------------------------------------
+
+# Version and date of `make release-prepare` (make release-prepare RELEASE=3.9.0 [DATE=2026-12-23]).
+RELEASE		?=
+DATE		?=
+
+release-prepare:
+	@if [ -z "$(RELEASE)" ]; then echo -e "$(RED) [RELEASE] ($(SCRIPT_NAME)) Give the version: make release-prepare RELEASE=x.y.z$(NC)"; exit 2; fi
+	@echo -e "$(YELLOW) [RELEASE] ($(SCRIPT_NAME)) Writing version $(RELEASE) and its CHANGELOG heading$(NC)"
+	@$(UV) run python scripts/release.py prepare $(RELEASE) $(if $(DATE),--date $(DATE))
+	@echo -e "$(GREEN) [RELEASE] ($(SCRIPT_NAME)) Version $(RELEASE) written: review the diff, then follow devs/RELEASING.md$(NC)"
+
+release-check:
+	@echo -e "$(YELLOW) [RELEASE] ($(SCRIPT_NAME)) Checking that pyproject.toml, sources/constants.py and VERSION agree$(NC)"
+	@$(UV) run python scripts/release.py check $(RELEASE)
+	@echo -e "$(GREEN) [RELEASE] ($(SCRIPT_NAME)) Versions agree$(NC)"
+
 # ------------------------------------------------------------
 # PORTABLE ARCHIVE (plan 33)
 # ------------------------------------------------------------
@@ -196,5 +225,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall install-addons install-bin uninstall-bin \
-	tests tests-addons tests-doctor-install bench bench-update fuzz archive docs \
+	tests tests-addons tests-doctor-install bench bench-update fuzz corpus corpus-update release-prepare release-check archive docs \
 	clean

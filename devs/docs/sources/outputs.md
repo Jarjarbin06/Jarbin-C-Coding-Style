@@ -4,10 +4,11 @@ Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md
+         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
-Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations, HTML, Code Climate and Checkstyle.
+Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations, HTML, Code Climate, Checkstyle, JSON
+Lines, Markdown and review suggestions.
 
 ## 1. Responsibility
 
@@ -32,24 +33,29 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 
 ## 2. Files
 
-| File                      | Holds                                                                                   |
-|---------------------------|-----------------------------------------------------------------------------------------|
-| `report.py`               | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`              |
-| `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`    |
-| `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`              |
-| `terminal/renderer.py`    | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                           |
-| `terminal/style.py`       | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles              |
-| `terminal/progress.py`    | `ProgressLine`, `render_bar`: progress line of `check` and `--fix` on stderr            |
-| `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)          |
-| `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `shown_diagnostics`, `JSON_SCHEMA_VERSION` |
-| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v4                             |
-| `junit/renderer.py`       | `render_junit`                                                                          |
-| `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                  |
-| `sarif/renderer.py`       | `BASELINE_SUPPRESSION_KIND`, `BASELINE_STATE_KNOWN`, `BASELINE_STATE_NEW`               |
-| `github/renderer.py`      | `render_github`, `escape_data`, `escape_property`                                       |
-| `html/renderer.py`        | `render_html` (one self-contained page)                                                 |
-| `codeclimate/renderer.py` | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)    |
-| `checkstyle/renderer.py`  | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)         |
+| File                       | Holds                                                                                 |
+|----------------------------|---------------------------------------------------------------------------------------|
+| `report.py`                | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`            |
+| `registry.py`              | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`  |
+| `terminal/renderer.py`     | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`            |
+| `terminal/renderer.py`     | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                         |
+| `terminal/style.py`        | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles            |
+| `terminal/progress.py`     | `ProgressLine`, `render_bar`: progress line of `check` and `--fix` on stderr          |
+| `terminal/layout.py`       | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)        |
+| `json/renderer.py`         | `render_json`, `json_document`, `diagnostic_object`, `json_data`, `shown_diagnostics` |
+| `json/report.schema.json`  | JSON Schema (draft 2020-12) of the JSON report, contract v4                           |
+| `json/doctor.schema.json`  | JSON Schema of `jccs doctor --json` (contract v3; plan 36 POLISH-14)                  |
+| `json/explain.schema.json` | JSON Schema of `jccs explain --json` and `--list --json` (`oneOf`, contract v3)       |
+| `junit/renderer.py`        | `render_junit`                                                                        |
+| `sarif/renderer.py`        | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                |
+| `sarif/renderer.py`        | `BASELINE_SUPPRESSION_KIND`, `BASELINE_STATE_KNOWN`, `BASELINE_STATE_NEW`             |
+| `github/renderer.py`       | `render_github`, `escape_data`, `escape_property`                                     |
+| `html/renderer.py`         | `render_html` (one self-contained page)                                               |
+| `codeclimate/renderer.py`  | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)  |
+| `checkstyle/renderer.py`   | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)       |
+| `jsonl/renderer.py`        | `render_jsonl` (JSON Lines, plan 36 POLISH-16)                                        |
+| `markdown/renderer.py`     | `render_markdown`, `cell`, `VERDICTS` (Markdown summary and table, POLISH-16)         |
+| `review/renderer.py`       | `render_review`, `review_document` (`--report review:` only, plan 36 POLISH-06)       |
 
 ## 3. Data flow
 
@@ -66,7 +72,7 @@ outputs.report.ReportView.build          findings / review items split, multi-ch
   |
   +-- --format text --------------> outputs.terminal.renderer.render_text (TextOptions, Style)
   |
-  +-- --format json|junit|sarif|github|codeclimate|checkstyle, --report <format>:<path>
+  +-- --format json|junit|sarif|github|codeclimate|checkstyle|jsonl|markdown, --report <format>:<path>
         |
         v
       outputs.registry.render_report(view, ReportFormat, RenderOptions)
@@ -174,9 +180,18 @@ JUnit use it; SARIF merges both tuples itself, whatever `show_suppressed` says.
 and `RenderOptions.top`, so a text report file has the console layout.
 
 `parse_report_target` reads `--report [FORMAT:]PATH`: a prefix is a format only when it names one; otherwise the
-format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`). Errors are
+format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`, `.jsonl`, `.md`). Errors are
 `UsageError` (exit `2`). `codeclimate` and `checkstyle` have no extension entry (`.json` and `.xml` stay `json` and
 `junit`): they need their name, as in `--report codeclimate:gl-code-quality.json` (plan 32, TEAM-03).
+
+`review` (plan 36, POLISH-06) is a `ReportFormat` but no `OutputFormat`: only `--report review:<path>` writes it.
+`check/handler.py:read_settings` refuses it without `--changed-lines` (`UsageError`) and with `--fix`
+(`ConflictingFlagsError`). The renderer serialises `CheckReport.review`, the suggestions the handler computes with
+`sources/integrations/review/suggest.py` right after `changed_lines_report` (`devs/docs/sources/integrations.md`,
+review). With `--changed-lines`, without `--fix`, and a `sarif` or `review` target, the handler computes
+`fix_suggestions(report, changes=report.changed_lines)` once: `CheckReport.suggestions` (project paths, for SARIF
+`fixes`, POLISH-11) and, for a review target, `CheckReport.review` (`review_suggestions(report, suggestions)`, the same
+suggestions with paths from the work tree root).
 
 ## 6. Formats
 
@@ -393,7 +408,17 @@ message, form, scope, directive line, reason). The cards, the rule table, the to
   by moving the existing articles, expand and collapse, card and rule-code shortcuts, table sorting, copy, theme
   (kept in `localStorage`, guarded by `try`), JSON download, and opening every dropdown before printing.
 - Without JavaScript, the `no-js` class on `<html>` hides the controls (`.js-only`) and the file groups stay open.
-- The output is deterministic: no date, and timing only in the embedded JSON with `include_timing`.
+- The output is deterministic: no date, and timing only in the embedded JSON with `include_timing`. The History
+  section shows the dates of the recorded runs, which come from the history, not from the clock.
+- History (plan 36, POLISH-07): `_history_section` draws, when `ReportView.history` holds at least two runs, two
+  `_line_chart` SVGs (a polyline per severity, the score from 0 to 100; a `<circle>` per run with a `<title>`) and
+  `_rule_trend_chart` (POLISH-10): a polyline per rule (`RULE_LINE_CLASSES`, with a legend) for the
+  `HISTORY_TOP_RULES` rules with the most findings of the newest run, over the runs whose `RunRecord.rule_map()` is
+  not None (recorded by 3.9.0 or later), labelled with the code of a finding of this run, else the last part of the
+  rule ID. With fewer than two such runs, `_top_rules_chart` instead: a bar per rule of this run. Sizes come from the `CHART_*` constants; colours from the CSS variables of the theme.
+  `check/handler.py:html_history` fills `ReportView.history` only for an `html` target: the last `HTML_HISTORY_RUNS`
+  full runs of `HistoryStore.runs` (read-only, `immutable`), oldest first, none with `--no-history`, `[history]`
+  off, or `--ci` without `JCCS_GLOBAL_DIR`; an unreadable store gives none.
 
 ### 6.7 Code Climate
 
@@ -421,6 +446,23 @@ one `<error line column severity message source>` per shown finding and review i
 `line` and `column` are at least 1; `severity` is `SEVERITY_BY_LEVEL` (fatal and major `error`, minor `warning`, info
 `info`); `message` is `<code>: <message>`; `source` is the qualified rule ID. Text goes through `_text`
 (`INVALID_XML_CHARACTERS` become U+FFFD). Under `summary_only` the root element is empty.
+
+### 6.9 JSON Lines
+
+`sources/outputs/jsonl/renderer.py:render_jsonl` (plan 36, POLISH-16): compact JSON objects, one per line, each with
+`kind`. The `run` line has `schema_version` (`JSONL_SCHEMA_VERSION`), `tool` and `run` of `json_document` (built with
+`summary_only=True`, so no diagnostic list is built twice); one `diagnostic` line per `shown_diagnostics` item, with
+the keys of `diagnostic_object`; the `summary` line holds the keys of `summary`. `include_timing` reaches `run.timing`
+as in JSON; under `summary_only` there is no diagnostic line.
+
+### 6.10 Markdown
+
+`sources/outputs/markdown/renderer.py:render_markdown` (plan 36, POLISH-16): `## JCCS report`, the result line
+(`VERDICTS` by exit code, the outcome reason, the version), a severity table (fatal to info and the total), the
+counted, review and file counts, the baseline and changed-lines lines when set, then `### Findings (<n>)` and one row
+per shown finding and review item, sorted by `Diagnostic.sort_key`, at most `MARKDOWN_MAX_ROWS` (200, a GitHub
+comment holds 65 536 characters) followed by a count of the others. `cell` escapes `\`, `|`, `<`, `>` and joins lines.
+No table under `summary_only`; no date, so the output is deterministic.
 
 ## 7. Writing
 
@@ -487,12 +529,14 @@ LIMIT:     `ReportView.suppressed` is not filtered by `--min-severity`: the text
            section and `summary.suppressed.total` include suppressed diagnostics below `CheckReport.min_severity`.
 LIMIT:     only the text `New` line carries `SinceLast.suppressed`; JSON `summary.since_last` and the HTML since-last
            paragraph do not.
-TODO:      `jsonl` and `markdown` formats are backlog (plan 08, OUT-06); `codeclimate` (the GitLab format) and
-           `checkstyle` exist since 3.8.0 (sections 6.7, 6.8).
+TODO:      the Epitech-compatible log of plan 08 OUT-06; `codeclimate` and `checkstyle` exist since 3.8.0 (sections 6.7,
+           6.8), `jsonl` and `markdown` since 3.9.0 (sections 6.9, 6.10).
 INVARIANT: without a baseline, no SARIF result has `baselineState`; with one, every result has it
            (`sarif/renderer.py:_result`; `JT_APPLICATION_JCCS_Baseline:JT_baseline_reports`).
 INVARIANT: the `codeclimate` output is a JSON array and the `checkstyle` output well-formed XML, one entry per shown
            finding (`JT_APPLICATION_JCCS_Formats:JT_formats_codeclimate`, `JT_formats_checkstyle`).
 LIMIT:     JUnit, GitHub annotations, HTML (outside its embedded JSON), Code Climate and Checkstyle carry no baseline
            or changed-lines summary; only text, JSON and SARIF do.
-TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).
+LIMIT:     SARIF `fixes` exist only with `--changed-lines` (section 6.4): each fix is proved alone.
+INVARIANT: every `jsonl` line is one JSON object with `kind`; the diagnostic lines equal `diagnostics` of the JSON
+           report (`JT_APPLICATION_JCCS_Formats:JT_formats_jsonl`).

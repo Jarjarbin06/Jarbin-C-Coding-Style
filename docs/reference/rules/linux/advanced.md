@@ -90,7 +90,7 @@ Checks:
 | Check           | Severity | Detection   | Fix      |
 |-----------------|----------|-------------|----------|
 | `array_size`    | `info`   | `heuristic` | `unsafe` |
-| `sizeof_field`  | `info`   | `heuristic` | `none`   |
+| `sizeof_field`  | `info`   | `heuristic` | `unsafe` |
 | `local_variant` | `info`   | `heuristic` | `none`   |
 
 Code that follows the rule:

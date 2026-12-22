@@ -16,6 +16,7 @@ a job summary and downloadable reports.
 - [Cache results between runs](#cache-results-between-runs)
 - [Use several cores](#use-several-cores)
 - [Use the JCCS action](#use-the-jccs-action)
+- [Post fix suggestions](#post-fix-suggestions)
 - [Limits](#limits)
 - [See also](#see-also)
 
@@ -52,7 +53,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.8.0"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.0"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -235,6 +236,9 @@ jccs check --ci --report json:jccs.json --changed-lines "$BASE_SHA"
 - **History:** keep `fetch-depth: 0`. The lines are compared with the merge base of the ref and `HEAD`.
 - **Known findings:** add a baseline to also hide the findings that the changed lines already had. See
   [Adopt JCCS on an existing project](../guides/adopting.md).
+- **Suggested fixes:** since 3.9.0, with a SARIF report (see [Upload SARIF to code scanning](#upload-sarif-to-code-scanning)),
+  each finding whose fix lies inside the changed lines carries that fix, and code scanning offers it as a suggested
+  change. To post the fixes as review comments instead, see [Post fix suggestions](#post-fix-suggestions).
 
 ## Cache results between runs
 
@@ -314,7 +318,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.8.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
         with:
           fail-on: minor
           sarif: true
@@ -333,13 +337,15 @@ jobs:
 | `max-annotations` | empty   | `--max-annotations`; empty emits every annotation                              |
 | `sarif`           | `false` | `true` writes `jccs.sarif` and uploads it to code scanning, except from forks  |
 | `exit-zero`       | `false` | `true` adds `--exit-zero`: findings never fail the job                         |
+| `review`          | `false` | `true` posts fix suggestions on a pull request; since 3.9.0                    |
+| `token`           | job token | Token that posts the suggestions                                             |
 
 The action has three outputs: `findings` (the number of findings), `exit_code` (the exit code of `jccs check`) and
 `limits` (`accepted`, `rejected`, or `none` without `[limits]`). Give the action step an `id` to read them. These
 steps never fail on findings, and warn on a rejected project:
 
 ```yaml
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.8.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
         id: jccs
         with:
           exit-zero: true
@@ -351,6 +357,45 @@ steps never fail on findings, and warn on a rejected project:
 With `changed-only: auto` or `changed-lines: auto`, a `push` event checks the whole project. The `changed-lines`
 input exists in the action of 3.8.0 and later: write `changed-lines: auto` under `with:` to report only the changed
 lines of a pull request. The action has no cache input: it runs every check without the cache.
+
+## Post fix suggestions
+
+Since 3.9.0, `review: true` turns the fixes of the findings on the changed lines of a pull request into review
+comments that the author applies with **Commit suggestion**. The action adds `--changed-lines` (the pull request base,
+unless `changed-lines` names a ref) and `--report review:jccs-review.json`, then posts one review:
+
+```yaml
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  jccs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+        with:
+          review: true
+```
+
+- **One comment per fix:** the finding, a `suggestion` block with the fixed lines, and for an
+  [unsafe fix](../concepts/safe-fixes.md) a note to check it before committing.
+- **Only changed lines:** a fix that edits a line outside the change is never suggested, because GitHub cannot
+  suggest there.
+- **One review per run:** the next push updates the comments of the findings still there, removes those whose finding
+  is gone, and adds the new ones. Comments without the hidden JCCS marker are never touched.
+- **Limit:** at most 30 comments per run; the review body counts the others.
+- **Forks:** a pull request from a fork gets a read-only token: the step prints why and posts nothing, without failing
+  the job. See [CI trust model](ci-trust.md#review-suggestions).
+- **On other events:** `review` adds nothing; a `push` run checks as before.
+
+The [review report](../reference/report-formats.md#review) is uploaded with the other reports.
 
 ## Limits
 

@@ -1,0 +1,86 @@
+# Quality gates on every pull request to main: the benchmark workloads, the fixer fuzzer and the real-world corpus,
+# one job each, in parallel with tests.yml, tests-addons.yml and tests-doctor-install.yml.
+# The timings of the baselines come from the maintainer's machine, so the jobs run with a wide time tolerance: they
+# fail on a changed result (digest), a failing variant, a crash or a new parse error, not on the speed of the runner.
+# `make bench`, `make fuzz` and `make corpus` stay the local gates, with the real tolerances.
+name: Quality gates
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+
+# A new push to the same pull request cancels the run of the previous push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.12"
+  TERM: xterm-256color
+  # Factor above the baseline time accepted on a CI runner (results are still compared exactly).
+  CI_TIME_TOLERANCE: "20"
+
+jobs:
+  bench:
+    name: benchmark workloads
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: "Install the project and the official addons"
+        run: uv sync && make install-addons
+
+      - name: Run the benchmark workloads (results exact, time tolerant)
+        run: uv run python scripts/bench.py --tolerance "$CI_TIME_TOLERANCE"
+
+  fuzz:
+    name: fixer fuzzer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: "Install the project and the official addons"
+        run: uv sync && make install-addons
+
+      - name: Fuzz the fixers
+        run: make fuzz
+
+  corpus:
+    name: real-world corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: "Install the project and the official addons"
+        run: uv sync && make install-addons
+
+      - name: Check the pinned corpus (results exact, time tolerant)
+        run: uv run python scripts/corpus.py --tolerance "$CI_TIME_TOLERANCE"

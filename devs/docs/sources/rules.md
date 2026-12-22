@@ -5,7 +5,7 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/
          devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md, devs/plans/21-extension-registries.md,
          devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md,
          devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+Checked: 2026-12-22
 
 Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
 run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
@@ -41,7 +41,7 @@ Dependencies today:
 | `arguments.py`    | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers                     |
 | `rulesets.py`     | `Ruleset`, `StandardInfo`, `RulesetRegistry`, `RulesetSelection`, `parse_ruleset_values`                |
 | `definition.py`   | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`                    |
-| `loader.py`       | `RuleFileReader` (schema 2 to 5 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`          |
+| `loader.py`       | `RuleFileReader` (schema 2 to 6 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`          |
 | `catalog.py`      | `RuleCatalog` (load, ID/code lookup, selector resolution), `rule_in_scope`, `matches_keyword`           |
 | `template.py`     | `render_rule_skeleton` (skeleton: `sources/constants.py:RULE_SKELETON`) (used by `jccs rule --create`)  |
 | `payload.py`      | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`                    |
@@ -84,15 +84,25 @@ engine/plan.py:build_plan
 
 ### 4.1 Rule file schema
 
-The loader reads the schemas of `sources/constants.py:SUPPORTED_RULE_SCHEMAS` (`2` to `5`); new files are written
-with `RULE_SCHEMA_VERSION` (`5`). Schema 3 adds `[rule] advice`; schema 4 adds `[rule] rulesets`, `language` and
+The loader reads the schemas of `sources/constants.py:SUPPORTED_RULE_SCHEMAS` (`2` to `6`); new files are written
+with `RULE_SCHEMA_VERSION` (`6`). Schema 3 adds `[rule] advice`; schema 4 adds `[rule] rulesets`, `language` and
 `requires` and the `[standard]` section (REG-09); schema 5 (3.4.0) adds the check keys `where.field.<name>` and
-`where.min_lines`. `RULE_KEY_SCHEMAS` (`advice` 3, `rulesets`, `language`, `requires` 4), `RULE_SECTION_SCHEMAS` and
+`where.min_lines`; schema 6 (3.9.0, plan 36 POLISH-04) adds the `[argument:*]` keys `editorconfig`,
+`editorconfig.min` and `editorconfig.max` (`ARGUMENT_KEY_SCHEMAS`, checked by `_read_editorconfig`). `RULE_KEY_SCHEMAS` (`advice` 3, `rulesets`, `language`, `requires` 4), `RULE_SECTION_SCHEMAS` and
 `WHERE_KEY_SCHEMAS` (`field` and `min_lines` 5, checked by `_read_selection` against `RuleFileReader.schema`) map them
 to the first schema that accepts them, and the loader refuses them in an older file (`The key 'advice' needs schema
-3.`, hint `Set 'schema = 5'.`). Any other schema value is refused with the list of readable schemas. Every built-in
-rule file is schema 5 (`JT_RULES_JCCS_Rationales` requires the current schema); addon rules may stay at an older
-schema. Sections:
+3.`, hint `Set 'schema = 6'.`). Any other schema value is refused with the list of readable schemas. Every built-in
+rule file is schema 6 (`JT_RULES_JCCS_Rationales` requires the current schema); addon rules may stay at an older
+schema.
+
+`_read_editorconfig` turns each `[argument:<name>] editorconfig = <property>` into
+`RuleDefinition.editorconfig[<name>]` (`definition.py:EditorconfigBinding`: property, bounds). The property must be a
+key of `EDITORCONFIG_PROPERTY_TYPES` whose type is the argument type; `editorconfig.min` and `.max` apply to `int`
+arguments only and must lie within `min` and `max`. The binding is not part of `ArgumentSpec`, so the addon API
+surface does not change; the schema 6 contract is revision 3 of the API (`devs/docs/schemas.md` §5).
+`engine/editorconfig.py:editorconfig_arguments` reads the values (`devs/docs/sources/engine.md`, `configs.md`).
+
+Sections:
 
 | Section                      | Content                                                                                                             |
 |------------------------------|---------------------------------------------------------------------------------------------------------------------|
@@ -571,7 +581,7 @@ maintained in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
 - Word lists are shared through `sources/rules/data/` and referenced with `file:../../../data/<file>`.
 - Word lists of one category live in its `data/` folder and are referenced with `file:data/<file>`; today
   `gnu/advanced/data/` (`gnu_extensions.txt`, `system_functions.txt`).
-- Every built-in rule file is schema 5 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
+- Every built-in rule file is schema 6 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
 - Every example of every built-in rule runs in `JT_ENGINE_JCCS_Examples` and in `jccs test`
   (`selftest/rules/...`), including the fix verification of `sources/engine/examples.py:_fix_problems`.
 

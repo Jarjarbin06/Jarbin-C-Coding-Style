@@ -1,4 +1,5 @@
 import io
+import os
 import tempfile
 from pathlib import Path
 from types import MappingProxyType
@@ -50,7 +51,8 @@ def _check(files: dict[str, str], ini: str = "", **options: object) -> CheckRepo
             (root / PROJECT_DIRECTORY_NAME).mkdir(exist_ok=True)
             (root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME).write_text(ini, encoding="utf-8")
         services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), MappingProxyType({}), root, addon_candidates=())
-        return check_project(root, CheckOptions(use_cache=False, services=services, parallel=1, **options))  # type: ignore[arg-type]
+        settings: dict[str, object] = {"parallel": 1, **options}
+        return check_project(root, CheckOptions(use_cache=False, services=services, **settings))  # type: ignore[arg-type]
 
 
 def _codes(report: CheckReport, suppressed: bool | None = None) -> list[str]:
@@ -261,6 +263,43 @@ def JT_suppression_directives_cached() -> None:
     Assertion.eq((cold_reads, warm_reads, forbid_reads), (1, 0, 0), "files read for their directives (cold, warm, forbid)")
     Assertion("~C-L3@10" in cold and warm == cold, f"warm run differs: {warm} vs {cold}")
     Assertion("C-L3@10" in forbid and f"{IGNORED_SUPPRESSION_CODE}@10" in forbid, f"forbid after cached runs: {forbid}")
+
+
+def JT_suppression_directives_read_with_the_checks() -> None:
+    """
+        The directives of a file are read while its analysis is in memory, during the checks (plan 36, POLISH-02):
+        the finishing of the run never analyses a file again for its comments, serial or with worker processes, and
+        the results are those of the serial run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = _main("    int value = 1+2; // jccs: ignore[C-L3] -- aligned\n")
+    files.update({f"extra_{index}.c": HEADER + f"int extra_{index}(void)\n{{\n    return 1+{index};\n}}\n" for index in range(3)})
+    original = suppression.read_directives
+    parent: int = os.getpid()
+    reads: list[str] = []
+
+    def counting(source: object, *arguments: object) -> DirectiveFile:
+        if os.getpid() == parent:
+            reads.append(getattr(source, "path", ""))
+        return original(source, *arguments)  # type: ignore[arg-type]
+
+    suppression.read_directives = counting  # type: ignore[assignment]
+    try:
+        serial: CheckReport = _check(files, parallel=1)
+        Assertion.eq(reads, ["main.c"], "serial run: directives read more than once")
+        Assertion("main.c" not in serial.project.units.built, "serial run: main.c analysed again for its directives")
+        reads.clear()
+        pooled: CheckReport = _check(files, parallel=2)
+        Assertion.eq((pooled.workers, reads), (2, []), "pool: the parent read the directives the workers had read")
+    finally:
+        suppression.read_directives = original  # type: ignore[assignment]
+    for workers, report in ((1, serial), (2, pooled)):
+        Assertion("C-L3@10" in _codes(report, suppressed=True), f"directive not applied with {workers} worker(s)")
+    Assertion.eq(_codes(pooled), _codes(serial), "the pool gives other results")
 
 
 def JT_suppression_directives_codec() -> None:

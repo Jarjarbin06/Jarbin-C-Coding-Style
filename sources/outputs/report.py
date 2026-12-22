@@ -104,6 +104,9 @@ class ReportView:
             What `--explain` prints under the diagnostics, by rule ID (empty without `--explain`, plan 15, 9.1).
         show_suppressed : bool
             `--show-suppressed`: the renderers list the suppressed diagnostics too (plan 25, section 8).
+        history : tuple[Any, ...]
+            Recorded full runs of the project, oldest first (`StoredRun`), for the History section of the HTML report
+            (plan 36, POLISH-07); empty when the history is off or not asked.
     """
 
     report: CheckReport
@@ -112,6 +115,7 @@ class ReportView:
     multi_check_rules: frozenset[str]
     explanations: Mapping[str, ShortExplanation] = field(default_factory=lambda: MappingProxyType({}))
     show_suppressed: bool = False
+    history: tuple[Any, ...] = ()
 
     @classmethod
     def build(cls, report: CheckReport, explanations: Mapping[str, ShortExplanation] | None = None, show_suppressed: bool = False) -> "ReportView":

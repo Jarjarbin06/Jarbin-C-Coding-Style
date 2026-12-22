@@ -1,11 +1,11 @@
  jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  Configuration  Init  Presets  Maintenance  Paths  Addons
- project ~/demo   config .JCCS/jccs.ini (schema 5)   global ~/.JCCS-global/config.ini (absent)
+ project ~/demo   config .JCCS/jccs.ini (schema 6)   global ~/.JCCS-global/config.ini (absent)
  File: (•) Project  ( ) Global (f)      Raw (t)       -c file... (c)                                       no unsaved change      Diff (v)      Save (ctrl+s)
 ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  │ [jccs]
 ▊ [jccs]                  ▎  │ Key                 Value           Default      Origin
-▊ [paths]                 ▎  │  version            5  (read-only)  5            project :9
+▊ [paths]                 ▎  │  version            6  (read-only)  6            project :9
 ▊ [rules]                 ▎  │  min_jccs_version   not set         not set      default
 ▊ [rulesets]              ▎  │  include            not set         not set      default
 ▊ [addons]                ▎  │  exclude            not set         not set      default
@@ -13,15 +13,15 @@
 ▊ [limits]                ▎  │  use_gitignore      true            true         project :19
 ▊ [watch]                 ▎  │  fail_on            minor           minor        project :22
 ▊ [suppressions]          ▎  │  max_errors         0               0            project :24
-▊                         ▎  │  strict_heuristics  false           false        project :26
-▊                         ▎  │  cache              true            true         project :28
+▊ [files]  not in the     ▎  │  strict_heuristics  false           false        project :26
+▊ file                    ▎  │  cache              true            true         project :28
 ▊                         ▎  │  cache_dir          .JCCS/cache     .JCCS/cache  project :30
 ▊                         ▎  │  history            true            true         project :32
 ▊                         ▎  │  explain            false           false        project :34
 ▊                         ▎  │  group_by           file            file         project :37
 ▊                         ▎  │  languages          not set         not set      default
 ▊                         ▎  │  baseline           not set         not set      default
-▊                         ▎  │
+▊                         ▎  │  editorconfig       true            true         project :43
 ▊                         ▎  │
 ▊                         ▎  │
 ▊                         ▎  │

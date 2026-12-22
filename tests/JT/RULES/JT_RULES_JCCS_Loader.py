@@ -229,8 +229,9 @@ def JT_loader_file_location() -> None:
 
 def JT_loader_rule_schemas() -> None:
     """
-        Schemas 2 to 5 load; schema 3 adds `[rule] advice`, schema 4 adds `[rule] rulesets` and `[standard]`, schema 5
-        adds `where.field.<name>` and `where.min_lines`, each refused in an older file; another schema is refused.
+        Schemas 2 to 6 load; schema 3 adds `[rule] advice`, schema 4 adds `[rule] rulesets` and `[standard]`, schema 5
+        adds `where.field.<name>` and `where.min_lines`, each refused in an older file (schema 6, the editorconfig keys:
+        `JT_RULES_JCCS_Editorconfig`); another schema is refused.
 
         Returns
         ----------
@@ -257,7 +258,8 @@ def JT_loader_rule_schemas() -> None:
     header5: str = RULE_HEADER.replace("schema = 2", "schema = 5")
     rule = _load(header5 + "rulesets = linux\n" + review + "where.field.return_type = int\nwhere.min_lines = 2\n")
     Assertion.eq((rule.checks[0].selection.fields, rule.checks[0].selection.min_lines), ((("return_type", frozenset({"int"})),), 2), "where keys of a schema 5 rule")
-    _error(RULE_HEADER.replace("schema = 2", "schema = 6") + SIMPLE_CHECK, "Unsupported schema")
+    Assertion.eq(_load(RULE_HEADER.replace("schema = 2", "schema = 6") + SIMPLE_CHECK).id, "project:demo/sample", "schema 6 loads")
+    _error(RULE_HEADER.replace("schema = 2", "schema = 7") + SIMPLE_CHECK, "Unsupported schema")
 
 
 # ---------------------------------------------------------------------------

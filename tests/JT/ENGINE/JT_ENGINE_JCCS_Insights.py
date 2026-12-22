@@ -269,8 +269,8 @@ def JT_store_rulesets() -> None:
         version: str = connection.execute("SELECT value FROM meta WHERE name = 'schema_version'").fetchone()[0]
         columns: list[str] = [row[1] for row in connection.execute("PRAGMA table_info(runs)")]
         connection.close()
-        Assertion.eq((version, SCHEMA_VERSION, columns[-3:]), (str(SCHEMA_VERSION), 4, ["rulesets", "addons", "suppressed"]),
-                     "schema 4 with runs.rulesets, runs.addons and runs.suppressed")
+        Assertion.eq((version, SCHEMA_VERSION, columns[-4:]), (str(SCHEMA_VERSION), 5, ["rulesets", "addons", "suppressed", "rules"]),
+                     "schema 5 with runs.rulesets, runs.addons, runs.suppressed and runs.rules")
         reader = HistoryStore.open_reader(directory)
         assert reader is not None
         runs = reader.runs("p1")
@@ -278,6 +278,45 @@ def JT_store_rulesets() -> None:
         Assertion.eq([run.record.ruleset_map() for run in runs], [{}, {"c": "jccs:linux"}], "recorded sets")
         Assertion.eq(dataclasses.replace(_record(), rulesets="not json").ruleset_map(), {}, "unreadable sets")
         Assertion.eq(dataclasses.replace(_record(), rulesets="[1]").ruleset_map(), {}, "sets that are not an object")
+
+
+def JT_store_rule_counts() -> None:
+    """
+        Schema 5 keeps the findings of each rule of a run (plan 36, POLISH-10): `rule_map` reads them back, None for a
+        run recorded before (""), or an unreadable column; a schema 4 store is read as is and migrated by the next
+        writer, its runs keeping "".
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(dataclasses.replace(_record(), rules='{"jccs:c/a":2,"jccs:c/b":1}').rule_map(), {"jccs:c/a": 2, "jccs:c/b": 1}, "counts")
+    Assertion.eq((_record().rule_map(), dataclasses.replace(_record(), rules="{}").rule_map()), (None, {}), "unknown and clean")
+    Assertion.eq([dataclasses.replace(_record(), rules=text).rule_map() for text in ("not json", "[1]")], [None, None], "unreadable")
+    with tempfile.TemporaryDirectory() as temporary:
+        directory: Path = Path(temporary)
+        store = HistoryStore.open_writer(directory)
+        assert store is not None
+        store.record("p", Path("/x"), _record(), 10)
+        store.close()
+        connection = sqlite3.connect(directory / HISTORY_FILE_NAME)
+        connection.execute("ALTER TABLE runs DROP COLUMN rules")
+        connection.execute("UPDATE meta SET value = '4' WHERE name = 'schema_version'")
+        connection.commit()
+        connection.close()
+        reader = HistoryStore.open_reader(directory)
+        assert reader is not None
+        Assertion.eq([run.record.rule_map() for run in reader.runs("p")], [None], "schema 4 run read")
+        reader.close()
+        writer = HistoryStore.open_writer(directory)
+        assert writer is not None
+        writer.record("p", Path("/x"), dataclasses.replace(_record(), rules='{"jccs:c/a":1}'), 10)
+        writer.close()
+        reader = HistoryStore.open_reader(directory)
+        assert reader is not None
+        Assertion.eq([run.record.rule_map() for run in reader.runs("p")], [{"jccs:c/a": 1}, None], "migrated, old run kept")
+        reader.close()
 
 
 def JT_store_unusable() -> None:

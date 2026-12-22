@@ -29,7 +29,7 @@ LARGE_PROJECT_FILES: int = 5000
 GAUGE_WIDTH: int = 25
 
 # Severity tiles of the Overview, in order (ui/04 section 4).
-SEVERITY_TILES: tuple[str, ...] = ("fatal", "major", "minor", "info", "review", "hidden", "new", "fixed")
+SEVERITY_TILES: tuple[str, ...] = ("fatal", "major", "minor", "info", "review", "hidden", "new", "known", "fixed")
 
 # Key of the trend rows in `session.extra`.
 EXTRA_TREND: str = "overview.trend"
@@ -354,6 +354,8 @@ class Pane(TabPane):
             return lambda: self._show_hidden()
         if name == "new":
             return lambda: self._show_new()
+        if name == "known":
+            return lambda: actions.show_filtered(app, ViewFilters(known=True))
         return None
 
     def _show_hidden(self) -> None:
@@ -526,6 +528,7 @@ class Pane(TabPane):
                 self.query_one(f"#{name}", CheckTile).update("")
             for name in SEVERITY_TILES:
                 self.query_one(f"#tile-{name}", CheckTile).update(Text(f"{name.upper()}\n{symbols['spinner'][0] if session.running else '-'}"))
+            self.query_one("#tile-known", CheckTile).display = False
             self.query_one("#overview-trend", CheckTile).update(self._trend_text(None))
             self._fill_tops(None)
             self.query_one("#overview-fix", Button).display = False
@@ -711,6 +714,10 @@ class Pane(TabPane):
         self.query_one("#tile-review", CheckTile).update(Text(f"REVIEW {len(review)}\nmanual {manual}" + (f" heur {heuristic}" if heuristic else "")))
         hidden_tile: CheckTile = self.query_one("#tile-hidden", CheckTile)
         hidden_tile.update(Text(f"HIDDEN {model.hidden}\nbelow {model.min_severity}"))
+        known_tile: CheckTile = self.query_one("#tile-known", CheckTile)
+        known_tile.display = bool(model.baseline)
+        known_tile.update(Text(f"KNOWN {len(model.known)}\nbaseline"))
+        known_tile.tooltip = f"{len(model.known)} known findings hidden by the baseline {model.baseline}; they never count (K in Findings)"
         since: Any = model.since
         new_tile: CheckTile = self.query_one("#tile-new", CheckTile)
         fixed_tile: CheckTile = self.query_one("#tile-fixed", CheckTile)

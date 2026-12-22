@@ -64,9 +64,9 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--no-log`](cli/check.md#--no-log) | - | off | Disable log file creation |
 | [`--show-log`](cli/check.md#--show-log) | - | off | Print the generated log at termination |
 | [`-c`, `--config`](cli/check.md#--config) | `<path>` | auto | Use a specific .ini rule config file/dir instead of defaults |
-| [`-f`, `--format`](cli/check.md#--format) | `<text\|json\|junit\|sarif\|github\|codeclimate\|checkstyle>` | `text` | Report format written to stdout or to --output |
+| [`-f`, `--format`](cli/check.md#--format) | `<text\|json\|junit\|sarif\|github\|codeclimate\|checkstyle\|jsonl\|markdown>` | `text` | Report format written to stdout or to --output |
 | [`-o`, `--output`](cli/check.md#--output) | `<path>` | stdout | Write the report to a file instead of stdout |
-| [`--report`](cli/check.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
+| [`--report`](cli/check.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html, .jsonl, .md) |
 | [`--ci`](cli/check.md#--ci) | - | off | Bundle: no-color, non-interactive, deterministic exit codes |
 | [`--fail-on`](cli/check.md#--fail-on) | `<info\|minor\|major\|fatal>` | `minor` | Fail only on findings at or above this severity |
 | [`--min-severity`](cli/check.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change) |
@@ -117,7 +117,7 @@ watch`](cli/watch.md).
 | [`-s`, `--silent`](cli/watch.md#--silent) | - | off | Minimal output (summaries only) |
 | [`-c`, `--config`](cli/watch.md#--config) | `<path>` | - | Use a specific .ini rule config file/dir instead of defaults |
 | [`-f`, `--format`](cli/watch.md#--format) | `<text\|json>` | `text` | Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH |
-| [`--report`](cli/watch.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
+| [`--report`](cli/watch.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html, .jsonl, .md) |
 | [`--fail-on`](cli/watch.md#--fail-on) | `<info\|minor\|major\|fatal>` | `minor` | Fail only on findings at or above this severity |
 | [`--min-severity`](cli/watch.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change) |
 | [`--max-errors`](cli/watch.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |

@@ -65,8 +65,8 @@ SECTIONS: tuple[tuple[str, str], ...] = (
     ("outcome", "Outcome"), ("display", "Display"), ("advanced", "Advanced"),
 )
 
-# Reasons of the disabled Advanced controls (ui/04 section 3.7, K31); none since 3.8.0 (the baseline is console only,
-# plan 32, TEAM-01).
+# Reasons of the disabled Advanced controls (ui/04 section 3.7, K31); none since 3.8.0 (the baseline and the changed
+# lines have their fields since plan 36, POLISH-03).
 DISABLED_FLAGS: tuple[tuple[str, str], ...] = ()
 
 # Key of the user presets of a project in `state.json`.
@@ -564,6 +564,18 @@ class RunPanel(JccsModal):
                         workers.tooltip = "auto (one per usable CPU, serial for a small run) or a number >= 1; 1 runs in one process"
                         yield workers
                     with Horizontal(classes="run-line"):
+                        yield Label("Baseline     ")
+                        baseline: Input = Input(self.draft.baseline or "", placeholder=config.baseline or "none ([jccs] baseline)", id="baseline")
+                        baseline.tooltip = "Baseline file of this run (--baseline), relative to the root; empty follows [jccs] baseline"
+                        yield baseline
+                        yield Checkbox("No baseline", self.draft.no_baseline, id="no-baseline")
+                    with Horizontal(classes="run-line"):
+                        yield Label("Changed lines")
+                        lines: Input = Input(self.draft.changed_lines or "", placeholder="since a ref: :staged, HEAD, a branch...", id="changed-lines")
+                        lines.tooltip = "Only the findings of the lines changed since this ref (--changed-lines); not with Changed since"
+                        yield lines
+                        yield Button("Pick", id="changed-lines-pick")
+                    with Horizontal(classes="run-line"):
                         yield PlainText(f"Configuration file: {config.source}", id="config-source")
                         yield Button("Change...", id="config-change")
                     for title, reason in DISABLED_FLAGS:
@@ -789,6 +801,10 @@ class RunPanel(JccsModal):
         self.query_one("#log-format", Select).disabled = not log
         self.query_one("#show-log", Checkbox).disabled = not log
         self.query_one("#cache-dir", Input).display = self.draft.cache == "directory"
+        self.query_one("#baseline", Input).disabled = self.draft.no_baseline
+        changed_scope: bool = self.draft.scope in ("changed", "list")
+        self.query_one("#changed-lines", Input).disabled = changed_scope
+        self.query_one("#changed-lines-pick", Button).disabled = changed_scope
         self._update_preview(config)
         self._update_rules_count()
         self._update_override_warning()
@@ -902,9 +918,14 @@ class RunPanel(JccsModal):
             self._refresh()
         self.jccs.submit(JobSpec(JobKind.READ, f"Check git ref {ref}", (), self.jccs.backend.check.ref_body(root, ref), cwd=root, on_done=done))
 
-    def _pick_ref(self) -> None:
+    def _pick_ref(self, target: str = "changed-ref") -> None:
         """
             `Pick`: the ref list (`:staged`, `HEAD`, branches, tags, remote branches) in a `read` job, then a choice.
+
+            Parameters
+            ----------
+            target : str
+                Id of the Input that receives the ref: `changed-ref` (Changed since) or `changed-lines` (plan 36).
 
             Returns
             ----------
@@ -914,14 +935,16 @@ class RunPanel(JccsModal):
         root: Any = self.jccs.session.root
         if root is None:
             return
+        title: str = "Changed lines since" if target == "changed-lines" else "Changed since"
+        current_ref: str | None = self.draft.changed_lines if target == "changed-lines" else self.draft.changed_ref
 
         def chosen(value: str | None) -> None:
             if value:
-                self.query_one("#changed-ref", Input).value = value
+                self.query_one(f"#{target}", Input).value = value
 
         def done(job: Job) -> None:
             refs: list[tuple[str, str]] = job.result if isinstance(job.result, list) else [(STAGED_REF, "files in the index"), ("HEAD", "uncommitted changes")]
-            self.jccs.push_screen(ChoiceModal("Changed since", [(ref, f"{ref}  {kind}") for ref, kind in refs], self.draft.changed_ref), chosen)
+            self.jccs.push_screen(ChoiceModal(title, [(ref, f"{ref}  {kind}") for ref, kind in refs], current_ref), chosen)
         self.jccs.submit(JobSpec(JobKind.READ, "List git refs", (), self.jccs.backend.check.refs_body(root), cwd=root, on_done=done))
 
     def _paste_list(self) -> None:
@@ -1585,7 +1608,8 @@ class RunPanel(JccsModal):
         """
         event.stop()
         fields: dict[str, str] = {"strict": "strict", "since-last": "since_last", "explain": "explain", "summary-only": "summary_only",
-                                  "record-history": "record_history", "run-log": "run_log", "show-log": "show_log", "list-nul": "list_nul"}
+                                  "record-history": "record_history", "run-log": "run_log", "show-log": "show_log", "list-nul": "list_nul",
+                                  "no-baseline": "no_baseline"}
         name: str | None = fields.get(event.checkbox.id or "")
         if name is None:
             return
@@ -1667,6 +1691,42 @@ class RunPanel(JccsModal):
         text: str = event.value.strip()
         self._change(top=int(text) if text.isdigit() else (0 if text else None))
 
+    @on(Input.Changed, "#baseline")
+    def _baseline(self, event: Input.Changed) -> None:
+        """
+            Baseline file of the run (plan 36, POLISH-03); empty follows `[jccs] baseline`.
+
+            Parameters
+            ----------
+            event : Input.Changed
+                The change.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        event.stop()
+        self._change(baseline=event.value.strip() or None)
+
+    @on(Input.Changed, "#changed-lines")
+    def _changed_lines(self, event: Input.Changed) -> None:
+        """
+            Ref of `--changed-lines` (plan 36, POLISH-03); empty for every line.
+
+            Parameters
+            ----------
+            event : Input.Changed
+                The change.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        event.stop()
+        self._change(changed_lines=event.value.strip() or None)
+
     @on(Input.Changed, "#cache-dir")
     def _cache_dir(self, event: Input.Changed) -> None:
         """
@@ -1721,7 +1781,7 @@ class RunPanel(JccsModal):
         button: str = event.button.id or ""
         handlers: dict[str, Any] = {
             "run-run": self.action_run, "run-save": self.action_save_preset, "run-reset": self.action_reset_all,
-            "run-write": self.action_write_config, "changed-pick": self._pick_ref, "list-paste": self._paste_list,
+            "run-write": self.action_write_config, "changed-pick": self._pick_ref, "changed-lines-pick": lambda: self._pick_ref("changed-lines"), "list-paste": self._paste_list,
             "list-load": self._load_list, "paths-missing": self._remove_missing, "rules-all": lambda: self._select_rules(True),
             "rules-none": lambda: self._select_rules(False), "rules-shown": self._rules_of_findings,
             "overrides-add": self._add_override, "overrides-delete": self._delete_override,
@@ -1848,6 +1908,7 @@ class RunPanel(JccsModal):
             "fail-on": "fail_on", "strict": "strict", "max-errors": "max_errors", "min-severity": "min_severity", "since-last": "since_last",
             "group-by": "group_by", "top": "top", "explain": "explain", "summary-only": "summary_only", "cache": "cache", "cache-dir": "cache",
             "record-history": "record_history", "run-log": "run_log", "log-format": "log_format", "show-log": "show_log", "trace": "trace", "parallel": "parallel",
+            "baseline": "baseline", "no-baseline": "no_baseline", "changed-lines": "changed_lines",
             "run-scope": "scope", "changed-ref": "scope", "rules-only": "only", "rules-list": "only", "overrides-table": "overrides",
         }
         widget: Any = focused
@@ -1930,6 +1991,9 @@ class RunPanel(JccsModal):
             self.query_one("#show-log", Checkbox).value = draft.show_log
             self.query_one("#trace", Select).value = draft.trace
             self.query_one("#parallel", Input).value = self._parallel_text()
+            self.query_one("#baseline", Input).value = draft.baseline or ""
+            self.query_one("#no-baseline", Checkbox).value = draft.no_baseline
+            self.query_one("#changed-lines", Input).value = draft.changed_lines or ""
             self._fill_rules()
             self._fill_overrides()
         finally:

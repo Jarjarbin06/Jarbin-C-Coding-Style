@@ -199,7 +199,7 @@ Every section other than `[preset]` is written into `.JCCS/jccs.ini`:
 | `[addon:<name>]`                           | An active section at the end of the file                           |
 
 Keys that the preset leaves out keep their documented default in the rendered file. The rendered file says
-`version = 5`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `jccs.ini`. Rule IDs in
+`version = 6`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `jccs.ini`. Rule IDs in
 the preset are the 3.0.0 ones: codes, qualified IDs, groups or code patterns.
 
 ## Extends

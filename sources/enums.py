@@ -92,6 +92,10 @@ class OutputFormat(StrEnum):
             Code Climate JSON read by GitLab Code Quality (plan 32, TEAM-03).
         CHECKSTYLE : str
             Checkstyle XML read by Jenkins Warnings NG and other CI tools (plan 32, TEAM-03).
+        JSONL : str
+            JSON Lines: the run, one line per diagnostic, the summary (plan 36, POLISH-16).
+        MARKDOWN : str
+            Markdown summary and table of findings, for a pull request comment or a job summary (plan 36, POLISH-16).
     """
 
     # Human-readable terminal output.
@@ -108,6 +112,10 @@ class OutputFormat(StrEnum):
     CODECLIMATE = "codeclimate"
     # Checkstyle XML.
     CHECKSTYLE = "checkstyle"
+    # JSON Lines.
+    JSONL = "jsonl"
+    # Markdown summary and table.
+    MARKDOWN = "markdown"
 
 
 class ReportFormat(StrEnum):
@@ -134,6 +142,12 @@ class ReportFormat(StrEnum):
             Code Climate JSON read by GitLab Code Quality.
         CHECKSTYLE : str
             Checkstyle XML.
+        JSONL : str
+            JSON Lines.
+        MARKDOWN : str
+            Markdown summary and table of findings.
+        REVIEW : str
+            Fix suggestions inside the changed lines, for a pull request review (`--report` only, plan 36).
     """
 
     # Flat text lines.
@@ -152,6 +166,12 @@ class ReportFormat(StrEnum):
     CODECLIMATE = "codeclimate"
     # Checkstyle XML.
     CHECKSTYLE = "checkstyle"
+    # JSON Lines.
+    JSONL = "jsonl"
+    # Markdown summary and table.
+    MARKDOWN = "markdown"
+    # Fix suggestions of a pull request review (needs --changed-lines).
+    REVIEW = "review"
 
 
 class SelfTestFormat(StrEnum):
@@ -925,6 +945,29 @@ class RunState(StrEnum):
     FAIL = "fail"
     # Ended with an error.
     ERROR = "error"
+
+
+class WatchKey(StrEnum):
+    """
+        What a line typed on the terminal of `jccs watch` asks for (plan 14, section 2.8; WATCH-16).
+        (StrEnum)
+
+        Attributes
+        ----------
+        NONE : str
+            Nothing (no line, or an unknown one).
+        QUIT : str
+            Stop watching (`q`, `quit`).
+        RERUN : str
+            Run again now, without a change (`r`, `run`).
+    """
+
+    # No request.
+    NONE = "none"
+    # Stop watching.
+    QUIT = "quit"
+    # Run again now.
+    RERUN = "rerun"
 
 
 class RunScope(StrEnum):

@@ -38,8 +38,9 @@ KERNEL_HEAD: str = "int run(int n)\n{\n"
 
 def JT_rewrites_kernel_alloc_array() -> None:
     """
-        V-19: `kzalloc(n * sizeof(*p), g)` becomes `kzalloc_objs(*p, n, g)` (either factor order, `kmalloc` too); three
-        factors, a type name, another allocator and a comment inside are left alone; the proof needs a healthy file.
+        V-19: `kzalloc(n * sizeof(*p), g)` becomes `kzalloc_objs(*p, n, g)` (either factor order, `kmalloc` too), and
+        `sizeof(struct foo)` gives `kzalloc_objs(struct foo, n, g)` (plan 36, POLISH-08); three factors, another
+        allocator and a comment inside are left alone; the proof needs a healthy file.
 
         Returns
         ----------
@@ -52,9 +53,10 @@ def JT_rewrites_kernel_alloc_array() -> None:
            head + "\tstruct foo *p = kzalloc_objs(*p, n, GFP_KERNEL);\n\n" + tail, "count first")
     stable(LINUX_ALLOCATION, head + "\tstruct foo *p = kmalloc(sizeof(p[0]) * (n + 1), GFP_KERNEL);\n\n" + tail,
            head + "\tstruct foo *p = kmalloc_objs(p[0], (n + 1), GFP_KERNEL);\n\n" + tail, "size first")
+    stable(LINUX_ALLOCATION, head + "\tstruct foo *p = kzalloc(n * sizeof(struct foo), GFP_KERNEL);\n\n" + tail,
+           head + "\tstruct foo *p = kzalloc_objs(struct foo, n, GFP_KERNEL);\n\n" + tail, "type name")
     for label, call in (
         ("three factors", "kzalloc(2 * n * sizeof(*p), GFP_KERNEL)"),
-        ("type name", "kzalloc(n * sizeof(struct foo), GFP_KERNEL)"),
         ("other allocator", "kvzalloc(n * sizeof(*p), GFP_KERNEL)"),
         ("comment inside", "kzalloc(n /* items */ * sizeof(*p), GFP_KERNEL)"),
     ):

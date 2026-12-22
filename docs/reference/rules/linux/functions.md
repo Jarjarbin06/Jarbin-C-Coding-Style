@@ -47,10 +47,10 @@ Checks:
 
 Arguments:
 
-| Argument      | Type  | Default | Effect                                  |
-|---------------|-------|---------|-----------------------------------------|
-| `max_columns` | `int` | `80`    | Maximum number of columns of a line     |
-| `tab_width`   | `int` | `8`     | Number of columns between two tab stops |
+| Argument | Type | Default | Effect |
+|---|---|---|---|
+| `max_columns` | `int` | `80` | Maximum number of columns of a line (the kernel tolerates up to 100 for a project that agrees); `.editorconfig` `max_line_length` may set it, 80 to 100 |
+| `tab_width` | `int` | `8` | Number of columns between two tab stops |
 
 Code that follows the rule:
 

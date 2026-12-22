@@ -537,7 +537,7 @@ The text line is printed at every verbosity that prints the result line. The res
 | `OUT-03` | CI reproducibility   | Non-deterministic data only in `run.timing`, omitted under `--ci`                             | implemented |
 | `OUT-04` | Colour and glyphs    | Adaptive colour (terminal, `NO_COLOR`, `FORCE_COLOR`, `--no-color`) with ASCII glyph fallback | partial     |
 | `OUT-05` | SARIF version        | 2.1.0                                                                                         | implemented |
-| `OUT-06` | Extra formats        | `gitlab`, `checkstyle`, `jsonl`, `markdown`, Epitech log kept behind the registry             | deferred    |
+| `OUT-06` | Extra formats        | `codeclimate`, `checkstyle` (3.8.0), `jsonl`, `markdown` (3.9.0); Epitech log deferred        | partial     |
 | `OUT-07` | JUnit mapping        | Suite per file, case per diagnostic, passing `clean` case                                     | implemented |
 | `OUT-08` | Contract versioning  | Explicit `schema_version`, additive changes keep it                                           | implemented |
 | `OUT-09` | Minimum severity     | Display filter after the outcome; `jccs/*` never hidden; hidden and hidden counted shown      | implemented |
@@ -590,7 +590,8 @@ TODO:      schema files for every JSON output of section 8, and the `tool` block
 TODO:      `addons.schema.json` (OUT-20).
 TODO:      declare `tool.addons`, `run.addons`, `run.languages` and `diagnostics[].language` in `report.schema.json`
            (OUT-18).
-TODO:      decide which deferred formats (OUT-06) earn a slot, after a concrete CI request.
+TODO:      the Epitech-compatible log of OUT-06, after a concrete CI request (`codeclimate`, `checkstyle`, `jsonl` and
+`markdown` exist: plans 32 and 36).
 
 ## 17. Open questions
 

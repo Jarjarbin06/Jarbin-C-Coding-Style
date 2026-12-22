@@ -1,5 +1,6 @@
 import json
 from html import escape
+from typing import Any
 
 from sources.constants import PROGRAM_NAME, PROGRAM_VERSION, SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
@@ -15,6 +16,20 @@ CONTEXT_LINES: int = 2
 
 # Columns a tabulation advances to in excerpts (the Epitech C Coding Style indents with 4 spaces).
 TAB_SIZE: int = 4
+
+# Size and margins of the History charts, in SVG units (plan 36, POLISH-07).
+CHART_WIDTH: int = 480
+CHART_HEIGHT: int = 170
+CHART_LEFT: int = 36
+CHART_RIGHT: int = 10
+CHART_TOP: int = 10
+CHART_BOTTOM: int = 22
+
+# Rules of the rule chart of the History section.
+HISTORY_TOP_RULES: int = 5
+
+# CSS classes of the lines of the rule trend chart, one per ranked rule (plan 36, POLISH-10).
+RULE_LINE_CLASSES: tuple[str, ...] = tuple(f"rule-{index}" for index in range(HISTORY_TOP_RULES))
 
 # Inline style sheet: light and dark themes (system or chosen), sticky toolbar, printable, no network access.
 STYLE: str = """
@@ -133,6 +148,27 @@ td.num, th.num { text-align: right; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; }
 .empty { color: var(--muted); }
 footer { color: var(--muted); font-size: 0.8rem; margin: 32px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.chart { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0; }
+.chart figcaption { font-weight: 600; margin-bottom: 4px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .axis { stroke: var(--line); stroke-width: 1; } .chart text { fill: var(--muted); font-size: 11px; }
+.chart .line { fill: none; stroke-width: 2; } .chart .line.score { stroke: var(--accent); }
+.chart .line.sev-info { stroke: var(--info); } .chart .line.sev-minor { stroke: var(--minor); }
+.chart .line.sev-major { stroke: var(--major); } .chart .line.sev-fatal { stroke: var(--fatal); }
+.chart circle.score { fill: var(--accent); } .chart circle.sev-info, .chart rect.sev-info { fill: var(--info); }
+.chart circle.sev-minor, .chart rect.sev-minor { fill: var(--minor); } .chart circle.sev-major, .chart rect.sev-major { fill: var(--major); }
+.chart circle.sev-fatal, .chart rect.sev-fatal { fill: var(--fatal); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 0.8rem; margin: 4px 0 0; padding: 0; list-style: none; }
+.legend li::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px;
+                     background: var(--muted); vertical-align: middle; }
+.legend .sev-info::before { background: var(--info); } .legend .sev-minor::before { background: var(--minor); }
+.legend .sev-major::before { background: var(--major); } .legend .sev-fatal::before { background: var(--fatal); }
+.chart .line.rule-0 { stroke: var(--accent); } .chart circle.rule-0, .legend .rule-0::before { fill: var(--accent); background: var(--accent); }
+.chart .line.rule-1 { stroke: #bf3989; } .chart circle.rule-1, .legend .rule-1::before { fill: #bf3989; background: #bf3989; }
+.chart .line.rule-2 { stroke: var(--ok); } .chart circle.rule-2, .legend .rule-2::before { fill: var(--ok); background: var(--ok); }
+.chart .line.rule-3 { stroke: var(--minor); } .chart circle.rule-3, .legend .rule-3::before { fill: var(--minor); background: var(--minor); }
+.chart .line.rule-4 { stroke: var(--fatal); } .chart circle.rule-4, .legend .rule-4::before { fill: var(--fatal); background: var(--fatal); }
 @media (max-width: 640px) { .counts { margin-left: 0; } #shown { margin-left: 0; } .toolbar { position: static; } }
 @media print { .toolbar, .actions, .copy { display: none !important; } main { padding: 0; }
                details.group, article.item { break-inside: avoid; } }
@@ -643,6 +679,208 @@ def _toolbar(view: ReportView, diagnostics: tuple[Diagnostic, ...]) -> list[str]
     ]
 
 
+def _scale(value: float, top: float, height: int) -> float:
+    """
+        Vertical position of a value in a chart whose plot goes from `CHART_TOP` to `height - CHART_BOTTOM`.
+
+        Parameters
+        ----------
+        value : float
+            The value (0 to `top`).
+        top : float
+            Largest value of the axis.
+        height : int
+            Height of the chart.
+
+        Returns
+        ----------
+        float
+            The y coordinate.
+    """
+    span: int = height - CHART_TOP - CHART_BOTTOM
+    return round(height - CHART_BOTTOM - (value / top if top else 0) * span, 1)
+
+
+def _line_chart(title: str, runs: tuple[Any, ...], series: list[tuple[str, str, list[float]]], top: float, *, legend: bool = False) -> list[str]:
+    """
+        One line chart of the History section: a line per series, a point per run with a hover title.
+
+        Parameters
+        ----------
+        title : str
+            Caption.
+        runs : tuple[StoredRun, ...]
+            The runs, oldest first.
+        series : list[tuple[str, str, list[float]]]
+            (label, CSS class, value per run) of each line.
+        top : float
+            Largest value of the vertical axis.
+        legend : bool
+            Whether a single series also gets a legend (default: only two or more).
+
+        Returns
+        ----------
+        list[str]
+            The `<figure>`.
+    """
+    width: int = CHART_WIDTH
+    height: int = CHART_HEIGHT
+    step: float = (width - CHART_LEFT - CHART_RIGHT) / max(len(runs) - 1, 1)
+    xs: list[float] = [round(CHART_LEFT + index * step, 1) for index in range(len(runs))]
+    body: list[str] = [
+        f'<line class="axis" x1="{CHART_LEFT}" y1="{height - CHART_BOTTOM}" x2="{width - CHART_RIGHT}" y2="{height - CHART_BOTTOM}"/>',
+        f'<text x="{CHART_LEFT - 4}" y="{height - CHART_BOTTOM}" text-anchor="end">0</text>',
+        f'<text x="{CHART_LEFT - 4}" y="{CHART_TOP + 4}" text-anchor="end">{escape(_number(top))}</text>',
+        f'<text x="{CHART_LEFT}" y="{height - 4}">{escape(runs[0].record.started_at[:10])}</text>',
+        f'<text x="{width - CHART_RIGHT}" y="{height - 4}" text-anchor="end">{escape(runs[-1].record.started_at[:10])}</text>',
+    ]
+    for label, css, values in series:
+        points: str = " ".join(f"{x},{_scale(value, top, height)}" for x, value in zip(xs, values))
+        body.append(f'<polyline class="line {css}" points="{points}"/>')
+        for x, value, run in zip(xs, values, runs):
+            hover: str = f"run #{run.id}, {run.record.started_at}, jccs {run.record.version}: {label} {_number(value)}"
+            body.append(f'<circle class="{css}" cx="{x}" cy="{_scale(value, top, height)}" r="3"><title>{escape(hover)}</title></circle>')
+    legend: str = "".join(f'<li class="{css}">{escape(label)}</li>' for label, css, _ in series) if len(series) > 1 or legend else ""
+    return [
+        '<figure class="chart">',
+        f"<figcaption>{escape(title)}</figcaption>",
+        f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}">{"".join(body)}</svg>',
+        *((f'<ul class="legend">{legend}</ul>',) if legend else ()),
+        "</figure>",
+    ]
+
+
+def _number(value: float) -> str:
+    """
+        A chart value as text (`12`, not `12.0`).
+
+        Parameters
+        ----------
+        value : float
+            The value.
+
+        Returns
+        ----------
+        str
+            Its text.
+    """
+    return str(int(value)) if float(value).is_integer() else f"{value:.1f}"
+
+
+def _rule_trend_chart(view: ReportView) -> list[str]:
+    """
+        Line chart of the findings of the rules with the most findings in the newest run, over the runs that recorded
+        their rules (plan 36, POLISH-10: runs recorded before 3.9.0 did not).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report and its `history`.
+
+        Returns
+        ----------
+        list[str]
+            The `<figure>`, or nothing with fewer than two such runs or no finding in the newest.
+    """
+    runs: tuple[Any, ...] = tuple(run for run in view.history if run.record.rule_map() is not None)
+    if len(runs) < 2:
+        return []
+    newest: dict[str, int] = runs[-1].record.rule_map()
+    ranked: list[str] = [rule for rule, _ in sorted(newest.items(), key=lambda pair: (-pair[1], pair[0]))[:HISTORY_TOP_RULES]]
+    if not ranked:
+        return []
+    codes: dict[str, str] = {item.rule_id: item.code for item in view.report.result.diagnostics}
+    counts: list[dict[str, int]] = [run.record.rule_map() for run in runs]
+    series: list[tuple[str, str, list[float]]] = [
+        (codes.get(rule, rule.rsplit("/", 1)[-1]), css, [float(count.get(rule, 0)) for count in counts])
+        for rule, css in zip(ranked, RULE_LINE_CLASSES)
+    ]
+    top: float = max(max(values) for _, _, values in series) or 1.0
+    return _line_chart(f"Top {len(ranked)} rules over time", runs, series, top, legend=True)
+
+
+def _top_rules_chart(view: ReportView) -> list[str]:
+    """
+        Bar chart of the rules with the most findings in this run, when the history has no rule trend (runs recorded
+        before 3.9.0).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+
+        Returns
+        ----------
+        list[str]
+            The `<figure>`, or nothing without findings.
+    """
+    counts: dict[str, int] = {}
+    severities: dict[str, str] = {}
+    for item in view.findings:
+        counts[item.code] = counts.get(item.code, 0) + 1
+        severities.setdefault(item.code, item.severity.value)
+    ranked: list[tuple[str, int]] = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:HISTORY_TOP_RULES]
+    if not ranked:
+        return []
+    width: int = CHART_WIDTH
+    row: int = 22
+    height: int = row * len(ranked) + 8
+    largest: int = ranked[0][1]
+    label_width: int = 120
+    body: list[str] = []
+    for index, (code, count) in enumerate(ranked):
+        y: int = 4 + index * row
+        length: float = round((width - label_width - 48) * count / largest, 1)
+        body += [
+            f'<text x="{label_width - 6}" y="{y + 14}" text-anchor="end">{escape(code)}</text>',
+            f'<rect class="sev-{escape(severities[code])}" x="{label_width}" y="{y + 3}" width="{length}" height="14" rx="3">'
+            f"<title>{escape(code)}: {count} finding(s)</title></rect>",
+            f'<text x="{label_width + length + 6}" y="{y + 14}">{count}</text>',
+        ]
+    return [
+        '<figure class="chart">',
+        f"<figcaption>Top {len(ranked)} rules of this run</figcaption>",
+        f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="Rules with the most findings">{"".join(body)}</svg>',
+        "</figure>",
+    ]
+
+
+def _history_section(view: ReportView) -> list[str]:
+    """
+        History section (plan 36, POLISH-07): the findings per severity and the score of the recorded full runs of the
+        project, and the findings of the rules with the most findings of this run over those runs (or this run alone, when
+        fewer than two runs recorded their rules), as inline SVG drawn here (no script, no file).
+        Shown with at least two recorded runs.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report and its `history`.
+
+        Returns
+        ----------
+        list[str]
+            The section, or nothing.
+    """
+    runs: tuple[Any, ...] = view.history
+    if len(runs) < 2:
+        return []
+    levels: list[str] = ["fatal", "major", "minor", "info"]
+    series: list[tuple[str, str, list[float]]] = [(level, f"sev-{level}", [float(getattr(run.record, level)) for run in runs]) for level in levels]
+    top: float = max(max(values) for _, _, values in series) or 1.0
+    return [
+        '<section aria-labelledby="history-title">',
+        '<h2 id="history-title">History</h2>',
+        f'<p class="thresholds">The last {len(runs)} recorded full runs of this project (<code>jccs history</code>), oldest first.</p>',
+        '<div class="charts">',
+        *_line_chart("Findings by severity", runs, series, top),
+        *_line_chart("Score", runs, [("score", "score", [float(run.record.score) for run in runs])], 100.0),
+        *(_rule_trend_chart(view) or _top_rules_chart(view)),
+        "</div>",
+        "</section>",
+    ]
+
+
 def _rules_section(view: ReportView) -> list[str]:
     """
         Sortable table of the number of findings per rule.
@@ -836,6 +1074,7 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
         f"{f', {report.hidden} hidden' if report.hidden else ''}.</p>",
         *((f'<p class="suppressed-line">{escape(suppressed)}</p>',) if (suppressed := suppression_line(view)) is not None else ()),
         "</section>",
+        *_history_section(view),
         *_rules_section(view),
         *_fixes_section(view),
     ]

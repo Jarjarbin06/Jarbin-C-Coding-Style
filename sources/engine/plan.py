@@ -495,9 +495,11 @@ def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | N
     return selected
 
 
-def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, overrides: Mapping[str, str], config: ProjectConfig) -> dict[str, Any]:
+def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, overrides: Mapping[str, str], config: ProjectConfig,
+                         editorconfig: Mapping[str, str] | None = None) -> dict[str, Any]:
     """
-        Effective argument values: rule defaults, then the project config, then command-line overrides.
+        Effective argument values: rule defaults, then `.editorconfig` (plan 36, POLISH-04), then the project config,
+        then command-line overrides.
 
         Parameters
         ----------
@@ -509,6 +511,9 @@ def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, ov
             Raw command-line overrides of its arguments.
         config : ProjectConfig
             Project config (for messages and relative paths).
+        editorconfig : Mapping[str, str] | None
+            Raw values `.editorconfig` gives to the arguments that declare a property (checked by
+            `engine/editorconfig.py`), or None.
 
         Returns
         ----------
@@ -522,6 +527,7 @@ def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, ov
     """
     values: dict[str, Any] = {name: spec.default for name, spec in rule.arguments.items()}
     layers: list[tuple[Mapping[str, str], str]] = [
+        (editorconfig or {}, ".editorconfig"),
         (settings.arguments if settings is not None else {}, f"[rule:{rule.id}]"),
         (overrides, "--override"),
     ]
@@ -539,7 +545,7 @@ def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, ov
 
 
 def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: Mapping[str, str], config: ProjectConfig, check_filter: set[str] | None, disabled_checks: set[str],
-               primitives: Registry[Primitive] = PRIMITIVE_REGISTRY) -> BoundRule:
+               primitives: Registry[Primitive] = PRIMITIVE_REGISTRY, editorconfig: Mapping[str, str] | None = None) -> BoundRule:
     """
         Bind a rule: effective arguments, then every active check with its parameters and settings.
 
@@ -559,6 +565,8 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
             Checks disabled by selectors.
         primitives : Registry[Primitive]
             Primitives of the run.
+        editorconfig : Mapping[str, str] | None
+            Raw argument values from `.editorconfig` (plan 36, POLISH-04), or None.
 
         Returns
         ----------
@@ -570,7 +578,7 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
         ProjectConfigError
             A setting is invalid for this rule.
     """
-    arguments: dict[str, Any] = _effective_arguments(rule, settings, overrides, config)
+    arguments: dict[str, Any] = _effective_arguments(rule, settings, overrides, config, editorconfig)
     check_ids: set[str] = {check.id for check in rule.checks}
     if settings is not None:
         for check_id in (*settings.check_enabled, *settings.check_severity):
@@ -692,6 +700,35 @@ def _with_addon(bound: BoundRule, catalog: RuleCatalog) -> BoundRule:
             return replace(bound, addon=f"{name} {addon.candidate.version}", addon_issues=addon.manifest.issues)
     return bound
 
+def fixed_arguments(catalog: RuleCatalog, config: ProjectConfig, argument_overrides: Mapping[str, Mapping[str, str]] | None = None) -> dict[str, frozenset[str]]:
+    """
+        Arguments the project (`[rule:<id>]`) or the command line (`--override`) sets, by rule ID: `.editorconfig`
+        never changes them (plan 36, POLISH-04).
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules.
+        config : ProjectConfig
+            Project config.
+        argument_overrides : Mapping[str, Mapping[str, str]] | None
+            Raw argument values by rule ID or alias (`--override`).
+
+        Returns
+        ----------
+        dict[str, frozenset[str]]
+            Argument names by rule ID.
+    """
+    selection: RulesetSelection = config_rulesets(catalog, config)
+    fixed: dict[str, set[str]] = {rule_id: set(settings.arguments) for rule_id, settings in rule_settings(catalog, config, selection).items()}
+    for name, values in (argument_overrides or {}).items():
+        try:
+            fixed.setdefault(catalog.get(name, selection=selection).id, set()).update(values)
+        except (BareRuleIdError, UnknownSelectorError):
+            continue
+    return {rule_id: frozenset(names) for rule_id, names in fixed.items()}
+
+
 def build_plan(
         catalog: RuleCatalog,
         config: ProjectConfig,
@@ -700,6 +737,8 @@ def build_plan(
         argument_overrides: Mapping[str, Mapping[str, str]] | None = None,
         primitives: Registry[Primitive] | None = None,
         languages: Iterable[str] | None = None,
+        editorconfig: Mapping[str, Mapping[str, str]] | None = None,
+        notices: Iterable[str] = (),
     ) -> ActivePlan:
     """
         Select the active rules and bind them (plan 01, phase 6). Without `only`, the active set is every
@@ -721,6 +760,11 @@ def build_plan(
         languages : Iterable[str] | None
             Checked languages (`[jccs] languages`): the rules of the other languages are never bound, run nor counted
             (None: every language).
+        editorconfig : Mapping[str, Mapping[str, str]] | None
+            Raw argument values from `.editorconfig` by rule ID (`engine/editorconfig.py`, plan 36 POLISH-04), below
+            `[rule:<id>]` and `--override`; None for none.
+        notices : Iterable[str]
+            Warnings of the steps before the plan (the `.editorconfig` notices), put first in `ActivePlan.warnings`.
 
         Returns
         ----------
@@ -759,10 +803,10 @@ def build_plan(
                          frozenset(_resolve_all(catalog, item.disable, config.source, selection, ignored, unresolved)))
         for item in config.overrides
     )
-    warnings: list[str] = [
+    warnings: list[str] = [*notices, *(
         f"selector '{selector}' matches no loaded rule; ignored while the addon(s) {', '.join(sorted(ignored))} are not loaded"
         for selector in dict.fromkeys(unresolved)
-    ]
+    )]
     active: list[BoundRule] = []
     dormant: list[BoundRule] = []
     override_enabled: set[str] = {selected.rule_id for item in resolved_overrides for selected in item.enable}
@@ -793,7 +837,8 @@ def build_plan(
             if not compatible:
                 warnings.append(f"Rule '{rule.id}' needs JCCS {rule.requires_jccs}; skipped.")
                 continue
-        bound: BoundRule = _bind_rule(rule, settings.get(rule.id), overrides.get(rule.id, {}), config, check_filter, disabled_checks, primitives)
+        bound: BoundRule = _bind_rule(rule, settings.get(rule.id), overrides.get(rule.id, {}), config, check_filter, disabled_checks, primitives,
+                                      (editorconfig or {}).get(rule.id))
         bound = _with_addon(bound, catalog)
         (active if is_active else dormant).append(bound)
     active_ids: set[str] = {bound.rule.id for bound in active}

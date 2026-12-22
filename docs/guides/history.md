@@ -111,7 +111,9 @@ hint: Give a date (2026-11-01) or a duration (30m, 12h, 7d, 2w).
 
 ## Draw a chart
 
-`--graph` draws one column per run, oldest on the left:
+Since 3.9.0, the [HTML report](../reference/report-formats.md#html) of `jccs check --report html:<file>` draws the
+findings per severity, the score and the findings of the five main rules over the last 50 full runs. In the
+terminal, `--graph` draws one column per run, oldest on the left:
 
 ```bash
 jccs history --graph
@@ -324,6 +326,17 @@ inline directives suppressed, `0` for a run recorded before 3.5.0:
 "hidden": 4,
 "suppressed": 2,
 "score": 100,
+```
+
+Since 3.9.0, `schema_version` is `4`: each run also has `rules`, the findings of each rule, counted or not, by
+qualified rule ID; it is `null` for a run recorded before 3.9.0. The history file moves to schema `5` at the first run
+of 3.9.0: an older **JCCS** then stops reading it, with `History store written by a newer jccs`.
+
+```json
+"rules": {
+  "jccs:epitech/global_scope/trailing_spaces": 1,
+  "jccs:epitech/layout_inside_a_function_scope/spaces": 1
+}
 ```
 
 Set `JCCS_GLOBAL_DIR` to an absolute path to keep the history somewhere else than `~/.JCCS-global`, for example on a

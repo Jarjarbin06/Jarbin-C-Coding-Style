@@ -5,7 +5,7 @@ Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/jccs.ini` and its schema), the
@@ -56,6 +56,7 @@ into an active plan (rule selection, effective arguments, severities, path overr
 | File               | Holds                                                                                                                                                                                                                                                                                                                                    |
 |--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `ini.py`           | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                                                                 |
+| `editorconfig.py`  | `EditorconfigReader` (`properties`, `found`), `parse_editorconfig`, `glob_pattern`, `EditorconfigFile`, `EditorconfigSection`: reading of `.editorconfig` (plan 36, POLISH-04)                                                                                                                                                           |
 | `editor.py`        | `IniEditor`: `set`, `get`, `remove_key`, `remove_section`, `has_section`, `sections`, `text`; `edit_config_file` (validated write of a config file), `text_digest` (SHA-256 of a config text)                                                                                                                                            |
 | `project.py`       | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `load_config_text`, `_build_config`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings` |
 | `legacy.py`        | `rename_legacy_config` (renames `.JCCS/.jccs.ini` of JCCS 3.1.0 to `jccs.ini` before any load), `current_config_path`, `take_renamed_configs`. TODO: remove in 4.0.0                                                                                                                                                                     |
@@ -244,8 +245,8 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
   `_ConfigReader.line_of(section, key)` scans the file again for the last definition of the key in the section
   (`configparser` keeps no positions). An unknown key carries its line too (`_ConfigReader.check_keys`); an unknown
   section carries the path only.
-- `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`5` since 3.8.0) and defaults to it, so every file written by
-  `render_config_template` says `version = 5`. A version below `MIN_PROJECT_CONFIG_VERSION` (`3`) is a file of JCCS
+- `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`6` since 3.9.0) and defaults to it, so every file written by
+  `render_config_template` says `version = 6`. A version below `MIN_PROJECT_CONFIG_VERSION` (`3`) is a file of JCCS
   2.x: `_build_config` refuses it before any other check, `configuration schema <n> is from JCCS 2.x; JCCS 3.0.0 and
   later need schema 3.`, with the hint `MIGRATION_GUIDE` (plan 22, SET-11). JCCS never rewrites such a file.
 - `CONFIG_SECTION_SCHEMAS` maps a section to the first schema that accepts it (`limits` -> `2`, `watch` -> `2`,
@@ -568,6 +569,26 @@ section). No schema version: the global config has none.
 `sources/setup/update_notice.py:save_notice_choice` writes `notice` with `editor.py:IniEditor` and loads the result
 before keeping it (`devs/docs/sources/setup.md` §6.8). An invalid value invalidates the whole global file, as for the
 other sections.
+
+### 6.17 Editorconfig key and reader (plan 36)
+
+| Key                   | Type   | Field                        | Default |
+|-----------------------|--------|------------------------------|---------|
+| `[jccs] editorconfig` | `BOOL` | `ProjectConfig.editorconfig` | `true`  |
+
+- `PROJECT_CONFIG_VERSION` is `6` for this key; like `baseline`, it is not gated by a schema.
+- `editorconfig.py:EditorconfigReader(root).properties(path)` walks from the folder of the file up to the project root,
+  reading each `.editorconfig` once (`EDITORCONFIG_FILE_NAME`); a file with `root = true` before its first section
+  stops the walk. Values are applied from the farthest file to the nearest, each file in section order, so nearer
+  files and later sections win. Names and values are lower case.
+- `glob_pattern` compiles the editorconfig globs: `*` (not `/`), `**`, `?`, `[...]`, `[!...]`, `{a,b}`, `{n1..n2}`
+  (an alternation, or any integer for a range wider than 1000). A glob without `/` matches a file name at any depth;
+  with `/`, it is relative to the folder of its file (a leading `/` is dropped).
+- Lines that are neither a section nor `key = value` and comments (`#`, `;`) are ignored, as editors do; JCCS never
+  writes an `.editorconfig`.
+
+LIMIT:     the properties are read per run, not per file: an argument takes one value for every file of the rule's
+           language (`devs/docs/sources/engine.md`, editorconfig arguments).
 
 ## 7. Extension points
 

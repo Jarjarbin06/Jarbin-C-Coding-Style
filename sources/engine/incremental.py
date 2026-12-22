@@ -794,7 +794,7 @@ def _frontend_version(project: ProjectContext, language: str) -> str:
 
 def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str,
                    on_file: Callable[[Sequence[str]], None] | None = None, workers: int = 1, rebuild: Any = None,
-                   budget: RunBudget | None = None, step: StepCallback | None = None) -> tuple[RunResult, int]:
+                   budget: RunBudget | None = None, step: StepCallback | None = None, trace: Callable[[str], None] | None = None) -> tuple[RunResult, int]:
     """
         Run a plan like `run_plan`, reusing the cached diagnostics of the files whose key did not change (plan 09,
         section 8). The other files are parsed and checked in one run, and their diagnostics are stored unless a
@@ -829,6 +829,9 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
         step : StepCallback | None
             Progress of the steps around the per-file checks: `PROGRESS_CACHE_READ`, `PROGRESS_PROJECT_RULES`,
             `PROGRESS_CACHE_WRITE` and `PROGRESS_FINISHING`, or None.
+        trace : Callable[[str], None] | None
+            Called with one line per file the cache missed, and the reason, then a summary (`JCCS_DEBUG_CACHE`, plan
+            36 POLISH-01), or None.
 
         Returns
         ----------
@@ -849,10 +852,14 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
         decoded: list[Diagnostic] | None = _decode(path, store.get_file(path, keys[path])) if path in keys else None
         if decoded is None:
             misses.append(path)
+            if trace is not None:
+                trace(f"miss {path}: {_miss_reason(loaded, store, keys, path)}")
         else:
             cached.extend(decoded)
     if step is not None and paths:
         step(PROGRESS_CACHE_READ, len(paths), len(paths))
+    if trace is not None:
+        trace(f"{len(paths) - len(misses)} of {len(paths)} files served, {len(misses)} missed")
     fresh: list[Diagnostic] = []
     crashes: int = 0
     if on_file is not None and len(misses) < len(paths):
@@ -875,6 +882,41 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
     diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning, *timeouts], plan, analysed, directive_reader(store, loaded),
                                                              step)
     return RunResult.split(diagnostics, analysed, len(used), crashes), len(paths) - len(misses)
+
+
+def _miss_reason(loaded: CachedProject, store: CacheStore, keys: Mapping[str, str], path: str) -> str:
+    """
+        Why the cache missed a file (the trace of `JCCS_DEBUG_CACHE`, plan 36 POLISH-01).
+
+        Parameters
+        ----------
+        loaded : CachedProject
+            The project and its hashes.
+        store : CacheStore
+            The cache.
+        keys : Mapping[str, str]
+            Keys of the files that have one (`_file_keys`).
+        path : str
+            The missed file.
+
+        Returns
+        ----------
+        str
+            The reason, in a few words.
+    """
+    if path not in keys:
+        source: SourceFile = loaded.project.files[path]
+        if source.skipped is not None:
+            return "no key (skipped file)"
+        if loaded.hashes.get(path) is None:
+            return "no key (no content hash)"
+        return "no key (no stable hints or addon dependency digest)"
+    stored: str | None = store.stored_key(path)
+    if stored is None:
+        return "no entry"
+    if stored != keys[path]:
+        return "entry of another key"
+    return "entry unreadable"
 
 
 def directive_reader(store: CacheStore, loaded: CachedProject) -> Callable[[Any, str], DirectiveFile]:

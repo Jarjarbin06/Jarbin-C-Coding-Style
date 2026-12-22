@@ -8,18 +8,21 @@ from sources.configs.project import ProjectConfig
 from sources.constants import (
     PROGRESS_CACHE_READ,
     PROGRESS_CACHE_WRITE,
-    PROGRESS_CHECK_UNIT,
     PROGRESS_CHECKING,
+    PROGRESS_CHECK_UNIT,
     PROGRESS_COLLECTING,
+    PROGRESS_CONFIGURING,
+    PROGRESS_CONTEXT,
     PROGRESS_FINDING_UNIT,
     PROGRESS_FINISHING,
-    PROGRESS_FIX_GROUP,
     PROGRESS_FIXING,
+    PROGRESS_FIX_GROUP,
     PROGRESS_INDEXING,
     PROGRESS_LOADING,
     PROGRESS_PARSING,
     PROGRESS_PROJECT_RULES,
     PROGRESS_READING,
+    PROGRESS_STEP_UNIT,
 )
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.engine.forecast import RunForecast
@@ -99,7 +102,8 @@ def JT_progress_text() -> None:
 
 def JT_progress_check_project_steps() -> None:
     """
-        Without cache, `check_project` reports `Loading` over the files read, `Reading` then `Parsing` for every C/H
+        Without cache, `check_project` reports `Configuring` over its 3 steps (unit `step`), `Loading` over the files
+        read, `Building context` over every file of the project (plan 36, POLISH-05), `Reading` then `Parsing` for every C/H
         file, then `Checking` for the files to analyse of a checked language (the files of the run forecast: Markdown
         and the `.JCCS` files are checked but not counted) from 0, the project rules (unit `check`), and `Finishing`
         over the files then over the findings (unit `finding`); the report is the same as without the callback.
@@ -116,8 +120,11 @@ def JT_progress_check_project_steps() -> None:
         forecasts: list[RunForecast] = []
         report: CheckReport = check_project(root, replace(options, on_progress=seen.append, on_forecast=forecasts.append))
         steps: dict[str, list[tuple[int, int]]] = _steps(seen)
-        Assertion.eq(list(steps), [PROGRESS_LOADING, PROGRESS_READING, PROGRESS_PARSING, PROGRESS_CHECKING, PROGRESS_PROJECT_RULES, PROGRESS_FINISHING],
-                     "step order")
+        Assertion.eq(list(steps), [PROGRESS_CONFIGURING, PROGRESS_LOADING, PROGRESS_CONTEXT, PROGRESS_READING, PROGRESS_PARSING, PROGRESS_CHECKING,
+                                   PROGRESS_PROJECT_RULES, PROGRESS_FINISHING], "step order")
+        Assertion.eq(steps[PROGRESS_CONFIGURING], [(0, 3), (1, 3), (2, 3), (3, 3)], "configuring")
+        Assertion.eq({item.unit for item in seen if item.step == PROGRESS_CONFIGURING}, {PROGRESS_STEP_UNIT}, "configuring counts steps")
+        Assertion.eq(steps[PROGRESS_CONTEXT], [(0, 6), (6, 6)], "building context: every file of the project")
         Assertion.eq(steps[PROGRESS_LOADING], [(0, 6), (6, 6)], "loading")
         Assertion.eq(steps[PROGRESS_READING], [(done, 5) for done in range(1, 6)], "reading")
         Assertion.eq(steps[PROGRESS_PARSING], [(done, 5) for done in range(1, 6)], "parsing")

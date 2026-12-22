@@ -370,7 +370,7 @@ def JT_rule_custom_lifecycle() -> None:
 
 def JT_rule_create_language() -> None:
     """
-        `rule --create --language make` writes a schema 5 Make rule (`language = make`, `applies_to = make`, Makefile
+        `rule --create --language make` writes a schema 6 Make rule (`language = make`, `applies_to = make`, Makefile
         examples) that validates, runs on Makefiles and is reset in its language; without `--language` the key stays
         empty (a C rule). An unknown language and `--language` without `--create` exit 2.
 
@@ -387,7 +387,7 @@ def JT_rule_create_language() -> None:
         Assertion.eq((code, out.strip()), (0, str(target)), "--create --language make failed")
         text: str = target.read_text(encoding="utf-8")
         Assertion.eq(text, render_rule_skeleton("build", "no_todo", "make"), "file differs from the skeleton")
-        Assertion("\nschema = 5\n" in text and "\nlanguage = make\n" in text and "\napplies_to = make\n" in text and "[example:bad_1:file:Makefile]" in text, "invalid Make skeleton")
+        Assertion("\nschema = 6\n" in text and "\nlanguage = make\n" in text and "\napplies_to = make\n" in text and "[example:bad_1:file:Makefile]" in text, "invalid Make skeleton")
         Assertion("--create build no_todo --language make`" in text, "command not recorded in the header")
         rule: RuleDefinition = load_rule_text(text, "build", "no_todo")
         Assertion.eq((rule.language, rule.applies_to, rule.status.value, len(rule.examples)), ("make", frozenset({"make"}), "preview", 2), "invalid Make rule")

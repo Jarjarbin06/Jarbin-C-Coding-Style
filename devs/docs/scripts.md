@@ -2,11 +2,11 @@
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
          sources/docs/, scripts/bench_check.py, scripts/bench_fix.py, scripts/bench.py, scripts/fuzz_fixers.py,
-         tests/JT/FIXERS/fuzz_checks.py, scripts/build_archive.py
+         tests/JT/FIXERS/fuzz_checks.py, scripts/build_archive.py, scripts/corpus.py, tests/corpus/, scripts/release.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
          devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md,
-         devs/plans/33-portable-archive.md
-Checked: 2026-12-21
+         devs/plans/33-portable-archive.md, devs/plans/36-speed-and-review.md
+Checked: 2026-12-22
 
 Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
 
@@ -27,6 +27,8 @@ Maintenance scripts run by maintainers or by the release procedure, never by `jc
 | `bench.py`            | Runs the benchmark workloads against `tests/bench/baseline.json`           |
 | `fuzz_fixers.py`      | Fuzzes the fixers on mutated rule examples; saves the failing cases        |
 | `build_archive.py`    | Builds and tests the portable archive `jccs-<version>-linux-x86_64.tar.gz` |
+| `corpus.py`           | Checks the pinned real-world corpus against `tests/corpus/baseline.json`   |
+| `release.py`          | Writes or checks the version of a release (three places, CHANGELOG)        |
 
 ## 2. write_build_info.py
 
@@ -262,6 +264,10 @@ count. The projects are generated in a temporary directory: C by `bench_fix.gene
 TypeScript by the generators of the script, with a `.JCCS/jccs.ini` that enables the addon (`ADDON_CONFIG`); a
 workload whose addon is not installed is skipped. A check workload times `check_project` and digests its diagnostics
 (`bench_check.diagnostics_digest`); a fix workload times `fix_project` (`bench_fix.run_fix`) and digests its outcome.
+A warm workload (`Workload.warm`, plan 36 POLISH-01) runs the check twice with the result cache and times the second
+run; its project is `generate_mixed` (the C project plus `count / 8` Python modules, `MIXED_CONFIG` checks `c, python`
+and enables the python addon), and it fails when the second run does not serve every file from the cache
+(`cache_hits` against `files`, before the baseline is read).
 
 A workload fails when two of its runs disagree, when its digest differs from the baseline (the report or the fixes
 changed: write the baseline again only when the change is intended), or when its median is above the baseline median
@@ -329,7 +335,68 @@ Tests (on a fresh unpack, a private `HOME`, `PATH` with the system tools only): 
 suite of this checkout run by a copy of the interpreter (JarTest and the official addons but `jccs-sample` installed
 in the copy only, as `make install` does, the UI visual group left out with `JCCS_TESTS_SKIP_UI_GROUPS`). The exit code is 1 when a test fails; the archive stays in `--out`.
 
-## 10. Adding a script
+## 10. corpus.py
+
+The real-world corpus gate of plan 36 (POLISH-09, IDEAS 1.3): pinned open-source projects checked with the current
+code, so that a crash, a parse error or a slowdown on code JCCS never saw in its tests is found before a release.
+
+```bash
+make corpus                                    # compare with tests/corpus/baseline.json
+make corpus-update                             # write the baseline
+.venv/bin/python scripts/corpus.py --only lua fmt
+```
+
+| Option              | Default                 | Meaning                                                 |
+|---------------------|-------------------------|---------------------------------------------------------|
+| `--only <name> ...` | all                     | Projects to check (`--list` prints them)                |
+| `--tolerance <x>`   | 1.5                     | Factor above the baseline time that fails a project     |
+| `--update`          | off                     | Write the results into the baseline (others are kept)   |
+| `--clones <dir>`    | `$TMPDIR/jccs-corpus`   | Folder of the clones, kept between runs                 |
+
+`tests/corpus/projects.toml` lists each project: name, repository, pinned commit, the tag or branch it comes from,
+language, licence, the folders checked out (`paths`, a sparse checkout; empty for the whole project) and the content
+of its `.JCCS/jccs.ini` (the ruleset of its language, its addon enabled). The first run fetches each commit with
+`git fetch --depth 1` into `<clones>/<name>-<commit[:12]>`; later runs reuse the clone, so only the first one needs
+the network. Each project gets one cold `check_project` (no result cache).
+
+The baseline (`BASELINE_VERSION` 1) keeps per project the time, the digest of the findings
+(`bench_check.diagnostics_digest`), the file and finding counts, the findings per rule, the parse errors
+(`jccs/syntax-error`, `jccs/analysis-error`) and the crashes. A crash fails; more parse errors than the baseline fail;
+a time above the baseline times the tolerance fails; a changed digest is `REVIEW`, printed with the rule counts that
+changed, and does not fail: the change may be the intended effect of a rule change, then `make corpus-update` records
+it. The run is by hand, before `/release` (row of the release skill and of `devs/RELEASING.md`), never in `make tests`.
+
+First baseline (2026-12-22, about 33 s with the clones): lua 5.5.1, cJSON 1.7.19, kilo, a CPython 3.15.3 stdlib subset
+(`Lib/json`, `Lib/email`, `Lib/collections`), fmt 12.2.1 (`include`, `src`), ky 2.3.0 (`source`), 95 000 lines in
+all.
+
+LIMIT:     the parsers report `jccs/syntax-error` on valid code of the corpus (54 in lua, 36 in cJSON, 14 in fmt, 1 in
+           the CPython subset; lua had 59 before POLISH-08): the baseline records them so that only new ones fail.
+           Most come from `extern "C"` blocks under `#ifdef __cplusplus` and from macros that expand to a return type.
+
+## 11. release.py
+
+Rows J1 and J3 of the release procedure (plan 36, POLISH-15): the version in its three places and the CHANGELOG
+heading. Nothing is committed, tagged, built nor published; the other rows stay in `devs/RELEASING.md` and the
+release skill.
+
+```bash
+make release-prepare RELEASE=3.9.0 [DATE=2026-12-23]   # scripts/release.py prepare 3.9.0 [--date ...]
+make release-check [RELEASE=3.9.0]                     # scripts/release.py check [3.9.0]
+```
+
+| Command                            | Effect                                                                                                                                                               |
+|------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `prepare <version> [--date <day>]` | Writes `pyproject.toml` `version`, `PROGRAM_VERSION`, `VERSION` (`v<version>`); `## [Unreleased]` becomes `## [<version>] - <day>` and `Addon API: 1.<API_REVISION>` |
+| `check [<version>]`                | The three places agree (and hold `<version>` when given)                                                                                                             |
+| `--root <dir>`                     | Repository to work on (default: this checkout; the tests use scratch copies)                                                                                         |
+
+`prepare` writes nothing when a check fails: a malformed version (`VERSION_PATTERN`: `x.y.z`, optionally `a1`, `b1`,
+`rc1`), a version not newer than `VERSION` (`version_key`: a pre-release is older than its release), the three
+places in disagreement, no or an empty `## [Unreleased]` section, or a section of that version already there. Exit
+`0` done or consistent, `1` refused or inconsistent, `2` usage (`argparse`).
+
+## 12. Adding a script
 
 1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
 2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
@@ -337,9 +404,12 @@ in the copy only, as `make install` does, the UI visual group left out with `JCC
 4. Add a row to the table of section 1 and a section to this page.
 5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
 
-## 11. Invariants and limits
+## 13. Invariants and limits
 
 INVARIANT: a benchmark workload fails on a changed digest whatever its time (`bench.py:compare`).
+INVARIANT: `release.py prepare` writes every file or none, and the checkout agrees with itself
+           (`JT_APPLICATION_JCCS_Release`).
+INVARIANT: the corpus baseline holds digests, counts and timings only, never code of the corpus projects.
 INVARIANT: the fuzzer and `JT_FIXERS_JCCS_Fuzz` run the same checks (`tests/JT/FIXERS/fuzz_checks.py:check_variant`).
 LIMIT:     the benchmark medians belong to one machine; another machine writes its own baseline before comparing.
 INVARIANT: the archive is published only after its tests passed (release rows J15b and J15c).

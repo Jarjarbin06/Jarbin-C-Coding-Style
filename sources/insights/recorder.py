@@ -277,8 +277,8 @@ def run_addons(report: CheckReport) -> dict[str, str]:
 def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int, started: float, duration_ms: int, selection: str) -> RunRecord:
     """
         The history row of a check run (plan 13, section 3.1). The severity columns count every unsuppressed
-        diagnostic, counted or not, before --min-severity; `suppressed` counts the others (plan 25); no message nor
-        source text is kept.
+        diagnostic, counted or not, before --min-severity; `suppressed` counts the others (plan 25); `rules` splits the
+        severity columns by rule (plan 36, POLISH-10); no message nor source text is kept.
 
         Parameters
         ----------
@@ -303,8 +303,10 @@ def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int
             The row.
     """
     by_severity: dict[SeverityLevel, int] = {level: 0 for level in SeverityLevel}
+    by_rule: dict[str, int] = {}
     for diagnostic in report.result.diagnostics:
         by_severity[diagnostic.severity] += 1
+        by_rule[diagnostic.rule_id] = by_rule.get(diagnostic.rule_id, 0) + 1
     branch, commit = git_metadata(report.root)
     return RunRecord(
         started_at=utc_timestamp(started),
@@ -331,4 +333,5 @@ def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int
         rulesets=json.dumps(run_rulesets(report), sort_keys=True, separators=(",", ":")),
         addons=json.dumps(run_addons(report), sort_keys=True, separators=(",", ":")),
         suppressed=len(report.result.suppressed),
+        rules=json.dumps(by_rule, sort_keys=True, separators=(",", ":")),
     )

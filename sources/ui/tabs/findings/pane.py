@@ -297,6 +297,7 @@ class Pane(TabPane):
                 yield CheckTile(label, id=f"toggle-{key}", classes="findings-toggle")
             yield CheckTile("review", id="toggle-review", classes="findings-toggle")
             yield CheckTile("suppressed", id="toggle-suppressed", classes="findings-toggle")
+            yield CheckTile("known", id="toggle-known", classes="findings-toggle")
             yield CheckTile("min: info", id="findings-min", classes="findings-toggle")
             yield Input(placeholder="rule", id="filter-rule", classes="findings-field")
             yield Input(placeholder="category", id="filter-category", classes="findings-field")
@@ -337,6 +338,7 @@ class Pane(TabPane):
             self.query_one(f"#toggle-{key}", CheckTile).set_action(lambda severity=severity: self.toggle_severity(severity))
         self.query_one("#toggle-review", CheckTile).set_action(self.action_toggle_review)
         self.query_one("#toggle-suppressed", CheckTile).set_action(self.action_toggle_suppressed)
+        self.query_one("#toggle-known", CheckTile).set_action(self.action_toggle_known)
         self.query_one("#findings-min", CheckTile).set_action(self._choose_min)
         self.query_one("#filter-fix", CheckTile).set_action(self._cycle_fix)
         self.query_one("#findings-group", CheckTile).set_action(self._choose_group)
@@ -704,6 +706,11 @@ class Pane(TabPane):
         suppressed.update(f"{symbols['checked'] if filters.suppressed else symbols['unchecked']}suppressed {hidden_count}")
         suppressed.display = bool(hidden_count) or filters.suppressed
         suppressed.tooltip = "Also list the findings inline jccs: directives suppress; they never count (u)"
+        known: CheckTile = self.query_one("#toggle-known", CheckTile)
+        known_count: int = len(model.known) if model is not None else 0
+        known.update(f"{symbols['checked'] if filters.known else symbols['unchecked']}known {known_count}")
+        known.display = bool(known_count) or filters.known
+        known.tooltip = f"Also list the known findings the baseline {model.baseline if model is not None else ''} hides; they never count (K)"
         self.query_one("#findings-min", CheckTile).update(f"min: {settings.min_severity}")
         self.query_one("#filter-fix", CheckTile).update(f"fix: {filters.fix}")
         language: Select[str] = self.query_one("#filter-language", Select)
@@ -875,10 +882,10 @@ class Pane(TabPane):
             values: dict[str, Any] = {
                 "mark": "m" if row.index in self.marked else "",
                 "live": "new" if row.fingerprint in live else "",
-                "sev": Text(row.severity_label, style="dim strike" if row.suppression is not None
+                "sev": Text(row.severity_label, style="dim strike" if row.suppression is not None else "dim italic" if row.known
                             else "bold" if row.severity in ("fatal", "major") and not row.review else ""),
                 "code": row.code, "location": row.location, "message": row.message,
-                "fix": "safe" if row.safe_fix else "", "new": "new" if row.index in new else "",
+                "fix": "safe" if row.safe_fix else "", "new": "known" if row.known else "new" if row.index in new else "",
                 "cnt": "yes" if row.counted else "", "rule": row.rule_id, "category": row.category, "language": row.language,
             }
             return [Text(value) if isinstance(value, str) else value for value in (values[name] for name in columns)]
@@ -1063,6 +1070,8 @@ class Pane(TabPane):
         suppression: Any = row.suppression
         if suppression is not None:
             reason: str = "suppressed: never counted, never fixed"
+        elif row.known:
+            reason = f"known: the baseline {model.baseline if model else ''} hides it, never counted"
         elif row.counted:
             reason = f"counted because fail-on is {model.fail_on if model else '?'}"
         elif row.review:
@@ -1417,6 +1426,19 @@ class Pane(TabPane):
         """
         filters: ViewFilters = view_filters(self.jccs)
         set_view_filters(self.jccs, replace(filters, suppressed=not filters.suppressed))
+        self.reload_view()
+
+    def action_toggle_known(self) -> None:
+        """
+            `K`: also list the known findings the baseline hid (plan 36, POLISH-03).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        filters: ViewFilters = view_filters(self.jccs)
+        set_view_filters(self.jccs, replace(filters, known=not filters.known))
         self.reload_view()
 
     def action_toggle_review(self) -> None:

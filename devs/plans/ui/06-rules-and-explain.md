@@ -1223,7 +1223,7 @@ LIMIT:     a category toggle writes one `[rule:<id>] enabled` line per rule, whi
 LIMIT:     example runs of slow rules leave live validation to `F9` and save.
 LIMIT:     deleting a custom rule keeps its fixture files, like `rule --delete`.
 LIMIT:     `sources/ui/` still imports the `check`, `doctor`, `watch`, `test`, `update` and `addons` handlers
-           (`devs/docs/sources/ui.md` §16); the Rules tab and `RulesBackend` import neither `rule` nor `explain`.
+           (`devs/docs/sources/ui.md` §17); the Rules tab and `RulesBackend` import neither `rule` nor `explain`.
 TODO:      plan 03 section 12 still says `--reset` re-renders a custom rule only with `--force`; the shipped Reset
            (UIR-13) and `RuleActions.reset` always re-render after the diff, and `rule` has no `--force`: align plan 03.
 TODO:      the panes of the tab have no splitters (section 2.2); their widths are fixed.

@@ -122,6 +122,28 @@ def JT_statements_kernel_macros() -> None:
     Assertion(not KernelMacros().proof(context, head + "int n = ARRAY_SIZE(values;\n"), "broken call accepted by the proof")
 
 
+def JT_statements_kernel_sizeof_field() -> None:
+    """
+        V-27 (plan 36, POLISH-08): `sizeof(((struct s *)0)->f)` becomes `sizeof_field(struct s, f)` when the macro is
+        known (`<linux/stddef.h>`, or used in the file); a file without it, a cast from another value and a comment
+        inside are left alone.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    head: str = "#include <linux/stddef.h>\n\nstruct foo {\n\tint bar;\n};\n\n"
+    stable(LINUX_KERNEL_MACROS, head + "int size(void)\n{\n\treturn sizeof(((struct foo *)0)->bar);\n}\n",
+           head + "int size(void)\n{\n\treturn sizeof_field(struct foo, bar);\n}\n", "member of a struct")
+    for label, source in (
+        ("macro not known", "struct foo {\n\tint bar;\n};\n\nint size(void)\n{\n\treturn sizeof(((struct foo *)0)->bar);\n}\n"),
+        ("not cast from 0", head + "int size(void)\n{\n\treturn sizeof(((struct foo *)1)->bar);\n}\n"),
+        ("comment inside", head + "int size(void)\n{\n\treturn sizeof(((struct foo *)0 /* null */)->bar);\n}\n"),
+    ):
+        stable(LINUX_KERNEL_MACROS, source, source, label)
+
+
 def JT_statements_kernel_alloc_structure() -> None:
     """
         V-18: `kmalloc(sizeof(struct foo), g)` becomes `kmalloc(sizeof(*p), g)` when the result goes to a

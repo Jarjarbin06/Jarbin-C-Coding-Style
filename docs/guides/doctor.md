@@ -41,7 +41,7 @@ jccs doctor
 The output looks like this:
 
 ```text
-jccs doctor  JCCS 3.8.0  /home/user/project
+jccs doctor  JCCS 3.9.0  /home/user/project
 
 install
   ok       python                3.12.16 (>= 3.12 required)
@@ -170,7 +170,7 @@ With a `pip install --user` copy in `~/.local/bin`, the lines read:
 `git ls-remote`, and a failure is a `warning`, never an `error`. Online, its line reads one of:
 
 ```text
-  ok       update                3.8.0 is the latest release
+  ok       update                3.9.0 is the latest release
   warning  update                <version> is available (running 3.4.0)
   warning  update                could not check for updates: git ls-remote failed: fatal: Could not read from remote repository
 ```
@@ -395,7 +395,7 @@ repair: move ~/project/.JCCS/cache/cache.sqlite aside
 repair: update .JCCS/.gitignore
 repair: chmod 700 ~/.JCCS-global
 Apply 4 repairs? [y/N] y
-jccs doctor  JCCS 3.8.0  /home/user/project
+jccs doctor  JCCS 3.9.0  /home/user/project
 ...
   ok       completion.zsh        ~/.zfunc/_jccs: current
 ...
@@ -438,8 +438,8 @@ repairs, with the command it runs:
 repair: move ~/project/.JCCS/cache/cache.sqlite aside
 Apply 1 repair? [y/N] y
 Run uv sync (in ~/Jarbin-C-Coding-Style)? [y/N] y
-Set rev: v3.8.0 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)? [y/N] n
-skipped: set rev: v3.8.0 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)
+Set rev: v3.9.0 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)? [y/N] n
+skipped: set rev: v3.9.0 for jccs-check in .pre-commit-config.yaml (backup .bak-<time>)
 ```
 
 | Check                                       | Repair after a question                                                                   |
@@ -543,7 +543,7 @@ jccs doctor --offline --only shell --only project
 Outside a project, the project checks are skipped:
 
 ```text
-jccs doctor  JCCS 3.8.0  (not inside a project)
+jccs doctor  JCCS 3.9.0  (not inside a project)
 
 shell
   warning  completion.bash       /etc/bash_completion.d/jccs: stale, generated with other addons
@@ -578,7 +578,7 @@ jccs doctor --offline --only global --json
 ```json
 {
   "schema_version": 3,
-  "jccs_version": "3.8.0",
+  "jccs_version": "3.9.0",
   "root": "/home/user/project",
   "offline": true,
   "groups": [
@@ -650,6 +650,9 @@ Since 3.6.0, `schema_version` is `3`:
 ```bash
 jccs doctor --offline --json | jq -r '.checks[] | select(.status == "error") | .id'
 ```
+
+Since 3.9.0, a JSON Schema of this output ships with **JCCS**: `sources/outputs/json/doctor.schema.json`, next to the
+schema of the `check` report (in a checkout, or under the `sources` package of an installation).
 
 ## Exit codes
 

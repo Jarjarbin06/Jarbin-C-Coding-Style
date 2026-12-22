@@ -81,7 +81,7 @@ never changes your gate without a reviewed commit.
 
 ```yaml
       - uses: actions/checkout@v4
-      - run: pipx install "jarbin-c-coding-style==3.8.0"
+      - run: pipx install "jarbin-c-coding-style==3.9.0"
 ```
 
 ### Restore the cache from trusted runs
@@ -92,6 +92,18 @@ that directory: a cache crafted by someone else can make it report a file as cle
 - Write the cache only from jobs on protected branches, such as the default branch.
 - Never restore, in a protected job, a cache written by a pull request from a fork or by an unprotected branch.
 - When in doubt, run the gate without `--cache`: under `--ci`, the cache is off by default.
+
+### Review suggestions
+
+Since 3.9.0, [fix suggestions](ci-github.md#post-fix-suggestions) need a token that writes to the pull request:
+`pull-requests: write` on **GitHub**, a project access token with the `api` scope on **GitLab**
+([Post fix suggestions](ci-gitlab.md#post-fix-suggestions)).
+
+- A pull request from a fork runs with a read-only token: it gets no review, and the step does not fail. Do not use
+  `pull_request_target` to give it one: that event runs the workflow of the base branch with write access on the code
+  of the fork.
+- The suggestions are text written by **JCCS** from the code of the pull request. They change nothing until a person
+  commits them, and an unsafe fix says so in its comment.
 
 ### Scan everything regularly
 

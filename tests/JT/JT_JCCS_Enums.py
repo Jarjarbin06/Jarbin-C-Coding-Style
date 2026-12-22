@@ -77,7 +77,7 @@ def JT_output_format_values() -> None:
     """
     Assertion.eq(
         [str(member) for member in OutputFormat],
-        ["text", "json", "junit", "sarif", "github", "codeclimate", "checkstyle"],
+        ["text", "json", "junit", "sarif", "github", "codeclimate", "checkstyle", "jsonl", "markdown"],
         "invalid output formats"
     )
     Assertion(OutputFormat("json") is OutputFormat.JSON, "lookup by value failed")

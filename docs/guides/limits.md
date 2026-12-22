@@ -85,11 +85,11 @@ then has no `Limits` line.
 
 ## Set your own limits
 
-1. Open `.JCCS/jccs.ini` and check that the `version` key of `[jccs]` says `3` or more (new files say `5`):
+1. Open `.JCCS/jccs.ini` and check that the `version` key of `[jccs]` says `3` or more (new files say `6`):
 
    ```ini
    [jccs]
-   version = 5
+   version = 6
    ```
 
 2. Fill the `[limits]` section, or add it at the end of the file:

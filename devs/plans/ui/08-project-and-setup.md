@@ -937,7 +937,7 @@ TODO:      UIP-04: the rule settings edited in Rules stay in the Rules change se
            `sources/ui/tabs/rules/pane.py:Pane.changes`) and are not shown in Configuration; only the `Ruleset` action
            of Rules uses the shared draft (`CatalogueView.write_ruleset`).
 TODO:      UIP-19: `[jccs] languages` is a plain list field, without the languages of the loaded packages to choose
-           from, and `[files]` has no generated fields (`devs/docs/sources/ui.md` §16).
+           from, and `[files]` has no generated fields (`devs/docs/sources/ui.md` §17).
 TODO:      add text entry points for the global configuration reader (`load_global_config`) and the preset loader
            (`load_preset_file`); `ProjectBackend` validates both drafts through a file in a temporary directory
            (UIJ-07).

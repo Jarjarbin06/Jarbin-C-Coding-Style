@@ -1,0 +1,63 @@
+# Real-world corpus of `make corpus` (plan 36, POLISH-09): pinned open-source projects, each under 50 000 lines,
+# checked with the ruleset of their language. Only digests, counts and timings are stored (tests/corpus/baseline.json),
+# never their code. `paths` limits the checkout (sparse); `config` is written as their `.JCCS/jccs.ini`.
+
+[[project]]
+name = "lua"
+repository = "https://github.com/lua/lua.git"
+commit = "7579fc9d7ed90240487251dfb69168f8e64e9294"
+reference = "v5.5.1"
+language = "c"
+licence = "MIT"
+paths = []
+config = "[jccs]\nversion = 5\nlanguages = c\n"
+
+[[project]]
+name = "cjson"
+repository = "https://github.com/DaveGamble/cJSON.git"
+commit = "c859b25da02955fef659d658b8f324b5cde87be3"
+reference = "v1.7.19"
+language = "c"
+licence = "MIT"
+paths = []
+config = "[jccs]\nversion = 5\nlanguages = c\n"
+
+[[project]]
+name = "kilo"
+repository = "https://github.com/antirez/kilo.git"
+commit = "323d93b29bd89a2cb446de90c4ed4fea1764176e"
+reference = "master"
+language = "c"
+licence = "BSD-2-Clause"
+paths = []
+config = "[jccs]\nversion = 5\nlanguages = c\n"
+
+[[project]]
+name = "cpython-stdlib"
+repository = "https://github.com/python/cpython.git"
+commit = "3c3c05ec04b647b404a16fc93ec6ab8bd2e1e2d3"
+reference = "v3.15.3"
+language = "python"
+licence = "PSF-2.0"
+paths = ["Lib/json/", "Lib/email/", "Lib/collections/"]
+config = "[jccs]\nversion = 5\nlanguages = python\n\n[addons]\nenable = python\n"
+
+[[project]]
+name = "fmt"
+repository = "https://github.com/fmtlib/fmt.git"
+commit = "208219daff58f2a7438f6931cc2ddc358acf33ef"
+reference = "12.2.1"
+language = "cpp"
+licence = "MIT"
+paths = ["include/", "src/"]
+config = "[jccs]\nversion = 5\nlanguages = cpp\n\n[addons]\nenable = cpp\n"
+
+[[project]]
+name = "ky"
+repository = "https://github.com/sindresorhus/ky.git"
+commit = "253f2974a1c8e61f885a62206471e4e3972518b5"
+reference = "v2.3.0"
+language = "typescript"
+licence = "MIT"
+paths = ["source/"]
+config = "[jccs]\nversion = 5\nlanguages = typescript\n\n[addons]\nenable = typescript\n"

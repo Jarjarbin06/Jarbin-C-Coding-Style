@@ -554,7 +554,9 @@ LIMIT:     a block with a start marker and no end marker is never changed automa
 LIMIT:     `shell.update_notice` requires the block in the rc file of the login shell only; another present shell
 without its block is not reported.
 LIMIT:     `after_command` runs only when the command returns: a command stopped by a `JccsError` starts no check.
-TODO:      `sources/outputs/json/doctor.schema.json` and a schema test for `doctor --json` (plan 16 §4.5).
+INVARIANT: `sources/outputs/json/doctor.schema.json` (`DOCTOR_SCHEMA_FILE`) accepts the `doctor --json` report, with and
+           without a project and after `--fix` (`JT_APPLICATION_JCCS_Doctor:JT_doctor_json_schema`, `JT_doctor_fix`; plan 36
+           POLISH-14).
 INVARIANT: `info --cache-key` gives the same key for a copy of the project in another folder, and another key when
            `.JCCS/jccs.ini` or a custom rule file changes (`JT_APPLICATION_JCCS_Info:JT_info_cache_key`).
 LIMIT:     the cache key hashes the configuration files as bytes: a comment edit in `jccs.ini` changes the key.

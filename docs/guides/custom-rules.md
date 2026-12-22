@@ -264,7 +264,7 @@ The file sets `language = make` and `applies_to = make`, and its examples are Ma
 
 ```ini
 [rule]
-schema = 5
+schema = 6
 id = build/no_todo
 language = make
 ...

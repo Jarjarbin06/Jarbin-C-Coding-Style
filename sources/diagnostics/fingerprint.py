@@ -113,10 +113,7 @@ def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[
         triple: tuple[str, str, str] = (item.rule_id, location.path, text)
         occurrence: int = seen[triple]
         seen[triple] = occurrence + 1
-        result.append(Diagnostic(
-            item.rule_id, item.check_id, item.code, item.severity, item.message, location, item.detection, item.review, item.data, item.fix,
-            item.fix_kind, item.tags, compute_fingerprint(*triple, occurrence), item.suppressed,
-        ))
+        result.append(item.with_fingerprint(compute_fingerprint(*triple, occurrence)))
         if progress is not None and (done % batch == 0 or done == len(items)):
             progress(done, len(items))
     return tuple(result)

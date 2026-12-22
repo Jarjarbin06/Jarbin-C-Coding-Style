@@ -1,7 +1,8 @@
 # diagnostics
 
 Code:    sources/diagnostics/
-Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md
+Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md,
+         devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
 The diagnostic model shared by the engine, the fixers and every output format, the fingerprints that identify a
@@ -90,13 +91,24 @@ occurrence index, separated by NUL, with SHA-256 truncated to 32 hexadecimal cha
 
 `fingerprint.py:assign_fingerprints` takes the diagnostics in their final sorted order and a `line_text(path, line)`
 callback, and returns copies with `fingerprint` set, in one pass: each copy is built once, and each (path, line) text
-is read and normalised once.
+is read and normalised once. The copies come from `Diagnostic.with_fingerprint`, which copies the fields
+(`DIAGNOSTIC_SLOTS`) without `__post_init__`: the message and data of a diagnostic are already printable, and the
+escaping walk of the data cost about 4 s on 134 000 findings (plan 36, POLISH-02).
 
 ## 5. Inline suppression
 
-Directives are read and applied once per run, in `engine/runner.py:finish_diagnostics`, when the plan carries a
+Directives are applied once per run, in `engine/runner.py:finish_diagnostics`, when the plan carries a
 `SuppressionContext` (`ActivePlan.suppressions`, built by `engine/api.py:prepare_run` with `build_context`). A plan
 built by hand (rule examples, `jccs test`) has none, so its runs honour no directive.
+
+They are read earlier, while the analysis of each file is still in memory: `engine/runner.py:check_file` calls
+`suppression.py:remember_directives(project, path)` before it releases the file when `FileLoop.directives` is set
+(the loop gives the file diagnostics and the plan honours directives). `file_directives` keeps what it reads in
+`ProjectContext._memo` under `DIRECTIVES_MEMO_KEY` and returns it on the next call, so `apply_suppressions` never
+analyses a file again for its comments. A pool worker sends the directives of its batch back in
+`BatchResult.directives`, and `run_pool` keeps them in the parent with `remember_directives(project, path, found)`.
+Before 3.9.0 the finishing analysed again every file whose text holds a candidate, about 9 s on the JCCS repository
+(plan 36, POLISH-02).
 
 | Step     | Where                                        | Does                                                                                                                           |
 |----------|----------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|

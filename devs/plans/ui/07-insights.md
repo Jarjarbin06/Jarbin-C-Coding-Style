@@ -819,7 +819,7 @@ LIMIT:     finding-level comparison exists only for the last recorded full run, 
 LIMIT:     the strict trend compares with a recorded score that was not strict (plan 13 section 7.4).
 LIMIT:     the badge preview is a text drawing; the SVG itself is not rendered in the terminal.
 LIMIT:     `Record a full check` runs through `CheckBackend`, which imports `sources/subcommands/check/handler.py`
-           (`devs/docs/sources/ui.md` §16).
+           (`devs/docs/sources/ui.md` §17).
 TODO:      UII-18: move the recording step of `jccs check` (`sources/subcommands/check/handler.py:_record_history`)
            to `sources/insights/recorder.py:record_run` (plan 04 has the same TODO).
 TODO:      plan 13 section 7.4 says the delta also compares under `--strict`, but `jccs score --strict` prints no trend

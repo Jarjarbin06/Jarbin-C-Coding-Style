@@ -1,7 +1,8 @@
 # cache
 
 Code:    sources/cache/
-Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
+Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md,
+         devs/plans/36-speed-and-review.md
 Checked: 2026-12-22
 
 Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
@@ -114,7 +115,9 @@ diagnostic means the file is not stored, an undecodable entry is a miss.
 ### 3.5 Pruning
 
 `CacheStore._write` runs `CACHE_PRUNE_STATEMENT` on each table of `CACHE_ROW_SIZES`: rows are ranked by `last_used`
-(newest first) and every row beyond the entry limit or the cumulative byte limit is deleted.
+(newest first) and every row beyond the entry limit or the cumulative byte limit is deleted, except the rows the store
+read or wrote: a row whose `last_used` is at or after `CacheStore.opened` stays. `CacheStore.pruned` counts the rows
+deleted. `compact_database` (`jccs doctor --fix`) runs outside a run and passes `PRUNE_EVERY_ROW`, so every row may go.
 
 | Table   | Entries                  | Bytes                           |
 |---------|--------------------------|---------------------------------|
@@ -123,6 +126,15 @@ diagnostic means the file is not stored, an undecodable entry is a miss.
 
 `CACHE_MAX_FACT_ENTRIES` is 50 000 and `CACHE_MAX_FILE_ENTRIES` is 20 000. Every hit updates `last_used` of its row
 at close time, so the entries of deleted files and old contents go first.
+
+INVARIANT: a run never prunes the entries it read or wrote, so the next run of the same unchanged project serves every
+           file from the cache (plan 36, POLISH-01).
+LIMIT:     the limits bound only the entries the last run did not use: a project whose results are larger than
+           `CACHE_MAX_FILE_BYTES` keeps them all (the JCCS repository: about 60 MB for 134 000 findings). Before 3.9.0
+           the pruning deleted the entries the run had just written, and a warm run served only half of the files.
+
+`CacheStore.stored_key(path)` gives the key of the entry of a file whatever its data; only the miss trace of
+`JCCS_DEBUG_CACHE` uses it (`devs/docs/sources/engine.md` §3.8).
 
 ### 3.6 Degraded states
 

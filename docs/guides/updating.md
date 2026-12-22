@@ -33,7 +33,7 @@ one with `jccs update`.
 
   ```text
   source: git
-  version: 3.8.0
+  version: 3.9.0
   ...
   ```
 
@@ -262,7 +262,7 @@ hint: Add --yes to update without confirmation.
 ```
 
 When the installed version is already the latest, `jccs update` says so and changes nothing, for example
-`jccs 3.8.0 (git) is up to date.`
+`jccs 3.9.0 (git) is up to date.`
 
 Since 3.8.0, a [portable archive](../getting-started/installation.md#install-from-the-archive) install is updated
 from the GitHub release: `jccs update` downloads `jccs-<version>-linux-x86_64.tar.gz`, checks it against its

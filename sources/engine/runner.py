@@ -23,7 +23,7 @@ from sources.constants import (
 from sources.diagnostics.model import Diagnostic, Location
 from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.diagnostics.directives import DirectiveFile
-from sources.diagnostics.suppression import apply_suppressions, file_directives
+from sources.diagnostics.suppression import apply_suppressions, file_directives, remember_directives
 from sources.engine.budget import RunBudget
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.engine.progress import StepCallback
@@ -600,6 +600,10 @@ class FileLoop:
         kept : frozenset[str]
             Paths whose analysis stays after their file is done: a check spanning the file set needs their tokens
             or more (`spans_files`). The analysis of every other file is dropped once it is done (plan 26, section 6).
+        directives : bool
+            Whether each file's inline directives are read while its analysis is in memory, for the finishing of the
+            run (`remember_directives`, plan 36 POLISH-02): the loop gives the file diagnostics and the plan honours
+            directives.
     """
 
     plan: ActivePlan
@@ -610,6 +614,7 @@ class FileLoop:
     file_diagnostics: bool
     layers: dict[str, Layer]
     kept: frozenset[str] = frozenset()
+    directives: bool = False
 
 
 def check_file(loop: FileLoop, source: SourceFile, failures: dict[str, BaseException], skip: Callable[[int], bool],
@@ -661,6 +666,8 @@ def check_file(loop: FileLoop, source: SourceFile, failures: dict[str, BaseExcep
             if crash:
                 crashed.append(index)
             items.extend((index, item) for item in produced)
+    if loop.directives:
+        remember_directives(project, source.path)
     if source.path not in loop.kept:
         project.release(source.path)
     return items, ran, crashed
@@ -733,7 +740,9 @@ def build_file_loop(plan: ActivePlan, project: ProjectContext, sources: Sequence
                 per_file.setdefault(source.path, []).append(index)
         elif bound.primitive.required_layer(bound.check) >= Layer.TOKENS:
             kept.update(source.path for source in files)
-    return FileLoop(plan, project, selected, per_file, analysed, file_diagnostics, {}, frozenset(kept))
+    context: Any = plan.suppressions
+    directives: bool = file_diagnostics and context is not None and bool(context.honoured)
+    return FileLoop(plan, project, selected, per_file, analysed, file_diagnostics, {}, frozenset(kept), directives)
 
 
 def execute_plan(

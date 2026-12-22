@@ -171,7 +171,7 @@ question is shown as output and the input field under it sends lines to `JobInpu
 | `update`                                                 | child interpreter (UIJ-02)                                                                                                                                                                                                      |
 
 Rule: `sources/ui/` imports these through `sources/ui/backend/` (plan 17 dependency rule; the direct imports left
-are listed in `devs/docs/sources/ui.md` §16). Where a handler holds logic the UI needs (`init`, `score`, `info`), the
+are listed in `devs/docs/sources/ui.md` §17). Where a handler holds logic the UI needs (`init`, `score`, `info`), the
 logic moves to a reusable function first, without behaviour change, as plan 17 UI-08 did for rule settings (UIJ-07).
 
 ## 11. Jobs panel

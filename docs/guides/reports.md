@@ -38,6 +38,9 @@ report files, and make CI runs reproducible.
 | `html`        | One self-contained page to open in a browser or archive     | No         | Yes        |
 | `codeclimate` | **GitLab** Code Quality in merge requests; since 3.8.0      | Yes        | Yes        |
 | `checkstyle`  | **Jenkins** Warnings NG and other Checkstyle readers; 3.8.0 | Yes        | Yes        |
+| `jsonl`       | Streams: one JSON object per line (`jq -c`); since 3.9.0    | Yes        | Yes        |
+| `markdown`    | Pull request comments, wikis, chat messages; since 3.9.0    | Yes        | Yes        |
+| `review`      | Fix suggestions for a pull request review; since 3.9.0      | No         | Yes        |
 
 ```bash
 jccs check --format json
@@ -75,15 +78,17 @@ jccs check --summary-only \
 
 Without a `FORMAT:` prefix, the extension decides the format:
 
-| Extension       | Format  |
-|-----------------|---------|
-| `.txt`          | `text`  |
-| `.json`         | `json`  |
-| `.xml`          | `junit` |
-| `.sarif`        | `sarif` |
-| `.html`, `.htm` | `html`  |
+| Extension       | Format     |
+|-----------------|------------|
+| `.txt`          | `text`     |
+| `.json`         | `json`     |
+| `.xml`          | `junit`    |
+| `.sarif`        | `sarif`    |
+| `.html`, `.htm` | `html`     |
+| `.jsonl`        | `jsonl`    |
+| `.md`           | `markdown` |
 
-Use the prefix for any other extension, and for the `github`, `codeclimate` and `checkstyle` formats:
+Use the prefix for any other extension, and for the `github`, `codeclimate`, `checkstyle` and `review` formats:
 `--report github:annotations.txt`, `--report codeclimate:gl-code-quality.json`,
 `--report checkstyle:jccs-checkstyle.xml`. Without it, a `.json` path is `json` and a `.xml` path is `junit`.
 

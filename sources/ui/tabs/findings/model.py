@@ -53,6 +53,8 @@ class ViewFilters:
         suppressed : bool
             Whether the findings an inline directive suppresses are listed too (the Suppressed toggle, plan 25,
             section 11); off by default, like `check` without `--show-suppressed`.
+        known : bool
+            Whether the known findings the baseline hid are listed too (the Known toggle, plan 36 POLISH-03).
     """
 
     severities: frozenset[str] = frozenset(SEVERITY_NAMES_ASCENDING)
@@ -65,6 +67,7 @@ class ViewFilters:
     files: frozenset[str] = frozenset()
     language: str = ""
     suppressed: bool = False
+    known: bool = False
 
     @property
     def active(self) -> bool:
@@ -146,7 +149,7 @@ def path_matches(path: str, pattern: str) -> bool:
 def candidate_rows(model: ReportModel, filters: ViewFilters) -> tuple[FindingRow, ...]:
     """
         Rows the view filters apply to: the rows shown by the minimum severity, then the suppressed ones when the
-        Suppressed toggle is on (plan 25, section 11).
+        Suppressed toggle is on (plan 25, section 11), then the known ones when the Known toggle is on (plan 36).
 
         Parameters
         ----------
@@ -160,7 +163,7 @@ def candidate_rows(model: ReportModel, filters: ViewFilters) -> tuple[FindingRow
         tuple[FindingRow, ...]
             The rows.
     """
-    return model.shown + model.suppressed if filters.suppressed else model.shown
+    return model.shown + (model.suppressed if filters.suppressed else ()) + (model.known if filters.known else ())
 
 
 def filter_rows(rows: Iterable[FindingRow], filters: ViewFilters, *, new_only: bool = False,

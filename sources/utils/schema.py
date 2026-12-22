@@ -36,8 +36,8 @@ def _type_matches(value: Any, name: str) -> bool:
 
 def schema_errors(schema: dict[str, Any], value: Any, path: str = "$") -> list[str]:
     """
-        Validate a value against the subset of JSON Schema used by the shipped report schema: type, const, enum,
-        required, properties, additionalProperties (schema form), items and minimum. No dependency needed.
+        Validate a value against the subset of JSON Schema used by the shipped schemas: type, const, enum, required,
+        properties, additionalProperties (schema form), items, minimum and oneOf. No dependency needed.
 
         Parameters
         ----------
@@ -53,6 +53,10 @@ def schema_errors(schema: dict[str, Any], value: Any, path: str = "$") -> list[s
         list[str]
             Problems found (empty when the value is valid).
     """
+    if "oneOf" in schema:
+        matching: int = sum(1 for option in schema["oneOf"] if not schema_errors(option, value, path))
+        if matching != 1:
+            return [f"{path}: matches {matching} of the {len(schema['oneOf'])} oneOf schemas, not exactly one"]
     if "const" in schema and value != schema["const"]:
         return [f"{path}: expected {schema['const']!r}"]
     if "enum" in schema and value not in schema["enum"]:

@@ -49,6 +49,8 @@ from sources.constants import (
     DISK_DELETED,
     DISK_SAME,
     DISK_UNREADABLE,
+    FILES_NONE,
+    FILES_SECTION,
     FIXED_SECTIONS,
     GLOBAL_CONFIG_FILE_NAME,
     GLOBAL_PRESETS_DIRECTORY_NAME,
@@ -74,7 +76,7 @@ from sources.constants import (
     RULE_SETTING_KEYS,
     SECTION_HEADER_PATTERN,
 )
-from sources.enums import ExitCode, HookKind, InitAction, PresetSource
+from sources.enums import ArgumentType, ExitCode, HookKind, InitAction, PresetSource
 from sources.errors.base import JccsError, error_message
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import ValueConversionError
@@ -144,8 +146,8 @@ GLOBAL_PATH_ROWS: tuple[tuple[str, str], ...] = (
     ("backups", PROJECT_BACKUPS_DIRECTORY_NAME), ("global_logs", "logs"),
 )
 
-# Prefix of a key line (`key =` or `key:`), for line numbers.
-KEY_LINE: re.Pattern[str] = re.compile(r"([A-Za-z0-9_.+-]+)[ \t]*[=:]")
+# Prefix of a key line (`key =` or `key:`), for line numbers; a `[files]` key is a glob (`src/**/*.inc`, POLISH-13).
+KEY_LINE: re.Pattern[str] = re.compile(r"([A-Za-z0-9_.+*?/!{},~@%-]+)[ \t]*[=:]")
 
 
 # ====================================================================== projects
@@ -495,7 +497,7 @@ def key_values(text: str) -> dict[str, dict[str, tuple[str, int]]]:
         Returns
         ----------
         dict[str, dict[str, tuple[str, int]]]
-            (value, line) by key (lower case) by section.
+            (value, line) by key (lower case, except the case-sensitive globs of `[files]`) by section.
     """
     result: dict[str, dict[str, tuple[str, int]]] = {}
     current: str | None = None
@@ -519,7 +521,7 @@ def key_values(text: str) -> dict[str, dict[str, tuple[str, int]]]:
         match: re.Match[str] | None = KEY_LINE.match(stripped)
         if match is None:
             continue
-        key: str = match.group(1).lower()
+        key: str = match.group(1) if current == FILES_SECTION else match.group(1).lower()
         result[current][key] = (stripped[match.end():].strip(), number)
         last = (current, key)
     return result
@@ -1750,6 +1752,8 @@ class ProjectBackend:
             specs = [(spec.name, spec) for spec in GLOBAL_SECTIONS.get(section, ())]
         elif section in FIXED_SECTIONS:
             specs = [(spec.name, spec) for spec in FIXED_SECTIONS[section]]
+        elif section == FILES_SECTION:
+            specs = [(key, self.files_spec(key)) for key in values]
         elif section.startswith(OVERRIDE_SECTION_PREFIX):
             specs = [(spec.name, spec) for spec in OVERRIDE_KEYS]
         elif section.startswith(ADDON_SECTION_PREFIX):
@@ -1813,6 +1817,48 @@ class ProjectBackend:
         manifest: Any = usable_manifests(self.services).get(name)
         return tuple(key.spec() for key in manifest.config) if manifest is not None else ()
 
+    def files_values(self) -> tuple[str, ...]:
+        """
+            Values of a `[files]` entry the editor offers: `none`, then each language and `<language>:<kind>` of the
+            vanilla kinds and of the languages of the usable installed addons (plan 36, POLISH-13).
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The values, without repeats.
+        """
+        from sources.languages.kinds import VANILLA_KINDS
+        from sources.setup.addons import usable_manifests
+
+        values: list[str] = [FILES_NONE]
+        for kind in VANILLA_KINDS:
+            values += [kind.language, kind.qualified]
+        try:
+            manifests: dict[str, Any] = usable_manifests(self.services)
+        except JccsError:
+            manifests = {}
+        for manifest in manifests.values():
+            for language in manifest.languages:
+                values += [language.name, *(f"{language.name}:{kind}" for kind in language.kinds)]
+        return tuple(dict.fromkeys(values))
+
+    def files_spec(self, glob: str) -> ArgumentSpec:
+        """
+            Type of a `[files]` entry in the editor: one of `files_values` (plan 36, POLISH-13).
+
+            Parameters
+            ----------
+            glob : str
+                The glob (key of the entry).
+
+            Returns
+            ----------
+            ArgumentSpec
+                An enum spec named after the glob.
+        """
+        return ArgumentSpec(glob, ArgumentType.ENUM, choices=self.files_values(),
+                            description=f"Language of the files {glob} matches: none, <language> or <language>:<kind>.")
+
     def rule(self, rule_id: str) -> Any:
         """
             A rule of the catalogue by id or alias, None when unknown.
@@ -1868,7 +1914,8 @@ class ProjectBackend:
 
     def sections(self, draft: ConfigDraft) -> list[tuple[str, bool]]:
         """
-            Sections of the editor: those of the file in file order, then the fixed sections absent from it.
+            Sections of the editor: those of the file in file order, then the fixed sections (and `[files]` for a
+            project file) absent from it.
 
             Parameters
             ----------
@@ -1881,7 +1928,7 @@ class ProjectBackend:
                 (section, present in the file).
         """
         present: list[str] = list(section_lines(draft.text))
-        names: list[str] = list(GLOBAL_SECTIONS) if draft.scope == CONFIG_SCOPE_GLOBAL else list(FIXED_SECTIONS)
+        names: list[str] = list(GLOBAL_SECTIONS) if draft.scope == CONFIG_SCOPE_GLOBAL else [*FIXED_SECTIONS, FILES_SECTION]
         return [(name, True) for name in present] + [(name, False) for name in names if name not in present]
 
     def validate(self, draft_path: Path, scope: str, text: str, root: Path | None, generation: int) -> Validation:
@@ -2504,6 +2551,38 @@ class ProjectBackend:
         if not removed:
             return f"nothing to clean in {root}"
         return f"cleaned {root}: " + ", ".join(str(path.relative_to(root)) if path.is_relative_to(root) else str(path) for path in removed)
+
+    def write_baseline(self, root: Path, target: str) -> str:
+        """
+            `check --baseline-write <target>` (plan 36, POLISH-03): a full check of the project without baseline, then
+            every finding a baseline may hold written to the file; a crashed or timed-out run writes nothing.
+
+            Parameters
+            ----------
+            root : Path
+                Project root.
+            target : str
+                Baseline file, relative to the root.
+
+            Returns
+            ----------
+            str
+                `baseline written to <target>: <n> finding(s)`.
+
+            Raises
+            ----------
+            RuntimeError
+                The check crashed: no file is written.
+        """
+        from sources.engine.api import CheckOptions, check_project
+        from sources.enums import ExitCode
+        from sources.insights.baseline import write_baseline
+
+        report: Any = check_project(root, CheckOptions())
+        if report.outcome.exit_code in (ExitCode.INTERNAL, ExitCode.TIMEOUT):
+            raise RuntimeError(f"the check did not finish ({report.outcome.reason}): {target} is not written")
+        count: int = write_baseline(root / target, report)
+        return f"baseline written to {target}: {count} finding(s)"
 
     def clean_all(self, root: Path) -> str:
         """

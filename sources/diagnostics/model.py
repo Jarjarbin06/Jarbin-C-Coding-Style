@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from types import MappingProxyType
 from typing import Any
 
@@ -217,6 +217,27 @@ class Diagnostic:
         if self.data and _escaped(self.data):
             object.__setattr__(self, "data", _printable(self.data))
 
+    def with_fingerprint(self, fingerprint: str) -> "Diagnostic":
+        """
+            The same diagnostic with a fingerprint, built without `__post_init__`: its message and data are already
+            printable (plan 36, POLISH-02: the escaping walk of the data cost 4 s on 134 000 findings).
+
+            Parameters
+            ----------
+            fingerprint : str
+                The fingerprint.
+
+            Returns
+            ----------
+            Diagnostic
+                A new diagnostic.
+        """
+        copy: Diagnostic = object.__new__(Diagnostic)
+        for name in DIAGNOSTIC_SLOTS:
+            object.__setattr__(copy, name, getattr(self, name))
+        object.__setattr__(copy, "fingerprint", fingerprint)
+        return copy
+
     @property
     def is_manual(self) -> bool:
         """
@@ -251,3 +272,7 @@ class Diagnostic:
                 (path, line, column, rule, check, message).
         """
         return (self.location.path, self.location.line, self.location.column, self.rule_id, self.check_id or "", self.message)
+
+
+# Fields of a diagnostic, copied by `Diagnostic.with_fingerprint`.
+DIAGNOSTIC_SLOTS: tuple[str, ...] = tuple(item.name for item in fields(Diagnostic))

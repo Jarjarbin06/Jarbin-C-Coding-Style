@@ -3,6 +3,93 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [3.9.0] - 2026-12-22
+
+Addon API: 1.3
+
+### Changed
+
+- `.JCCS/jccs.ini` schema `6` (`[jccs] editorconfig`); files of schema `3` to `5` still load, and `jccs doctor`
+  offers to update them. Rule files of schema `6` (the `editorconfig` keys of `[argument:*]`); every built-in rule
+  file is schema `6`, and schemas `2` to `5` still load.
+- History store schema `5` (`runs.rules`, migrated from `4` by the next run; JCCS 3.8.0 and older refuse a store of
+  schema `5`). `jccs history --json` schema `4`: each run has `rules`, the findings of each rule (`null` for a run
+  recorded before 3.9.0).
+- The `jccs watch` footer reads `r + Enter to run, q + Enter to quit, Ctrl-C to stop`.
+
+### API
+
+- Revision `3` (addon API 1.3): rule files of schema 6. No new name; an addon whose rule files use the new keys
+  requires `(1, 3)`.
+
+### Added
+
+- `.editorconfig` support: a rule argument may declare an `.editorconfig` property and the bounds its standard allows
+  (`[argument:<name>] editorconfig`, `editorconfig.min`, `editorconfig.max`). `CLINUX-F1` takes `max_line_length`
+  from 80 to 100; `[rule:<id>]` and `--override` still win, a value out of bounds or different between files of
+  one language keeps the ruleset value with one warning, and `[jccs] editorconfig = false` turns it off.
+
+- `JCCS_DEBUG_CACHE=1` explains on standard error each file the result cache missed, with the reason (`no entry`,
+  `entry of another key`...), then how many files were served and how many entries were pruned.
+- Benchmark workloads `mixed-check-400-warm` and `mixed-check-400-warm-p4`: a second check of an unchanged C and
+  Python project must serve every file from the cache.
+- `make corpus` and `make corpus-update` (maintainers): a real-world corpus gate that checks pinned open-source
+  projects (lua, cJSON, kilo, a CPython stdlib subset, fmt, ky) and compares crashes, parse errors, findings and time
+  with `tests/corpus/baseline.json`. It runs by hand before each release.
+- Workflow `Quality gates` (`.github/workflows/quality.yml`) on pull requests to `main`: the benchmark workloads, the
+  fixer fuzzer and the corpus, results compared exactly, timings with a wide tolerance for the runner.
+- Linux ruleset: CLINUX-A2 `sizeof_field` gets an unsafe fix, `sizeof(((struct s *)0)->f)` becoming
+  `sizeof_field(struct s, f)` when the macro is known; the CLINUX-A1 `array` fix also takes a `sizeof` of a type,
+  `kzalloc(n * sizeof(struct s), g)` becoming `kzalloc_objs(struct s, n, g)`.
+
+- `jccs ui`: the Run panel takes a baseline file, `No baseline` and `Changed lines` since a ref; **Findings** lists
+  the known findings of the baseline with `K` (dimmed, `known`), the Overview gets a `KNOWN` tile, and Project >
+  Maintenance writes the baseline (`B`).
+
+- Fix suggestions in pull request reviews: `jccs check --changed-lines <ref> --report review:<file>` writes the
+  fixes of the findings on the changed lines (new report format, schema `1`), and
+  `sources/integrations/review/post.py` posts them as **GitHub** review suggestions or **GitLab** merge request
+  discussions, updating its own comments on the next run (at most 30 per run). The GitHub Action gets the inputs
+  `review` and `token`.
+
+- The HTML report has a History section once the project has two recorded full runs: the findings per severity and
+  the score of the last 50 runs, and a line per top rule over the runs recorded by JCCS 3.9.0 or later (the top
+  rules of this run before that), as inline SVG charts (no script).
+- With `--changed-lines`, the SARIF report gives the fix of each finding whose fix lies inside the changed lines
+  (`fixes` of the result), which GitHub code scanning shows as a suggested change.
+- `jccs watch`: `r` + Enter runs the check again at once, without a file change.
+- Report formats `jsonl` (JSON Lines: the run, one line per diagnostic with the keys of the JSON report, the summary;
+  `.jsonl`) and `markdown` (the result, the totals and a table of findings, for a pull request comment or a wiki;
+  `.md`), for `--format` and `--report`.
+- `jccs ui`: Project > Configuration lists `[files]`; `l` adds a glob and its language or file kind, chosen from the
+  values the run knows, and each entry is checked as you edit it.
+- JSON Schemas of `jccs doctor --json` and `jccs explain --json`, next to the report schema
+  (`sources/outputs/json/doctor.schema.json`, `explain.schema.json`).
+- `make release-prepare RELEASE=x.y.z` and `make release-check` (maintainers): write the version in its three places
+  and the CHANGELOG heading, or check that the three places agree.
+
+### Fixed
+
+- `jccs watch` and the live mode of `jccs ui` now notice a change to a file without extension that an addon language
+  recognises by its shebang (`bin/tool` starting with `#!/usr/bin/env python3`).
+- The zsh, bash and fish completion of `--ruleset` offers a ruleset name that several languages share (`google`) as
+  `<language>=<set>`, once per language, instead of one bare name that `--ruleset` refuses as ambiguous.
+- The progress line also covers the two waits before the files are checked: `Configuring` (configuration, addons,
+  rules, plan) and `Building context` (decoding the files of the project).
+- A warm check of a project with many findings served only part of the files from the result cache (853 then 1 563
+  of 2 174 on the JCCS repository): the size limits of the cache deleted the entries the run had just written. The
+  entries a run reads or writes are now kept; a second run of an unchanged project serves every file.
+- Recording a run in the history wrote its snapshot with the slow streaming JSON encoder: about 4 s on 134 000
+  findings, now a fraction of a second. A warm check of the JCCS repository went from 14-16 s to 11 s.
+- The C parser reads a call argument that is only a type (`offsetof(struct s, f)`, `va_arg(ap, int)`, a macro given
+  a known typedef) instead of giving up on the region: fewer `jccs/syntax-error` regions on real code (5 fewer in
+  lua), and the rules now check the code of those regions.
+- The end of a check (`Finishing` in the progress line) analysed again every file that may hold a `jccs:` directive
+  to read its comments, and built every finding twice: about 10 s on the JCCS repository, now under 1 s. The
+  directives are read while the file is analysed for its checks, in the worker processes too.
+- `jccs check --fix --unsafe-fixes` stopped with `internal error: IndexError` when a split chain of assignments
+  (`a = b = 0;`) was followed by a preprocessor directive in the same file.
+
 ## [3.8.0] - 2026-12-22
 
 Addon API: 1.2

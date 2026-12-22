@@ -774,6 +774,94 @@ def JT_incremental_cpp_header_change() -> None:
         _same(edited, _addon_check(root, (CPP,), (order,), use_cache=False), "edited header")
 
 
+def _mixed_check(root: Path, addons: tuple[Any, ...], parallel: int | None, env: dict[str, str] | None = None) -> tuple[CheckReport, str]:
+    """
+        Check a project with some addon manifests, the cache on, a worker count and an environment.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        addons : tuple[Any, ...]
+            Addon manifests JCCS can see.
+        parallel : int | None
+            Worker processes (`--parallel`).
+        env : dict[str, str] | None
+            Environment of the run.
+
+        Returns
+        ----------
+        tuple[CheckReport, str]
+            The report and what the run wrote on stderr.
+    """
+    from jccs_api._rulesets import addon_set
+
+    candidates: tuple[Any, ...] = tuple(addon.candidate for addon in addon_set(addons))
+    stderr: io.StringIO = io.StringIO()
+    services: Services = Services(io.StringIO(), io.StringIO(), stderr, MappingProxyType(env or {}), root, addon_candidates=candidates)
+    return check_project(root, CheckOptions(parallel=parallel, services=services)), stderr.getvalue()
+
+
+def JT_incremental_warm_run_serves_every_file() -> None:
+    """
+        Two runs in a row of an unchanged mixed C and Python project serve every file from the cache, serial and with
+        four workers, even when the results of one run exceed the size limits of the cache (plan 36, POLISH-01: the
+        pruning deleted the entries the run had just written).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.cache.store as store_module
+    from jccs_python.addon import ADDON as PYTHON
+
+    files: dict[str, str] = {**PROJECT, **{f"tools/tool_{index}.py": f"import os\n\n\ndef Tool{index}( value ):\n    return value+{index}\n" for index in range(6)}}
+    saved: tuple[tuple[str, str, int, int], ...] = store_module.CACHE_ROW_SIZES
+    try:
+        store_module.CACHE_ROW_SIZES = tuple((table, size, entries, 200) for table, size, entries, _ in saved)
+        for parallel in (1, 4):
+            with tempfile.TemporaryDirectory() as directory:
+                root: Path = _addon_project(directory, files, "python")
+                cold, _ = _mixed_check(root, (PYTHON,), parallel)
+                total: int = cold.cache.hits + cold.cache.analysed
+                Assertion(total == len(files) and cold.cache.hits == 0, f"cold run with {parallel} workers")
+                for run in ("second", "third"):
+                    warm, _ = _mixed_check(root, (PYTHON,), parallel)
+                    Assertion.eq((warm.cache.hits, warm.cache.analysed), (total, 0), f"{run} run with {parallel} workers missed files")
+                    Assertion.eq(warm.result.diagnostics, cold.result.diagnostics, f"{run} run with {parallel} workers changed the findings")
+    finally:
+        store_module.CACHE_ROW_SIZES = saved
+
+
+def JT_incremental_debug_cache_trace() -> None:
+    """
+        `JCCS_DEBUG_CACHE=1` writes one stderr line per missed file with the reason, a summary and the rows pruned on
+        save; without it the run writes nothing about the cache.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory)
+        _, quiet = _mixed_check(root, (), 1)
+        Assertion("jccs: cache:" not in quiet, "trace without the variable")
+        _write(root, {"src/main.c": PROJECT["src/main.c"] + "\n"})
+        report, trace = _mixed_check(root, (), 1, {"JCCS_DEBUG_CACHE": "1"})
+        lines: list[str] = [line for line in trace.splitlines() if line.startswith("jccs: cache: ")]
+        total: int = report.cache.hits + report.cache.analysed
+        Assertion.eq(lines, [
+            "jccs: cache: miss src/main.c: entry of another key",
+            f"jccs: cache: {total - 1} of {total} files served, 1 missed",
+            "jccs: cache: 0 rows pruned on save",
+        ], "trace lines")
+        _write(root, {"src/new.c": HEADER})
+        _, trace = _mixed_check(root, (), 1, {"JCCS_DEBUG_CACHE": "1"})
+        Assertion("jccs: cache: miss src/new.c: no entry" in trace, "new file not traced as without entry")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
@@ -782,6 +870,7 @@ def JT_incremental_cpp_header_change() -> None:
 JTT_JCCS_ENGINE_Incremental: JarTest = JarTest()
 JTT_JCCS_ENGINE_Incremental.fetch()
 require(JTT_JCCS_ENGINE_Incremental, "JT_incremental_cpp_header_change", module_command("jccs_cpp"))
+require(JTT_JCCS_ENGINE_Incremental, "JT_incremental_warm_run_serves_every_file", module_command("jccs_python"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_ENGINE_Incremental.run()

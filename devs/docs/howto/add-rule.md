@@ -24,7 +24,7 @@ existing primitives. When no primitive fits, add one first (`add-primitive.md`).
    .venv/bin/python -c "from sources.rules.template import render_rule_skeleton; print(render_rule_skeleton('global_scope', 'my_rule'), end='')" > sources/rules/sets/linux/global_scope/my_rule.ini
    ```
 
-3. Fill `[rule]` (`schema = 5`, `id`, `title`, `summary`, `applies_to`, `severity`, `detection`, `status`) and the
+3. Fill `[rule]` (`schema = 6`, `id`, `title`, `summary`, `applies_to`, `severity`, `detection`, `status`) and the
    identity of the rule in its guide. `applies_to` names kinds of the language of the set only, or `other`
    (`c, h` for C, `make` for Make); the loader refuses the kinds of another language. `language` MAY stay empty:
    the rule takes the language of its set, and a different value is refused. Leave `requires` empty: a built-in rule
