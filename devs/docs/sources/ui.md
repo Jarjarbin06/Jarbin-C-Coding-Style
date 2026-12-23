@@ -5,8 +5,8 @@ Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md,
-         devs/plans/35-update-notice.md
-Checked: 2026-12-22
+         devs/plans/35-update-notice.md, devs/plans/38-memory.md
+Checked: 2026-12-23
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -204,6 +204,14 @@ fork from a thread of the running app (plan 26 §5.3: a fork copies the locks ot
   (`JccsApp.on_mount`), so it stays in the notifications drawer.
 - One pool per check (per `execute_plan` call), not per session: the server lives for the session, the workers for
   one check.
+
+Memory budget (3.9.2, plan 38 MEM-07): `jccs ui --max-memory <size>` is kept as written in `UiOptions.max_memory`,
+then `ProjectSession.max_memory`. `run_settings.py:check_argv`, `RunSettings.to_argv(max_memory=)` and
+`RunSettings.command_line(max_memory=)` add `--max-memory <size>` to every check of the session, and the run panel
+shows and copies it (`overlays/run_panel.py`). Without the flag, each check takes `[jccs] max_memory` of the project or
+of the global config (`engine.md` §3.5.3). A check stopped by the budget ends its job with exit `4` and
+no `CheckRun` (`backend/check.py`, `report_error` writes the message of `MemoryLimitError` to the job's stderr); the
+UI process is measured only while a check runs.
 
 ## 6. Backend seams
 

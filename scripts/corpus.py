@@ -1,12 +1,15 @@
 """
     Real-world corpus gate (plan 36, POLISH-09): check pinned open-source projects with the current code and compare
-    the result with `tests/corpus/baseline.json`. A crash, a new parse error or a run 1.5 times slower than the
-    baseline fails; a changed digest is listed rule by rule for review. Only digests, counts and timings are stored.
+    the result with `tests/corpus/baseline.json`. A crash, a new parse error, a run 1.5 times slower or a peak memory
+    1.25 times higher than the baseline (each project runs in its own process, plan 38 MEM-09) fails; a changed digest
+    is listed rule by rule for review. Only digests, counts, timings and peaks are stored.
 
     Run by hand before each release (network needed for the first clone): `make corpus`, `make corpus-update`.
 """
 import argparse
 import json
+import multiprocessing
+import resource
 import shutil
 import subprocess
 import sys
@@ -41,6 +44,9 @@ BASELINE_VERSION: int = 1
 
 # Factor above the baseline time that fails a project.
 DEFAULT_TOLERANCE: float = 1.5
+
+# Factor above the baseline peak memory that fails a project (plan 38, MEM-09).
+MEMORY_TOLERANCE: float = 1.25
 
 # Folder of the clones, under the temporary directory, kept between runs.
 CLONE_FOLDER: str = "jccs-corpus"
@@ -191,6 +197,55 @@ def measure(project: Project, root: Path) -> dict[str, Any]:
     }
 
 
+def _child(project: Project, root: Path, results: Any) -> None:
+    """
+        Body of the child process of one project: measure it, then send the result with the peak memory of the child.
+
+        Parameters
+        ----------
+        project : Project
+            The project.
+        root : Path
+            Its checkout.
+        results : Any
+            Queue the result is put on.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    result: dict[str, Any] = measure(project, root)
+    result["peak_mb"] = max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss) // 1024
+    results.put(result)
+
+
+def measure_isolated(project: Project, root: Path) -> dict[str, Any]:
+    """
+        `measure` in a fresh child process (`spawn`), so that the peak memory recorded is the one of that project
+        (plan 38, MEM-09).
+
+        Parameters
+        ----------
+        project : Project
+            The project.
+        root : Path
+            Its checkout.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The result of `measure`, plus `peak_mb`.
+    """
+    context: Any = multiprocessing.get_context("spawn")
+    results: Any = context.Queue()
+    process: Any = context.Process(target=_child, args=(project, root, results))
+    process.start()
+    result: dict[str, Any] = results.get()
+    process.join()
+    return result
+
+
 def compare(name: str, result: dict[str, Any], baseline: dict[str, Any] | None, tolerance: float) -> tuple[str, list[str]]:
     """
         Verdict of one project against its baseline.
@@ -223,6 +278,9 @@ def compare(name: str, result: dict[str, Any], baseline: dict[str, Any] | None, 
     if result["seconds"] > baseline["seconds"] * tolerance:
         verdict = "FAIL"
         lines.append(f"{name}: slower, {result['seconds']:.3f} s against {baseline['seconds']:.3f} s (limit x{tolerance:.2f})")
+    if baseline.get("peak_mb") is not None and result.get("peak_mb", 0) > baseline["peak_mb"] * MEMORY_TOLERANCE:
+        verdict = "FAIL"
+        lines.append(f"{name}: more memory, {result['peak_mb']} MiB against {baseline['peak_mb']} MiB (limit x{MEMORY_TOLERANCE:.2f})")
     if result["digest"] != baseline["digest"]:
         if verdict == "PASS":
             verdict = "REVIEW"
@@ -301,9 +359,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"FAIL {project.name}: cannot fetch {project.repository} {project.commit}: {error.stderr.decode(errors='replace').strip()}", flush=True)
             failed = True
             continue
-        results[project.name] = measure(project, root)
+        results[project.name] = measure_isolated(project, root)
         if arguments.update:
-            print(f"DONE {project.name}: {results[project.name]['seconds']:.3f} s, {results[project.name]['diagnostics']} findings, digest "
+            print(f"DONE {project.name}: {results[project.name]['seconds']:.3f} s, {results[project.name]['peak_mb']} MiB, {results[project.name]['diagnostics']} findings, digest "
                   f"{results[project.name]['digest']}", flush=True)
             continue
         verdict, lines = compare(project.name, results[project.name], baseline["projects"].get(project.name), arguments.tolerance)

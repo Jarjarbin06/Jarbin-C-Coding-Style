@@ -4,7 +4,8 @@ Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md,
+         devs/plans/38-memory.md
 Checked: 2026-12-23
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations, HTML, Code Climate, Checkstyle, JSON
@@ -33,29 +34,30 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 
 ## 2. Files
 
-| File                       | Holds                                                                                       |
-|----------------------------|---------------------------------------------------------------------------------------------|
-| `report.py`                | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`, `new_file_mode` |
-| `registry.py`              | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`        |
-| `terminal/renderer.py`     | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`                  |
-| `terminal/renderer.py`     | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                               |
-| `terminal/style.py`        | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles                  |
-| `terminal/progress.py`     | `ProgressLine`, `render_bar`: progress line of `check` and `--fix` on stderr                |
-| `terminal/layout.py`       | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)              |
-| `json/renderer.py`         | `render_json`, `json_document`, `diagnostic_object`, `json_data`, `shown_diagnostics`       |
-| `json/report.schema.json`  | JSON Schema (draft 2020-12) of the JSON report, contract v4                                 |
-| `json/doctor.schema.json`  | JSON Schema of `jccs doctor --json` (contract v3; plan 36 POLISH-14)                        |
-| `json/explain.schema.json` | JSON Schema of `jccs explain --json` and `--list --json` (`oneOf`, contract v3)             |
-| `junit/renderer.py`        | `render_junit`                                                                              |
-| `sarif/renderer.py`        | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                      |
-| `sarif/renderer.py`        | `BASELINE_SUPPRESSION_KIND`, `BASELINE_STATE_KNOWN`, `BASELINE_STATE_NEW`                   |
-| `github/renderer.py`       | `render_github`, `escape_data`, `escape_property`                                           |
-| `html/renderer.py`         | `render_html` (one self-contained page)                                                     |
-| `codeclimate/renderer.py`  | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)        |
-| `checkstyle/renderer.py`   | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)             |
-| `jsonl/renderer.py`        | `render_jsonl` (JSON Lines, plan 36 POLISH-16)                                              |
-| `markdown/renderer.py`     | `render_markdown`, `cell`, `VERDICTS` (Markdown summary and table, POLISH-16)               |
-| `review/renderer.py`       | `render_review`, `review_document` (`--report review:` only, plan 36 POLISH-06)             |
+| File                       | Holds                                                                                                                  |
+|----------------------------|------------------------------------------------------------------------------------------------------------------------|
+| `report.py`                | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`, `write_atomically_stream`, `new_file_mode` |
+| `registry.py`              | `RENDERERS`, `render_report`, `STREAMERS`, `stream_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`     |
+| `stream.py`                | `stream_document`, `collect`, `STREAM_MARKER`, `JSON_INDENT`: streamed JSON documents (plan 38)                        |
+| `terminal/renderer.py`     | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`                                             |
+| `terminal/renderer.py`     | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                                                          |
+| `terminal/style.py`        | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles                                             |
+| `terminal/progress.py`     | `ProgressLine`, `render_bar`: progress line of `check` and `--fix` on stderr                                           |
+| `terminal/layout.py`       | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)                                         |
+| `json/renderer.py`         | `render_json`, `write_json`, `json_document`, `diagnostic_object`, `json_data`, `shown_diagnostics`                    |
+| `json/report.schema.json`  | JSON Schema (draft 2020-12) of the JSON report, contract v4                                                            |
+| `json/doctor.schema.json`  | JSON Schema of `jccs doctor --json` (contract v3; plan 36 POLISH-14)                                                   |
+| `json/explain.schema.json` | JSON Schema of `jccs explain --json` and `--list --json` (`oneOf`, contract v3)                                        |
+| `junit/renderer.py`        | `render_junit`                                                                                                         |
+| `sarif/renderer.py`        | `render_sarif`, `write_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                                  |
+| `sarif/renderer.py`        | `BASELINE_SUPPRESSION_KIND`, `BASELINE_STATE_KNOWN`, `BASELINE_STATE_NEW`                                              |
+| `github/renderer.py`       | `render_github`, `escape_data`, `escape_property`                                                                      |
+| `html/renderer.py`         | `render_html`, `write_html` (one self-contained page)                                                                  |
+| `codeclimate/renderer.py`  | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)                                   |
+| `checkstyle/renderer.py`   | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)                                        |
+| `jsonl/renderer.py`        | `render_jsonl`, `write_jsonl` (JSON Lines, plan 36 POLISH-16)                                                          |
+| `markdown/renderer.py`     | `render_markdown`, `cell`, `VERDICTS` (Markdown summary and table, POLISH-16)                                          |
+| `review/renderer.py`       | `render_review`, `review_document` (`--report review:` only, plan 36 POLISH-06)                                        |
 
 ## 3. Data flow
 
@@ -75,13 +77,15 @@ outputs.report.ReportView.build          findings / review items split, multi-ch
   +-- --format json|junit|sarif|github|codeclimate|checkstyle|jsonl|markdown, --report <format>:<path>
         |
         v
-      outputs.registry.render_report(view, ReportFormat, RenderOptions)
+      outputs.registry.stream_report(view, ReportFormat, RenderOptions, write)
         |
         v
-      RENDERERS[format] -> str
+      STREAMERS[format](view, write, options)    json, sarif, jsonl, html: piece by piece
+      else write(RENDERERS[format](view, options))
   |
   v
-subcommands.check.handler: stdout, or outputs.report.write_atomically(--output / --report path)
+subcommands.check.handler: write = stdout.write, or the stream of
+  outputs.report.write_atomically_stream(--output / --report path, writer)
 ```
 
 ## 4. Shared view
@@ -196,6 +200,23 @@ review). With `--changed-lines`, without `--fix`, and a `sarif` or `review` targ
 37, HARDEN-17): `CheckReport.suggestions` (project paths, for SARIF `fixes`, POLISH-11) and, for a review target,
 `CheckReport.review` (`review_suggestions(report, suggestions)`, the same suggestions with paths from the work tree
 root).
+
+Streaming (3.9.2, plan 38 MEM-04): `STREAMERS` maps `JSON`, `SARIF`, `JSONL` and `HTML` to their `write_*`
+function `(ReportView, write, RenderOptions)`, which calls `write` with each piece of the text, one diagnostic at a
+time, so neither the whole document nor its string is in memory. `stream_report` uses it, or writes the string of
+`RENDERERS` for the other formats. `render_json`, `render_sarif`, `render_jsonl` and `render_html` stay, as
+`stream.py:collect` over their `write_*`, so both forms give the same text. The check handler writes every machine
+format through `check/handler.py:write_check_report` (`--format`, stdout or `--output`) and `write_report_files`
+(`--report`).
+
+`stream.py:stream_document(document, items, write, indent)` writes `json.dumps(document, indent=indent,
+ensure_ascii=False)` with `items` in place of the one value equal to `STREAM_MARKER` (a string no report holds):
+it dumps the document with the marker, splits the text at the marker, writes the prefix, then each item dumped with
+the indentation of the marker line plus `JSON_INDENT`, then the suffix. `indent=None` gives the compact one-line
+form, with `, ` between items, that the HTML report embeds. A document without the marker, or with two, raises
+`ValueError`. `json_document(streamed=True)` puts the marker in `diagnostics`; `write_sarif` in `results`;
+`write_jsonl` needs no marker (one line per object); `write_html` writes the page parts, then the embedded JSON report
+through `stream_document(indent=None)` with each piece escaped by `_html_json`.
 
 ## 6. Formats
 
@@ -472,7 +493,9 @@ No table under `summary_only`; no date, so the output is deterministic.
 
 ## 7. Writing
 
-`sources/outputs/report.py:write_atomically` writes text to a temporary file in the target directory, creates the
+`sources/outputs/report.py:write_atomically_stream(path, writer)` calls `writer` with the `write` method of a temporary
+file (3.9.2, plan 38 MEM-04); `write_atomically(path, content)` is `write_atomically_stream` with one piece. It writes
+to a temporary file in the target directory, creates the
 parent directories, then replaces the target; any `OSError` becomes `ProjectEnvironmentError` (exit `4`)
 `Cannot write '<path>': <strerror>.` (the error itself when it has no `strerror`). Also used by `jccs rule` and
 `jccs test` for their `--output` files.
@@ -496,7 +519,12 @@ unchecked language), before the language of the rule (HARDEN-20): the JSON `diag
 
 ## 9. Invariants and limits
 
-INVARIANT: renderers do no I/O; `write_atomically` is the only writer of the package.
+INVARIANT: renderers do no I/O; `write_atomically_stream` (and `write_atomically` over it) is the only writer of the
+package; a `write_*` renderer only calls the `write` it receives.
+INVARIANT: `write_json`, `write_sarif`, `write_jsonl` and `write_html` give the bytes of the string renderers before
+plan 38, for an empty array and any depth (`JT_APPLICATION_JCCS_Formats:JT_formats_streamed_documents`).
+LIMIT:     a streamed report still holds the `ReportView` and its diagnostics in memory; only the document and its
+string are not built (plan 38 §9: compact diagnostics are a later plan).
 INVARIANT: a report file replaced by `write_atomically` keeps its mode; a new one gets `0666 & ~umask`, never a
            private mode (`report.py:write_atomically`, `JT_APPLICATION_JCCS_Hardening:JT_hardening_written_files`).
 LIMIT:     a non-regular target is written in place, not atomically (`report.py:write_atomically`).

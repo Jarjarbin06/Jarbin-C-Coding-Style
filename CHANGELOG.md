@@ -3,7 +3,26 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
-## [Unreleased]
+## [3.9.2] - 2026-12-23
+
+Addon API: 1.4
+
+### Added
+
+- `[jccs] max_memory` (project and global configuration) and `--max-memory <size>` (`check`, `watch`, `ui`): a memory
+  budget such as `768M` or `1G`. A file that alone needs more stops the check at start, and a check that comes near
+  the budget stops with exit code `4`, without writing a report. `--max-memory none` lifts the budget of the files.
+  The worker count of `-p` is lowered so that the workers fit the budget.
+- `jccs_api` revision 4: `SourceFile.lazy` and `build_source_file(lazy=)`.
+
+### Changed
+
+- `.JCCS/jccs.ini` schema `8` (`[jccs] max_memory`); files of schema `3` to `7` still load.
+- A check keeps much less memory: the files it does not check keep only their facts, their text is decoded when a rule
+  reads it, the JSON, SARIF, JSON Lines and HTML reports are written piece by piece, and the caches of `--fix` are
+  bounded in bytes (redis `src/ziplist.c`: 1.7 GB to 260 MB; `check src -f json`: 2.0 GB to 630 MB). On a large
+  project, the checked files beyond 256 MiB of analysis are parsed again for their checks: such a check takes longer
+  (redis `src`, one process: 41 s to about 60 s). `-p auto` without a budget picks its workers for a 1 GB goal.
 
 ## [3.9.1] - 2026-12-23
 

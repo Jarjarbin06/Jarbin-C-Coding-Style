@@ -3,8 +3,8 @@
 Code:    sources/languages/
 Plans:   devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
          devs/plans/19-public-api.md, devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md,
-         devs/plans/25-inline-suppression.md
-Checked: 2026-12-17
+         devs/plans/25-inline-suppression.md, devs/plans/38-memory.md
+Checked: 2026-12-23
 
 The languages JCCS checks: file kinds and how a file gets one, the frontend interface that analyses the files of a
 language, the vanilla C and Make frontends, and the registry of a run.
@@ -225,7 +225,11 @@ contexts when a generic primitive filters on `where.context` / `where.not_contex
 in `ProjectContext._memo` (key `view:indexes`), so every view of one context shares the indexes (plan 26, SPEED-06).
 `ContextView.frontend(language)` gives the frontend configured for the project, and `link_index(language, known)`
 links an index and stores it in that memo: from `known` facts by path when given (the process pool computes them in
-its workers before the checks fork, `engine.md` §3.5.1), else from the units of the files, as `index` does.
+its workers before the checks fork, `engine.md` §3.5.1), else from the units of the files, as `index` does. When it
+builds the units (3.9.2, plan 38 MEM-06), it sums their estimated size (`UNIT_BYTES_PER_SOURCE_BYTE` times the size of
+each file); past `CONTEXT_UNIT_KEEP_BYTES` (256 MiB), each unit it built for the index (not one that existed before,
+in `_memo["language_units"]`) is released with `ProjectContext.release` right after its facts are taken, and a check
+builds it again. A project under the cap keeps them, as before.
 `jccs_api.primitives.project_view(run)` wraps the project of a `CheckRun` in it: it tests the concrete types first
 (a `ContextView` is returned as is, a `ProjectContext` is wrapped) and uses the slower `isinstance` check against the
 `runtime_checkable` protocol only for another object (3.4.0, `JT_API_JCCS_Surface:JT_project_view_fast_path`).

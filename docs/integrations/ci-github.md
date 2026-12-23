@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.1"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.2"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -296,6 +296,9 @@ Since 3.3.0, `jccs check` checks a large project in several worker processes, on
 
 - **CPU quota:** **JCCS** counts the CPUs in the affinity mask of the process. A container limited by a CPU time
   quota only (`docker run --cpus`) still sees every CPU of the host: set `-p` to the quota, such as `-p 2`.
+- **Memory limit:** since 3.9.2, give **JCCS** a budget well below the memory of the runner or container, such as
+  `--max-memory 1G`. It starts fewer workers to fit, and stops with exit code `4` when the run reaches the budget.
+  See [Limit the memory of a check](../guides/configuration.md#limit-the-memory-of-a-check).
 - **Reproducible timings:** to compare the duration of the check between runs, run it in one process:
 
   ```bash
@@ -318,7 +321,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.2
         with:
           fail-on: minor
           sarif: true
@@ -345,7 +348,7 @@ The action has three outputs: `findings` (the number of findings), `exit_code` (
 steps never fail on findings, and warn on a rejected project:
 
 ```yaml
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.2
         id: jccs
         with:
           exit-zero: true
@@ -379,7 +382,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.2
         with:
           review: true
 ```

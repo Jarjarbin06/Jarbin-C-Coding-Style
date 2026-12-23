@@ -41,8 +41,8 @@ TIME_COMMAND: str = "/usr/bin/time"
 # Marker of the peak memory line of TIME_COMMAND.
 PEAK_MARKER: str = "JCCS_FIELD_PEAK_KIB="
 
-# Default peak memory of one check, in MiB (`--max-memory`; plan 38 lowers it to 1024 in 3.9.2).
-DEFAULT_MEMORY_MIB: int = 2048
+# Default peak memory of one check, in MiB (`--max-memory`; the 1 GB goal of plan 38, MEM-09).
+DEFAULT_MEMORY_MIB: int = 1024
 
 # Compilers of each language: the command that checks one file, given its include folders.
 COMPILERS: dict[str, Callable[[Path, Sequence[Path]], list[str]]] = {

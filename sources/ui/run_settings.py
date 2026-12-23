@@ -510,7 +510,7 @@ class RunSettings:
     # ------------------------------------------------------------------ command line
 
     def to_argv(self, root: Path | str | None, config_file: Path | str | None = None, session_rulesets: tuple[str, ...] = (), *,
-                no_suppressions: bool = False) -> tuple[str, ...]:
+                no_suppressions: bool = False, max_memory: str | None = None) -> tuple[str, ...]:
         """
             Equivalent `jccs check` command line (ui/04 section 2.2): `--no-history` unless `record_history`,
             `--no-log` unless `run_log`, and every display flag that differs from the command-line default. In
@@ -527,6 +527,8 @@ class RunSettings:
                 `--ruleset` values `jccs ui` was started with.
             no_suppressions : bool
                 Whether `jccs ui` was started with `--no-suppressions` (added to every check, plan 25).
+            max_memory : str | None
+                `--max-memory` of `jccs ui` (added to every check, plan 38), or None.
 
             Returns
             ----------
@@ -553,6 +555,8 @@ class RunSettings:
             argv += ["--ruleset", value]
         if no_suppressions:
             argv.append("--no-suppressions")
+        if max_memory is not None:
+            argv += ["--max-memory", max_memory]
         for language, name in self.rulesets:
             argv += ["--ruleset", f"{language}{RULESET_SEPARATOR}{name}"]
         for selector in self.only or ():
@@ -621,7 +625,7 @@ class RunSettings:
         return ("\0" if self.list_nul else "\n").join(self.list_paths) + ("" if self.list_nul else "\n")
 
     def command_line(self, root: Path | str | None, config_file: Path | str | None = None, *, program: str = "jccs", session_rulesets: tuple[str, ...] = (),
-                     no_suppressions: bool = False) -> str:
+                     no_suppressions: bool = False, max_memory: str | None = None) -> str:
         """
             The command line as shown and copied (shell quoting); in `list` mode it ends with `< <file>` when the
             list came from a file, or the note `(N paths on stdin)` when it was pasted.
@@ -638,13 +642,15 @@ class RunSettings:
                 `--ruleset` values `jccs ui` was started with.
             no_suppressions : bool
                 Whether `jccs ui` was started with `--no-suppressions`.
+            max_memory : str | None
+                `--max-memory` of `jccs ui`, or None.
 
             Returns
             ----------
             str
                 The line.
         """
-        line: str = shlex.join([program, *self.to_argv(root, config_file, session_rulesets, no_suppressions=no_suppressions)])
+        line: str = shlex.join([program, *self.to_argv(root, config_file, session_rulesets, no_suppressions=no_suppressions, max_memory=max_memory)])
         if self.scope == SCOPE_LIST:
             if self.list_file:
                 line += f" < {shlex.quote(self.list_file)}"
@@ -950,7 +956,7 @@ def check_argv(session: Any) -> tuple[str, ...]:
             The arguments.
     """
     return current(session).to_argv(session.root, session.config_file, tuple(getattr(session, "rulesets", ()) or ()),
-                                    no_suppressions=bool(getattr(session, "no_suppressions", False)))
+                                    no_suppressions=bool(getattr(session, "no_suppressions", False)), max_memory=getattr(session, "max_memory", None))
 
 
 def persistable(settings: RunSettings) -> dict[str, Any]:

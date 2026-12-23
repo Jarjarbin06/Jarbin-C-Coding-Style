@@ -35,8 +35,9 @@ API_VERSION: int = 1
 
 # Additions made to API_VERSION since its first release; incremented with every new public name (API-S3). 2: native
 # suppression forms and their examples (plan 25, JCCS 3.5.0). 3: rule files of schema 6, the `editorconfig` keys of
-# `[argument:*]` (plan 36 POLISH-04, JCCS 3.9.0): an addon whose rule files use them requires (1, 3).
-API_REVISION: int = 3
+# `[argument:*]` (plan 36 POLISH-04, JCCS 3.9.0): an addon whose rule files use them requires (1, 3). 4: lazy source
+# files, `SourceFile.lazy` and `build_source_file(lazy=)` (plan 38 MEM-03, JCCS 3.9.2).
+API_REVISION: int = 4
 
 
 def require(revision: int | tuple[int, int]) -> None:

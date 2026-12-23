@@ -26,6 +26,7 @@ information and JSON schema validation.
 | `git.py`        | `git_run`, `git_environment`, `GIT_ENVIRONMENT`                                          |
 | `build_info.py` | `BuildInfo`, `collect_build_info`, `write_build_info`, `compiled_binary`, `INSTALL_ROOT` |
 | `schema.py`     | `schema_errors`                                                                          |
+| `sizes.py`      | `parse_memory_size`, `MEMORY_UNITS`, `MAX_MEMORY_FLOOR`, `MAX_MEMORY_NONE` (plan 38)     |
 
 | File            | Used by                                                                                                                         |
 |-----------------|---------------------------------------------------------------------------------------------------------------------------------|
@@ -35,6 +36,7 @@ information and JSON schema validation.
 | `git.py`        | `integrations/git/repository.py`, `engine/scanner.py`, `subcommands/check/fixing.py`, `utils/build_info.py`                     |
 | `build_info.py` | `subcommands/info`, `subcommands/test`, `subcommands/update`, `scripts/write_build_info.py`, `ui/children.py`, `engine/pool.py` |
 | `schema.py`     | `selftest/cases.py`, `tests/` (report schema contract)                                                                          |
+| `sizes.py`      | `cli/converters.py` (`--max-memory`), `engine/memory.py`, `configs/project.py` (`[jccs] max_memory`)                            |
 
 ## 3. globs.py
 

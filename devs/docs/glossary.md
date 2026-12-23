@@ -7,8 +7,9 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md,
-         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/37-hardening.md
-Checked: 2026-12-22
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/37-hardening.md,
+         devs/plans/38-memory.md
+Checked: 2026-12-23
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -48,6 +49,11 @@ One line per term used in the code, with the symbol that defines it.
 | check progress     | Step of a running check (reading, parsing, checking, fixing) and its items done out of the items to do                                                                    | `sources/engine/progress.py:CheckProgress`                         |
 | time budget        | Seconds `check --timeout` gives a run; once spent, each file left gets a `jccs/timeout` diagnostic and the run exits `5`                                                  | `sources/engine/budget.py:RunBudget`                               |
 | process pool       | Worker processes that check batches of files (`check --parallel`; auto: one per usable CPU, serial for a small run); `fork` workers, `forkserver` workers under `jccs ui` | `sources/engine/pool.py:run_pool`, `PoolStart`                     |
+| memory budget      | Bytes a check may use, parent and workers together (`[jccs] max_memory`, `--max-memory`); a file too large for it, or a run at 95 % of it, ends with exit `4`             | `sources/engine/memory.py`, `ProjectConfig.max_memory`             |
+| Pss                | Proportional set size of a process (`/proc/<pid>/smaps_rollup`): its own pages plus its share of shared pages, so processes can be summed                                 | `sources/engine/memory.py:read_pss`                                |
+| memory guard       | Watchdog thread that samples the Pss of a run and stops it at the next checkpoint past 95 % of the memory budget                                                          | `sources/engine/memory.py:MemoryGuard`                             |
+| lazy source file   | Source file that keeps only its bytes; text and lines are decoded on use (a file the run does not check)                                                                  | `sources/analysis/source.py:SourceFile.lazy`                       |
+| token cache        | Tokens of the most recent C/H files of the lex pass, bounded in estimated bytes, taken back by the parse pass                                                             | `sources/analysis/project.py:TokenCache`                           |
 
 ## 2. Rules
 
@@ -94,41 +100,42 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 3. Results
 
-| Term          | Meaning                                                                                               | Defined by                                                   |
-|---------------|-------------------------------------------------------------------------------------------------------|--------------------------------------------------------------|
-| diagnostic    | One reported result: rule, check, severity, message, location, data                                   | `sources/diagnostics/model.py:Diagnostic`                    |
-| finding       | A diagnostic that is not a review item                                                                | `sources/outputs/report.py:ReportView.findings`              |
-| review item   | A diagnostic flagged `review` (heuristic, manual or uncertain); never counted by default              | `Diagnostic.review`                                          |
-| severity      | `info`, `minor`, `major`, `fatal`                                                                     | `sources/enums.py:SeverityLevel`                             |
-| internal code | `jccs/*` diagnostic about JCCS itself (crash, encoding, skipped file, rejected fix)                   | `sources/diagnostics/model.py`                               |
-| counted       | Counts toward failure: severity at or above `fail_on`, not review, not informational                  | `sources/engine/outcome.py:counts_toward_failure`            |
-| outcome       | Exit code of a check run and its reason                                                               | `sources/engine/outcome.py:Outcome`                          |
-| fingerprint   | Hash of rule, path, normalised line text and occurrence; ignores line numbers                         | `sources/diagnostics/fingerprint.py:compute_fingerprint`     |
-| file-level    | Diagnostic at 1:1 with no span; its fingerprint hashes `<file>`, not line 1                           | `sources/diagnostics/fingerprint.py:file_level`              |
-| check report  | Everything a check run produced, for the outputs                                                      | `sources/engine/api.py:CheckReport`                          |
-| other files   | Analysed files no language checks (kind `other`); repository checks only, counted apart in summary    | `sources/engine/api.py:CheckReport.other_files_analysed`     |
-| hidden        | Diagnostic removed from the outputs by `--min-severity`; never counted, never `jccs/*`                | `sources/engine/api.py:hide_below`                           |
-| group         | Block of the text report: one file, rule or severity, chosen by `--group-by`                          | `sources/enums.py:GroupBy`                                   |
-| top groups    | The N groups with the most counted findings, then review items, kept by `--top`                       | `sources/outputs/terminal/renderer.py:_ranked`               |
-| since last    | Comparison with the snapshot of the last full run: new and fixed counts (`--since-last`)              | `sources/engine/api.py:SinceLast`                            |
-| reference run | Last recorded full run that `--since-last` compares with; None without a snapshot                     | `sources/insights/since_last.py:compare_since_last`          |
-| report view   | Read-only view of a report shared by the renderers                                                    | `sources/outputs/report.py:ReportView`                       |
-| renderer      | Pure function from a report view to text, one per format                                              | `sources/outputs/registry.py:RENDERERS`                      |
-| report target | One `--report [FORMAT:]PATH` artifact                                                                 | `sources/outputs/registry.py:ReportTarget`                   |
-| limits        | `[limits]`: findings tolerated per severity by an external grader; schema 2                           | `sources/configs/project.py:SeverityLimits`                  |
-| grader        | The external judge the limits model, such as the Epitech automated tests (TA)                         | `[limits] name`, `DEFAULT_LIMITS_NAME`                       |
-| TA            | Epitech automated tests; the `epitech` preset names its limits `Epitech TA`                           | `sources/configs/presets/epitech.ini`                        |
-| verdict       | `accepted` or `rejected`: a run compared with the limits, every severity counted                      | `sources/engine/outcome.py:LimitsVerdict`                    |
-| schema        | `[jccs] version` of `jccs.ini`: `3` to `5` (`1` and `2` refused); a section may need a later one      | `sources/constants.py:CONFIG_SECTION_SCHEMAS`                |
-| directive     | A `jccs: <verb>[<selectors>] -- <reason>` comment that suppresses findings of its scope (plan 25)     | `sources/diagnostics/directives.py:Directive`                |
-| native form   | A suppression comment of another tool an addon declares (`# noqa: E501`, `// NOLINT(...)`)            | `jccs_api/addon.py:NativeSuppression`                        |
-| suppressed    | A diagnostic a directive covers: kept in `RunResult.suppressed`, never counted nor fixed              | `sources/diagnostics/model.py:Suppression`                   |
-| hygiene code  | `jccs/invalid-`, `unused-` or `ignored-suppression`: a diagnostic about a directive                   | `sources/constants.py:SUPPRESSION_HYGIENE_CODES`             |
-| baseline      | JSON file of known findings (fingerprint, rule, path); `--baseline` hides them, once per entry        | `sources/insights/baseline.py:apply_baseline`                |
-| known finding | Finding whose fingerprint is in the baseline: hidden, not counted, SARIF `baselineState: unchanged`   | `sources/engine/api.py:BaselineSummary`                      |
-| changed lines | Lines added or changed since a git ref (`git diff -U0`); `--changed-lines` keeps the findings on them | `sources/integrations/git/repository.py:ChangedLines`        |
-| Code Climate  | JSON array of issues read by GitLab Code Quality (`--format codeclimate`)                             | `sources/outputs/codeclimate/renderer.py:render_codeclimate` |
-| Checkstyle    | XML report of the Checkstyle tool, read by Jenkins Warnings NG (`--format checkstyle`)                | `sources/outputs/checkstyle/renderer.py:render_checkstyle`   |
+| Term            | Meaning                                                                                                                                   | Defined by                                                                           |
+|-----------------|-------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| diagnostic      | One reported result: rule, check, severity, message, location, data                                                                       | `sources/diagnostics/model.py:Diagnostic`                                            |
+| finding         | A diagnostic that is not a review item                                                                                                    | `sources/outputs/report.py:ReportView.findings`                                      |
+| review item     | A diagnostic flagged `review` (heuristic, manual or uncertain); never counted by default                                                  | `Diagnostic.review`                                                                  |
+| severity        | `info`, `minor`, `major`, `fatal`                                                                                                         | `sources/enums.py:SeverityLevel`                                                     |
+| internal code   | `jccs/*` diagnostic about JCCS itself (crash, encoding, skipped file, rejected fix)                                                       | `sources/diagnostics/model.py`                                                       |
+| counted         | Counts toward failure: severity at or above `fail_on`, not review, not informational                                                      | `sources/engine/outcome.py:counts_toward_failure`                                    |
+| outcome         | Exit code of a check run and its reason                                                                                                   | `sources/engine/outcome.py:Outcome`                                                  |
+| fingerprint     | Hash of rule, path, normalised line text and occurrence; ignores line numbers                                                             | `sources/diagnostics/fingerprint.py:compute_fingerprint`                             |
+| file-level      | Diagnostic at 1:1 with no span; its fingerprint hashes `<file>`, not line 1                                                               | `sources/diagnostics/fingerprint.py:file_level`                                      |
+| check report    | Everything a check run produced, for the outputs                                                                                          | `sources/engine/api.py:CheckReport`                                                  |
+| other files     | Analysed files no language checks (kind `other`); repository checks only, counted apart in summary                                        | `sources/engine/api.py:CheckReport.other_files_analysed`                             |
+| hidden          | Diagnostic removed from the outputs by `--min-severity`; never counted, never `jccs/*`                                                    | `sources/engine/api.py:hide_below`                                                   |
+| group           | Block of the text report: one file, rule or severity, chosen by `--group-by`                                                              | `sources/enums.py:GroupBy`                                                           |
+| top groups      | The N groups with the most counted findings, then review items, kept by `--top`                                                           | `sources/outputs/terminal/renderer.py:_ranked`                                       |
+| since last      | Comparison with the snapshot of the last full run: new and fixed counts (`--since-last`)                                                  | `sources/engine/api.py:SinceLast`                                                    |
+| reference run   | Last recorded full run that `--since-last` compares with; None without a snapshot                                                         | `sources/insights/since_last.py:compare_since_last`                                  |
+| report view     | Read-only view of a report shared by the renderers                                                                                        | `sources/outputs/report.py:ReportView`                                               |
+| renderer        | Pure function from a report view to text, one per format                                                                                  | `sources/outputs/registry.py:RENDERERS`                                              |
+| report target   | One `--report [FORMAT:]PATH` artifact                                                                                                     | `sources/outputs/registry.py:ReportTarget`                                           |
+| limits          | `[limits]`: findings tolerated per severity by an external grader; schema 2                                                               | `sources/configs/project.py:SeverityLimits`                                          |
+| grader          | The external judge the limits model, such as the Epitech automated tests (TA)                                                             | `[limits] name`, `DEFAULT_LIMITS_NAME`                                               |
+| TA              | Epitech automated tests; the `epitech` preset names its limits `Epitech TA`                                                               | `sources/configs/presets/epitech.ini`                                                |
+| verdict         | `accepted` or `rejected`: a run compared with the limits, every severity counted                                                          | `sources/engine/outcome.py:LimitsVerdict`                                            |
+| schema          | `[jccs] version` of `jccs.ini`: `3` to `5` (`1` and `2` refused); a section may need a later one                                          | `sources/constants.py:CONFIG_SECTION_SCHEMAS`                                        |
+| directive       | A `jccs: <verb>[<selectors>] -- <reason>` comment that suppresses findings of its scope (plan 25)                                         | `sources/diagnostics/directives.py:Directive`                                        |
+| native form     | A suppression comment of another tool an addon declares (`# noqa: E501`, `// NOLINT(...)`)                                                | `jccs_api/addon.py:NativeSuppression`                                                |
+| suppressed      | A diagnostic a directive covers: kept in `RunResult.suppressed`, never counted nor fixed                                                  | `sources/diagnostics/model.py:Suppression`                                           |
+| hygiene code    | `jccs/invalid-`, `unused-` or `ignored-suppression`: a diagnostic about a directive                                                       | `sources/constants.py:SUPPRESSION_HYGIENE_CODES`                                     |
+| baseline        | JSON file of known findings (fingerprint, rule, path); `--baseline` hides them, once per entry                                            | `sources/insights/baseline.py:apply_baseline`                                        |
+| known finding   | Finding whose fingerprint is in the baseline: hidden, not counted, SARIF `baselineState: unchanged`                                       | `sources/engine/api.py:BaselineSummary`                                              |
+| changed lines   | Lines added or changed since a git ref (`git diff -U0`); `--changed-lines` keeps the findings on them                                     | `sources/integrations/git/repository.py:ChangedLines`                                |
+| Code Climate    | JSON array of issues read by GitLab Code Quality (`--format codeclimate`)                                                                 | `sources/outputs/codeclimate/renderer.py:render_codeclimate`                         |
+| Checkstyle      | XML report of the Checkstyle tool, read by Jenkins Warnings NG (`--format checkstyle`)                                                    | `sources/outputs/checkstyle/renderer.py:render_checkstyle`                           |
+| streamed report | Machine report written piece by piece, one diagnostic at a time, with the bytes of the string renderer (`json`, `sarif`, `jsonl`, `html`) | `sources/outputs/registry.py:STREAMERS`, `sources/outputs/stream.py:stream_document` |
 
 ## 4. Fixes
 

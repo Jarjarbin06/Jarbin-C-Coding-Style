@@ -308,6 +308,7 @@ def options_builder(arguments: ParsedArguments, services: Services) -> Callable[
             parallel=parallel,
             services=services,
             no_suppressions=flags["no_suppressions"].is_called,
+            max_memory=str(flags["max_memory"].value) if flags["max_memory"].is_called else None,
         )
 
     return build

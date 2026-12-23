@@ -4,6 +4,7 @@ from types import MappingProxyType
 from typing import Any, Protocol, runtime_checkable
 
 from sources.analysis.source import SourceFile
+from sources.constants import CONTEXT_UNIT_KEEP_BYTES, UNIT_BYTES_PER_SOURCE_BYTE
 from sources.languages.frontend import LanguageFrontend, LanguageIndex, Unit
 
 
@@ -240,14 +241,21 @@ class ContextView:
             return None
         sources: dict[str, SourceFile] = {source.path: source for source in self.files(language)}
         facts: dict[str, Any] = {}
+        built: dict[str, Any] = getattr(self.context, "_memo", {}).get("language_units", {})
+        kept: int = 0
         for path in sources:
             if known is not None:
                 if path in known:
                     facts[path] = known[path]
                 continue
+            existed: bool = path in built
             unit: Unit | None = self.unit(path)
             if unit is not None:
                 facts[path] = frontend.facts(unit)
+            kept += len(sources[path].raw) * UNIT_BYTES_PER_SOURCE_BYTE
+            if not existed and kept > CONTEXT_UNIT_KEEP_BYTES and hasattr(self.context, "release"):
+                # Past the budget the unit built for the facts is not kept (plan 38, MEM-06): a check builds it again.
+                self.context.release(path)
         index: LanguageIndex = frontend.link(MappingProxyType(facts), MappingProxyType(sources))
         self._indexes[language] = index
         return index

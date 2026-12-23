@@ -4,7 +4,7 @@ Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md,
-         devs/plans/30-fix-speed.md, devs/plans/37-hardening.md
+         devs/plans/30-fix-speed.md, devs/plans/37-hardening.md, devs/plans/38-memory.md
 Checked: 2026-12-23
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
@@ -886,10 +886,11 @@ FIXSPEED-02, 03 and 06):
 
 A fix that conflicts with one of higher priority (two renames of one name) waits for the next pass with fresh offsets.
 `verify.py:reparse` and the token items of `inserted_tokens_only` keep the last texts (`lru_cache`): the proofs of the
-fixes of one file share the text before. Every project of the engine keeps up to `FIX_KEPT_UNITS` (512) units after
-their checks ran (`_kept`, `KEPT_UNITS_MEMO_KEY`, `analysis.md` §9.2), so the proofs, renames and counters of a pass
-read them without a new analysis; `scope.py` keeps the dependency digests of the original project
-(`DIGESTS_MEMO_KEY`) and the hints of each of its files alone (`FILE_HINTS_MEMO_KEY`) in its memo, shared by the
+fixes of one file share the text before. Every project of the engine keeps the units of its most recent files after
+their checks ran, up to `FIX_UNIT_CACHE_BYTES` (128 MiB) estimated at `UNIT_BYTES_PER_SOURCE_BYTE` per byte of source
+(`_kept`, `KEPT_UNITS_MEMO_KEY`, `analysis.md` §9.2; a count of 512 units before plan 38, MEM-05), so the proofs,
+renames and counters of a pass read them without a new analysis; `scope.py` keeps the dependency digests of the original
+project (`DIGESTS_MEMO_KEY`) and the hints of each of its files alone (`FILE_HINTS_MEMO_KEY`) in its memo, shared by the
 counters of every file of a pass. The C++ fixers take the unit of the project view when it holds the text of the fix
 (`jccs_cpp/fixers/common.py:analysed`). `rename.py` keeps, once per project memo, the C files that mention each word
 (`_mentioning`) and the declared names and identifier tokens of each file by name (`_declared_in`, `_uses_in`).
@@ -915,12 +916,18 @@ settings of the whole project.
 pass calls `load_project` and `run_with_cache` with that store, so a file whose key did not change (content, typedef
 names, hints, dependency digests, `engine.md` §3.8) keeps its facts and diagnostics and is not parsed; the checks that
 are never cached run on every file. The plan settings text is the constant `FIX_CACHE_SETTINGS`. The fix engine never
-reads the result cache of the disk: the verifications parse the new contents. `_single_file` keeps the last
-`SINGLE_FILES_KEPT` (64) one-file projects by path, content, typedef names and settings, and `_rule_counts` keeps
+reads the result cache of the disk: the verifications parse the new contents. `_single_file` keeps the last one-file
+projects by path, content, typedef names and settings while their estimated size (the bytes of their contents times
+`UNIT_BYTES_PER_SOURCE_BYTE`) stays within `FIX_CONTEXT_CACHE_BYTES` (128 MiB; 64 projects by count before plan 38,
+MEM-05), at least the newest one, and `_rule_counts` keeps
 its counts in the memo of the one-file project (`COUNTS_MEMO_KEY`) by the rules and settings of the plan
 (FIXSPEED-04): the content after the fixes of a file in one pass is its content before in the next pass. After
 writing, `sources/subcommands/check/fixing.py:run_fixes` stores `FixOutcome.project` and `FixOutcome.result` of the
 final pass with `sources/engine/api.py:remember_run` (`devs/docs/sources/engine.md` §3.8).
+
+Memory budget (3.9.2, plan 38 MEM-08): `_try` calls `sources/engine/memory.py:checkpoint` before each fix proof, so a
+`--fix` run under `[jccs] max_memory` stops with `MemoryLimitError` (exit `4`) before it writes any file
+(`engine.md` §3.5.3).
 
 ### 6.5 Writing
 
@@ -1099,9 +1106,9 @@ INVARIANT: the output of `fix_project` does not depend on `FixOptions.parallel`
 LIMIT:     the process pool of a fix pass starts by `fork` from the main thread only: `jccs ui` fixes serially.
 LIMIT:     only the fixers of `BATCH_PROOF_KINDS` (`add_const`) prove the other files of their multi-file fixes once
            per group; the other multi-file fixers (renames, addon fixers) prove every file of every fix at collection.
-INVARIANT: a kept one-file project (`_single_file`, SINGLE_FILES_KEPT) or count (`_rule_counts`, COUNTS_MEMO_KEY) is
-           reused only for the same path, content, typedef names and settings, and the same rules of the same plan
-           (`JT_FIXERS_JCCS_Speed:JT_one_file_counts_kept`).
+INVARIANT: a kept one-file project (`_single_file`, FIX_CONTEXT_CACHE_BYTES) or count (`_rule_counts`,
+           COUNTS_MEMO_KEY) is reused only for the same path, content, typedef names and settings, and the same rules
+           of the same plan (`JT_FIXERS_JCCS_Speed:JT_one_file_counts_kept`).
 INVARIANT: the run after a pass equals a full analysis of the new contents (`_Passes`, the result cache contract;
            `JT_FIXERS_JCCS_Speed:JT_later_pass_analyses_changed_files`).
 LIMIT:     a fix that changes the hints of an addon language over its file (a renamed C++ type) makes its counter

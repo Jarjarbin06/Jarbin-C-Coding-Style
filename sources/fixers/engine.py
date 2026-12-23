@@ -19,6 +19,7 @@ from sources.analysis.source import SourceFile
 from sources.analysis.unit import analysis_cache
 from sources.diagnostics.model import Diagnostic
 from sources.cache.store import CacheStore
+from sources.engine.memory import checkpoint
 from sources.engine.incremental import CachedProject, load_project, remember_project, run_with_cache, store_results
 from sources.engine.plan import ActivePlan, BoundCheck
 from sources.engine.progress import CheckProgress
@@ -35,7 +36,7 @@ from sources.fixers.verify import encode_text, fixable_file
 from sources.diagnostics.directives import Directive, has_candidate
 from sources.diagnostics.fingerprint import strip_directive_comments
 from sources.diagnostics.suppression import file_directives
-from sources.constants import FALLBACK_PROOF, KEPT_UNITS_MEMO_KEY, PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PASS, RENAME_PUBLIC_PARAMETER, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
+from sources.constants import FALLBACK_PROOF, KEPT_UNITS_MEMO_KEY, PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PASS, RENAME_PUBLIC_PARAMETER, SUPPRESSION_HYGIENE_CODES, UNIT_BYTES_PER_SOURCE_BYTE, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
 from sources.languages.frontend import Health, Verifier
 
 
@@ -55,17 +56,19 @@ SPACE_INDENTATION_MODES: frozenset[str] = frozenset({"block", "multiple_of"})
 # Primitive kind of the tab indentation checks (CLINUX-L1), whose `tab_width` gives the indentation style (plan 28, C8).
 TAB_INDENTATION_KIND: str = "tab_indentation"
 
-# Units that a project of the fix engine keeps after their checks ran (KEPT_UNITS_MEMO_KEY, plan 30): every pass reads
-# the units of the files again (proofs, renames, the rules of project scope); the oldest are dropped beyond this cap.
-FIX_KEPT_UNITS: int = 512
+# Estimated bytes of the units that a project of the fix engine keeps after their checks ran (KEPT_UNITS_MEMO_KEY, plan
+# 30; in bytes since plan 38, MEM-05): every pass reads the units of the files again (proofs, renames, the rules of
+# project scope); the oldest are dropped beyond this cap.
+FIX_UNIT_CACHE_BYTES: int = 128 * 1024 * 1024
 
 # Plan settings text of the result cache kept in memory by a fix run (`_Passes`, plan 30 FIXSPEED-07): one plan and one
 # configuration for the whole run, so a constant.
 FIX_CACHE_SETTINGS: str = "fix-run"
 
-# One-file projects that `_single_file` keeps, most recent last (plan 30, FIXSPEED-04): the content after the fixes of
-# a file in one pass is its content before in the next pass, and every retry of a file starts from the same content.
-SINGLE_FILES_KEPT: int = 64
+# Estimated bytes of the one-file projects that `_single_file` keeps, most recent last (plan 30, FIXSPEED-04; in bytes
+# since plan 38, MEM-05): the content after the fixes of a file in one pass is its content before in the next pass,
+# and every retry of a file starts from the same content.
+FIX_CONTEXT_CACHE_BYTES: int = 128 * 1024 * 1024
 
 # Key of the memo of a one-file project that keeps the counts of `_rule_counts` by plan (plan 30, FIXSPEED-04).
 COUNTS_MEMO_KEY: str = "fix:counts"
@@ -667,7 +670,8 @@ def _single_file(project: ProjectContext, path: str, content: bytes) -> ProjectC
     """
         Project made of one file, parsed with the typedef names of the whole project, and detected like in the
         whole project (same languages, `[files]` entries and checked languages: a `.h` file mapped to another
-        language keeps it). The last SINGLE_FILES_KEPT projects are kept (plan 30, FIXSPEED-04): a one-file project
+        language keeps it). The last projects are kept up to FIX_CONTEXT_CACHE_BYTES estimated bytes (plan 30, FIXSPEED-04;
+        plan 38, MEM-05): a one-file project
         depends only on these inputs, and its memo keeps its counts (`_rule_counts`).
 
         Parameters
@@ -696,7 +700,7 @@ def _single_file(project: ProjectContext, path: str, content: bytes) -> ProjectC
                                                   file_kinds=project.file_kinds, checked=project.checked)
     with _SINGLE_FILES_LOCK:
         _SINGLE_FILES[key] = (refs, built)
-        while len(_SINGLE_FILES) > SINGLE_FILES_KEPT:
+        while len(_SINGLE_FILES) > 1 and sum(len(cached[1]) for cached in _SINGLE_FILES) * UNIT_BYTES_PER_SOURCE_BYTE > FIX_CONTEXT_CACHE_BYTES:
             _SINGLE_FILES.popitem(last=False)
     return built
 
@@ -1132,6 +1136,7 @@ def _try(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path
             New content, conflict resolution, why the result is rejected (None when it is accepted), the rules that got
             more findings, and the counts of the result (None when it was rejected before they were counted).
     """
+    checkpoint()
     source = project.files[path]
     resolution: Resolution = resolve_conflicts(fixes)
     content: bytes = encode_text(source, apply_edits(source.text, resolution.edits))
@@ -1903,7 +1908,7 @@ def _step(step: str, number: int) -> str:
 
 def _kept(project: ProjectContext) -> ProjectContext:
     """
-        Make a project of the fix engine keep its units after their checks ran, up to FIX_KEPT_UNITS
+        Make a project of the fix engine keep its units after their checks ran, up to FIX_UNIT_CACHE_BYTES estimated bytes
         (KEPT_UNITS_MEMO_KEY, plan 30): every pass reads them again.
 
         Parameters
@@ -1916,7 +1921,7 @@ def _kept(project: ProjectContext) -> ProjectContext:
         ProjectContext
             The same project.
     """
-    project._memo.setdefault(KEPT_UNITS_MEMO_KEY, (FIX_KEPT_UNITS, OrderedDict()))
+    project._memo.setdefault(KEPT_UNITS_MEMO_KEY, (FIX_UNIT_CACHE_BYTES, OrderedDict()))
     return project
 
 
@@ -2070,7 +2075,7 @@ def _fix_project(
     context: Mapping[str, Any] = analysis or {}
     if start is not None:
         project, result = start
-        project._memo.setdefault(KEPT_UNITS_MEMO_KEY, (FIX_KEPT_UNITS, OrderedDict()))
+        project._memo.setdefault(KEPT_UNITS_MEMO_KEY, (FIX_UNIT_CACHE_BYTES, OrderedDict()))
     else:
         project = _kept(build_project_context(current, root=root, skipped=skipped, **context))
         result = run_plan(plan, project, paths)

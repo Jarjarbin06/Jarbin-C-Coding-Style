@@ -48,8 +48,8 @@ from sources.insights.score import Score, score_files
 from sources.insights.snapshot import Snapshot, build_snapshot, read_snapshot, write_snapshot
 from sources.insights.store import NO_GLOBAL_DIRECTORY, HistoryStore, global_directory, project_id
 from sources.integrations.ci.github import in_github_actions
-from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
-from sources.outputs.report import ReportView, write_atomically
+from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report, stream_report
+from sources.outputs.report import ReportView, write_atomically, write_atomically_stream
 from sources.outputs.terminal.progress import ClearingStream, ProgressLine
 from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
@@ -513,6 +513,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         services=services,
         no_suppressions=flags["no_suppressions"].is_called,
         timeout=float(flags["timeout"].value) if flags["timeout"].is_called else None,
+        max_memory=str(flags["max_memory"].value) if flags["max_memory"].is_called else None,
     )
 
 
@@ -619,6 +620,33 @@ def check_report_view(report: CheckReport, settings: CheckSettings) -> ReportVie
         return ReportView.build(report, show_suppressed=settings.show_suppressed)
     rule_ids: set[str] = {item.rule_id for item in report.result.diagnostics} | {bound.rule.id for bound in report.plan.rules}
     return ReportView.build(report, short_explanations(report.catalog, rule_ids), settings.show_suppressed)
+
+
+def write_check_report(report: CheckReport, settings: CheckSettings, services: Services, write: Callable[[str], None]) -> None:
+    """
+        Write the report in the requested format: the machine formats piece by piece (plan 38, MEM-04), the text
+        report as one string (`render_check_report`).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+        settings : CheckSettings
+            Output settings.
+        services : Services
+            Process seams (terminal detection).
+        write : Callable[[str], None]
+            Called with each piece of the report.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if settings.output_format is not OutputFormat.TEXT:
+        stream_report(check_report_view(report, settings), ReportFormat(settings.output_format.value), check_render_options(settings), write)
+        return
+    write(render_check_report(report, settings, services))
 
 
 def render_check_report(report: CheckReport, settings: CheckSettings, services: Services) -> str:
@@ -799,12 +827,11 @@ def write_report_files(report: CheckReport, settings: CheckSettings, services: S
         view = replace(view, history=html_history(report, settings, services))
     options: RenderOptions = check_render_options(settings)
     for target in settings.reports:
-        content: str = render_report(view, target.format, options)
         if target.path == STDOUT_PATH:
-            services.stdout.write(content)
+            stream_report(view, target.format, options, services.stdout.write)
             continue
         try:
-            write_atomically(services.cwd / target.path, content)
+            write_atomically_stream(services.cwd / target.path, lambda write, target=target: stream_report(view, target.format, options, write))
         except ProjectEnvironmentError as error:
             services.stderr.write(f"jccs: {report.outcome.reason}\n")
             log.log("ERROR", str(error.args[0]), scope="check")
@@ -1407,16 +1434,15 @@ def run_check(arguments: ParsedArguments, services: Services,
     if observe is not None:
         observe(analysed, report)
     _show_step(line, PROGRESS_REPORT, 1, PROGRESS_REPORT_UNIT)
-    rendered: str = render_check_report(report, settings, services)
     if line is not None:
         line.clear()
     if settings.output is not None:
-        write_atomically(services.cwd / settings.output, rendered)
+        write_atomically_stream(services.cwd / settings.output, lambda write: write_check_report(report, settings, services, write))
         _trace(services, settings, log, "INFO", f"report written to {settings.output}")
         if settings.level < LEVEL_EXTREME_SILENT:
             services.stderr.write(f"jccs: {report.outcome.reason}\n")
-    elif rendered:
-        services.stdout.write(rendered)
+    else:
+        write_check_report(report, settings, services, lambda text: services.stdout.write(text) if text else None)
     if settings.reports:
         _show_step(line, PROGRESS_REPORT, len(settings.reports), PROGRESS_REPORT_UNIT)
     write_report_files(report, settings, services, log)

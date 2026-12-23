@@ -26,7 +26,7 @@ module, one section per public name.
 
 An addon imports `jccs_api` only, never `sources`. Every name in the `__all__` of a module is public; nothing else is.
 Within one `API_VERSION` (currently 1, for the whole **JCCS** 3.x series), no public name is removed or narrowed; each
-addition increments `API_REVISION` (currently 3).
+addition increments `API_REVISION` (currently 4).
 
 ## See also
 

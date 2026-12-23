@@ -38,7 +38,7 @@ jccs:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_VERSION: "3.9.1"
+    JCCS_VERSION: "3.9.2"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -259,6 +259,9 @@ Since 3.3.0, `jccs check` checks a large project in several worker processes, on
 
 - **CPU quota:** **JCCS** counts the CPUs in the affinity mask of the process. A container limited by a CPU time
   quota only (`docker run --cpus`) still sees every CPU of the host: set `-p` to the quota, such as `-p 2`.
+- **Memory limit:** since 3.9.2, give **JCCS** a budget well below the memory of the runner or container, such as
+  `--max-memory 1G`. It starts fewer workers to fit, and stops with exit code `4` when the run reaches the budget.
+  See [Limit the memory of a check](../guides/configuration.md#limit-the-memory-of-a-check).
 - **Reproducible timings:** to compare the duration of the check between pipelines, run it in one process:
 
   ```bash
@@ -279,7 +282,7 @@ jccs-review:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_VERSION: "3.9.1"
+    JCCS_VERSION: "3.9.2"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   before_script:

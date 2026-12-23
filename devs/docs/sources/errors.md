@@ -3,7 +3,7 @@
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md,
-         devs/plans/37-hardening.md
+         devs/plans/37-hardening.md, devs/plans/38-memory.md
 Checked: 2026-12-23
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
@@ -28,7 +28,7 @@ code (plan 01, ARCH-05).
 | `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`, `RegistryError`, `GenerationError`                |
 | `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                                                 |
 | `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)                                          |
-| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`, `UiUnavailableError`                                         |
+| `environment.py` | `ProjectEnvironmentError`, `MemoryLimitError`, `HistoryStoreError`, `UiUnavailableError`                     |
 | `addons.py`      | `AddonError`, `AddonLoadError`, `AddonApiError`, `AddonConflictError`, `AddonMissingError`                   |
 | `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout`, `WatchStopped`, `JobCancelled` |
 | `ui.py`          | Refusals of the terminal UI, shown as a toast or in the console: `JobRefused`, `ConsoleRefused`              |
@@ -73,6 +73,7 @@ JException (jarbin_toolkit_error)
       AddonConflictError            two packages provide one language, claim, qualified name or code
     ProjectEnvironmentError         exit 4 (ENVIRONMENT)
       AddonMissingError             an enabled addon is not installed, or not in the required version range
+      MemoryLimitError              a check needs more memory than [jccs] max_memory or --max-memory (plan 38)
     AddonError                      exit 4 (ENVIRONMENT) by default, base of the errors an addon defines
     HistoryStoreError               exit 4 (ENVIRONMENT), history store, snapshot or global directory unusable
     UiUnavailableError              exit 4 (ENVIRONMENT), jccs ui without a working Textual
@@ -98,6 +99,7 @@ BaseException
 | `ConfigError`             | `3`  | Invalid `jccs.ini`, rule `.ini`, INI syntax, unknown selector, 2.x rule ID or schema, invalid preset             |
 | `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                                      |
 | `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global directory |
+| `MemoryLimitError`        | `4`  | A file larger than the memory budget, or a run stopped near it (`engine/memory.py`); no report written           |
 | `UiUnavailableError`      | `4`  | `jccs ui` without Textual, or Textual fails to import (hint: the install command of the `[ui]` extra)            |
 | `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic, an addon settings validator that raised something else |
 | `AddonError`              | `4`  | Errors defined by an addon that are neither configuration nor usage errors (its default)                         |
@@ -159,6 +161,12 @@ so in the addon's own tests, never during a user's run.
   the message), `sources/configs/custom_rules.py:find_rule` (`jccs rule`) and `sources/explain/resolve.py:_refuse_bare`
   (`jccs explain`). A `[rule:<id>]` section with a 2.x ID becomes a
   `ProjectConfigError`: `[rule:<id>] names a rule by its 2.x ID; write [rule:<qualified ID>].`
+- `MemoryLimitError` (exit `4`, plan 38 MEM-08) has two messages, both with a hint
+  (`sources/engine/memory.py`): `<path> needs about <n> MB, more than [jccs] max_memory = <b> MB.` (hint `Raise
+  max_memory (or --max-memory), exclude the file, or lower [jccs] max_file_size.`, `refuse_large_files`) and
+  `The check stopped at <n> MB, near its budget [jccs] max_memory = <b> MB.` (hint `Raise max_memory (or
+  --max-memory), check fewer files at once, or use fewer workers (-p).`, `MemoryGuard.check`). Sizes are in MiB,
+  written `MB` (`describe_size`). The message names `[jccs] max_memory` also when the budget came from the flag.
 - 2.x configuration files: `jccs.ini` of schema 1 or 2 (`ProjectConfigError`) and presets of schema 1
   (`PresetError`) carry `configuration schema <n> is from JCCS 2.x; ...` or `preset schema 1 is from JCCS 2.x; ...`
   and the same migration hint (plan 22, SET-11).

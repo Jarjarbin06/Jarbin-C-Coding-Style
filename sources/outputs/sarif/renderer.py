@@ -1,5 +1,4 @@
-import json
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from types import MappingProxyType
 from typing import Any
 from urllib.parse import quote
@@ -25,6 +24,7 @@ from sources.enums import ExitCode, SeverityLevel
 from sources.explain.model import ShortExplanation
 from sources.outputs.json.renderer import json_data
 from sources.outputs.report import ReportView
+from sources.outputs.stream import STREAM_MARKER, collect, stream_document
 from sources.rules.definition import RuleDefinition
 
 
@@ -316,6 +316,25 @@ def _result(view: ReportView, item: Diagnostic, index: int, component: int | Non
 
 def render_sarif(view: ReportView, *, summary_only: bool) -> str:
     """
+        Render the SARIF 2.1.0 report as one string (`write_sarif`).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        summary_only : bool
+            Whether `results` is left empty.
+
+        Returns
+        ----------
+        str
+            The SARIF document, with a final newline.
+    """
+    return collect(lambda write: write_sarif(view, write, summary_only=summary_only))
+
+
+def write_sarif(view: ReportView, write: Callable[[str], None], *, summary_only: bool) -> None:
+    """
         Render the SARIF 2.1.0 report (plan 08, section 5). Deterministic: no timestamp, rules sorted by ID. With
         addons, `tool.extensions` holds one component per addon (name, version, homepage, the rules of that addon);
         the driver keeps the built-in, custom and internal rules (plan 18, section 10.6). Suppressed diagnostics are
@@ -325,17 +344,21 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
         shown finding whose fix the engine proves alone gets `fixes`: one replacement of the lines it changes (plan 36,
         POLISH-11).
 
+        The results are written one at a time (plan 38, MEM-04).
+
         Parameters
         ----------
         view : ReportView
             The report.
+        write : Callable[[str], None]
+            Called with each piece of the text.
         summary_only : bool
             Whether `results` is left empty (totals stay in `run.properties`).
 
         Returns
         ----------
-        str
-            The SARIF document, with a final newline.
+        None
+            Nothing.
     """
     report = view.report
     known: tuple[Diagnostic, ...] = report.baseline.hidden if report.baseline is not None else ()
@@ -373,7 +396,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             "exitCodeDescription": report.outcome.reason,
         }],
         "columnKind": "unicodeCodePoints",
-        "results": [] if summary_only else [_result(view, item, *index[item.rule_id], known=id(item) in known_ids, fixes=fixes) for item in diagnostics],
+        "results": STREAM_MARKER,
         "properties": {
             "findings": len(view.findings),
             "review": len(view.review_items),
@@ -386,4 +409,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
         },
     }
     document: dict[str, Any] = {"$schema": SARIF_SCHEMA, "version": SARIF_VERSION, "runs": [run]}
-    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    results: Iterable[dict[str, Any]] = () if summary_only else (_result(view, item, *index[item.rule_id], known=id(item) in known_ids, fixes=fixes)
+                                                                 for item in diagnostics)
+    stream_document(document, results, write)
+    write("\n")

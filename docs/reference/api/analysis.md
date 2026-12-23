@@ -188,7 +188,7 @@ Attributes:
 
 ```text
 class SourceFile
-SourceFile(path: str, raw: bytes, kind: str, text: str, has_bom: bool, decode_error: bool, binary: bool, skipped: str | None, lines: tuple[Line, ...], language: str = '') -> None
+SourceFile(path: str, raw: bytes, kind: str, has_bom: bool, decode_error: bool, binary: bool, skipped: str | None, language: str = '') -> None
 ```
 
 Dataclass. One file of the project, loaded in memory. C and H files are additionally analysed into a CUnit.
@@ -207,11 +207,17 @@ Attributes:
 | `skipped` | `str \| None` | Reason why the content was not loaded (e.g. size cap), or None |
 | `lines` | `tuple[Line, ...]` | Physical lines of the text |
 | `language` | `str` | Language of the file ("" for `other`) |
+| `` | `` A lazy file (`build_source_file(lazy=True)`, plan 38 MEM-03: a file the run does not check) keeps only its `` | - |
+| `` | `` bytes: `text`, `lines` and the line starts are decoded on use and kept in a side cache bounded in bytes `` | - |
+| `` | `` (`DERIVED_SOURCE_BYTES`), not in the file. `` | - |
 
 Methods and properties:
 
 | Member | Description |
 |---|---|
+| `text` | Content decoded as UTF-8 (invalid bytes kept with `surrogateescape`, BOM removed) |
+| `lines` | Physical lines of the text |
+| `lazy` | Whether the file keeps only its bytes |
 | `is_c_like` | Whether the file is analysed by the C lexer and parser |
 | `position(offset: int) -> tuple[int, int]` | Line and column of a character offset of the decoded text |
 | `char_offset_of_byte(byte_offset: int) -> int` | Convert an offset in the raw bytes into an offset in the decoded text |
@@ -259,7 +265,7 @@ Attributes:
 ## `build_source_file`
 
 ```text
-def build_source_file(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None) -> SourceFile
+def build_source_file(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None, lazy: bool = False) -> SourceFile
 ```
 
 Function. Decode a file and split it into lines. Never fails: invalid UTF-8 is kept with `surrogateescape` and flagged,
@@ -274,6 +280,7 @@ Parameters:
 | `skipped` | `str \| None` | Reason why the content was not loaded, or None |
 | `kind` | `str \| None` | Kind assigned by the caller (`[files]`, addon languages), or None to detect a vanilla kind |
 | `language` | `str \| None` | Language of that kind, or None to take it from the vanilla kinds |
+| `lazy` | `bool` | Whether the file keeps only its bytes, its text and lines being decoded on use |
 
 Returns:
 

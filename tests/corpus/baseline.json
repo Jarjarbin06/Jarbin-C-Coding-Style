@@ -49,7 +49,8 @@
    "digest": "d890e5c2f91b525a",
    "files": 229,
    "parse_errors": 9,
-   "seconds": 2.272
+   "peak_mb": 138,
+   "seconds": 1.416
   },
   "cpython-stdlib": {
    "by_rule": {
@@ -120,7 +121,8 @@
    "digest": "115de7df862a578d",
    "files": 37,
    "parse_errors": 1,
-   "seconds": 1.844
+   "peak_mb": 70,
+   "seconds": 1.358
   },
   "fmt": {
    "by_rule": {
@@ -192,7 +194,8 @@
    "digest": "241b07dfd5f145fb",
    "files": 19,
    "parse_errors": 14,
-   "seconds": 2.333
+   "peak_mb": 112,
+   "seconds": 2.001
   },
   "kilo": {
    "by_rule": {
@@ -233,7 +236,8 @@
    "digest": "e13ca59f13662ac9",
    "files": 6,
    "parse_errors": 0,
-   "seconds": 0.122
+   "peak_mb": 38,
+   "seconds": 0.159
   },
   "ky": {
    "by_rule": {
@@ -295,7 +299,8 @@
    "digest": "fb3f982e24254aba",
    "files": 31,
    "parse_errors": 0,
-   "seconds": 0.758
+   "peak_mb": 54,
+   "seconds": 0.581
   },
   "lua": {
    "by_rule": {
@@ -346,7 +351,8 @@
    "digest": "3db451f7166c52f1",
    "files": 111,
    "parse_errors": 20,
-   "seconds": 3.467
+   "peak_mb": 255,
+   "seconds": 3.39
   }
  },
  "python": "3.12.16",

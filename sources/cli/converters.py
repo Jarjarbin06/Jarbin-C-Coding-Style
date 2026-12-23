@@ -1,10 +1,12 @@
 from pathlib import Path
 
 from sources.errors.usage import ValueConversionError
+from sources.utils.sizes import MAX_MEMORY_FLOOR, MAX_MEMORY_NONE, MEMORY_UNITS, parse_memory_size
 
 
 # Literal accepted by `positive_int_or_auto` to let JCCS choose the value.
 AUTO_KEYWORD: str = "auto"
+
 
 
 def _parse_int(raw: str) -> int:
@@ -292,3 +294,31 @@ CONVERTER_REQUIREMENTS: dict[object, str] = {
     watch_interval: "seconds, 0.1 to 10",
     watch_debounce: "seconds, 0 to 5",
 }
+
+
+def memory_size(raw: str) -> str:
+    """
+        Check a `--max-memory` value (`parse_memory_size`) and keep it as written, `none` included.
+
+        Parameters
+        ----------
+        raw : str
+            The value as typed by the user.
+
+        Returns
+        ----------
+        str
+            The value.
+
+        Raises
+        ----------
+        ValueConversionError
+            The value is not a size or is below the smallest budget (exit 2).
+    """
+    if not raw.strip():
+        raise ValueConversionError(f"must be a memory size such as 768M or 1G, or {MAX_MEMORY_NONE}", raw)
+    try:
+        parse_memory_size(raw)
+    except ValueError as error:
+        raise ValueConversionError(str(error), raw) from None
+    return raw.strip()

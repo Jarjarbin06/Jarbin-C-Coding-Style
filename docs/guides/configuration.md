@@ -19,6 +19,7 @@ every team member uses the same settings.
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
 - [Hide the known findings](#hide-the-known-findings)
+- [Limit the memory of a check](#limit-the-memory-of-a-check)
 - [Choose the report layout](#choose-the-report-layout)
 - [Set watch defaults](#set-watch-defaults)
 - [Set your UI preferences](#set-your-ui-preferences)
@@ -333,6 +334,46 @@ Write the file with `jccs check --baseline-write .JCCS/baseline.json` and commit
 key for one run, and `--no-baseline` ignores it. [Adopt JCCS on an existing project](adopting.md) explains the whole
 workflow.
 
+## Limit the memory of a check
+
+Since 3.9.2, `max_memory` in `[jccs]` sets a memory budget for every check of the project: `jccs check`, `--fix`,
+each run of `jccs watch` and each check of `jccs ui`. Use it on a shared machine, a small CI runner, or a large
+project:
+
+```ini
+[jccs]
+max_memory = 1G
+```
+
+- **Values:** a size with the unit `K`, `M` or `G`, base 1024: `768M`, `1G`, `1.5G`. The smallest budget is `256M`.
+  Empty or `none` means no limit, the default.
+- **One run:** `--max-memory <size>` of `jccs check`, `jccs watch` and `jccs ui` wins over the key for that run, and
+  `--max-memory none` lifts it.
+- **Every project:** put the key in `~/.JCCS-global/config.ini` to give a budget to the projects that set none. The
+  project key wins over it.
+- **What is measured:** the memory of the `jccs` process and of its workers together (their proportional set size on
+  Linux).
+
+**JCCS** keeps a check under its budget in three ways:
+
+1. **Before the run,** a file whose estimated need alone is above the budget stops the check with exit code `4`.
+   This applies to every file of a checked language, checked or only read for its facts. The estimate grows with
+   the size of the file: about 220 bytes of memory per byte of source.
+2. **Workers:** `-p` and `-p auto` start fewer workers when the budget cannot hold them all. Without a budget,
+   `-p auto` still keeps the workers under about 1 GB in total, and `-p <n>` starts the workers you ask for.
+3. **During the run,** at 95 % of the budget the check stops with exit code `4`. **JCCS** checks the memory between
+   two files, so the peak can go above the budget while one large file is analysed.
+
+A stopped check writes no report and no fix, whatever its findings, so a partial report is never read as a complete
+one. With `--max-memory 256M` on a project holding a 1.6 MB C file, the output looks like this:
+
+```text
+jccs: error: The check stopped at 440 MB, near its budget [jccs] max_memory = 256 MB.
+hint: Raise max_memory (or --max-memory), check fewer files at once, or use fewer workers (-p).
+```
+
+[Troubleshooting](../troubleshooting.md#check-stopped-near-its-memory-budget) lists each message and its fix.
+
 ## Choose the report layout
 
 Since 2.2.0, `group_by` in `[jccs]` sets the blocks of the text report of `jccs check` and `jccs watch`: one per
@@ -467,6 +508,7 @@ Command-line flags apply to one run and never change the file. The configuration
 | `--group-by <key>`                  | Replaces `group_by`                                            |
 | `--baseline <path>`                 | Replaces `baseline`                                            |
 | `--no-baseline`                     | Ignores `baseline` for this run                                |
+| `--max-memory <size>`               | Replaces `max_memory`; `none` lifts the budget                 |
 | `--no-addons`                       | Loads none of the addons of `[addons] enable`                  |
 
 For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`

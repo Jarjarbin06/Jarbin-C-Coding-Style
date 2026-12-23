@@ -31,6 +31,21 @@ class HistoryStoreError(JccsError):
     exit_code: ExitCode = ExitCode.ENVIRONMENT
 
 
+class MemoryLimitError(ProjectEnvironmentError):
+    """
+        A check needs more memory than its budget (`[jccs] max_memory`, `--max-memory`; plan 38, MEM-08): a file whose
+        estimate alone exceeds it, or a run the watchdog stopped near it. No report is written.
+        (JException -> JccsError -> ProjectEnvironmentError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.ENVIRONMENT.
+    """
+
+    exit_code: ExitCode = ExitCode.ENVIRONMENT
+
+
 class UiUnavailableError(JccsError):
     """
         `jccs ui` cannot start in this installation: Textual is missing or broken (plan 17 U14, ui/10 E3 and E5).

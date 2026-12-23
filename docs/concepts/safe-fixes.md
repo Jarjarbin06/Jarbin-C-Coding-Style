@@ -167,7 +167,7 @@ The manifest of the fix of [First fix](../getting-started/first-fix.md) starts l
 ```json
 {
   "schema_version": 2,
-  "generated_by": "jccs 3.9.1",
+  "generated_by": "jccs 3.9.2",
   "created": "2026-12-22T08:35:00.494386Z",
   "files": [
     {

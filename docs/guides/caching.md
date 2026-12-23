@@ -284,6 +284,9 @@ Since 3.3.0, `jccs check` and `jccs watch` check the files in several worker pro
   number of workers. Only the time changes.
 - **With the cache:** only the files that are not in the cache go to the workers.
 - **`--stdin`:** the buffer is always checked in one process.
+- **Memory:** since 3.9.2, each worker counts against the memory budget (`[jccs] max_memory`, `--max-memory`), and
+  **JCCS** starts fewer workers than asked when the budget cannot hold them. Without a budget, it keeps the workers
+  under about 1 GB. See [Limit the memory of a check](configuration.md#limit-the-memory-of-a-check).
 - **`--fix`:** since 3.7.0, the files of each fix pass are fixed in the same workers, with the same rule for small
   runs. `jccs ui` fixes in one process. See [Apply the fixes](fixing.md#apply-the-fixes).
 

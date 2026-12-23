@@ -14,6 +14,7 @@ from .ENGINE.JT_ENGINE_JCCS_Forecast import JTT_JCCS_ENGINE_Forecast
 from .ENGINE.JT_ENGINE_JCCS_Progress import JTT_JCCS_ENGINE_Progress
 from .ENGINE.JT_ENGINE_JCCS_Pool import JTT_JCCS_ENGINE_Pool
 from .ENGINE.JT_ENGINE_JCCS_Budget import JTT_JCCS_ENGINE_Budget
+from .ENGINE.JT_ENGINE_JCCS_Memory import JTT_JCCS_ENGINE_Memory
 from .ENGINE.JT_ENGINE_JCCS_Suppressions import JTT_JCCS_ENGINE_Suppressions
 from .ENGINE.JT_ENGINE_JCCS_SuppressionInsights import JTT_JCCS_ENGINE_SuppressionInsights
 

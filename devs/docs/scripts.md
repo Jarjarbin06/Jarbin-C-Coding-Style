@@ -6,7 +6,8 @@ Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/gener
          scripts/release.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
          devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md,
-         devs/plans/33-portable-archive.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+         devs/plans/33-portable-archive.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md,
+         devs/plans/38-memory.md
 Checked: 2026-12-23
 
 Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
@@ -176,7 +177,7 @@ same code.
 | Name                | Holds                                                          | Update when                      |
 |---------------------|----------------------------------------------------------------|----------------------------------|
 | `EXAMPLE_OVERRIDES` | Full example lines for flags that need context                 | A flag needs a better example    |
-| `SAMPLE_VALUES`     | One sample per value name (`<path>`, `<n>`...)                 | A flag uses a new value name     |
+| `SAMPLE_VALUES`     | One sample per value name (`<path>`, `<n>`, `<size>`...)       | A flag uses a new value name     |
 | `SAMPLE_RULE`       | Rule and argument used by rule examples                        | That rule or argument is renamed |
 | `DEFAULT_TEXTS`     | Default text when the spec default is `None` but means a value | A flag gets such a default       |
 | `FLAG_NOTES`        | Constraints checked by handlers, not by the parser             | A handler adds a constraint      |
@@ -272,9 +273,29 @@ and enables the python addon), and it fails when the second run does not serve e
 (`cache_hits` against `files`, before the baseline is read).
 
 A workload fails when two of its runs disagree, when its digest differs from the baseline (the report or the fixes
-changed: write the baseline again only when the change is intended), or when its median is above the baseline median
-times the tolerance. The baseline (`BASELINE_VERSION` 1) keeps per workload the median, the digest and the counts; it
-is forced into git by `.gitignore`.
+changed: write the baseline again only when the change is intended), when its median is above the baseline median
+times the tolerance, or when its peak memory is too high (`memory_problem`, below). The baseline (`BASELINE_VERSION`
+1) keeps per workload the median, the digest, the counts and `peak_mb`; it is forced into git by `.gitignore`.
+
+Memory (3.9.2, plan 38 MEM-09): `run_isolated` runs each repetition in a fresh `spawn` child process (`_child`), so
+`peak_mb` (the larger `ru_maxrss` of the child and of its own children, in MiB) is the peak of that run, not of the
+harness or of an earlier workload; the workload records the largest peak of its runs. `memory_problem` fails a
+workload whose peak is above `Workload.memory_mb` (a budget in MiB; no workload sets one yet) or above the baseline
+peak times `MEMORY_TOLERANCE` (1.25). A workload with `Workload.report` (a format) runs the command line
+(`sources/application.py:main`, `check --ci --no-cache --no-log -s -p <n|auto> --report <format>:<file>`) and digests
+the report file instead of the diagnostics. `Workload.parallel` 0 means `-p auto`.
+
+| Workload                  | Project                                        | Run                         |
+|---------------------------|------------------------------------------------|-----------------------------|
+| `c-large-check-120`       | `generate_large`: 120 files of about 30 KB     | `check_project`, one worker |
+| `c-large-check-120-json`  | Same                                           | `--report json:<file>`      |
+| `c-large-check-120-pauto` | Same                                           | `check_project`, `-p auto`  |
+| `c-large-fix-1`           | `generate_large`: 1 file                       | `fix_project`, safe fixes   |
+| `c-huge-check-1`          | `generate_huge`: one C file of about 1 MB      | `check_project`, one worker |
+
+`generate_large` writes `count` files of `LARGE_FILE_FUNCTIONS` (80) functions with layout findings
+(`_large_file`) and `include/large.h`; `generate_huge` writes files of 35 times as many functions and a `jccs.ini`
+(`HUGE_CONFIG`, schema 7) whose `max_file_size` (4 MiB) lets them load.
 
 ## 8. fuzz_fixers.py
 
@@ -359,12 +380,14 @@ make corpus-update                             # write the baseline
 language, licence, the folders checked out (`paths`, a sparse checkout; empty for the whole project) and the content
 of its `.JCCS/jccs.ini` (the ruleset of its language, its addon enabled). The first run fetches each commit with
 `git fetch --depth 1` into `<clones>/<name>-<commit[:12]>`; later runs reuse the clone, so only the first one needs
-the network. Each project gets one cold `check_project` (no result cache).
+the network. Each project gets one cold `check_project` (no result cache), in a fresh `spawn` child process
+(`measure_isolated`, 3.9.2), which adds `peak_mb` (the `ru_maxrss` of the child, in MiB) to the result of `measure`.
 
 The baseline (`BASELINE_VERSION` 1) keeps per project the time, the digest of the findings
 (`bench_check.diagnostics_digest`), the file and finding counts, the findings per rule, the parse errors
 (`jccs/syntax-error`, `jccs/analysis-error`) and the crashes. A crash fails; more parse errors than the baseline fail;
-a time above the baseline times the tolerance fails; a changed digest is `REVIEW`, printed with the rule counts that
+a time above the baseline times the tolerance fails; a peak memory above the baseline `peak_mb` times
+`MEMORY_TOLERANCE` (1.25, plan 38 MEM-09) fails; a changed digest is `REVIEW`, printed with the rule counts that
 changed, and does not fail: the change may be the intended effect of a rule change, then `make corpus-update` records
 it. The run is by hand, before `/release` (row of the release skill and of `devs/RELEASING.md`), never in `make tests`.
 
@@ -391,7 +414,7 @@ make field                                      # every project of tests/corpus/
 |---------------------|-----------------------------|------------------------------------------------------|
 | `--only <name> ...` | all                         | Projects to check (an unknown name stops the script) |
 | `--clones <dir>`    | `$TMPDIR/jccs-corpus`       | Folder of the clones, shared with `corpus.py`        |
-| `--max-memory <n>`  | 2048 (`DEFAULT_MEMORY_MIB`) | Peak memory of one check, in MiB                     |
+| `--max-memory <n>`  | 1024 (`DEFAULT_MEMORY_MIB`) | Peak memory of one check, in MiB                     |
 
 It imports `Project`, `read_projects`, `checkout`, `PROJECTS_PATH` and `CLONE_FOLDER` from `corpus.py`, so the
 projects, the pinned commits and the clones are those of `make corpus`. Every `jccs` run uses `QUIET`
@@ -457,6 +480,8 @@ places in disagreement, no or an empty `## [Unreleased]` section, or a section o
 ## 14. Invariants and limits
 
 INVARIANT: a benchmark workload fails on a changed digest whatever its time (`bench.py:compare`).
+LIMIT:     `peak_mb` of `bench.py` and `corpus.py` is `ru_maxrss` (resident set, peak of the largest process), not the
+           Pss sum that `[jccs] max_memory` measures: a run with workers is not compared with its budget there.
 INVARIANT: `release.py prepare` writes every file or none, and the checkout agrees with itself
            (`JT_APPLICATION_JCCS_Release`).
 INVARIANT: the corpus baseline holds digests, counts and timings only, never code of the corpus projects.
