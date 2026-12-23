@@ -81,7 +81,7 @@ never changes your gate without a reviewed commit.
 
 ```yaml
       - uses: actions/checkout@v4
-      - run: pipx install "jarbin-c-coding-style==3.9.0"
+      - run: pipx install "jarbin-c-coding-style==3.9.1"
 ```
 
 ### Restore the cache from trusted runs

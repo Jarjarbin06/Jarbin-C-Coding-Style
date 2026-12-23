@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.0"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.1"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -318,7 +318,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
         with:
           fail-on: minor
           sarif: true
@@ -345,7 +345,7 @@ The action has three outputs: `findings` (the number of findings), `exit_code` (
 steps never fail on findings, and warn on a rejected project:
 
 ```yaml
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
         id: jccs
         with:
           exit-zero: true
@@ -379,7 +379,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
         with:
           review: true
 ```

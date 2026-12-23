@@ -1204,7 +1204,7 @@ jccs init --hooks git --force
 jccs: error: Cannot edit .pre-commit-config.yaml: its repos list is in flow style ([...]).
 hint: Add this entry under repos: by hand:
 hint:   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-hint:     rev: v3.9.0
+hint:     rev: v3.9.1
 hint:     hooks:
 hint:       - id: jccs-check
 hint:         args: [--cache, .JCCS/cache]
@@ -1534,7 +1534,7 @@ jccs doctor --fix --only global
 ## Update notice stays after an update
 
 ```text
-jccs 3.9.0 is available (you have 3.8.0): run jccs update
+jccs 3.9.1 is available (you have 3.8.0): run jccs update
 ```
 
 **Cause:** the notice file `~/.local/state/jccs/update-notice` is removed by `jccs update` and by the next daily
