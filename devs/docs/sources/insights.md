@@ -4,8 +4,8 @@ Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md,
-         devs/plans/36-speed-and-review.md
-Checked: 2026-12-22
+         devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
 the last-full-run snapshot of the global directory, the statistics `jccs stats` builds from that snapshot, the
@@ -63,6 +63,7 @@ built from that snapshot only, the SVG badge and shields.io object of a score, a
 | `recorder.py`      | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
 | `recorder.py`      | `utc_timestamp`, `git_metadata`, `selection_signature`, `run_rulesets`, `build_run`                           |
 | `store.py`         | `GLOBAL_DIRECTORY_NAME`, `global_directory`, `legacy_history_file`, `project_id`                              |
+| `store.py`         | `store_error`, `STORE_CORRUPT_MARKERS`, `NO_GLOBAL_DIRECTORY`, `NO_GLOBAL_DIRECTORY_HINT` (plan 37)           |
 | `store.py`         | `SCHEMA_VERSION`, `SCHEMA_STATEMENTS`, `MIGRATIONS`, `RunRecord`, `StoredRun`, `ProjectEntry`, `HistoryStore` |
 | `store.py`         | `forget_projects` (`history --forget` without its prompt)                                                     |
 | `history_view.py`  | `FULL_SCOPES`, `ALL_SCOPES`, `local_time`, `parse_since`, `load_runs`                                         |
@@ -179,7 +180,11 @@ call it. The status file is listed in `.JCCS/.gitignore`
 1. `JCCS_GLOBAL_DIR` (`sources/constants.py:GLOBAL_DIRECTORY_VARIABLE`) when set and not empty. A relative value raises
    `HistoryStoreError` (exit `4`).
 2. Else `$HOME/.JCCS-global` (`GLOBAL_DIRECTORY_NAME`).
-3. Else `None`: no global directory, history is off and nothing is printed.
+3. Else `None`: no global directory, history is off. The callers say why with `NO_GLOBAL_DIRECTORY`
+   (`neither JCCS_GLOBAL_DIR nor HOME is set, so JCCS has no global directory for the history`, plan 37 HARDEN-36):
+   `check` warns `history not recorded: <NO_GLOBAL_DIRECTORY>` (`_record_history`), `jccs history` raises
+   `HistoryStoreError` `No history: <NO_GLOBAL_DIRECTORY>.` (exit `4`) with `NO_GLOBAL_DIRECTORY_HINT`
+   (`Set JCCS_GLOBAL_DIR to an absolute path.`).
 
 ```text
 <global directory>/              0700, created by HistoryStore.open_writer only
@@ -253,7 +258,10 @@ Writer details (`open_writer`, `_configure`, `_create_schema`, `_migrate`):
 - An existing database: a newer schema raises `HistoryStoreError` with the hint `Update JCCS.`; an older one runs
   every step of `MIGRATIONS` in one transaction; a missing step raises `HistoryStoreError`.
 - `record` and `forget` run `PRAGMA incremental_vacuum(64)` (`VACUUM_PAGES`) after removing rows.
-- `OSError` and `sqlite3.Error` become `HistoryStoreError` (exit `4`) naming the file.
+- `OSError` and `sqlite3.Error` become `HistoryStoreError` (exit `4`) naming the file, built by
+  `store_error(verb, path, error)`: `Cannot use|read the history store '<path>': <error>.`. A corrupt store (a plain
+  `sqlite3.DatabaseError`, or a message holding one of `STORE_CORRUPT_MARKERS`: `not a database`, `malformed`) gets
+  the hint `Move '<path>' aside, or run jccs doctor --fix.` (plan 37, HARDEN-37).
 
 `open_reader` sets the busy timeout and reads `meta.schema_version`; a missing or non-numeric version, an unreadable
 or corrupt file, or a newer schema raise `HistoryStoreError`.
@@ -326,7 +334,8 @@ other rulesets run other rules, so their signatures differ too; the history, the
 in `devs/docs/sources/subcommands.md` §4.1 step 11. It reads the effective settings with
 `sources/configs/project.py:history_settings` (`devs/docs/sources/configs.md` §6.5), opens a writer, records the row
 with the project id of the root, and closes the store. For a `full` run it then writes the snapshot (section 6.5)
-with the run id `HistoryStore.record` returned. Every problem is a warning; the exit code never changes. A run of a
+with the run id `HistoryStore.record` returned. Every problem is a warning `history not recorded: <reason>`, also
+without a global directory (section 5.1); the exit code never changes. A run of a
 project whose addons are disabled (`AddonSet.disabled` with a non-empty `AddonSet.skipped`: `--no-addons` or
 `JCCS_DISABLE_ADDONS` while `[addons] enable` names addons) is never recorded: it checks fewer languages, so it is
 not comparable (plan 18 §6.1, ADD-16). Disabling addons in a project that enables none records as usual.
@@ -353,7 +362,8 @@ not comparable (plan 18 §6.1, ADD-16). Disabling addons in a project that enabl
 | `rules`          | Qualified rule ID of each rule with a diagnostic to its catalog `title` (missing rules skipped)      |
 | `diagnostics`    | One object per diagnostic: `fingerprint`, qualified `rule_id`, `code` (no check ID), `check` (check  |
 |                  | ID or `null`), `severity`, `path`, `line`, `counted`, `detection`, `review`, `fixable`, `language`   |
-|                  | (`diagnostic_language`: language of the rule, else of the file); `snapshot_entry` adds `suppressed`  |
+|                  | (`diagnostic_language`: `""` for a file of kind `other`, else the language of the rule, else of the  |
+|                  | file); `snapshot_entry` adds `suppressed`                                                            |
 |                  | (`Suppression.kind`, `inline`) to a suppressed diagnostic only                                       |
 
 `counted` is `counts_toward_failure(item, report.fail_on, report.strict_heuristics)`; `fixable` is `fix`
@@ -461,7 +471,8 @@ File (`BASELINE_SCHEMA_VERSION` `1`, `devs/docs/schemas.md`):
 | `render_baseline(document)`                      | JSON text with one entry per line, so a diff of the file is readable     |
 | `write_baseline(path, report)`                   | `write_atomically`; `OSError` becomes `ProjectEnvironmentError` (exit 4) |
 | `read_baseline(path, shown)`                     | `(fingerprint, rule, path)` per entry; a missing, unreadable or invalid  |
-|                                                  | file or an unknown `schema_version` raises `ConfigError` (exit 3)        |
+|                                                  | file, an unknown `schema_version` or a file larger than                  |
+|                                                  | `BASELINE_MAX_BYTES` (128 MiB, HARDEN-47) raises `ConfigError` (exit 3)  |
 | `apply_baseline(report, entries, path, partial)` | Hides one finding per entry with its fingerprint; sets                   |
 |                                                  | `CheckReport.baseline` (`BaselineSummary`)                               |
 
@@ -745,6 +756,9 @@ INVARIANT: the history row and the snapshot are not changed by a baseline nor by
 LIMIT:     the status file is written after the two filters (`write_run_status`), so the prompt counts new findings.
 INVARIANT: `--changed-lines` never hides a finding whose span overlaps a changed line, nor a finding of a new file
            (`changed_lines.py:touches_change`; `JT_APPLICATION_JCCS_ChangedLines`).
-LIMIT:     a finding whose normalised line text changed is new for the baseline (its fingerprint changed).
+LIMIT:     a finding whose normalised line text changed is new for the baseline (its fingerprint changed), except a
+           file-level finding (line 1, column 1, no span), whose fingerprint hashes `FILE_LEVEL_TEXT` instead of line 1
+           (`sources/diagnostics/fingerprint.py:file_level`, plan 37 HARDEN-19,
+           `JT_APPLICATION_JCCS_Hardening:JT_hardening_file_level_fingerprints`).
 LIMIT:     `--changed-lines` does not see a finding caused by a change elsewhere when its own span is unchanged.
 LIMIT:     `--baseline-write` writes nothing for a run that crashed or hit its time budget (exit `1` or `5` kept).

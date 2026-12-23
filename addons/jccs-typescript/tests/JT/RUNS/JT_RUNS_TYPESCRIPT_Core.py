@@ -271,6 +271,25 @@ def JT_core_rules_cite_their_section() -> None:
                  [], "docs_url of the cited section")
 
 
+def JT_presets_check_typescript_only() -> None:
+    """
+        Both presets write `languages = typescript`, like the Python and C++ presets (plan 37, HARDEN-14): the C and Make
+        files of a package are not checked (the field case: 18 C findings on ky).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {"src/a.ts": "/** One. */\nexport const one = 1;\n", "native/binding.c": "int main(void) { return 0; }\n",
+                             "Makefile": "all:\n\tcc -o x native/binding.c\n"}
+    for name in ("core", "google"):
+        Assertion("\nlanguages = typescript\n" in preset_config(name), f"{name}: languages written")
+        result: CheckResult = run_check(files, preset_config(name), addons=(ADDON,))
+        Assertion.eq(sorted({diagnostic.location.path for diagnostic in result.diagnostics if diagnostic.location.path != "src/a.ts"}), [],
+                     f"{name}: no finding outside the TypeScript files")
+
+
 def JT_core_fix_run() -> None:
     """
         `jccs check --fix` with the `typescript:core` preset fixes the quotes, the indentation, the `else` and the

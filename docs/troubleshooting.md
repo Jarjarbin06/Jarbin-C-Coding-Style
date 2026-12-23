@@ -21,18 +21,26 @@ produced by `jccs` itself; paths in them are examples.
 - [Unknown flag or command](#unknown-flag-or-command)
 - [Flags cannot be used together](#flags-cannot-be-used-together)
 - [Group-by needs the text format](#group-by-needs-the-text-format)
+- [Override value refused](#override-value-refused)
+- [Unknown report format](#unknown-report-format)
+- [NUL bytes in the file list](#nul-bytes-in-the-file-list)
 - [Error in jccs.ini](#error-in-jccsini)
 - [Configuration from JCCS 2.x](#configuration-from-jccs-2x)
 - [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x)
 - [Unknown ruleset](#unknown-ruleset)
 - [Failed within max_errors](#failed-within-max_errors)
+- [Limits ignored under another ruleset](#limits-ignored-under-another-ruleset)
 - [No active rule](#no-active-rule)
 - [Unknown rule selector](#unknown-rule-selector)
 - [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix)
 - [Not inside a git work tree](#not-inside-a-git-work-tree)
 - [Unknown git ref](#unknown-git-ref)
 - [Path outside the project root](#path-outside-the-project-root)
+- [Root is a file](#root-is-a-file)
+- [Target is not a regular file](#target-is-not-a-regular-file)
 - [No file to analyse](#no-file-to-analyse)
+- [Log cannot be created](#log-cannot-be-created)
+- [Cannot write the output](#cannot-write-the-output)
 - [Check may take a while](#check-may-take-a-while)
 - [Time budget exceeded](#time-budget-exceeded)
 - [A rule reports nothing](#a-rule-reports-nothing)
@@ -74,6 +82,8 @@ produced by `jccs` itself; paths in them are examples.
 - [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
 - [Global configuration ignored](#global-configuration-ignored)
 - [History not recorded](#history-not-recorded)
+- [No global directory for the history](#no-global-directory-for-the-history)
+- [Corrupt history store](#corrupt-history-store)
 - [Update notice stays after an update](#update-notice-stays-after-an-update)
 - [Update notice printed twice](#update-notice-printed-twice)
 - [Update notice block without end marker](#update-notice-block-without-end-marker)
@@ -110,15 +120,15 @@ means and what `--fix` repairs.
 
 ## Find the entry by exit code
 
-| Exit code | Meaning                                   | Entries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-|----------:|-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-|       `2` | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme)                                                                                                                   |
-|       `3` | Invalid configuration                     | [Error in jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused), [Addon setting refused](#addon-setting-refused), [Unreadable project file](#unreadable-project-file), [Baseline file cannot be read](#baseline-file-cannot-be-read) |
-|       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, [A Python module is missing](#a-python-module-is-missing), rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-|       `5` | Time budget of `--timeout` exceeded       | [Time budget exceeded](#time-budget-exceeded)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-|       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file), [A worker process crashed](#a-worker-process-crashed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-|      `84` | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-|     `127` | The shell found no `jccs` command         | [Command not found](#command-not-found)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Exit code | Meaning                                   | Entries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+|----------:|-------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|       `2` | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme), [Override value refused](#override-value-refused), [Unknown report format](#unknown-report-format), [NUL bytes in the file list](#nul-bytes-in-the-file-list), [Root is a file](#root-is-a-file) |
+|       `3` | Invalid configuration                     | [Error in jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused), [Addon setting refused](#addon-setting-refused), [Unreadable project file](#unreadable-project-file), [Baseline file cannot be read](#baseline-file-cannot-be-read)                                                                                 |
+|       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, [A Python module is missing](#a-python-module-is-missing), rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check), [Target is not a regular file](#target-is-not-a-regular-file), [Log cannot be created](#log-cannot-be-created), [Cannot write the output](#cannot-write-the-output), [No global directory for the history](#no-global-directory-for-the-history), [Corrupt history store](#corrupt-history-store)                                                                                                                                                                                                                                                                                                                                                                            |
+|       `5` | Time budget of `--timeout` exceeded       | [Time budget exceeded](#time-budget-exceeded)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+|       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file), [A worker process crashed](#a-worker-process-crashed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|      `84` | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+|     `127` | The shell found no `jccs` command         | [Command not found](#command-not-found)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## Command not found
 
@@ -343,6 +353,58 @@ jccs check -f json --group-by rule --report text:jccs.txt
 
 The `group_by` key of `.JCCS/jccs.ini` is never refused: other formats ignore it.
 
+## Override value refused
+
+```text
+jccs: error: Invalid value 'abc' for 'max_lines' of rule 'jccs:epitech/functions/number_of_lines' in --override: must be an integer.
+```
+
+**Cause:** a value or an argument given to `-S` / `--override` does not fit the rule. Since 3.9.1 the run stops with
+exit code `2`, a bad command line, and the message names `--override`, not `.JCCS/jccs.ini`. An unknown argument
+gives `Unknown argument 'nope' for rule '<rule>' in --override.` with the arguments of the rule in the hint, and a
+missing value gives `Wrong number of values for '-S'.`
+
+**Fix:** give the rule, one of its arguments and a valid value. `jccs rule --show <rule>` lists the arguments:
+
+```bash
+jccs rule --show C-F4
+jccs check -S C-F4 max_lines 25
+```
+
+## Unknown report format
+
+```text
+jccs: error: Unknown report format 'jsno' in --report 'jsno:out.json' (formats: text, json, junit, sarif, github, html, codeclimate, checkstyle, jsonl, markdown, review).
+hint: For a file whose name holds a colon, give its format first: --report <format>:jsno:out.json.
+```
+
+**Cause:** the part of `--report` before the first `:` is not a report format. Since 3.9.1 the run stops with exit
+code `2`.
+
+**Fix:** correct the format. For a file whose name holds a colon, give the format first, or an absolute path:
+
+```bash
+jccs check --report json:out.json
+jccs check --report json:jsno:out.json
+```
+
+## NUL bytes in the file list
+
+```text
+jccs: error: --stdin-filelist: the list holds NUL bytes.
+hint: Add --null to read NUL-separated paths (git ls-files -z, find -print0).
+```
+
+**Cause:** the list given on standard input is separated by NUL bytes, but `--null` is missing. The run stops with
+exit code `2` (since 3.9.1). Standard input, file lists and baselines are also read within a size limit, so a
+device such as `/dev/zero` is refused instead of filling the memory.
+
+**Fix:** add `--null`:
+
+```bash
+git ls-files -z '*.c' | jccs check --stdin-filelist --null
+```
+
 ## Error in jccs.ini
 
 ```text
@@ -362,6 +424,20 @@ jccs: error: /home/user/project/.JCCS/jccs.ini:22: Invalid value 'huge' for 'fai
 
 ```bash
 jccs check --summary-only
+```
+
+An invalid `min_jccs_version` is quoted as written (since 3.9.1):
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini: Invalid min_jccs_version 'banana': expected a version such as 3.9 or 3.9.1.
+```
+
+A file that is not UTF-8 text, cannot be read or is not a regular file is an error too, with the offset of the first
+bad byte (since 3.9.1):
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini: The file is not UTF-8 text (byte 0xe9 at offset 6715).
+hint: Save it as UTF-8 text, or remove it and run jccs init.
 ```
 
 ## Configuration from JCCS 2.x
@@ -445,6 +521,20 @@ the run with exit code `84`. The `epitech` preset of `jccs init` sets them; `lin
 **Fix:** correct the findings of the severities named after `would reject this project`. To keep the verdict without
 failing, add `--exit-zero`; to remove it, leave the keys of `[limits]` empty. See
 [Compare with grader limits](guides/limits.md).
+
+## Limits ignored under another ruleset
+
+```text
+jccs: warning: [limits] (Epitech TA) ignored: they were written for c=epitech, make=make, this run uses c=gnu
+```
+
+**Cause:** the `[limits]` of `.JCCS/jccs.ini` judge the rulesets of that file only. A run with another
+[`--ruleset`](reference/cli/check.md#--ruleset), such as `c=gnu` on a project set up with the **Epitech** TA limits,
+ignores them (since 3.9.1): no `Limits` line, no verdict in the reports, and no effect on the exit code. Only
+`fail_on` and `max_errors` decide.
+
+**Fix:** nothing is required for a one-off run with another ruleset. To judge that ruleset with limits, change
+`[rulesets]` in `.JCCS/jccs.ini` instead of passing `--ruleset`. See [Grader limits](guides/limits.md).
 
 ## No active rule
 
@@ -548,6 +638,40 @@ directory with `.JCCS/` or `.git`; see [How JCCS works](concepts/how-jccs-works.
 jccs check --root ../other
 ```
 
+## Root is a file
+
+```text
+jccs: error: '/home/user/project/main.c' is a file, not a directory: give its folder with -r, or the file as a path.
+```
+
+**Cause:** `-r` / `--root` names a file. Since 3.9.1 the run stops with exit code `2`. A root that does not exist
+stays an environment problem, with exit code `4`: `Root directory '<path>' does not exist.`
+
+**Fix:** give the folder with `-r`, or the file as a path:
+
+```bash
+jccs check -r /home/user/project
+jccs check main.c
+```
+
+## Target is not a regular file
+
+```text
+jccs: error: '/home/user/project/ff.c' is not a regular file (a pipe, a socket or a device).
+hint: Name the files to check.
+```
+
+**Cause:** a path given to `jccs check` is a FIFO, a socket or a device, or cannot be read
+(`'<path>' cannot be read: permission denied.`, with the hint `Fix its permissions, or leave it out.`). Since 3.9.1
+the run stops with exit code `4` instead of passing silently. A file found while walking the project that cannot
+be read gets a `jccs/file-skipped` item instead.
+
+**Fix:** name regular files, or fix the permissions:
+
+```bash
+chmod u+r main.c
+```
+
 ## No file to analyse
 
 ```text
@@ -563,6 +687,41 @@ the `[jccs]` section of `.JCCS/jccs.ini`:
 ```bash
 git check-ignore -v build/gen.c
 jccs info --config-path
+```
+
+## Log cannot be created
+
+```text
+jccs: error: Cannot create the log in '/home/user/project/.JCCS/logs': Permission denied
+hint: Use --no-log, or make '/home/user/project/.JCCS/logs' a writable directory.
+```
+
+**Cause:** `jccs check` writes a log of each run in `.JCCS/logs/`, and that folder cannot be created or written: it
+is read-only, or a file has its name (`File exists`). The run stops with exit code `4`.
+
+**Fix:** make the folder writable, or run without a log:
+
+```bash
+chmod u+w .JCCS/logs
+jccs check --no-log
+```
+
+## Cannot write the output
+
+```text
+jccs: error: cannot write the output: No space left on device.
+```
+
+**Cause:** the standard output cannot take the report: the disk is full, or the output goes to a full device such as
+`/dev/full`. The run stops with exit code `4` (since 3.9.1). A closed standard output gives
+`jccs: error: standard output is closed.`, and a report file of `-o` or `--report` that cannot be written gives its
+real cause: `Cannot write '/dev/full': No space left on device.` A pipe closed by its reader, such as `| head`, ends
+quietly, and a closed standard error never changes the exit code.
+
+**Fix:** free some space, or send the output to a file or to `/dev/null`:
+
+```bash
+jccs check > jccs.txt
 ```
 
 ## Check may take a while
@@ -582,6 +741,13 @@ stdout and the exit code do not change. `jccs ui` shows it as a notification.
 ```bash
 jccs check src/
 jccs check -s
+```
+
+With `--fix`, the estimate also counts the cost of fixing, which follows the size of every file to analyse, even the
+files of the result cache (since 3.9.1):
+
+```text
+jccs: warning: 80 files to analyse: this check and its fixes may take about 14 s (estimated from the file sizes and the cost of fixing)
 ```
 
 ## Time budget exceeded
@@ -745,8 +911,20 @@ odd.c:10:5: info [jccs/syntax-error] 1 region(s) could not be parsed; syntax che
 
 **Cause:** `jccs/file-skipped` marks a file above `max_file_size` or unreadable. `jccs/syntax-error` marks code the
 parser could not read: **JCCS** does not expand macros, so unusual macro code or a type from a header outside the
-project can confuse it. For a file of an addon language, the frontend of the addon reports the regions it could not
-parse. Both are `info` items.
+project can confuse it. Since 3.9.1 the parser reads the common macros of real projects (a macro giving the return
+type, `extern "C"` blocks, export macros, statement macros with a body), and code nested more than 100 levels deep
+becomes one unparsed region. For a file of an addon language, the frontend of the addon reports the regions it could
+not parse. Both are `info` items.
+
+Since 3.9.1, a source file with binary content, or saved as UTF-16 or UTF-32, is not checked either, and says so:
+
+```text
+bin.c:1:1: minor [jccs/file-skipped] file not analysed: binary content (NUL bytes) in a source file
+u.c:1:1: minor [jccs/encoding] file is UTF-16 text, not UTF-8; it is not checked
+```
+
+The binary file never counts toward failure; the `jccs/encoding` finding does. Save the file as UTF-8, or exclude
+it.
 
 **Fix:** raise `max_file_size` in `.JCCS/jccs.ini`, or exclude the file when it is generated. For a parse error,
 check that the reported line compiles, then run the check on that file alone to see what remains:
@@ -1314,6 +1492,44 @@ jccs doctor --fix --only global
 ```
 
 Before 3.6.0, `--fix` made only the store writable. See [History](guides/history.md).
+
+## No global directory for the history
+
+```text
+jccs: warning: history not recorded: neither JCCS_GLOBAL_DIR nor HOME is set, so JCCS has no global directory for the history
+```
+
+**Cause:** the history lives in the global folder, `$JCCS_GLOBAL_DIR` or else `$HOME/.JCCS-global`, and neither
+variable is set, as in some containers and CI runners. The check result does not change; the run is not recorded.
+Since 3.9.1, `jccs history` then stops with exit code `4`:
+
+```text
+jccs: error: No history: neither JCCS_GLOBAL_DIR nor HOME is set, so JCCS has no global directory for the history.
+hint: Set JCCS_GLOBAL_DIR to an absolute path.
+```
+
+**Fix:** set `JCCS_GLOBAL_DIR` to an absolute path, or `HOME`:
+
+```bash
+export JCCS_GLOBAL_DIR="$PWD/.jccs-global"
+```
+
+## Corrupt history store
+
+```text
+jccs: error: Cannot read the history store '/home/user/.JCCS-global/history-3.sqlite': file is not a database.
+hint: Move '/home/user/.JCCS-global/history-3.sqlite' aside, or run jccs doctor --fix.
+```
+
+**Cause:** the history store is damaged or is not an SQLite database. `jccs history` stops with exit code `4`;
+`jccs check` warns `history not recorded: ...` with the same advice and keeps its result.
+
+**Fix:** let `jccs doctor --fix` move the store aside (it asks first), or rename it yourself. The next run creates a
+new, empty store:
+
+```bash
+jccs doctor --fix --only global
+```
 
 ## Update notice stays after an update
 

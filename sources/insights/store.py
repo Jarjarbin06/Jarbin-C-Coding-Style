@@ -279,6 +279,40 @@ class ForgottenProject:
     runs: int
 
 
+# SQLite messages of a corrupt store (plan 37, HARDEN-37).
+STORE_CORRUPT_MARKERS: tuple[str, ...] = ("not a database", "malformed")
+
+# Why there is no history when neither JCCS_GLOBAL_DIR nor HOME is set (plan 37, HARDEN-36).
+NO_GLOBAL_DIRECTORY: str = f"neither {GLOBAL_DIRECTORY_VARIABLE} nor HOME is set, so JCCS has no global directory for the history"
+
+# Hint of NO_GLOBAL_DIRECTORY.
+NO_GLOBAL_DIRECTORY_HINT: str = f"Set {GLOBAL_DIRECTORY_VARIABLE} to an absolute path."
+
+
+def store_error(verb: str, path: Path, error: Exception) -> HistoryStoreError:
+    """
+        The error of a store that cannot be opened or read. A corrupt store gets the way to recover (plan 37,
+        HARDEN-37): move it aside, or let `jccs doctor --fix` do it.
+
+        Parameters
+        ----------
+        verb : str
+            `use` or `read`.
+        path : Path
+            The store.
+        error : Exception
+            The OSError or sqlite3.Error.
+
+        Returns
+        ----------
+        HistoryStoreError
+            The error to raise.
+    """
+    corrupt: bool = type(error) is sqlite3.DatabaseError or any(marker in str(error) for marker in STORE_CORRUPT_MARKERS)
+    hint: str | None = f"Move '{path}' aside, or run jccs doctor --fix." if corrupt else None
+    return HistoryStoreError(f"Cannot {verb} the history store '{path}': {error}.", hint)
+
+
 def global_directory(env: Mapping[str, str]) -> Path | None:
     """
         The global directory: `JCCS_GLOBAL_DIR` when set, else `$HOME/.JCCS-global` (plan 13, section 2.1).
@@ -455,7 +489,7 @@ class HistoryStore:
                 store._add_late_columns()
             return store
         except (OSError, sqlite3.Error) as error:
-            raise HistoryStoreError(f"Cannot use the history store '{path}': {error}.") from None
+            raise store_error("use", path, error) from None
 
     @classmethod
     def open_reader(cls, directory: Path, immutable: bool = False) -> "HistoryStore | None":
@@ -490,7 +524,7 @@ class HistoryStore:
             store.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
             version: int = store._schema_version()
         except (OSError, sqlite3.Error) as error:
-            raise HistoryStoreError(f"Cannot read the history store '{path}': {error}.") from None
+            raise store_error("read", path, error) from None
         if version > SCHEMA_VERSION:
             store.close()
             raise HistoryStoreError(f"History store written by a newer jccs (schema {version}).", "Update JCCS.")
@@ -699,7 +733,7 @@ class HistoryStore:
         try:
             return [_run_from_row(row) for row in self.connection.execute(query, parameters)]
         except sqlite3.Error as error:
-            raise HistoryStoreError(f"Cannot read the history store '{self.path}': {error}.") from None
+            raise store_error("read", self.path, error) from None
 
     def projects(self, limit: int = 0) -> list[ProjectEntry]:
         """
@@ -732,7 +766,7 @@ class HistoryStore:
                 entries.append(ProjectEntry(row["id"], row["root"], row["name"], row["first_seen"], row["last_run"], row["run_count"], last))
             return entries
         except sqlite3.Error as error:
-            raise HistoryStoreError(f"Cannot read the history store '{self.path}': {error}.") from None
+            raise store_error("read", self.path, error) from None
 
     def project(self, project: str) -> ProjectEntry | None:
         """

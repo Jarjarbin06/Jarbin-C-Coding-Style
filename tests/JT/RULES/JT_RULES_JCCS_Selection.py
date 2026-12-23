@@ -118,7 +118,7 @@ def JT_selection_ruleset_flag() -> None:
         refusals: tuple[tuple[str, str, str], ...] = (
             ("nope", "--ruleset: Unknown ruleset 'nope'.", "Known rulesets: epitech, gnu, linux, make."),
             ("c=nope", "--ruleset: Unknown ruleset 'c=nope'.", "Known rulesets of c: epitech, gnu, linux."),
-            ("perl=linux", "--ruleset: Unknown language 'perl' in ruleset 'perl=linux'.", "Expected one of: c, make."),
+            ("perl=linux", "--ruleset: Unknown language 'perl' in ruleset 'perl=linux'.", "Expected one of: c, make. An addon language needs its addon in [addons] enable."),
             ("make=linux", "--ruleset: Unknown ruleset 'make=linux'.", "Known rulesets of make: make."),
         )
         for value, expected, hint in refusals:

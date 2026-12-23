@@ -54,8 +54,9 @@ first directory that holds a `.JCCS/` directory or a `.git` entry. Without eithe
 
 On the first run, **JCCS** creates `.JCCS/` at the root, with the project configuration `.JCCS/jccs.ini`, a `rules/`
 directory for custom rules and a `.gitignore` for its local state (logs, fix journals, result cache, the `status`
-file of the last run). Every path in a report is relative to that root, and a path outside it is refused with exit
-code `4`:
+file of the last run). Commands that only read, such as `jccs explain` and, since 3.9.1, `jccs rule --list`,
+`--show`, `--search`, `--export` and `--list-rulesets`, never create it. Every path in a report is relative to that
+root, and a path outside it is refused with exit code `4`:
 
 ```text
 jccs: error: '/etc' is outside the project root '/home/user/my-project'.

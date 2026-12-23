@@ -23,7 +23,7 @@ configuration instead ([Select rules](selecting-rules.md)).
 
 - **JCCS** 3.5.0 or later (`jccs --version`).
 - A `[suppressions]` section in `.JCCS/jccs.ini` needs `version = 4` or later in its `[jccs]` section. Files written
-  since 3.9.0 say `version = 6`.
+  since 3.9.1 say `version = 7`.
 
 > [!WARNING]
 > The Epitech graders ignore comments: a directive never removes a penalty. The `epitech` preset of `jccs init` sets
@@ -58,6 +58,10 @@ configuration instead ([Select rules](selecting-rules.md)).
 
 The two `C-F2` diagnostics of `lookupValue` (its case, and its review item) no longer count. The `Suppressed` line
 keeps them visible in the totals. A suppressed finding is never fixed by `jccs check --fix`.
+
+Since 3.9.1, a directive is never a finding of the comment rules: a `jccs:` comment inside a function gets no `C-F8`
+(no comment inside a function), and the comment rules of the addons skip directives and the comments of other tools
+they honour (`NOLINT`, `noqa`).
 
 A directive is the body of one comment: `jccs:`, a verb, the selectors between `[` and `]` (no space before `[`),
 then an optional `-- <reason>`. `jccs` and the verbs match without regard to case. A comment that starts with
@@ -172,7 +176,7 @@ The `[suppressions]` section of `.JCCS/jccs.ini` decides what the project honour
 
 ```ini
 [jccs]
-version = 6
+version = 7
 
 [suppressions]
 policy = require-reason

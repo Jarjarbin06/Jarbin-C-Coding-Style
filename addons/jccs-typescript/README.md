@@ -85,7 +85,8 @@ enable = typescript
 ```
 
 Every machine that checks the project needs the addon installed, a CI job included. No vanilla language claims
-**TypeScript** files, so C and Make files of the same project stay checked: no `[jccs] languages` setting is needed.
+**TypeScript** files, so without a preset C and Make files of the same project stay checked: no `[jccs] languages`
+setting is needed (the presets set `languages = typescript`).
 
 ## Files
 
@@ -137,12 +138,14 @@ pages are generated from the rule files: [`google`](docs/rules/google/README.md)
 
 ## Presets
 
-| Preset              | `[rulesets]`          | `[jccs]`                                                 |
-|---------------------|-----------------------|----------------------------------------------------------|
-| `typescript:google` | `typescript = google` | `exclude = node_modules, dist, build`, `fail_on = minor` |
-| `typescript:core`   | `typescript = core`   | `exclude = node_modules, dist, build`, `fail_on = minor` |
+| Preset              | `[rulesets]`          | `[jccs]`                                                                          |
+|---------------------|-----------------------|-----------------------------------------------------------------------------------|
+| `typescript:google` | `typescript = google` | `languages = typescript`, `exclude = node_modules, dist, build`, `fail_on = minor` |
+| `typescript:core`   | `typescript = core`   | `languages = typescript`, `exclude = node_modules, dist, build`, `fail_on = minor` |
 
-The presets leave `[jccs] languages` and every rule argument alone: the conventions of a guide are the defaults of its
+Like the **Python** and **C++** presets, both check **TypeScript** only (`languages = typescript`): the C and Make
+files of a package (native bindings, build scripts) are not checked. Remove the key, or list the other languages, to
+check them too. The presets leave every rule argument alone: the conventions of a guide are the defaults of its
 rules. A first check with `typescript:google`, on a small project with a `tsconfig.json`, a `package.json` and three
 modules:
 
@@ -284,7 +287,7 @@ fails its proof is refused and the finding stays.
 
 The unsafe fixers change what the code may do (`==` to `===`, `var` to `let`) or write documentation a human must
 review: `--fix` never applies them; `--fix --unsafe-fixes` does, and `--diff` previews them. `merge_overloads` merges
-or reorders the overloads of `declare` functions, interfaces and type literals. Exported names and types are renamed in every file that imports them, in one fix (see Renames below).
+or reorders the overloads of `declare` functions, interfaces and type literals. Exported names and types are renamed in every file that imports them, in one fix, when `rename_public = true` (see Renames below).
 
 `var_to_let` writes `const` when no name of the statement is assigned again, `let` otherwise. Like ESLint `no-var`,
 it leaves a `var` alone when the name is declared twice in its function, used outside the block that declares it or
@@ -470,7 +473,8 @@ rename covers the declaration and every use of the file: plain uses, types, `typ
 `@param` and `{@link}`, the backticked mentions `` `x` `` in the comments of the enclosing function (of the file
 for a module name), and a shorthand `{x}` becomes `{x: newX}` so that the property keeps its key.
 `private_modifier` writes `#x` as `private x` with its accesses. Both check that every name of the file still refers
-to the same declaration under the new name and that nothing else changed; otherwise the finding stays.
+to the same declaration under the new name and that nothing else changed; otherwise the finding stays. A rename is
+refused when another name of the file differs from the new name only by case and underscores.
 
 | Rules                                                                                     | Renamed                                                                       | Left alone                                                                                                                                |
 |-------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
@@ -527,8 +531,10 @@ Result: PASSED (0 finding(s) >= minor within max_errors 0)
 
 ### Renames across files
 
-A name other files can see is renamed in its file and in every file of the project that imports it, as one fix shown
-in one diff and written, journalled and rolled back together: named imports (`{x}` and its uses, or the name before
+An exported name (`export class`, `export {x}`, `export default x`) is part of the interface of its module: `rename`
+leaves it alone, and the finding stays, unless the project sets `rename_public = true` in `[jccs]`. With it, a name
+other files can see is renamed in its file and in every file of the project that imports it, as one fix shown in one
+diff and written, journalled and rolled back together: named imports (`{x}` and its uses, or the name before
 `as` in `{x as y}`), `export {x} from` and `export *` chains, accesses `ns.x` through a namespace import (types
 `ns.X` too), and the backticked mentions `` `x` `` in the comments of every file it edits. `named_export` (`TSGOOGLE-S12`) works the same way: `export default function foo` and `export default
 class Foo` lose `default`, `export {x as default}` becomes `export {x}`, and each `import foo from './m'` becomes
@@ -543,11 +549,15 @@ under its new name. The fix is refused, and the finding stays, when:
 - a file loads the module with `import()`, `require` or `import('./m').T`, re-exports it as a namespace
   (`export * as ns from`), or reads a namespace import other than as `ns.x` (`Object.keys(ns)`, `ns.default`);
 - the module already exports the new name, or the new name is declared where an importer uses the old one;
+- another name of an edited file differs from the new name only by case and underscores (`point` for `IPoint` to
+  `Point`, `fooBar` and `FooBar` to `foo_bar`): both could get the same name;
 - the declaration is merged (interface and interface, class and namespace), decorated (a class), in a file with
   `declare global`, or a lower-case name is written as a JSX tag (`<userCard />` is an HTML element);
 - for `named_export`: an anonymous default, a default expression other than a name of the file (`export default x;`
   becomes `export {x};` unless `x` is imported or reassigned), a default import next to a namespace import, and the files of frameworks that load a default export (`pages/`, `app/**/page.*`,
   `layout.*`, `route.*`, `routes/`, `*.stories.*`, `*.config.*`, `middleware.*`).
+
+With `rename_public = true` in `[jccs]`:
 
 ```bash
 jccs check --fix --unsafe-fixes --diff
@@ -569,13 +579,13 @@ jccs check --fix --unsafe-fixes --diff
  import * as shapes from './shape';
  
  /** Runs. */
--export function run(point: IPoint): number {
+-export function run(origin: IPoint): number {
 -  const box: shape_box = makeBox();
 -  const other = new shapes.shape_box();
-+export function run(point: Point): number {
++export function run(origin: Point): number {
 +  const box: ShapeBox = makeBox();
 +  const other = new shapes.ShapeBox();
-   return box.width + other.width + point.x;
+   return box.width + other.width + origin.x;
  }
 --- a/src/shape.ts
 +++ b/src/shape.ts
@@ -748,8 +758,9 @@ Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
 - **Project files only:** module specifiers resolve to project files (relative paths, tsconfig `paths`, `.js`
   imports of `.ts` sources); packages and `node_modules` are external. Project-wide rules see only the project:
   consumers outside it are covered by `entry_points`.
-- **Renames across the project only:** an exported name is renamed with its importers in the project; a public entry
-  point, a global of a script and a name read through `import()` are not renamed.
+- **Renames across the project only:** an exported name is renamed, with `rename_public = true` in `[jccs]` only,
+  with its importers in the project; a public entry point, a global of a script and a name read through `import()`
+  are not renamed.
 - **Syntax:** **TypeScript** 5.x and ECMAScript 2025; later syntax is an `error` node, reported once per file as
   `jccs/syntax-error`, and the other rules skip that region.
 - **Not checked:** **JavaScript** files (a later, separate addon), embedded **TypeScript** (Vue, Svelte, Angular

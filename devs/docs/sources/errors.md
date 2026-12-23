@@ -2,8 +2,9 @@
 
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
-         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md
-Checked: 2026-12-22
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md,
+         devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -169,16 +170,27 @@ so in the addon's own tests, never during a user's run.
 ## 5. Reporting
 
 ```text
+application.py:main, before dispatch
+  stderr is None            -> stderr replaced by the null device (a closed stderr never changes the exit code)
+  stdout is None            -> "jccs: error: standard output is closed." + hint on stderr, exit 4
+
 raise SomeError(...) -> ... -> application.py:main
   except JccsError          -> application.py:report_error   "jccs: error: <message>" + "hint: <hint>" on stderr
                             -> return error.exit_code
   except KeyboardInterrupt  -> "jccs: interrupted", exit 130
   except BrokenPipeError    -> silent, stdout pointed at the null device, exit 0 (`jccs ... | head`)
+  except OSError            -> errno in OUTPUT_ERRNOS (ENOSPC, EDQUOT, EIO, EBADF, EFBIG): stdout pointed at the
+                               null device, "jccs: error: cannot write the output: <strerror>.", exit 4
+                               (`/dev/full`, full disk); any other errno goes on to `except Exception`
   except Exception          -> ModuleNotFoundError of a module outside OWN_PACKAGES: "jccs: error: the Python module
                                '<name>' is missing: ...", hint MISSING_MODULE_HINT, exit 4 (broken install, 3.6.0)
                             -> else "jccs: internal error: <type>: <message>", exit 1
                                traceback printed when JCCS_DEBUG is set
 ```
+
+`main` flushes stdout at the end of a successful dispatch, inside the `try`, so a write error of buffered output
+reaches the `OSError` branch. The `finally` block flushes stdout and stderr again; an `OSError` or `ValueError` there
+points stdout at the null device (`_silence_closed_stdout`) or is ignored for stderr.
 
 `application.py:run` is the only call to `sys.exit`.
 
@@ -220,3 +232,7 @@ catcher would be reported as an internal error (exit `1`).
 INVARIANT: an error class defined outside `sources` cannot use exit code `0`, `10`, `84` or `130`
 (`JccsError.__init_subclass__`, `JT_API_JCCS_Addon:JT_addon_error_definitions`).
 LIMIT:     `code` and `advice` are read by nothing yet: `jccs explain` does not resolve error codes of addons.
+INVARIANT: a closed stdout or a full device ends with exit `4` and one message, and a closed stderr never changes the
+exit code (`sources/application.py:main`, `JT_APPLICATION_JCCS_Hardening:JT_hardening_output_streams`).
+LIMIT:     `main` matches `OUTPUT_ERRNOS` on any `OSError` that reaches it, so an `EIO` or `EBADF` raised by a read
+that no handler caught is also reported as `cannot write the output` (exit `4`).

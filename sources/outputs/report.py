@@ -1,4 +1,5 @@
 import os
+import stat
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Mapping
@@ -11,6 +12,8 @@ from sources.constants import (
     ADDON_ORIGIN_PREFIX,
     IGNORED_SUPPRESSION_CODE,
     INVALID_SUPPRESSION_CODE,
+    NEW_FILE_MODE,
+    OTHER_KIND,
     PACKAGE_SEPARATOR,
     PROJECT_PACKAGE,
     SEVERITY_ORDER,
@@ -434,7 +437,8 @@ class ReportView:
 
     def language_of(self, diagnostic: Diagnostic) -> str:
         """
-            Language a diagnostic belongs to: the language of its rule, else the language of its file (internal codes).
+            Language a diagnostic belongs to: the language of its rule, else the language of its file (internal codes);
+            "" for a file that no checked language claims (`.md`, `.png`, `[files] x = none`; plan 37, HARDEN-20).
 
             Parameters
             ----------
@@ -446,10 +450,12 @@ class ReportView:
             str
                 e.g. "c", "make", "python"; "" when neither is known.
         """
+        source = self.report.project.files.get(diagnostic.location.path)
+        if source is not None and source.kind == OTHER_KIND:
+            return ""
         rule = self.report.catalog.rules.get(diagnostic.rule_id)
         if rule is not None:
             return rule.language
-        source = self.report.project.files.get(diagnostic.location.path)
         return source.language if source is not None else ""
 
     def addon_of(self, rule: RuleDefinition) -> str | None:
@@ -510,10 +516,33 @@ class ReportView:
         return rows
 
 
+def new_file_mode() -> int:
+    """
+        Mode of a normal new file: `0666 & ~umask` (plan 37, HARDEN-30). The umask is read from `/proc/self/status`
+        (Linux), else set and restored.
+
+        Returns
+        ----------
+        int
+            The mode bits.
+    """
+    try:
+        for line in Path("/proc/self/status").read_text(encoding="ascii").splitlines():
+            if line.startswith("Umask:"):
+                return NEW_FILE_MODE & ~int(line.split()[1], 8)
+    except (OSError, ValueError, IndexError):
+        pass
+    mask: int = os.umask(0)
+    os.umask(mask)
+    return NEW_FILE_MODE & ~mask
+
+
 def write_atomically(path: Path, content: str) -> None:
     """
         Write a text file atomically (temporary file in the same directory, then replace), creating the parent
-        directories (plan 08, section 9).
+        directories (plan 08, section 9). The file keeps the mode of the file it replaces, or gets the mode of a normal
+        new file (plan 37, HARDEN-30). A destination that is not a regular file (`/dev/stdout`, `/dev/full`, a FIFO)
+        is written in place, so that its own error is reported (plan 37, HARDEN-34).
 
         Parameters
         ----------
@@ -533,14 +562,20 @@ def write_atomically(path: Path, content: str) -> None:
             The file cannot be written.
     """
     try:
+        if path.exists() and not path.is_file():
+            with path.open("w", encoding="utf-8") as stream:
+                stream.write(content)
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
+        mode: int = stat.S_IMODE(path.stat().st_mode) if path.is_file() else new_file_mode()
         descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                 stream.write(content)
+            os.chmod(temporary, mode)
             os.replace(temporary, path)
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
     except OSError as error:
-        raise ProjectEnvironmentError(f"Cannot write '{path}': {error.strerror}.") from None
+        raise ProjectEnvironmentError(f"Cannot write '{path}': {error.strerror or error}.") from None

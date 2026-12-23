@@ -98,6 +98,13 @@ OPERATOR_FUNCTION_NAMES: frozenset[str] = frozenset({
     "<<", ">>", ">>=", "<<=", "==", "!=", "<=", ">=", "<=>", "&&", "||", "++", "--", ",", "->*", "->",
 })
 
+# Keywords that start a declaration a macro specifier may precede (`FMT_EXPORT template <...> class`, `API namespace`,
+# `EXPORT using x = y;`): the macros are read as their own `macro_invocation` nodes (plan 37, HARDEN-26).
+MACRO_PREFIXED_KEYWORDS: frozenset[str] = frozenset({"template", "namespace", "using", "static_assert", "extern"})
+
+# Most unknown all-caps macros read in a row before a declaration (`FMT_NORETURN FMT_API void f();`).
+MACRO_RUN_LIMIT: int = 4
+
 # Tokens after `NAME(...)` that make it part of a declaration rather than a macro invocation.
 MACRO_DECLARATION_FOLLOW: frozenset[str] = frozenset({"=", ",", "[", "(", "::", "<", ".", "->", ":", "?"})
 
@@ -1133,10 +1140,68 @@ class Parser:
             if scope == "class" and self._value(1) == ":":
                 return self._access_specifier()
             if scope != "block" and _all_caps(value) and not self._is_type_name(value):
+                prefixed: list[CppNode] | None = self._macro_prefixed(scope)
+                if prefixed is not None:
+                    return prefixed
                 macro: CppNode | None = self._macro_invocation(scope)
                 if macro is not None:
                     return macro
         return self._simple_declaration(scope)
+
+    def _macro_run(self, offset: int = 0) -> int:
+        """
+            Number of unknown all-caps identifiers in a row from an offset (macros used as specifiers), at most
+            MACRO_RUN_LIMIT.
+
+            Parameters
+            ----------
+            offset : int
+                Offset from the current token.
+
+            Returns
+            ----------
+            int
+                The number of macro-like identifiers.
+        """
+        count: int = 0
+        while (count < MACRO_RUN_LIMIT and self._kind(offset + count) == "identifier" and _all_caps(self._value(offset + count))
+               and not self._is_type_name(self._value(offset + count))):
+            count += 1
+        return count
+
+    def _macro_prefixed(self, scope: str) -> list[CppNode] | None:
+        """
+            Unknown all-caps macros in front of a declaration that starts with a keyword no specifier list reads
+            (`FMT_EXPORT template <typename T> class c;`, `API namespace n {}`, `EXPORT using x = y;`; plan 37,
+            HARDEN-26): each macro becomes a `macro_invocation` node without arguments, followed by the declaration.
+
+            Parameters
+            ----------
+            scope : str
+                The scope.
+
+            Returns
+            ----------
+            list[CppNode] | None
+                The macro nodes and the declaration, or None when the macros are not followed by such a keyword.
+
+            Raises
+            ----------
+            ParseFailure
+                The declaration after the macros cannot be parsed.
+        """
+        count: int = self._macro_run()
+        if not count or self._kind(count) != "keyword" or self._value(count) not in MACRO_PREFIXED_KEYWORDS:
+            return None
+        if self._value(count) == "extern" and self._value(count + 1) != "template" and self._kind(count + 1) != "string":
+            return None
+        nodes: list[CppNode] = []
+        for _ in range(count):
+            token: CppToken = self._advance()
+            nodes.append(CppNode("macro_invocation", token, token, (), name=token.text, body=None, semicolon=False))
+        declaration: CppNode | list[CppNode] | None = self._declaration(scope)
+        nodes.extend(declaration if isinstance(declaration, list) else [declaration] if declaration is not None else [])
+        return nodes
 
     def _module_line(self) -> bool:
         """
@@ -1756,7 +1821,8 @@ class Parser:
     def _macro_specifier_ahead(self, has_type: bool) -> bool:
         """
             Whether the identifier here is an unknown all-caps macro used as a specifier (`API void f();`,
-            `int WINAPI main(...)`, `EXPORT Foo* make();`): what follows it still forms a declaration.
+            `int WINAPI main(...)`, `EXPORT Foo* make();`, `NORETURN API void f();`): what follows it, or what follows
+            the run of macros it starts, still forms a declaration.
 
             Parameters
             ----------
@@ -1771,15 +1837,38 @@ class Parser:
         value: str = self._value()
         if not _all_caps(value) or self._is_type_name(value):
             return False
-        following: CppToken | None = self._token(1)
+        if self._specifier_follows(1, has_type):
+            return True
+        count: int = self._macro_run()
+        return count > 1 and self._specifier_follows(count, has_type)
+
+    def _specifier_follows(self, offset: int, has_type: bool) -> bool:
+        """
+            Whether the tokens from an offset continue a declaration after a macro specifier: a type keyword, a class
+            key, a specifier, or a name followed by a declarator. `_macro_specifier_ahead` also tries it after a run of
+            macros (`FMT_NORETURN FMT_API void f();`, plan 37 HARDEN-26).
+
+            Parameters
+            ----------
+            offset : int
+                Offset of the token after the macro(s).
+            has_type : bool
+                Whether a type was read before the macro.
+
+            Returns
+            ----------
+            bool
+                True when a declaration follows.
+        """
+        following: CppToken | None = self._token(offset)
         if following is None:
             return False
         if following.kind == "keyword":
             return following.value in BUILTIN_TYPES or following.value in CLASS_KEYS or following.value in SPECIFIERS or following.value in ("enum", "typename")
         if following.kind != "identifier":
             return False
-        after: str = self._value(2)
-        return after in ("*", "&", "&&", "::", "<") or self._kind(2) == "identifier" or (has_type and after == "(")
+        after: str = self._value(offset + 1)
+        return after in ("*", "&", "&&", "::", "<") or self._kind(offset + 1) == "identifier" or (has_type and after == "(")
 
     def _class_specifier(self, result: Specifiers, scope: str) -> None:
         """
@@ -2716,7 +2805,8 @@ class Parser:
     def _starts_declaration(self) -> bool:
         """
             Whether the statement here is a declaration: it starts with a declaration keyword, a known type, two
-            adjacent names, or a name, pointer operators, a name and `=`, `;`, `,`, `{` or `[`. An alternative token
+            adjacent names, unknown all-caps macros before a type or specifier keyword (`FMT_INDETERMINATE auto x = 1;`,
+            plan 37 HARDEN-26), or a name, pointer operators, a name and `=`, `;`, `,`, `{` or `[`. An alternative token
             (`and`, `bitand`) after a name is an operator, never a pointer operator: `a and b` is an expression.
 
             Returns
@@ -2732,6 +2822,10 @@ class Parser:
             return True
         if kind != "identifier" and value != "::":
             return False
+        if _all_caps(value) and not self._is_type_name(value):
+            count: int = self._macro_run()
+            if self._kind(count) == "keyword" and self._specifier_follows(count, False):
+                return True
         end, last, templated = self._scan_name(self._position)
         if end >= self._count or not last:
             return False

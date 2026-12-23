@@ -11,7 +11,8 @@ arguments and an example of code that follows it and code that breaks it.
 
 Method definitions inside a class are surrounded by a single blank line.
 
-One blank line separates the methods of a class without breaking the class into pieces.
+One blank line separates the methods of a class without breaking the class into pieces. Consecutive @overload stubs
+whose body is ... form one group and need no blank line between them.
 
 | Property      | Value                             |
 |---------------|-----------------------------------|
@@ -55,7 +56,8 @@ Expected findings: line 3 (`before`).
 
 Top-level function and class definitions are surrounded by two blank lines.
 
-Two blank lines make the top-level definitions of a module stand out.
+Two blank lines make the top-level definitions of a module stand out. Consecutive @overload stubs whose body is ... form
+one group and need no blank line between them.
 
 | Property      | Value                               |
 |---------------|-------------------------------------|

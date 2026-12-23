@@ -538,6 +538,10 @@ ARGUMENT_KEY_SCHEMAS: dict[str, int] = {"editorconfig": 6, "editorconfig.min": 6
 # Name of the editor settings file read by the checks (plan 36, POLISH-04).
 EDITORCONFIG_FILE_NAME: str = ".editorconfig"
 
+# Value of an `.editorconfig` property that unsets it (`max_line_length = off`): the ruleset value applies, with no
+# notice (plan 37, HARDEN-21).
+EDITORCONFIG_OFF: str = "off"
+
 # `.editorconfig` properties a rule argument may take its value from, with the argument type each needs
 # (`[argument:<name>] editorconfig = <property>`, plan 36 POLISH-04).
 EDITORCONFIG_PROPERTY_TYPES: dict[str, str] = {
@@ -750,8 +754,8 @@ CACHE_DISABLED: str = "disabled"
 
 # Schema version of `jccs.ini` understood by this JCCS (2: `[limits]`; 3: qualified rule IDs and `[rulesets]`,
 # plan 22; 4: `[suppressions]` and `[rule:<id>] suppressible`, plan 25; 5: `[jccs] baseline`, plan 32; 6: `[jccs]
-# editorconfig`, plan 36).
-PROJECT_CONFIG_VERSION: int = 6
+# editorconfig`, plan 36; 7: `[jccs] rename_public`, plan 37).
+PROJECT_CONFIG_VERSION: int = 7
 
 # Oldest `jccs.ini` schema this JCCS reads: 1 and 2 are from JCCS 2.x and are refused with the migration guide
 # (plan 22, SET-11).
@@ -779,7 +783,12 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("languages", ArgumentType.LIST, default=(), description="Languages whose files are checked (empty: c, make and every language of the enabled addons)."),
     ArgumentSpec("baseline", ArgumentType.STR, default="", description="Baseline file of known findings hidden on every check, relative to the project root (check --baseline; --no-baseline ignores it)."),
     ArgumentSpec("editorconfig", ArgumentType.BOOL, default=True, description="Let .editorconfig set the rule arguments that declare it, within the bounds of their ruleset."),
+    ArgumentSpec("rename_public", ArgumentType.BOOL, default=False, description="Let unsafe fixes rename public names (exported functions, classes, constants of a package); off keeps the interface of the project."),
 )
+
+# Key of `FixContext.parameters` telling a renaming fixer whether public names may change (`[jccs] rename_public`,
+# plan 37 HARDEN-02); every fixer receives it, False when absent.
+RENAME_PUBLIC_PARAMETER: str = "rename_public"
 
 # Keys of the `[addons]` section of the project (plan 18, section 7.2).
 ADDONS_KEYS: tuple[ArgumentSpec, ...] = (
@@ -1533,6 +1542,41 @@ PIN_LATEST: str = "latest"
 # `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
 UNAVAILABLE_FLAGS: tuple[str, ...] = ()
 
+# Bytes read at once from standard input (`--stdin`, `--stdin-filelist`).
+STDIN_CHUNK_BYTES: int = 65536
+
+# Largest `--stdin` buffer read (plan 37, HARDEN-47); the engine then applies `max_file_size` to it like to a file.
+STDIN_MAX_BYTES: int = 64 * 1024 * 1024
+
+# Largest baseline file read (`--baseline`, `[jccs] baseline`; plan 37, HARDEN-47): about 600 000 findings.
+BASELINE_MAX_BYTES: int = 128 * 1024 * 1024
+
+# Mode of a new report or output file before the umask (plan 37, HARDEN-30): a normal file, not a private one.
+NEW_FILE_MODE: int = 0o666
+
+# Largest `--stdin-filelist` input, in bytes and in paths (plan 37, HARDEN-47).
+FILELIST_MAX_BYTES: int = 64 * 1024 * 1024
+FILELIST_MAX_PATHS: int = 1_000_000
+
+# Byte order marks of the wide text encodings a source file may be saved in, longest first (plan 37, HARDEN-12).
+WIDE_ENCODING_BOMS: tuple[tuple[bytes, str], ...] = (
+    (b"\xff\xfe\x00\x00", "UTF-32"), (b"\x00\x00\xfe\xff", "UTF-32"), (b"\xff\xfe", "UTF-16"), (b"\xfe\xff", "UTF-16"),
+)
+
+# Language and file suffixes of each official addon, known without loading it: the languages a run skips when the
+# addons a project enables are disabled, and how their files are counted (plan 37, HARDEN-15).
+OFFICIAL_ADDON_LANGUAGES: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "python": (".py", ".pyi"), "cpp": (".cpp", ".hpp", ".cc", ".hh", ".cxx"), "typescript": (".ts", ".tsx", ".mts", ".cts"),
+})
+
+# Tokens and units the fix engine keeps by content, so a proof and its scoped comparison share one analysis (plan 37,
+# HARDEN-44); plan 38 bounds it in bytes.
+ANALYSIS_CACHE_ENTRIES: int = 8
+
+# Deepest nesting of expressions, blocks and initializers the C parser follows; a deeper construct is a parse error
+# of its region (plan 37, HARDEN-07; about 6 Python frames per level, under the default recursion limit of 1000).
+PARSE_DEPTH_LIMIT: int = 100
+
 # Value of `--output` / `--report` meaning standard output.
 STDOUT_PATH: str = "-"
 
@@ -2156,7 +2200,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         name="json_log",
         short="-j",
         long="--json-log",
-        description="Write the run log in JSON instead of JAR-LOG."
+        description="Write the run log as JSON Lines (jccs_<time>.jsonl) instead of JAR-LOG."
     ),
     # No log file.
     FlagSpec(

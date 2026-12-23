@@ -2,7 +2,8 @@
     Rename helper of the TypeScript fixers (plan 28, TS1): the edits that rename one binding, one enum member or one
     class member inside one file, with every reference form rewritten, and the refusals that keep the rename in-file
     (FIXES-08: exported names, names a script shares with other files, `declare` names) and free of collisions (the
-    new name declared in any scope a reference sits in, a member of the class, of its bases or of a subclass).
+    new name declared in any scope a reference sits in, a member of the class, of its bases or of a subclass, and any
+    other identifier of the file that shares its collision key, `key_collision`, plan 37 HARDEN-01).
 
     Reference forms: plain identifiers, type references (the head of `A.B`), `typeof` queries, shorthand properties and
     destructuring shorthands (`{x}` becomes `{x: y}`), JSX tags (opening and closing), decorators, JSDoc `@param x` of
@@ -29,7 +30,7 @@ from jccs_typescript.unit import TypeScriptUnit
 from jccs_typescript.verifier import TypeScriptVerifier
 
 
-__all__ = ["binding_rename", "class_of", "enum_member_rename", "file_refusal", "member_rename", "member_token",
+__all__ = ["binding_rename", "class_of", "collision_key", "enum_member_rename", "file_refusal", "key_collision", "member_rename", "member_token",
            "name_refusal", "proven_rename", "subclass_refusal"]
 
 
@@ -84,6 +85,49 @@ def name_refusal(name: str, member: bool = False) -> str | None:
     if name in RESERVED_WORDS or name in CONTEXTUAL_KEYWORDS or name in STRICT_RESERVED:
         return f"'{name}' is a reserved word"
     return None
+
+
+def collision_key(name: str) -> str:
+    """
+        Key two names share when a case conversion can give them the same new name: the name in lower case, without
+        underscores (`fooBar`, `FooBar` and `foo_bar` share `foobar`; plan 37, HARDEN-01).
+
+        Parameters
+        ----------
+        name : str
+            The name.
+
+        Returns
+        ----------
+        str
+            The key.
+    """
+    return name.lower().replace("_", "")
+
+
+def key_collision(unit: TypeScriptUnit, old: str, new: str) -> str | None:
+    """
+        Why a new name may collide with another name of a file (plan 37, HARDEN-01): an identifier other than the
+        renamed one shares its collision key, so that a rename of it in the same pass could give the same name
+        (`fooBar` and `FooBar` both becoming `foo_bar`).
+
+        Parameters
+        ----------
+        unit : TypeScriptUnit
+            The file.
+        old : str
+            The renamed name.
+        new : str
+            Its new form.
+
+        Returns
+        ----------
+        str | None
+            The reason, or None.
+    """
+    key: str = collision_key(new)
+    other: str | None = next((token.text for token in unit.tokens if token.kind == "identifier" and token.text != old and collision_key(token.text) == key), None)
+    return f"'{other}' would collide with '{new}' (name collision)" if other is not None else None
 
 
 def file_refusal(unit: TypeScriptUnit, model: ScopeModel) -> str | None:
@@ -476,7 +520,7 @@ def binding_rename(unit: TypeScriptUnit, model: ScopeModel, binding: Binding, ne
         return "only namespace imports are renamed"
     if len(binding.declarations) > 1 and (binding.kind != "var" or any(item.kind != "variable_declarator" for item in binding.declarations)):
         return f"'{old}' has several declarations (overloads or merged declarations)"
-    reason = _collision(model, binding, new)
+    reason = _collision(model, binding, new) or key_collision(unit, old, new)
     if reason is not None:
         return reason
     edits: list[Edit] = []
@@ -695,6 +739,9 @@ def member_rename(unit: TypeScriptUnit, model: ScopeModel, member: TsNode, new: 
         return "a base of the class may declare the name"
     if new in _member_names(owner):
         return f"the class already has a member '{new}'"
+    collision: str | None = key_collision(unit, old, new)
+    if collision is not None:
+        return collision
     declarations: list[TsNode] = [item for item in class_members(owner) if item.kind in NAMED_MEMBER_KINDS and item.fields.get("name") == old]
     if member.kind == "parameter":
         declarations = [member]
@@ -802,6 +849,9 @@ def enum_member_rename(unit: TypeScriptUnit, model: ScopeModel, binding: Binding
         return "the enum is a global of a script"
     if any(item.kind == "enum_member" and item.fields.get("name") == new for item in enum.children):
         return f"the enum already has a member '{new}'"
+    reason = key_collision(unit, old, new)
+    if reason is not None:
+        return reason
     edits: list[Edit] = []
     if member.first is None or member.first.text != old:
         return "the member has no plain key"

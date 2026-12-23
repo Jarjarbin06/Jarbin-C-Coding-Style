@@ -79,14 +79,14 @@ jccs rule --list-rulesets
 The output looks like this:
 
 ```text
-RULESET       LANGUAGE  PREFIX  RULES  STATE
-jccs:epitech  c         C-         42  selected, default
+RULESET       LANGUAGE  PREFIX   RULES  STATE
+jccs:epitech  c         C-          42  selected, default
               Epitech C Coding Style: The coding style of Epitech for C projects: files, functions, layout, naming, headers and control structures.
-jccs:gnu      c         CGNU-      49  -
+jccs:gnu      c         CGNU-       49  -
               GNU Coding Standards: The C style of the GNU Coding Standards: function and structure layout in column one, 2-space indentation with braces on their own lines, space before parentheses, 79 columns, comments, naming and robust code.
 jccs:linux    c         CLINUX-     32  -
               Linux kernel coding style: The coding style of the Linux kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
-jccs:make     make      C-          3  selected, default
+jccs:make     make      C-           3  selected, default
               Makefile rules of the Epitech C Coding Style: The rules of the Epitech C Coding Style that apply to Makefiles: the standard header, Unix line endings and the 80-column limit.
 ```
 

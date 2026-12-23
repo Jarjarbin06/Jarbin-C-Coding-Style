@@ -364,6 +364,35 @@ def JT_macros_and_attributes() -> None:
     Assertion.eq(unit.errors, (), "no error")
 
 
+def JT_export_macros() -> None:
+    """
+        Declarations prefixed by export macros parse (plan 37, HARDEN-26, the fmt field case): a macro before
+        `template`, `namespace`, `using`, `static_assert` and `extern template` becomes a `macro_invocation` followed by
+        the declaration; a run of macros before a function (`FMT_NORETURN FMT_API void f();`) are macro specifiers; a
+        macro before a block-scope declaration with `auto` or a type keyword makes it a declaration.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    unit: CppUnit = analyse(
+        "FMT_EXPORT template <typename Context> class dynamic_format_arg_store {\n public:\n  int size() const;\n};\n"
+        "FMT_EXPORT struct format_context;\nFMT_API void vprint(int fd);\nFMT_NORETURN FMT_API void assert_fail(const char* file, int line);\n"
+        "FMT_EXPORT namespace literals {\nint answer();\n}\nFMT_EXPORT using string_view = const char*;\n"
+        "FMT_EXPORT extern template int parse<int>(int);\nFMT_EXPORT static_assert(sizeof(int) == 4, \"int\");\n"
+        "int f()\n{\n  FMT_INDETERMINATE auto buf = 1;\n  FMT_CONSTEXPR int size = 2;\n  return buf + size;\n}\n"
+    )
+    Assertion.eq(unit.errors, (), "no error")
+    Assertion.eq(_names(unit, "macro_invocation"), ["FMT_EXPORT"] * 5, "macros before a declaration keyword")
+    Assertion.eq(_names(unit, "macro_specifier"), ["FMT_EXPORT", "FMT_API", "FMT_NORETURN", "FMT_API", "FMT_INDETERMINATE", "FMT_CONSTEXPR"],
+                 "macro specifiers")
+    Assertion("dynamic_format_arg_store" in _names(unit, "class_definition"), "exported class template")
+    Assertion.eq([name for name in _names(unit, "variable_declaration") if name in ("buf", "size")], ["buf", "size"], "block declarations")
+    statement: CppUnit = analyse("int f(int x)\n{\n  LOG(x);\n  return x;\n}\n")
+    Assertion.eq(statement.errors, (), "a macro call statement is still an expression")
+
+
 def JT_recovery() -> None:
     """
         A region the grammar cannot parse becomes one error node that ends at its `;`, after its balanced block, or

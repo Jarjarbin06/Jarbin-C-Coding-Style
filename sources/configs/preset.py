@@ -601,8 +601,8 @@ def load_preset_file(path: Path, source: PresetSource, global_directory: Path | 
     if minimum:
         try:
             compatible: bool = check_constraint(f">={minimum}", PROGRAM_VERSION)
-        except ValueError as error:
-            raise PresetError(f"Invalid min_jccs_version: {error}.", path=text_path, line=meta.entries["min_jccs_version"].line) from None
+        except ValueError:
+            raise PresetError(f"Invalid min_jccs_version '{minimum}': expected a version such as 3.9 or 3.9.1.", path=text_path, line=meta.entries["min_jccs_version"].line) from None
         if not compatible:
             raise PresetError(f"This preset needs JCCS {minimum} or newer (running {PROGRAM_VERSION}).", "Update JCCS.", path=text_path)
     owner: AddonPresets | None = _owner(path, addons) if source is PresetSource.ADDON else None

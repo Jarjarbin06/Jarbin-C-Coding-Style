@@ -262,6 +262,35 @@ def JT_layout_blank_lines() -> None:
     Assertion.eq(_fixed(primitive, "x = 1\r\ndef f():\r\n    pass\r\n", aspect="top_level"), "x = 1\r\n\r\n\r\ndef f():\r\n    pass\r\n", "CRLF kept")
 
 
+
+def JT_layout_blank_lines_overloads() -> None:
+    """
+        Consecutive `@overload` stubs with `...` bodies need no blank line between them (plan 37, HARDEN-24), at the top
+        level (E302, Google L9) and in a class (E301, Google L10), with the body on the def line or on its own line;
+        the field case of requests (`auth.py`, `utils.py`). The implementation after them, a stub with a real body and a
+        definition after a plain function are still reported.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    primitive: BlankLines = BlankLines()
+    top: str = ("from typing import overload\n\n\n@overload\ndef f(x: int) -> int: ...\n@overload\ndef f(\n    x: str,\n) -> str: ...\n"
+                "@typing.overload\ndef f(x: bytes) -> bytes:\n    ...\n@overload\ndef f(x: None) -> None: ...\n")
+    Assertion.eq(_found(primitive, top, aspect="top_level"), [], "top-level stubs")
+    method: str = ("class A:\n    \"\"\"A.\"\"\"\n\n    @overload\n    def __init__(self, username: str, password: str) -> None: ...\n"
+                   "    @overload\n    def __init__(self, username: bytes, password: bytes) -> None: ...\n\n    def __init__(self, username, password):\n"
+                   "        self.username = username\n")
+    Assertion.eq(_found(primitive, method, aspect="method", count=1), [], "requests auth.py methods")
+    Assertion.eq(_found(primitive, method.replace("password: bytes) -> None: ...\n\n", "password: bytes) -> None: ...\n"), aspect="method", count=1),
+                 ["8:5"], "implementation right after the stubs")
+    Assertion.eq(_found(primitive, "@overload\ndef f(x: int) -> int:\n    return x\n@overload\ndef f(x: str) -> str: ...\n", aspect="top_level"), ["4:1"],
+                 "previous overload has a body")
+    Assertion.eq(_found(primitive, "def g(x):\n    return x\n@overload\ndef f(x: str) -> str: ...\n", aspect="top_level"), ["3:1"], "after a plain function")
+    Assertion.eq(_found(primitive, "@overload\ndef f(x: int) -> int: ...\n@cache\ndef f(x: str) -> str:\n    return x\n", aspect="top_level"), ["3:1"], "not an overload")
+
+
 def JT_layout_comments() -> None:
     """
         Comment aspects: pycodestyle E261, E262, E265, E266, PEP 8 sentences and the Google TODO format.
@@ -279,6 +308,8 @@ def JT_layout_comments() -> None:
     Assertion.eq(_found(primitive, "## c\n##\n", aspect="block_hashes"), ["1:1"], "E266")
     Assertion.eq(_found(primitive, "total = 1\n# total is set.\n# continued line.\nx = 2\n# done here.\n", aspect="sentence_case"), ["5:1"], "sentences")
     Assertion.eq(_found(primitive, "# noqa: E501\n# type: ignore\n", aspect="sentence_case"), [], "pragmas skipped")
+    Assertion.eq(_found(primitive, "x = 1  # jccs: ignore[PYPEP8-E501] -- generated\n# jccs ignore-next-line[PYPEP8-E501]\nx = 2  # pylint: disable=C0103\n"
+                                    "# jccsx is lower\n", aspect="sentence_case"), ["4:1"], "JCCS directives skipped (HARDEN-16)")
     Assertion.eq(_found(primitive, "# TODO: b/1 - Do it.\n# TODO(me): Do it.\n# TODO do it\n# Todo: later\n", aspect="todo_format"), ["3:1", "4:1"], "TODO")
     Assertion.eq(_fixed(primitive, "x = 1  #c\n", aspect="inline_start"), "x = 1  # c\n", "space inserted")
     Assertion.eq(_fixed(primitive, "x = 1 # c\n", aspect="inline_gap"), "x = 1  # c\n", "gap widened")

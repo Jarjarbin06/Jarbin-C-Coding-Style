@@ -1,10 +1,10 @@
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
-from sources.constants import ASM_KEYWORDS
+from sources.constants import ASM_KEYWORDS, PARSE_DEPTH_LIMIT
 from sources.enums import NodeKind, TokenKind
 from sources.errors.control import ParseError
 
@@ -46,6 +46,15 @@ QUALIFIER_IDENTIFIERS: frozenset[str] = frozenset({
 
 # Compiler-specific words followed by a parenthesised argument that is skipped.
 ATTRIBUTE_IDENTIFIERS: frozenset[str] = frozenset({"__attribute__", "__attribute", "__declspec"})
+
+# All-caps macro names that may stand for a calling convention or an export attribute inside a declarator.
+CONVENTION_MACRO_PATTERN: re.Pattern[str] = re.compile(r"[A-Z][A-Z0-9_]+")
+
+# Token kinds that, right after `(name)`, make it a cast: no expression puts an operand there.
+CAST_OPERAND_KINDS: frozenset[TokenKind] = frozenset({TokenKind.IDENTIFIER, TokenKind.NUMBER, TokenKind.CHAR, TokenKind.STRING})
+
+# Statement keywords that may follow a statement macro call such as `list_for_each(pos, head)` as its body.
+MACRO_LOOP_BODY_KEYWORDS: tuple[str, ...] = ("if", "for", "while", "do", "switch", "return", "break", "continue", "goto")
 
 # Keywords followed by a parenthesised argument that is skipped in declaration specifiers.
 PARENTHESIZED_SPECIFIERS: frozenset[str] = frozenset({"typeof", "typeof_unqual", "_Alignas", "alignas"})
@@ -230,6 +239,38 @@ class Parser:
         self.errors: list[Node] = []
         self._error_marks: list[int] = []
         self._position: int = 0
+        self._depth: int = 0
+
+    def _nested(self, parse: Callable[[], Node], token: Token | None) -> Node:
+        """
+            Run one nested parse step (expression, block, initializer) one level deeper; past `PARSE_DEPTH_LIMIT`
+            levels the construct is a parse error, whose region becomes `jccs/syntax-error`, instead of a Python
+            `RecursionError` (plan 37, HARDEN-07).
+
+            Parameters
+            ----------
+            parse : Callable[[], Node]
+                The step.
+            token : Token | None
+                Token the error points at.
+
+            Returns
+            ----------
+            Node
+                The node of the step.
+
+            Raises
+            ----------
+            ParseError
+                The nesting is too deep, or the step fails.
+        """
+        if self._depth >= PARSE_DEPTH_LIMIT:
+            raise ParseError(f"nesting deeper than {PARSE_DEPTH_LIMIT} levels", token)
+        self._depth += 1
+        try:
+            return parse()
+        finally:
+            self._depth -= 1
 
     # ------------------------------------------------------------------
     # Token helpers
@@ -482,7 +523,8 @@ class Parser:
 
     def parse(self) -> Node:
         """
-            Parse the whole file.
+            Parse the whole file. A linkage specification (`extern "C" { ... }`, `extern "C" int f(void);`, usually
+            under `#ifdef __cplusplus`) is read through: its declarations are top-level items (plan 37, HARDEN-25).
 
             Returns
             ----------
@@ -490,7 +532,18 @@ class Parser:
                 The TRANSLATION_UNIT node.
         """
         items: list[Node | None] = []
+        linkage: int = 0
         while self._peek() is not None:
+            if self._at("extern") and (self._peek(1) is not None and self._peek(1).kind is TokenKind.STRING):  # type: ignore[union-attr]
+                self._advance()
+                self._advance()
+                if self._accept("{"):
+                    linkage += 1
+                continue
+            if linkage and self._at("}"):
+                self._advance()
+                linkage -= 1
+                continue
             start: int = self._position
             self._error_marks.append(len(self.errors))
             try:
@@ -534,6 +587,81 @@ class Parser:
             return False
         after: Token | None = self._peek(ahead)
         return after is not None and (after.kind is TokenKind.IDENTIFIER or after.text == "(")
+
+    def _macro_type_call(self) -> bool:
+        """
+            Whether the current identifier is a macro call that gives the return type of a function
+            (`CJSON_PUBLIC(const char *) cJSON_Version(void)`; plan 37, HARDEN-25): `NAME (...)` followed by a name
+            (after optional `*`) and `(`.
+
+            Returns
+            ----------
+            bool
+                True for such a call.
+        """
+        if not self._at("(", ahead=1):
+            return False
+        depth: int = 0
+        index: int = self._position + 1
+        while index < len(self.tokens):
+            text: str = self.tokens[index].text
+            if text == "(":
+                depth += 1
+            elif text == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif text in (";", "{", "}"):
+                return False
+            index += 1
+        index += 1
+        while index < len(self.tokens) and self.tokens[index].text == "*":
+            index += 1
+        return (index + 1 < len(self.tokens) and self.tokens[index].kind is TokenKind.IDENTIFIER
+                and self.tokens[index + 1].text == "(")
+
+    def _export_macro(self) -> bool:
+        """
+            Whether the current identifier is an export or linkage macro before the type (`LUA_API int f(void)`,
+            `LUA_API const char *f(void)`, `l_sinline OpCode f(void)`; plan 37, HARDEN-25). The name is not a known
+            type and is followed by:
+            - a specifier keyword other than a qualifier (a typedef name may come before `const`);
+            - for an all-caps name, qualifiers then a type keyword, or qualifiers then two names;
+            - a name, then optional `*`, then another name (a type then its declarator, so the first name is
+              extra).
+
+            Returns
+            ----------
+            bool
+                True for such a macro.
+        """
+        token: Token = self._peek()  # type: ignore[assignment]
+        if is_type_name(token.text, self.type_names):
+            return False
+        following: Token | None = self._peek(1)
+        if following is None:
+            return False
+        if following.kind is TokenKind.KEYWORD and following.text not in QUALIFIER_KEYWORDS:
+            return following.text in DECLARATION_KEYWORDS
+        ahead: int = 1
+        if CONVENTION_MACRO_PATTERN.fullmatch(token.text):
+            while self._at(*QUALIFIER_KEYWORDS, ahead=ahead):
+                ahead += 1
+            typed: Token | None = self._peek(ahead)
+            if ahead > 1 and typed is not None and typed.kind is TokenKind.KEYWORD:
+                return typed.text in DECLARATION_KEYWORDS
+        name: Token | None = self._peek(ahead)
+        if name is None or name.kind is not TokenKind.IDENTIFIER or name.text in ATTRIBUTE_IDENTIFIERS:
+            return False
+        after: Token | None = self._peek(ahead + 1)
+        if after is None or not (after.text == "*" or after.kind is TokenKind.IDENTIFIER):
+            return False
+        if CONVENTION_MACRO_PATTERN.fullmatch(token.text):
+            return True
+        while self._at("*", ahead=ahead + 1):
+            ahead += 1
+        last: Token | None = self._peek(ahead + 1)
+        return last is not None and last.kind is TokenKind.IDENTIFIER
 
     def _parse_specifiers(self, context: str = "declaration") -> Specifiers:
         """
@@ -581,6 +709,12 @@ class Parser:
             elif token.kind is TokenKind.IDENTIFIER:
                 if text in ATTRIBUTE_IDENTIFIERS or text in QUALIFIER_IDENTIFIERS:
                     self._skip_attributes()
+                elif not specifiers.has_type and self._export_macro():
+                    self._advance()
+                elif not specifiers.has_type and context == "declaration" and self._macro_type_call():
+                    specifiers.type_words.append(text)
+                    self._advance()
+                    self._skip_parenthesized()
                 elif not specifiers.has_type and self._identifier_starts_type(context):
                     specifiers.type_words.append(text)
                     self._advance()
@@ -889,6 +1023,25 @@ class Parser:
             return True
         return following.kind is TokenKind.IDENTIFIER and not is_type_name(following.text, self.type_names) and self._at(")", ahead=2)
 
+    def _skip_convention_macros(self) -> None:
+        """
+            Skip calling-convention or export macros in a declarator (`CJSON_CDECL`, `LUA_API`, `WINAPI`).
+
+            An all-caps identifier followed by `*`, `(` or another identifier cannot be the declared name, since a
+            declarator names one thing: it is a macro that expands to an attribute or to nothing.
+
+            Returns
+            ----------
+            None
+        """
+        while (token := self._peek()) is not None and token.kind is TokenKind.IDENTIFIER and CONVENTION_MACRO_PATTERN.fullmatch(token.text) and not is_type_name(token.text, self.type_names):
+            following: Token | None = self._peek(1)
+            if following is None or not (following.text in ("*", "(") or following.kind is TokenKind.IDENTIFIER):
+                return
+            if following.text == "(" and not self._at("*", ahead=2):
+                return
+            self._advance()
+
     def _parse_declarator(self, abstract: bool) -> Node | None:
         """
             Parse a declarator: pointers, then a name or a nested declarator, then array and function suffixes.
@@ -911,6 +1064,7 @@ class Parser:
         start: int = self._position
         pointers: list[tuple[str, ...]] = []
         stars: list[Token] = []
+        self._skip_convention_macros()
         while self._at("*"):
             stars.append(self._advance())
             qualifiers: list[str] = []
@@ -920,6 +1074,7 @@ class Parser:
                 else:
                     qualifiers.append(self._advance().text)
             pointers.append(tuple(qualifiers))
+            self._skip_convention_macros()
         self._skip_attributes()
         name_token: Token | None = None
         nested: Node | None = None
@@ -1084,6 +1239,17 @@ class Parser:
 
     def _parse_initializer(self) -> Node:
         """
+            `_parse_initializer_level` one nesting level deeper (`_nested`).
+
+            Returns
+            ----------
+            Node
+                The node.
+        """
+        return self._nested(self._parse_initializer_level, self._peek())
+
+    def _parse_initializer_level(self) -> Node:
+        """
             Parse an initialiser: braced list or expression.
 
             Returns
@@ -1152,6 +1318,17 @@ class Parser:
         return ahead > 1 and name is not None and name.kind is TokenKind.IDENTIFIER and self._at(*DECLARATOR_FOLLOWERS, ahead=ahead + 1)
 
     def _parse_compound(self) -> Node:
+        """
+            `_parse_compound_level` one nesting level deeper (`_nested`).
+
+            Returns
+            ----------
+            Node
+                The node.
+        """
+        return self._nested(self._parse_compound_level, self._peek())
+
+    def _parse_compound_level(self) -> Node:
         """
             Parse a block `{ ... }`; invalid items become ERROR nodes.
 
@@ -1319,6 +1496,9 @@ class Parser:
             end = self._advance()
             return Node(NodeKind.EXPRESSION_STATEMENT, end, end, expression=None)
         expression: Node = self._parse_expression()
+        if expression.kind is NodeKind.CALL_EXPRESSION and expression.fields["name"] is not None and (self._at("{") or self._at(*MACRO_LOOP_BODY_KEYWORDS)):
+            body = self._parse_statement()
+            return Node(NodeKind.EXPRESSION_STATEMENT, expression.first, body.last, [expression, body], expression=expression, body=body, macro_loop=True)
         end = self._expect(";")
         return Node(NodeKind.EXPRESSION_STATEMENT, expression.first, end, [expression], expression=expression)
 
@@ -1396,6 +1576,17 @@ class Parser:
     # ------------------------------------------------------------------
 
     def _parse_expression(self) -> Node:
+        """
+            `_parse_expression_level` one nesting level deeper (`_nested`).
+
+            Returns
+            ----------
+            Node
+                The node.
+        """
+        return self._nested(self._parse_expression_level, self._peek())
+
+    def _parse_expression_level(self) -> Node:
         """
             Parse an expression, comma operator included.
 
@@ -1519,7 +1710,27 @@ class Parser:
         stars: int = 1
         while self._at("*", ahead=ahead + stars):
             stars += 1
-        return stars > 1 and self._at(")", ahead=ahead + stars)
+        if stars > 1:
+            return self._at(")", ahead=ahead + stars)
+        if not self._at(")", ahead=ahead + 1):
+            return False
+        operand: Token | None = self._peek(ahead + 2)
+        return operand is not None and (operand.kind in CAST_OPERAND_KINDS or (operand.kind is TokenKind.PUNCTUATOR and operand.text in ("~", "!")))
+
+    def _pointer_type_argument(self) -> bool:
+        """
+            Whether the argument is a name followed only by `*` up to `,` or `)` (`cast(GCObject *, p)`; plan 37,
+            HARDEN-25): no expression ends with `*`, so it is a pointer type name.
+
+            Returns
+            ----------
+            bool
+                True for such an argument.
+        """
+        ahead: int = 1
+        while self._at("*", ahead=ahead):
+            ahead += 1
+        return ahead > 1 and (self._at(",", ahead=ahead) or self._at(")", ahead=ahead))
 
     def _parse_argument(self) -> Node:
         """
@@ -1541,7 +1752,7 @@ class Parser:
         token: Token | None = self._peek()
         typed: bool = token is not None and (
             (token.kind is TokenKind.KEYWORD and self._starts_type_name(0))
-            or (token.kind is TokenKind.IDENTIFIER and (token.text in self.type_names or token.text in STANDARD_TYPE_NAMES))
+            or (token.kind is TokenKind.IDENTIFIER and (token.text in self.type_names or token.text in STANDARD_TYPE_NAMES or self._pointer_type_argument()))
         )
         if typed:
             start: int = self._position
@@ -1668,6 +1879,32 @@ class Parser:
                 break
         return expression
 
+    def _string_literal(self, start: int) -> Node:
+        """
+            Read adjacent string literals from `start`, with the macro names between them (`"a" PRId64 "b"`,
+            `LUA_GNAME "."`; plan 37, HARDEN-25): a name next to a string can only be a macro that expands to one.
+
+            Parameters
+            ----------
+            start : int
+                Index of the first token (a string or a macro name).
+
+            Returns
+            ----------
+            Node
+                The STRING_LITERAL node.
+        """
+        self._position = start + 1
+        while (following := self._peek()) is not None:
+            if following.kind is TokenKind.STRING:
+                self._advance()
+            elif following.kind is TokenKind.IDENTIFIER and (self._previous.kind is TokenKind.STRING or ((after := self._peek(1)) is not None and after.kind is TokenKind.STRING)):
+                self._advance()
+            else:
+                break
+        parts: list[Token] = self.tokens[start:self._position]
+        return Node(NodeKind.STRING_LITERAL, parts[0], parts[-1], value=" ".join(part.text for part in parts))
+
     def _parse_primary(self) -> Node:
         """
             Parse a primary expression: name, constant, string, parenthesised expression or GNU statement
@@ -1688,6 +1925,8 @@ class Parser:
             if token.text in ASM_KEYWORDS and self._at("(", "volatile", "__volatile__", "goto", "inline"):
                 self._position -= 1
                 return self._parse_opaque_call()
+            if token.kind is TokenKind.IDENTIFIER and (following := self._peek()) is not None and following.kind is TokenKind.STRING:
+                return self._string_literal(self._position - 1)
             return Node(NodeKind.IDENTIFIER, token, token, name=token.text, constant=token.kind is TokenKind.KEYWORD)
         if token.kind is TokenKind.KEYWORD and token.text == "_Generic":
             self._position -= 1
@@ -1697,11 +1936,7 @@ class Parser:
         if token.kind is TokenKind.CHAR:
             return Node(NodeKind.CHAR_LITERAL, token, token, value=token.text)
         if token.kind is TokenKind.STRING:
-            start: int = self._position - 1
-            while (following := self._peek()) is not None and following.kind is TokenKind.STRING:
-                self._advance()
-            parts: list[Token] = self.tokens[start:self._position]
-            return Node(NodeKind.STRING_LITERAL, token, parts[-1], value=" ".join(part.text for part in parts))
+            return self._string_literal(self._position - 1)
         if token.text == "(" and token.kind is TokenKind.PUNCTUATOR:
             if self._at("{"):
                 block: Node = self._parse_compound()
@@ -1752,8 +1987,15 @@ def parse_tokens(tokens: Iterable[Token], type_names: Iterable[str] = ()) -> tup
         Returns
         ----------
         tuple[Node, tuple[Node, ...]]
-            The TRANSLATION_UNIT node and the ERROR nodes.
+            The TRANSLATION_UNIT node and the ERROR nodes; a file whose parse exhausts the Python stack despite
+            `PARSE_DEPTH_LIMIT` is one ERROR region (plan 37, HARDEN-07), never a crash of the run.
     """
     parser: Parser = Parser(tokens, type_names)
-    tree: Node = parser.parse()
+    try:
+        tree: Node = parser.parse()
+    except RecursionError:
+        first: Token | None = parser.tokens[0] if parser.tokens else None
+        last: Token | None = parser.tokens[-1] if parser.tokens else None
+        region: Node = Node(NodeKind.ERROR, first, last, [])
+        return Node(NodeKind.TRANSLATION_UNIT, first, last, [region]), (region,)
     return tree, tuple(parser.errors)

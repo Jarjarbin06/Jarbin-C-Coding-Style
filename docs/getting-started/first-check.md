@@ -252,8 +252,9 @@ Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 ```
 
 - **Findings by rule:** the number of findings per rule, with the rule name.
-- **Files analysed:** the files checked, the findings by severity, the review items shown, and the diagnostics
-  hidden below the minimum severity (`Hidden: 12 below minor`).
+- **Files analysed:** the files a language checks, the findings by severity, the review items shown, and the
+  diagnostics hidden below the minimum severity (`Hidden: 12 below minor`). In a project with other files, such as a
+  `README.md`, they are counted apart: `Files analysed: 3 (1 other file in the context)`.
 - **Result:** `PASSED` or `FAILED`, and why.
 
 The `Result` line names the two settings that decide failure: the run fails when the number of findings at or above

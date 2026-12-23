@@ -1620,7 +1620,7 @@ def log_kind(path: Path) -> str:
         return "crash"
     if name.startswith(DOCTOR_LOG_PREFIX):
         return "doctor"
-    if name.endswith(".json"):
+    if name.endswith((".json", ".jsonl")):
         return "json"
     if name.startswith("jccs"):
         return "run"

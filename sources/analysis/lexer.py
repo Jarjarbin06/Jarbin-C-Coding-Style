@@ -155,23 +155,14 @@ class Lexer:
         text: str = self.text[start:end]
         line: int = self._line
         column: int = start - self._line_start + 1
-        for match in EOL_PATTERN.finditer(text):
-            self._line += 1
-            self._line_start = start + match.end()
+        if "\n" in text or "\r" in text:
+            for match in EOL_PATTERN.finditer(text):
+                self._line += 1
+                self._line_start = start + match.end()
         in_directive: bool = self._directive is not None and kind is not TokenKind.NEWLINE
-        token: Token = Token(
-            kind=kind,
-            text=text,
-            index=len(self._tokens),
-            offset=start,
-            line=line,
-            column=column,
-            end_line=self._line,
-            end_column=end - self._line_start + 1,
-            in_directive=in_directive or kind is TokenKind.DIRECTIVE,
-            in_macro_body=self._define_state == DEFINE_BODY and in_directive,
-            terminated=terminated,
-        )
+        # Positional arguments, in the field order of Token: the lexer creates one per token (plan 37, HARDEN-44).
+        token: Token = Token(kind, text, len(self._tokens), start, line, column, self._line, end - self._line_start + 1,
+                             in_directive or kind is TokenKind.DIRECTIVE, self._define_state == DEFINE_BODY and in_directive, terminated)
         self._tokens.append(token)
         return token
 

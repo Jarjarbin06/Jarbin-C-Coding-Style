@@ -3,8 +3,8 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any
 
-from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
-from sources.constants import PROGRAM_VERSION, VANILLA_LANGUAGES
+from sources.configs.project import PathOverride, ProjectConfig, RuleSettings, SeverityLimits
+from sources.constants import DEFAULT_LIMITS_NAME, PROGRAM_VERSION, VANILLA_LANGUAGES
 from sources.enums import Detection, Layer, RuleStatus, SeverityLevel
 from sources.errors.base import error_message
 from sources.errors.config import BareRuleIdError, ProjectConfigError, UnknownSelectorError
@@ -152,6 +152,9 @@ class ActivePlan:
         suppressions : SuppressionContext | None
             What the run needs to honour the inline directives of its files (plan 25); None for a plan built by hand
             (rule examples, tests), whose runs honour no directive.
+        rename_public : bool
+            Whether unsafe renames may change public names (`[jccs] rename_public`, plan 37 HARDEN-02); the fix engine
+            passes it to every fixer as the `RENAME_PUBLIC_PARAMETER` of `FixContext.parameters`.
     """
 
     rules: tuple[BoundRule, ...]
@@ -162,6 +165,7 @@ class ActivePlan:
     rulesets: RulesetSelection | None = None
     fixers: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     suppressions: Any = field(default=None, compare=False)
+    rename_public: bool = False
 
     def language_layer(self, language: str) -> Layer:
         """
@@ -368,6 +372,37 @@ def config_rulesets(catalog: RuleCatalog, config: ProjectConfig) -> RulesetSelec
     return catalog.selection(chosen)
 
 
+def limits_for_rulesets(written: ProjectConfig, effective: ProjectConfig, catalog: RuleCatalog) -> tuple[ProjectConfig, str | None]:
+    """
+        Keep the `[limits]` of the project only under the rulesets they were written for, those of the config file
+        (plan 37, HARDEN-28): a `--ruleset` that changes a set (the Epitech TA limits under `c=gnu`) drops them, with
+        one note.
+
+        Parameters
+        ----------
+        written : ProjectConfig
+            The config as read from the file.
+        effective : ProjectConfig
+            The config with the `--ruleset` flags merged (`with_ruleset_flags`).
+        catalog : RuleCatalog
+            Known rules and sets.
+
+        Returns
+        ----------
+        tuple[ProjectConfig, str | None]
+            The config to run with, and the note when the limits were dropped (None otherwise).
+    """
+    if written is effective or not effective.limits.active:
+        return effective, None
+    before: RulesetSelection = config_rulesets(catalog, written)
+    after: RulesetSelection = config_rulesets(catalog, effective)
+    if before.sets == after.sets:
+        return effective, None
+    label: str = effective.limits.name or DEFAULT_LIMITS_NAME
+    note: str = f"[limits] ({label}) ignored: they were written for {before.text()}, this run uses {after.text()}"
+    return replace(effective, limits=SeverityLimits()), note
+
+
 def with_ruleset_flags(config: ProjectConfig, catalog: RuleCatalog, values: Iterable[str]) -> ProjectConfig:
     """
         Merge `--ruleset <[language=]set>` values into a config: they win over `[rulesets]` (SET-13).
@@ -523,7 +558,9 @@ def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, ov
         Raises
         ----------
         ProjectConfigError
-            An argument is unknown to the rule or has an invalid value.
+            An argument of the config is unknown to the rule or has an invalid value.
+        UsageError
+            An argument of `--override` is unknown to the rule or has an invalid value.
     """
     values: dict[str, Any] = {name: spec.default for name, spec in rule.arguments.items()}
     layers: list[tuple[Mapping[str, str], str]] = [
@@ -536,12 +573,38 @@ def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, ov
             spec: ArgumentSpec | None = rule.arguments.get(name)
             if spec is None:
                 known: str = ", ".join(rule.arguments) or "none"
-                raise ProjectConfigError(f"Unknown argument '{name}' for rule '{rule.id}' in {origin}.", f"Arguments of this rule: {known}.", path=config.source)
+                raise _argument_error(f"Unknown argument '{name}' for rule '{rule.id}' in {origin}.", f"Arguments of this rule: {known}.", origin, config)
             try:
                 values[name] = spec.coerce(raw, config.directory)
             except ValueConversionError as error:
-                raise ProjectConfigError(f"Invalid value '{error.raw}' for '{name}' of rule '{rule.id}' in {origin}: {error.reason}.", path=config.source) from None
+                raise _argument_error(f"Invalid value '{error.raw}' for '{name}' of rule '{rule.id}' in {origin}: {error.reason}.", None, origin, config) from None
     return values
+
+
+def _argument_error(message: str, hint: str | None, origin: str, config: ProjectConfig) -> UsageError | ProjectConfigError:
+    """
+        The error for a bad rule argument: a usage error for `--override`, which the config file does not hold (plan
+        37, HARDEN-27), else a config error that names the file.
+
+        Parameters
+        ----------
+        message : str
+            The message.
+        hint : str | None
+            The hint, if any.
+        origin : str
+            Where the value comes from (`--override`, `[rule:<id>]`, `.editorconfig`).
+        config : ProjectConfig
+            Project config (its file is named for a config error).
+
+        Returns
+        ----------
+        UsageError | ProjectConfigError
+            The error to raise.
+    """
+    if origin == "--override":
+        return UsageError(message, hint)
+    return ProjectConfigError(message, hint, path=config.source)
 
 
 def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: Mapping[str, str], config: ProjectConfig, check_filter: set[str] | None, disabled_checks: set[str],
@@ -855,4 +918,5 @@ def build_plan(
     every: list[BoundRule] = active + dormant
     layer: Layer = max((check.primitive.layer for bound in every for check in bound.checks), default=Layer.REPOSITORY)
     fixers: Mapping[str, Any] = catalog.addons.fixers if catalog.addons is not None and len(catalog.addons) else MappingProxyType({})
-    return ActivePlan(tuple(active), tuple(dormant), resolved_overrides, layer, tuple(warnings), selection, fixers)
+    return ActivePlan(tuple(active), tuple(dormant), resolved_overrides, layer, tuple(warnings), selection, fixers,
+                      rename_public=config.rename_public)

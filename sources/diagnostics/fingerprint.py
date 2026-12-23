@@ -10,6 +10,9 @@ from sources.diagnostics.model import Diagnostic, Location
 FINGERPRINT_LENGTH: int = 32
 
 
+# Line text hashed into the fingerprint of a file-level diagnostic instead of the text of line 1 (`file_level`).
+FILE_LEVEL_TEXT: str = "<file>"
+
 # A comment that holds a JCCS directive, in any comment syntax JCCS reads (`//`, `#`, `/* */`): removed from the line
 # text before hashing, so adding a trailing directive keeps the fingerprint (plan 25, SUP-18). The grammar is fixed in
 # the core, so this does not depend on the configuration.
@@ -77,6 +80,25 @@ def compute_fingerprint(rule_id: str, path: str, line_text: str, occurrence: int
     return hashlib.sha256(payload).hexdigest()[:FINGERPRINT_LENGTH]
 
 
+def file_level(location: Location) -> bool:
+    """
+        Whether a diagnostic is about its file as a whole (`C-O3`, `C-G1`, file counts and names): anchored at 1:1
+        with no span. Its fingerprint ignores the text of line 1, so a line added at the top of the file keeps it
+        (plan 37, HARDEN-19).
+
+        Parameters
+        ----------
+        location : Location
+            Location of the diagnostic.
+
+        Returns
+        ----------
+        bool
+            True for a file-level diagnostic.
+    """
+    return location.line == 1 and location.column == 1 and location.end_line is None and location.end_column is None
+
+
 def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[str, int], str],
                         progress: Callable[[int, int], None] | None = None, batch: int = 2000) -> tuple[Diagnostic, ...]:
     """
@@ -107,7 +129,7 @@ def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[
     for done, item in enumerate(items, 1):
         location: Location = item.location
         place: tuple[str, int] = (location.path, location.line)
-        text: str | None = texts.get(place)
+        text: str | None = FILE_LEVEL_TEXT if file_level(location) else texts.get(place)
         if text is None:
             text = texts[place] = normalize_line_text(strip_directive_comments(line_text(*place)))
         triple: tuple[str, str, str] = (item.rule_id, location.path, text)

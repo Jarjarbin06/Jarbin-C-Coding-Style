@@ -142,6 +142,48 @@ def JT_changed_lines_check() -> None:
         Assertion("new.c" in paths, f"untracked file left out: {paths}")
 
 
+def JT_changed_lines_staged_content() -> None:
+    """
+        Plan 37 HARDEN-11: `--changed-lines :staged` checks the index version of the staged files, so an unstaged
+        line added above the staged change neither moves its findings nor brings the finding of an unchanged line.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _repository(directory)
+        _git(root, "add", "main.c")
+        (root / "main.c").write_text(EDITED_SOURCE.replace("{\n", "{\n    int unstaged = 2;\n", 1), encoding="utf-8")
+        _, out, _ = run_main(["check", *QUIET, "--changed-lines", ":staged", "-f", "json"], root)
+        found = [(item["path"], item["line"], item["code"]) for item in json.loads(out)["diagnostics"] if item["code"] == "C-G7"]
+        Assertion.eq(found, [("main.c", 10, "C-G7")], "findings of the index version")
+        _, out, _ = run_main(["check", *QUIET, "--changed-only", ":staged", "-f", "json"], root)
+        Assertion("unstaged" not in out, "unstaged content checked by --changed-only :staged")
+
+
+def JT_changed_lines_fix() -> None:
+    """
+        Plan 37 HARDEN-03: `--fix --changed-lines <ref>` applies only the fixes whose edits stay inside the changed
+        lines (the trailing space of line 10), never those of the unchanged lines (line 11 keeps its trailing space);
+        HARDEN-04: the safe finding left on line 11 gets no `jccs/fix-rejected`, being out of reach, and HARDEN-05:
+        `jccs/fix-rejected` items follow `--min-severity`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _repository(directory)
+        code, out, err = run_main(["check", *QUIET, "--fix", "--changed-lines", "main", "--min-severity", "info"], root)
+        lines: list[str] = (root / "main.c").read_text(encoding="utf-8").splitlines()
+        Assertion.eq((lines[9], lines[10]), ("    int a = 1;", "    return 0; "), f"fixed lines: {err}")
+        Assertion("jccs/fix-rejected" not in out, f"rejected items for unchanged lines: {out}")
+        Assertion("Fixed: 1 fix(es) in 1 file(s)" in out, f"fixed count: {out}")
+
+
 def JT_changed_lines_refusals() -> None:
     """
         `--changed-lines` refuses `--changed-only`, `--stdin-filelist`, `--stdin` and `--baseline-write` (exit 2), an

@@ -320,7 +320,7 @@ def _rejected_key(fix: Fix) -> FixKey:
 def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: FixDecisions, *,
                   targets: Iterable[str] | None = None, skipped: Mapping[str, str] | None = None, root: str = ".",
                   progress: Callable[[str], None] | None = None, analysis: Mapping[str, Any] | None = None,
-                  unsafe: bool = False) -> dict[str, FileFixes]:
+                  unsafe: bool = False, changed_lines: Mapping[str, frozenset[int] | None] | None = None) -> dict[str, FileFixes]:
     """
         Items of a fix session under some decisions: the interactive session of `check -i`
         (`fix_project_interactive`) answered by the decisions instead of the terminal, recording every question.
@@ -349,6 +349,9 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
         unsafe : bool
             Whether the unsafe fixes are candidates too (each one skipped until it is accepted on its own,
             `FixDecisions.decision_for`; plan 31, FIXQ-03).
+        changed_lines : Mapping[str, frozenset[int] | None] | None
+            Only the fixes inside these lines are candidates, in one pass (`FixOptions.changed_lines`; plan 37,
+            HARDEN-41), or None for every line.
 
         Returns
         ----------
@@ -387,8 +390,11 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
         return ANSWER_YES if decisions.decision_for(fix, key) is FixDecision.ACCEPTED else ANSWER_NO
 
     levels: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}) if unsafe else frozenset({FixApplicability.SAFE})
+    options: FixOptions = FixOptions(applicability=levels)
+    if changed_lines is not None:
+        options = FixOptions(applicability=levels, max_passes=1, max_multi_file_passes=1, changed_lines=changed_lines)
     session: InteractiveOutcome = fix_project_interactive(plan, contents, ask, targets=targets, skipped=skipped, root=root, analysis=analysis,
-                                                           options=FixOptions(applicability=levels))
+                                                           options=options)
     results: dict[str, FileFixResult] = {file.path: file for file in session.outcome.files}
     files: dict[str, FileFixes] = {}
     for path in sorted(set(asked) | set(results)):
@@ -588,7 +594,7 @@ class FixSession:
         return FixDecisions(MappingProxyType(dict(self.explicit)), MappingProxyType(dict(self.file_defaults)), self.default, self.unsafe)
 
     def compute(self, paths: Iterable[str] | None, decisions: FixDecisions,
-                progress: Callable[[str], None] | None = None) -> dict[str, FileFixes]:
+                progress: Callable[[str], None] | None = None, changed_lines: Mapping[str, frozenset[int] | None] | None = None) -> dict[str, FileFixes]:
         """
             Items of some files under some decisions, from the original contents (a decision change recomputes its
             file from the start, ui/04 section 7.1), with the files multi-file fixes link to them (`linked`). Pure: the
@@ -602,6 +608,8 @@ class FixSession:
                 The decisions.
             progress : Callable[[str], None] | None
                 Called with the path of each file with fixes.
+            changed_lines : Mapping[str, frozenset[int] | None] | None
+                Lines the candidate fixes stay in (`compute_fixes`), or None.
 
             Returns
             ----------
@@ -613,7 +621,7 @@ class FixSession:
         if not targets:
             return {}
         return compute_fixes(self.plan, self.contents, decisions, targets=targets, skipped=self.skipped, root=self.root, progress=progress, analysis=self.analysis,
-                             unsafe=self.unsafe)
+                             unsafe=self.unsafe, changed_lines=changed_lines)
 
     def linked(self, paths: Iterable[str]) -> set[str]:
         """

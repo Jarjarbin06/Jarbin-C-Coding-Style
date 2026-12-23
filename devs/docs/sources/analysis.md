@@ -2,8 +2,9 @@
 
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
-         devs/plans/20-language-frontends.md, devs/plans/30-fix-speed.md, devs/plans/36-speed-and-review.md
-Checked: 2026-12-22
+         devs/plans/20-language-frontends.md, devs/plans/30-fix-speed.md, devs/plans/36-speed-and-review.md,
+         devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -99,6 +100,9 @@ neither lexed nor parsed and get no facts.
 - Each `tokens.py:Token` has kind, text, index in the stream, offset, start and end positions, and flags:
   `in_directive` (part of a `#...` line), `in_macro_body` (after the name and parameters of a `#define`),
   `terminated` (false for an unterminated string, char or block comment).
+- `lexer.py:Lexer._emit` builds each `Token` with positional arguments in the field order of `Token` (plan 37,
+  HARDEN-44: one construction per token), and walks `EOL_PATTERN` only over a token text holding `\n` or `\r`. A new
+  field of `Token` MUST be added to that call in the same order.
 - `Token.is_trivia` (whitespace, newline, comment, splice) and `Token.is_significant` (what the parser sees) split
   the stream.
 - The lexer tracks directives: after `#`, the directive name becomes a `DIRECTIVE` token, `<...>` after an include
@@ -131,11 +135,52 @@ Directives are never expanded or evaluated: both branches of an `#if` are parsed
   keyword (`_starts_type_name`) or a known typedef or standard name (not the `_t` suffix alone, which a variable may
   carry), and the type must end at `,` or `)`; otherwise the parser goes back to the start of the argument, drops the
   errors of the attempt and reads an expression (`point_t * 2` with a typedef `point_t` stays a product).
+- Macros of real projects: §7.1.
+- Nesting depth (plan 37, HARDEN-07; `JT_hardening_deep_nesting`): `_parse_expression`, `_parse_compound` and
+  `_parse_initializer` run their `_level` method through `Parser._nested`, which counts the depth. Past
+  `PARSE_DEPTH_LIMIT` (`sources/constants.py`, 100) it raises `ParseError("nesting deeper than 100 levels")`, so the
+  item becomes an `ERROR` region (`jccs/syntax-error`) and parsing resumes. A `RecursionError` that still escapes
+  `Parser.parse` is caught by `parse_tokens`: the tree is one `ERROR` node over the whole file.
 - Error recovery (`Parser._recover`): a region it cannot parse becomes an `ERROR` node that ends after a balanced
   `{...}` block or a top-level `;`, and parsing resumes. Errors created inside a region that is retried are discarded
   through `_error_marks`, so only the final `ERROR` nodes remain.
 - `parser.py:parse_tokens` returns the `TRANSLATION_UNIT` node and the `ERROR` nodes. `ParseError`
   (`sources/errors/control.py`) is internal and never leaves the parser.
+
+### 7.1 Macros of real projects
+
+The parser never expands macros; it recognises their usual shapes (plan 37, HARDEN-25; `JT_parser_project_macros`).
+
+| Shape                                    | Example                                           | Where                            |
+|------------------------------------------|---------------------------------------------------|----------------------------------|
+| Linkage specification                    | `extern "C" { ... }`, `extern "C" int f(void);`   | `Parser.parse`                   |
+| Macro giving the return type             | `CJSON_PUBLIC(const char *) cJSON_Version(void)`  | `Parser._macro_type_call`        |
+| Export macro before the type             | `LUA_API int f(void)`, `l_sinline OpCode f(void)` | `Parser._export_macro`           |
+| Calling-convention macro in a declarator | `void * CJSON_CDECL f(...)`, `(CJSON_CDECL *a)`   | `Parser._skip_convention_macros` |
+| Cast to an unknown type name             | `(lua_Number)k`, `~(Instruction)0`                | `Parser._starts_type_name`       |
+| Pointer type argument                    | `cast(GCObject *, p)`                             | `Parser._pointer_type_argument`  |
+| Macro next to a string                   | `"%" PRId64 "\n"`, `LUA_GNAME "."`                | `Parser._string_literal`         |
+| Statement macro with a body              | `cJSON_ArrayForEach(item, array) { ... }`         | `Parser._parse_statement`        |
+
+- `parse` reads `extern "<string>"` and an optional `{`, then the declarations inside as top-level items, and the
+  matching `}`; the linkage specification leaves no node.
+- `_macro_type_call` is tried in `declaration` context only, before any type: `NAME (...)` followed by optional `*`,
+  a name and `(`. The macro name becomes the type word and its argument is skipped.
+- `_export_macro` skips a name that is not a known type when a declaration keyword other than a qualifier follows it;
+  for an all-caps name (`CONVENTION_MACRO_PATTERN`, `[A-Z][A-Z0-9_]+`) when qualifiers then a type keyword follow, or
+  a name then `*` or a name; for another name when a name, optional `*` and another name follow (the first name is
+  then extra).
+- `_skip_convention_macros` runs before and after each `*` of a declarator: an all-caps name that is not a known
+  type, followed by `*`, another name or `(*`, cannot be the declared name and is skipped.
+- `(name)` with one unknown name is a cast when the next token is an identifier, number, char or string
+  (`CAST_OPERAND_KINDS`), `~` or `!`: no expression puts an operand there. `(name *)` and `(name **)` are casts too.
+- A call argument made of a name and `*` only, up to `,` or `)`, is a `TYPE_NAME` argument.
+- An identifier next to a string literal (before or after it) is part of the `STRING_LITERAL` node, whose `value`
+  joins the texts of all its tokens with a space.
+- A call statement whose callee is a name, followed by `{` or one of `MACRO_LOOP_BODY_KEYWORDS` (`if`, `for`,
+  `while`, `do`, `switch`, `return`, `break`, `continue`, `goto`) instead of `;`, is an `EXPRESSION_STATEMENT` with
+  the fields `expression`, `body` (the statement after the call) and `macro_loop=True`; its children are the call and
+  the body.
 
 ## 8. Units
 
@@ -149,9 +194,21 @@ Directives are never expanded or evaluated: both branches of an `#if` are parsed
 | Positions | `tokens_on_line(line)`, `function_at(offset)`                                          |
 | Contexts  | `token_contexts`, `offset_contexts`, `node_contexts` -> `sources/enums.py:CodeContext` |
 
+`CUnit._inside` answers "is this offset in one of these spans" in O(log n): on the first question for a span list it
+merges the spans into sorted disjoint intervals, kept in `_merged_spans` by name (`body`, `header`, `control`, `for`,
+`condition`, `errors`), then bisects (plan 37, HARDEN-46). `offset_contexts` and `in_error` use it; the linear walk per
+token made the rules quadratic on large files. The span lists are complete once `build_unit` returns, so the merged
+intervals never go stale (`JT_hardening_context_lookup` compares both answers on every offset).
+
 Contexts say where a token or node is: `file_scope`, `function_header`, `function_body`, `control_header`,
 `for_header`, `condition`, `preprocessor`, `macro_body`, `comment`, `string`. Rules select on them through
 `where.context` (`sources/rules/primitives/base.py`).
+
+`unit.py:analysis_cache` is a context manager that keeps the last `ANALYSIS_CACHE_ENTRIES` (8) results of `lex_unit`
+and `build_unit` in an `OrderedDict` (least recently used out first), keyed by (`"lex"`, path, raw bytes) and
+(`"unit"`, path, raw bytes, type names) (plan 37, HARDEN-44). The fix engine turns it on (`sources/fixers/engine.py:
+fix_file`, `sources/fixers/interactive.py`), so a fix proof and the scoped comparison of the same text share one
+analysis. Nested blocks share the outer cache; outside a block (checks) nothing is kept.
 
 Fact records (`ParameterInfo`, `FunctionInfo`, `VariableInfo`, `TypedefInfo`, `CallInfo`, `ReferenceInfo`) hold names,
 nodes and the derived data rules need (storage, parameters, variadic, empty parameter list, constness...).
@@ -254,7 +311,10 @@ starts with `jccs-dependencies`, `DIGEST_VERSION` and the path, then adds:
    (function definitions and prototypes with their parameters, variables, typedefs, macros, each with its file);
 2. for every function and variable the file defines: the hash of every use of that name in the project (each file
    that references it, and each call with its caller);
-3. for every file of `included_files(path)`: its path and the hash of all its facts (`_facts_digest`).
+3. for every file of `included_files(path)`: its path and the hash of all its facts (`_facts_digest`). An included
+   file without facts (a `.def` or `.inc` no language checks, `commands.def` of redis) is hashed by its raw content
+   instead (plan 37, HARDEN-06; it raised `KeyError` before), so a change of that file changes the digest of the
+   files that include it (`JT_hardening_include_without_facts`).
 
 The per-name hashes are computed once for the whole project (`_name_digests`). A change in another file changes the
 digest only when it changes a fact about one of these names or an included file. Lines are not facts, so moving code
@@ -299,7 +359,15 @@ LIMIT:     a model derived from a unit and kept outside its `memo` keeps that un
 LIMIT:     no preprocessing: macros are not expanded, conditionals are not evaluated, includes are not read.
 LIMIT:     a typedef from an unseen header is unknown unless it ends in `_t` or is in `STANDARD_TYPE_NAMES`;
 declarations using it may parse as expressions.
-LIMIT:     `CUnit.offset_contexts` scans span lists linearly; cost grows with the number of functions per file.
+INVARIANT: `CUnit._inside` gives the same answer as a linear walk over the spans (`JT_hardening_context_lookup`).
+INVARIANT: the parser never raises `RecursionError`: nesting past `PARSE_DEPTH_LIMIT` is an `ERROR` region, and a
+stack exhausted anyway makes the whole file one `ERROR` region (`parser.py:parse_tokens`, `JT_hardening_deep_nesting`).
+LIMIT:     the macro shapes of §7 are heuristics on names and following tokens: an all-caps name followed by another
+name in a declarator is taken for a convention macro, and a lowercase export macro is recognised only before a type
+then a declarator (`Parser._export_macro`).
+LIMIT:     a statement macro is recognised only when its body starts with `{` or a statement keyword; `FOREACH(x) f(x);`
+still needs a `;` after the call.
+LIMIT:     `analysis_cache` holds 8 entries by count, not by size; plan 38 bounds it in bytes.
 LIMIT:     only files of language `c` get a `CUnit`; `unit(path)` returns None for the others, and
 `language_unit(path)` gives a Makefile its `TextUnit` (`languages.md` §4).
 LIMIT:     the C indexes (`function_definitions` and the others) stay fields of `ProjectContext`; `project.index("c")`

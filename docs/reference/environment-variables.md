@@ -124,8 +124,15 @@ Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `
   jccs: error: JCCS_GLOBAL_DIR must be an absolute path (got 'rel').
   ```
 
-- Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: nothing is recorded and `jccs history` prints
-  `no history yet`. `jccs stats`, `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
+- Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: `jccs check` warns that the run is not recorded,
+  and `jccs history` stops with exit code `4` (since 3.9.1). `jccs stats`, `--clean-all`, `--restore` and
+  `--clean-backups` stop with exit code `4` too:
+
+  ```text
+  jccs: warning: history not recorded: neither JCCS_GLOBAL_DIR nor HOME is set, so JCCS has no global directory for the history
+  jccs: error: No history: neither JCCS_GLOBAL_DIR nor HOME is set, so JCCS has no global directory for the history.
+  hint: Set JCCS_GLOBAL_DIR to an absolute path.
+  ```
 - `projects-3/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. The 2.x files
   `history.sqlite` and `projects/` stay in the folder and are never read since 3.0.0. See
   [Files of the global folder](../guides/history.md#files-of-the-global-folder).

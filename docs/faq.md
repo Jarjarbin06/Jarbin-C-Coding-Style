@@ -80,8 +80,8 @@ jccs rule --list-rulesets
 The output starts like this:
 
 ```text
-RULESET       LANGUAGE  PREFIX  RULES  STATE
-jccs:epitech  c         C-         42  selected, default
+RULESET       LANGUAGE  PREFIX   RULES  STATE
+jccs:epitech  c         C-          42  selected, default
 ...
 ```
 

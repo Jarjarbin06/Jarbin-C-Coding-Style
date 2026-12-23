@@ -5,6 +5,83 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ## [Unreleased]
 
+### Changed
+
+- File-level findings (line 1, column 1, no span) match by rule and file in baselines, `--since` and the history, not
+  by the text of line 1: a comment added at the top of a file no longer makes them new. Their fingerprints change
+  once: refresh a baseline with `--write-baseline`.
+- Reports give an empty `language` to findings on files no language checks (`kind` `other`), instead of the language
+  of the rule.
+- `.JCCS/jccs.ini` schema `7` (`[jccs] rename_public`); files of schema `3` to `6` still load.
+- `jccs/fix-rejected` items follow `--min-severity` like other `info` items: the `Findings:` line of `check --fix` is
+  the one of a plain check of the result. Add `--min-severity info` to see them.
+- `[limits]` judge only the rulesets of the config file: under another `--ruleset` (`c=gnu` with the Epitech TA
+  limits) they are ignored, with one warning, and no longer change the exit code.
+- `-j` / `--json-log` writes `jccs_<time>.jsonl` (JSON Lines), not `.json`.
+- Report and `-o` files get the mode of a normal new file (`0666 & ~umask`), not `0600`; a replaced file keeps its
+  mode.
+- `Files analysed:` counts the files a language checks; the other project files are given apart
+  (`Files analysed: 237 (480 other files in the context)`).
+- A bad `-S` / `--override` value or argument is a usage error (exit 2) that names `--override`, not the config file.
+- `-r <file>` is a usage error (exit 2): `'<path>' is a file, not a directory: give its folder with -r, or the file
+  as a path.`
+- `jccs history` without `HOME` nor `JCCS_GLOBAL_DIR` exits 4 and says why, instead of `no history yet`.
+- `jccs rule --list`, `--show`, `--search`, `--export` and `--list-rulesets` outside a project create no `.JCCS`.
+- A preset with `[jccs] languages` writes only the commented rule blocks of those languages.
+
+### Added
+
+- `[jccs] rename_public`: let `--unsafe-fixes` rename the public names of the project (off by default).
+
+### Fixed
+
+- `--fix --unsafe-fixes` could give two names the same new name when they differed only by case or underscores
+  (`has_e` and `has_E` of lua became `HAS_E` twice, changing what `lua -e` does; `fooBar` and `FooBar` parameters no
+  longer compiled). Such renames are now refused, in every ruleset.
+- `--fix --changed-lines` rewrote whole files: it now applies only the fixes inside the changed lines.
+- A safe finding left after `--fix` without explanation now gets a `jccs/fix-rejected` item saying why.
+- `:staged` checked the working tree: it now checks the content of the index.
+- A C file that includes a file no language checks (`commands.def` of redis) crashed the result cache with
+  `KeyError`; a change of the included file now invalidates the files that include it.
+- Deeply nested code no longer crashes the parser (`RecursionError`): past 100 levels the rest of the item is an
+  unparsed region, and the other files and the reports are unaffected.
+- A `jccs.ini` that is not UTF-8, not readable or not a regular file is a configuration error (exit 3) with the byte
+  offset, instead of a traceback.
+- `--stdin-filelist`: NUL bytes without `--null` are a usage error (exit 2); stdin, file lists and baselines are read
+  within size limits (`/dev/zero` is refused instead of filling the memory).
+- A closed standard output or a full device (`/dev/full`) ends with `jccs: error: cannot write the output: ...`
+  (exit 4); a closed standard error never changes the exit code; `| head` stays quiet.
+- Binary sources are reported (`jccs/file-skipped`), UTF-16 and UTF-32 sources get `jccs/encoding`, and an unreadable
+  file, FIFO or other non-regular target is an error, instead of passing silently.
+- An unknown `<prefix>:` in `--report` (`jsno:out.json`) is a usage error (exit 2); write `json:jsno:out.json` for a file
+  whose name has a colon.
+- `--no-addons` and `JCCS_DISABLE_ADDONS` list the languages of the disabled official addons as skipped, in the text
+  and JSON reports.
+- Suppression directives (`jccs: ignore[...]`, and the native forms the Python and C++ addons honour) are exempt from
+  the comment rules (C-F8 and the sentence and comment-style rules).
+- Review suggestions (`--review`, SARIF fixes) are computed for the shown findings only (after `--min-severity`), with
+  one combined suggestion per line range; the run is about 60 times faster on a large project.
+- `--write-baseline` says how many findings it wrote and why the others were not
+  (`N finding(s) (M below --min-severity X); K fatal, review or unsuppressible item(s) not written`).
+- `.editorconfig`: a value `off` means "not set", and files with a shebang use the section of their language.
+- An unknown language in `--ruleset` or `[rulesets]` hints that an addon language needs its addon in
+  `[addons] enable`.
+- The C parser reads the macros of real projects: a macro giving the return type (`CJSON_PUBLIC(char *) f(void)`),
+  `extern "C"` blocks, export and calling-convention macros (`LUA_API`, `CJSON_CDECL`, `l_sinline`), casts to an
+  unknown type name (`(lua_Number)k`), pointer type arguments (`cast(GCObject *, p)`), macros between strings
+  (`"%" PRId64`) and statement macros with a body (`cJSON_ArrayForEach(item, array) { ... }`). cJSON goes from 84
+  unparsed regions to none.
+- `--timeout` bounds the workers and the project-wide checks, not only the scan.
+- Large files no longer cost a quadratic time in the context lookup of the rules.
+- `--fix` is faster: it re-uses the lexing and parsing of a content already analysed in the same run, sets aside the
+  fixes that put a new finding on their own line instead of splitting the whole batch in halves, does not retry such a
+  fix in the next passes, and compares only the changed lines in its token proofs (kilo: 28 s to 10 s; redis
+  `ziplist.c`: 235 s to 50 s). The start estimate of `--fix` includes the cost of the fix passes.
+- Messages: an invalid `min_jccs_version` is quoted as written; a log that cannot be created suggests `--no-log`;
+  write errors give their real cause (`No space left on device`); a run without `HOME` nor `JCCS_GLOBAL_DIR` warns
+  that it is not recorded; a corrupt history store says `move it aside, or run jccs doctor --fix`; the columns of
+  `rule --list-rulesets` stay aligned.
+
 ## [3.9.0] - 2026-12-22
 
 Addon API: 1.3

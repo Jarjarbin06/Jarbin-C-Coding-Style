@@ -6,6 +6,23 @@ independently of JCCS.
 
 ## [Unreleased]
 
+### Changed
+
+- `python:rename_local` and `python:rename_symbol` no longer rename a public name of a package (a module-level class,
+  function, constant or global without a leading underscore, or listed in `__all__`, in a module with an
+  `__init__.py` beside it), nor a parameter callers may pass by keyword to a public function or to a public method
+  of a public class of such a module: the finding stays. Set `rename_public = true` in `[jccs]` (JCCS 3.9.1) to
+  rename them, across the project as before.
+
+### Fixed
+
+- A rename is refused when another name of a file it edits differs from the new name only by case and underscores:
+  `fooBar` and `FooBar` no longer both become `foo_bar`.
+- `PYPEP8-E301`, `PYPEP8-E302`, `PYGOOGLE-L9` and `PYGOOGLE-L10` accept consecutive `@overload` stubs with a `...`
+  body without blank lines between them.
+- `PYPEP8-P1002` no longer reports two slices compared with each other (`if item[:1] == item[-1:] == '"':`).
+- `PYPEP8-P701` skips `jccs:` directive comments, like the pragmas of the other tools.
+
 ## [1.5.0] - 2026-12-22
 
 ### Changed

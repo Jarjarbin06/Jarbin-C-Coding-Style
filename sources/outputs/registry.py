@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import PurePath
@@ -34,6 +35,9 @@ FORMAT_BY_EXTENSION: dict[str, ReportFormat] = {
 
 # Separator between the format and the path in `--report [FORMAT:]PATH`.
 FORMAT_SEPARATOR: str = ":"
+
+# A `--report` prefix that looks like a format name (letters, digits, `-`): one that names no format is refused.
+REPORT_PREFIX_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z][A-Za-z0-9-]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,8 +126,9 @@ def render_report(view: ReportView, report_format: ReportFormat, options: Render
 
 def parse_report_target(raw: str) -> ReportTarget:
     """
-        Parse a `--report [FORMAT:]PATH` value. The prefix is a format only when it names one (so `a:b.json`
-        is a path); without a prefix the format comes from the extension.
+        Parse a `--report [FORMAT:]PATH` value. A prefix of letters, digits and `-` must name a format (plan 37,
+        HARDEN-13: `bogus:out.txt` is refused, `./bogus:out.txt` is a path); without a prefix the format comes from
+        the extension.
 
         Parameters
         ----------
@@ -145,6 +150,10 @@ def parse_report_target(raw: str) -> ReportTarget:
         if not rest:
             raise UsageError(f"Missing path in --report '{raw}'.", f"Write it as --report {prefix}:PATH.")
         return ReportTarget(ReportFormat(prefix.lower()), rest)
+    if separator and REPORT_PREFIX_PATTERN.fullmatch(prefix):
+        formats: str = ", ".join(item.value for item in ReportFormat)
+        raise UsageError(f"Unknown report format '{prefix}' in --report '{raw}' (formats: {formats}).",
+                         f"For a file whose name holds a colon, give its format first: --report <format>:{raw}.")
     report_format: ReportFormat | None = FORMAT_BY_EXTENSION.get(PurePath(raw).suffix.lower())
     if report_format is None:
         known: str = ", ".join(FORMAT_BY_EXTENSION)

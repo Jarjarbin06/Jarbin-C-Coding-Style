@@ -12,7 +12,7 @@ from sources.enums import SeverityLevel
 from sources.fixers.engine import FixOutcome, fix_project
 from sources.fixers.model import FixContext
 from sources.fixers.project import FixProject
-from sources.fixers.rename import RenameIdentifier, declarations, mentioned_outside, project_rename_targets, rename_targets
+from sources.fixers.rename import RenameIdentifier, collision_key, declarations, mentioned_outside, project_rename_targets, rename_targets
 from sources.fixers.verify import consistent_rename
 from tests.JT.FIXERS.JT_FIXERS_JCCS_Comments import CATALOG, UNSAFE, fixed
 from tests.JT.FIXERS.JT_FIXERS_JCCS_Tokens import context_of, fixed_files, stable
@@ -107,6 +107,28 @@ def JT_rename_refusals() -> None:
     result: dict[str, str] = fixed_files(EPITECH_NAMES, project)
     Assertion.eq(result["a.c"], project["a.c"], "static name another file mentions")
     Assertion.eq(result["main.c"], project["main.c"], "new name another file holds")
+
+
+def JT_rename_case_collisions() -> None:
+    """
+        Plan 37 HARDEN-01: a rename is refused when another name of the file, a macro or a type name shares the
+        collision key of the new name, so that two names never get the same one in a pass (`has_e`/`has_E` of lua
+        became `HAS_E` twice; `fooBar`/`FooBar` became `foo_bar` twice), in every ruleset; a lone name is still renamed.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    macros: str = "#define has_e 8\n#define has_E 16\n\nint main(void)\n{\n    return has_e | has_E;\n}\n"
+    parameters: str = "static int foo(int fooBar, int FooBar)\n{\n    return fooBar - FooBar;\n}\n"
+    for rules in (EPITECH_NAMES, GNU_NAMES, LINUX_NAMES):
+        Assertion.eq(fixed(rules, macros), macros, f"macros differing by case ({rules[0]})")
+        Assertion.eq(fixed(rules, parameters), parameters, f"parameters differing by case ({rules[0]})")
+    Assertion.eq(collision_key("has_E"), collision_key("HAS_E"), "shared key")
+    Assertion(collision_key("has_e") != collision_key("has_f"), "different names")
+    alone: str = "static int foo(int fooBar)\n{\n    return fooBar;\n}\n"
+    Assertion.eq(fixed(EPITECH_NAMES, alone), alone.replace("fooBar", "foo_bar"), "a lone name is renamed")
 
 
 def JT_rename_helper() -> None:

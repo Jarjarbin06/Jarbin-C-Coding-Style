@@ -7,7 +7,7 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md,
-         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/37-hardening.md
 Checked: 2026-12-22
 
 One line per term used in the code, with the symbol that defines it.
@@ -41,6 +41,9 @@ One line per term used in the code, with the symbol that defines it.
 | dependency digest  | Hash of every cross-file fact a check on a file may read                                                                                                                  | `ProjectContext.dependency_digest`                                 |
 | layer              | Analysis depth a check needs: repository, text, tokens, syntax, project                                                                                                   | `sources/enums.py:Layer`                                           |
 | code context       | Where a token or node sits (file scope, function body, condition...)                                                                                                      | `sources/enums.py:CodeContext`                                     |
+| statement macro    | Call statement followed by a body instead of `;` (`list_for_each(pos, head) { ... }`); `EXPRESSION_STATEMENT` with `macro_loop`                                           | `sources/analysis/parser.py:MACRO_LOOP_BODY_KEYWORDS`              |
+| parse depth limit  | Deepest nesting of expressions, blocks and initializers the C parser follows (100); deeper is an `ERROR` region                                                           | `sources/constants.py:PARSE_DEPTH_LIMIT`                           |
+| analysis cache     | Last tokens and units built from a content, kept while the fix engine runs, so a proof and its scoped count share one analysis                                            | `sources/analysis/unit.py:analysis_cache`                          |
 | run forecast       | Files a check is about to analyse, cached count and new bytes, for the long-run warning                                                                                   | `sources/engine/forecast.py:RunForecast`                           |
 | check progress     | Step of a running check (reading, parsing, checking, fixing) and its items done out of the items to do                                                                    | `sources/engine/progress.py:CheckProgress`                         |
 | time budget        | Seconds `check --timeout` gives a run; once spent, each file left gets a `jccs/timeout` diagnostic and the run exits `5`                                                  | `sources/engine/budget.py:RunBudget`                               |
@@ -101,7 +104,9 @@ One line per term used in the code, with the symbol that defines it.
 | counted       | Counts toward failure: severity at or above `fail_on`, not review, not informational                  | `sources/engine/outcome.py:counts_toward_failure`            |
 | outcome       | Exit code of a check run and its reason                                                               | `sources/engine/outcome.py:Outcome`                          |
 | fingerprint   | Hash of rule, path, normalised line text and occurrence; ignores line numbers                         | `sources/diagnostics/fingerprint.py:compute_fingerprint`     |
+| file-level    | Diagnostic at 1:1 with no span; its fingerprint hashes `<file>`, not line 1                           | `sources/diagnostics/fingerprint.py:file_level`              |
 | check report  | Everything a check run produced, for the outputs                                                      | `sources/engine/api.py:CheckReport`                          |
+| other files   | Analysed files no language checks (kind `other`); repository checks only, counted apart in summary    | `sources/engine/api.py:CheckReport.other_files_analysed`     |
 | hidden        | Diagnostic removed from the outputs by `--min-severity`; never counted, never `jccs/*`                | `sources/engine/api.py:hide_below`                           |
 | group         | Block of the text report: one file, rule or severity, chosen by `--group-by`                          | `sources/enums.py:GroupBy`                                   |
 | top groups    | The N groups with the most counted findings, then review items, kept by `--top`                       | `sources/outputs/terminal/renderer.py:_ranked`               |
@@ -136,6 +141,9 @@ One line per term used in the code, with the symbol that defines it.
 | fixer               | Turns a diagnostic into edits                                                                              | `sources/fixers/base.py:Fixer`                          |
 | conflict            | Two edits that overlap or touch ambiguously; the lower-priority fix is dropped                             | `sources/fixers/conflicts.py:conflicts`                 |
 | rejected fix        | A fix the verification refused; reported as `jccs/fix-rejected`                                            | `sources/fixers/engine.py:RejectedFix`                  |
+| collision key       | A name in lower case without underscores; a rename to a name sharing it with another name is refused       | `sources/fixers/rename.py:collision_key`                |
+| rename public       | `[jccs] rename_public`: lets `--unsafe-fixes` rename the public names of the project; off by default       | `sources/constants.py:RENAME_PUBLIC_PARAMETER`          |
+| suspect fix         | Fix of a rejected batch whose edits touch a new finding; set aside, then rejected alone or tried by group  | `sources/fixers/engine.py:_suspects`                    |
 | pass                | One analyse-and-fix round; at most 5, up to 20 while multi-file fixes still apply                          | `sources/fixers/engine.py:MAX_PASSES`                   |
 | journal             | Copy of the originals and a manifest saved before `--fix` writes                                           | `sources/fixers/journal.py:create_journal`              |
 | interactive session | `--fix -i`: one question per verified fix, file by file; only accepted fixes written                       | `sources/fixers/interactive.py:fix_project_interactive` |
@@ -149,12 +157,14 @@ One line per term used in the code, with the symbol that defines it.
 | fuzz case           | A failing variant of the fuzzer saved with its files and `case.json`; replayed by `JT_FIXERS_JCCS_Fuzz`    | `tests/JT/FIXERS/fuzz_cases/`                           |
 | portable archive    | Release folder with an embedded CPython, `jccs-<version>-linux-x86_64.tar.gz`; build source `archive`      | `scripts/build_archive.py`                              |
 | bench workload      | Fixed benchmark run (check or `--fix`) compared with its median and digest in the baseline                 | `scripts/bench.py:WORKLOADS`                            |
+| field gate          | `make field`: compile, assembly, `--changed-lines` and memory checks of `--fix` on the corpus projects     | `scripts/field.py:main`                                 |
 
 ## 5. Commands and environment
 
 | Term            | Meaning                                                                    | Defined by                                                |
 |-----------------|----------------------------------------------------------------------------|-----------------------------------------------------------|
 | services        | Injected streams, environment and working directory                        | `sources/services.py:Services`                            |
+| output errno    | Write error of the standard output that ends a run with exit 4             | `sources/application.py:OUTPUT_ERRNOS`                    |
 | command spec    | Declarative description of a command: flags, operands, groups, subcommands | `sources/cli/arguments.py:CommandSpec`                    |
 | flag spec       | Declarative description of one flag                                        | `sources/cli/arguments.py:FlagSpec`                       |
 | operand         | Positional argument of a command (`check` paths)                           | `CommandSpec.operands`                                    |

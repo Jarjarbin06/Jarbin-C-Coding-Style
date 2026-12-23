@@ -518,10 +518,20 @@ jccs: 1 file(s) would change; 3 finding(s) >= minor exceeded max_errors 0
   function, a positional-only parameter, or the first parameter of a method (`self`, `cls`), with its keyword arguments
   in the calls of the file; a class attribute only when private, through `self.`, `cls.` and the class name, in a class
   without bases or decorators; a mangled name `__x` becomes `_x` in its class. Every rename is refused when the new
-  name is already used in the scope (or the file, for a global), is a keyword or a builtin, and when the scope uses
+  name is already used in the scope (or the file, for a global) or is a keyword or a builtin, when another name of the
+  file differs from the new name only by case and underscores (`fooBar` and `FooBar` would both become `foo_bar`),
+  and when the scope uses
   `locals()`, `vars()`, `globals()`, `eval` or `exec`, `nonlocal` of a local, a bare `import` of the name, or a string
   holding it. Each one is proven by the alpha proof: the new syntax tree, with the new name mapped back, is the old
   one, and every use of the old binding now uses the new name.
+- **Public names:** a module-level class, function, constant or global of a module inside a package (an
+  `__init__.py` beside it), without a leading underscore or listed in `__all__`, is part of the interface of the
+  package, and so are the parameters callers may pass by keyword to its public functions and to the public methods
+  of its public classes (`__init__` included; the first parameter of a method, positional-only parameters, `*args`
+  and `**kwargs` excepted). JCCS does not rename them unless the project sets `rename_public = true` in `[jccs]`: the
+  finding stays, for you to rename by hand or to keep (requests: `InvalidHeader` keeps its name under
+  `PYPEP8-N818`). A module outside a package, a private name and the parameters of a private function are renamed as
+  usual.
 - **Project renames:** a public module-level name (a global, class, function, constant or type variable) is renamed
   in its module and in every module of the project that reaches it, as one fix over several files:
   `from m import name` (and the module that re-exports it that way, with its `__all__` entries),
@@ -531,11 +541,13 @@ jccs: 1 file(s) would change; 3 finding(s) >= minor exceeded max_errors 0
   module as a value (`getattr(m, ...)`, `f(m)`) or rebinds its name, when a string holds the name or the dotted module
   (`importlib`, a string annotation), when the name is an attribute in its own module, when a Python file that
   mentions it does not parse, when `pyproject.toml` or `setup.cfg` names it (an entry point), when the module is
-  declared third party, and on any collision with the new name. Each file is proven by the alpha proof. Users outside
+  declared third party, and on any collision with the new name, a name of a touched file that differs from it only by
+  case and underscores included. Each file is proven by the alpha proof. Users outside
   the project (another project importing the package, `getattr` with a computed name) are not seen: review a rename
   of a public API.
 
-With `pkg/shapes.py` and the `main.py` that imports it, in a `pep8` project:
+With `pkg/shapes.py` and the `main.py` that imports it, in a `pep8` project with `rename_public = true` in `[jccs]`
+(without it, only `__all__` is added and both names keep their findings):
 
 ```sh
 jccs check --fix --unsafe-fixes --diff
@@ -556,11 +568,14 @@ jccs: 2 file(s) would change; 2 finding(s) >= minor exceeded max_errors 0
 +print(compute_area(2), CircleShape(), shapes.compute_area(1))
 --- a/pkg/shapes.py
 +++ b/pkg/shapes.py
-@@ -1,10 +1,10 @@
+@@ -1,10 +1,13 @@
  """Shapes."""
  
  
 -def computeArea(radius):
++__all__ = ["CircleShape", "compute_area"]
++
++
 +def compute_area(radius):
      """Return the area."""
      return 3.14 * radius ** 2

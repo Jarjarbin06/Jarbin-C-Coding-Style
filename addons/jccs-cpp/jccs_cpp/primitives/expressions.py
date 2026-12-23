@@ -11,7 +11,7 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, ProjectView, project_view, token_finding
-from jccs_cpp.constants import ADDON_NAME, CONDITIONAL_OPEN_DIRECTIVES, DETAIL, DETAIL_MESSAGE, INCLUDE_GROUPS, LANGUAGES, NON_IDENTIFIER
+from jccs_cpp.constants import ADDON_NAME, CONDITIONAL_OPEN_DIRECTIVES, CONDITIONAL_TEST_DIRECTIVES, DETAIL, DETAIL_MESSAGE, INCLUDE_GROUPS, LANGUAGES, NON_IDENTIFIER
 from jccs_cpp.facts import guard_of, paths_by_name, resolve_include, transitive_includes
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
@@ -89,6 +89,9 @@ PLACEHOLDER: re.Pattern[str] = re.compile(r"\{([A-Z]+)\}")
 
 # Placeholders `cpp:include_guard` and `cpp:macro_usage` know.
 PLACEHOLDERS: frozenset[str] = frozenset({"PROJECT", "PATH", "FILE"})
+
+# An identifier in the argument of a directive (`#if FMT_SAFE_DURATION_CAST`, `defined(X)`).
+DIRECTIVE_IDENTIFIER: re.Pattern[str] = re.compile(r"[A-Za-z_]\w*")
 
 
 # ---------------------------------------------------------------------------
@@ -571,7 +574,10 @@ class MacroUsage(Primitive):
     """
         Macro definitions: object-like macros with a value and function-like macros (ES.31, Enum.1), macros defined in
         headers or never `#undef`ined, and exported macros without the project prefix (Google preprocessor macros).
-        The include guard macro is never reported.
+        The include guard macro is never reported, and an object-like macro that a conditional directive of its file
+        tests (`#if X`, `#ifdef X`, `defined(X)`) is a configuration switch, not a constant (plan 37, HARDEN-23).
+        `integer_only` and `skip_integers` split the object-like macros between two checks, so that a macro gets one
+        finding.
         (Primitive)
 
         Attributes
@@ -588,6 +594,8 @@ class MacroUsage(Primitive):
     parameters = (
         ArgumentSpec("forbid_object_like_values", ArgumentType.BOOL, default=True, description="Report object-like macros with a replacement list."),
         ArgumentSpec("integer_only", ArgumentType.BOOL, default=False, description="With forbid_object_like_values: only macros whose value is an integer literal."),
+        ArgumentSpec("skip_integers", ArgumentType.BOOL, default=False,
+                     description="With forbid_object_like_values: leave out the macros whose value is an integer literal (an integer_only check reports them)."),
         ArgumentSpec("forbid_function_like", ArgumentType.BOOL, default=True, description="Report function-like macros."),
         ArgumentSpec("allow", ArgumentType.WORD_SET, default=frozenset(), description="Macro names never reported (lower-cased)."),
         ArgumentSpec("in_headers", ArgumentType.ENUM, default="allow", choices=("allow", "forbid_except_guard"), description="Report macros defined in headers."),
@@ -639,6 +647,7 @@ class MacroUsage(Primitive):
         for source, unit in cpp_units(run):
             guard: str = _guard_macro(unit)
             directives: list[CppNode] = _directives(unit)
+            tested: frozenset[str] = _tested_macros(directives)
             header: bool = is_header(source)
             for position, node in enumerate(directives):
                 name: str = str(node.fields.get("name", ""))
@@ -650,9 +659,9 @@ class MacroUsage(Primitive):
                 if node.fields.get("function_like"):
                     if parameters.get("forbid_function_like", True):
                         yield finding_at(source.path, node, f"function-like macro {name}: use a function or a template", name=name)
-                elif body and parameters.get("forbid_object_like_values", True):
+                elif body and parameters.get("forbid_object_like_values", True) and name not in tested:
                     integer: bool = integer_value(_number_node(body)) is not None
-                    if not parameters.get("integer_only") or integer:
+                    if (integer or not parameters.get("integer_only")) and not (integer and parameters.get("skip_integers")):
                         what: str = "an integer constant: use an enumeration or a constexpr" if integer else "a constant: use a constexpr or const variable"
                         yield finding_at(source.path, node, f"macro {name} defines {what}", name=name)
                 if parameters.get("in_headers") == "forbid_except_guard" and header:
@@ -661,6 +670,24 @@ class MacroUsage(Primitive):
                     yield finding_at(source.path, node, f"macro {name} is never #undef-ined after its use", name=name)
                 if prefix and header and not undefined and not name.startswith(prefix):
                     yield finding_at(source.path, node, f"exported macro {name} does not start with {prefix}", name=name)
+
+
+def _tested_macros(directives: list[CppNode]) -> frozenset[str]:
+    """
+        Names a conditional directive of a file tests (`#if X`, `#elif X > 1`, `#ifdef X`, `#if defined(X)`).
+
+        Parameters
+        ----------
+        directives : list[CppNode]
+            Directive nodes of the file.
+
+        Returns
+        ----------
+        frozenset[str]
+            The names.
+    """
+    return frozenset(name for node in directives if node.kind == "directive" and node.fields.get("name") in CONDITIONAL_TEST_DIRECTIVES
+                     for name in DIRECTIVE_IDENTIFIER.findall(str(node.fields.get("argument", ""))))
 
 
 def _number_node(tokens: list[CppToken]) -> CppNode | None:

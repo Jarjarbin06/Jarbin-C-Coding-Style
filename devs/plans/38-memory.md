@@ -6,9 +6,9 @@ Code:    sources/analysis/project.py, sources/analysis/source.py, sources/analys
          sources/configs/project.py, sources/constants.py, scripts/bench.py, scripts/field.py,
          addons/jccs-python/, addons/jccs-cpp/, addons/jccs-typescript/
 Plans:   37-hardening.md, 26-check-speed.md, 30-fix-speed.md, 09-performance.md, 20-language-model.md,
-         19-public-api.md
+         19-public-api.md, 39-incremental-fix.md
 Checked: 2026-12-23
-Status:  draft
+Status:  accepted
 Version: 3.9.2
 Prefix:  MEM-
 
@@ -163,14 +163,14 @@ and the SARIF digests of the corpus and of the bench stay byte-identical.
 | ID       | Topic            | Decision                                                                            | Status   |
 |----------|------------------|-------------------------------------------------------------------------------------|----------|
 | `MEM-01` | Facts only       | Context files keep facts and names, never tokens nor units; 64 MiB token cache      | accepted |
-| `MEM-02` | No needless parse | Context files are not parsed when the language has no project rule                 | proposed |
-| `MEM-03` | Lazy sources     | Context source files keep raw bytes; derived text on demand                         | proposed |
-| `MEM-04` | Streaming        | JSON, JSON Lines, SARIF, HTML written piece by piece, byte-identical                | proposed |
-| `MEM-05` | Fix caches       | Fix caches bounded in bytes; one analysis per proof                                 | proposed |
-| `MEM-06` | Addons           | Addon contexts lazy; parsed-module cache bounded in bytes; no API change            | proposed |
+| `MEM-02` | No needless parse | Context files are not parsed when the language has no project rule                 | accepted |
+| `MEM-03` | Lazy sources     | Context source files keep raw bytes; derived text on demand                         | accepted |
+| `MEM-04` | Streaming        | JSON, JSON Lines, SARIF, HTML written piece by piece, byte-identical                | accepted |
+| `MEM-05` | Fix caches       | Fix caches bounded in bytes; one analysis per proof                                 | accepted |
+| `MEM-06` | Addons           | Addon contexts lazy; parsed-module cache bounded in bytes; no API change            | accepted |
 | `MEM-07` | Setting          | `[jccs] max_memory` and `--max-memory` (empty: no limit), schema 8, floor 256M      | accepted |
 | `MEM-08` | Enforcement      | Pss watchdog, estimates, admission, worker count; refusal and safety stop: exit 4   | accepted |
-| `MEM-09` | Bench            | Peak memory per workload with budgets; corpus and field record it                   | proposed |
+| `MEM-09` | Bench            | Peak memory per workload with budgets; corpus and field record it                   | accepted |
 
 ## 12. Invariants and limits
 

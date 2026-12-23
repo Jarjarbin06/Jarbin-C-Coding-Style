@@ -191,13 +191,13 @@ def JT_addon_parse_ruleset_values() -> None:
             Nothing.
     """
     chosen, problems = parse_ruleset_values(VANILLA.rulesets, ["fake=fakelang"])
-    Assertion.eq((chosen, problems), ({}, [("Unknown language 'fake' in ruleset 'fake=fakelang'.", "Expected one of: c, make.")]), "vanilla registry")
+    Assertion.eq((chosen, problems), ({}, [("Unknown language 'fake' in ruleset 'fake=fakelang'.", "Expected one of: c, make. An addon language needs its addon in [addons] enable.")]), "vanilla registry")
     with _addon_catalog() as catalog:
         Assertion.eq(parse_ruleset_values(catalog.rulesets, ["fake=fakelang"]), ({"fake": "fake:fakelang"}, []), "language=set")
         Assertion.eq(parse_ruleset_values(catalog.rulesets, ["fakelang", "c=gnu"]), ({"fake": "fake:fakelang", "c": "jccs:gnu"}, []), "bare set")
         chosen, problems = parse_ruleset_values(catalog.rulesets, ["perl=x", "fake=nope"])
         Assertion.eq(chosen, {}, "nothing chosen")
-        Assertion.eq(problems, [("Unknown language 'perl' in ruleset 'perl=x'.", "Expected one of: c, make, fake."),
+        Assertion.eq(problems, [("Unknown language 'perl' in ruleset 'perl=x'.", "Expected one of: c, make, fake. An addon language needs its addon in [addons] enable."),
                                 ("Unknown ruleset 'fake=nope'.", "Known rulesets of fake: fakelang.")], "problems")
 
 

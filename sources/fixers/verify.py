@@ -1,4 +1,6 @@
+import bisect
 import re
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping
 from functools import lru_cache
 
@@ -35,6 +37,12 @@ COMMENT_LINE_LAYOUT: re.Pattern[str] = re.compile(r"[ \t]*(\r\n|\r|\n)[ \t]*")
 
 # One item of a significant token stream: (kind, text, space before inside a directive).
 StreamItem = tuple[str, str, bool]
+
+# Original texts whose tokens the stream proofs keep (`_memo_tokens`): the text of the current pass and the previous.
+PROOF_TOKENS_KEPT: int = 2
+
+# Tokens of the original texts of the latest proofs, by text.
+_PROOF_TOKENS: "OrderedDict[str, tuple[Token, ...]]" = OrderedDict()
 
 
 def encode_text(source: SourceFile, text: str) -> bytes:
@@ -342,7 +350,138 @@ def stream_proof(before: str, after: str, proofs: Iterable[str]) -> bool:
     names: frozenset[str] = frozenset(proofs)
     if not names <= STREAM_PROOFS.keys():
         return False
-    return significant_stream(tokenize(before), names) == significant_stream(tokenize(after), names)
+    tokens: tuple[Token, ...] = _memo_tokens(before)
+    window: tuple[tuple[Token, ...], str] | None = _changed_window(before, after, tokens)
+    if window is not None:
+        changed: tuple[Token, ...] = tokenize(window[1])
+        # The window of the fixed text must end as cleanly as the original one (a line break, nothing left open):
+        # otherwise the unchanged text after it may lex differently, and the whole texts are compared.
+        if changed and changed[-1].kind is TokenKind.NEWLINE and all(token.terminated for token in changed[-2:]):
+            return significant_stream(window[0], names) == significant_stream(changed, names)
+    return significant_stream(tokens, names) == significant_stream(tokenize(after), names)
+
+
+def _memo_tokens(text: str) -> tuple[Token, ...]:
+    """
+        Tokens of the original text of a proof, kept for the next proofs of the same text (plan 37, HARDEN-44: a fix
+        pass proves each of its fixes against the same original).
+
+        Parameters
+        ----------
+        text : str
+            The text.
+
+        Returns
+        ----------
+        tuple[Token, ...]
+            Its tokens.
+    """
+    found: tuple[Token, ...] | None = _PROOF_TOKENS.get(text)
+    if found is not None:
+        _PROOF_TOKENS.move_to_end(text)
+        return found
+    tokens: tuple[Token, ...] = tokenize(text)
+    _PROOF_TOKENS[text] = tokens
+    while len(_PROOF_TOKENS) > PROOF_TOKENS_KEPT:
+        _PROOF_TOKENS.popitem(last=False)
+    return tokens
+
+
+def _common_prefix(first: str, second: str) -> int:
+    """
+        Length of the common prefix of two texts, by halves over slice comparisons (each one runs in C).
+
+        Parameters
+        ----------
+        first : str
+            A text.
+        second : str
+            Another text.
+
+        Returns
+        ----------
+        int
+            The length.
+    """
+    low: int = 0
+    high: int = min(len(first), len(second))
+    while low < high:
+        middle: int = (low + high + 1) // 2
+        if first[low:middle] == second[low:middle]:
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
+def _common_suffix(first: str, second: str, limit: int) -> int:
+    """
+        Length of the common suffix of two texts, at most `limit`.
+
+        Parameters
+        ----------
+        first : str
+            A text.
+        second : str
+            Another text.
+        limit : int
+            Largest length.
+
+        Returns
+        ----------
+        int
+            The length.
+    """
+    low: int = 0
+    high: int = min(limit, len(first), len(second))
+    while low < high:
+        middle: int = (low + high + 1) // 2
+        if first[len(first) - middle:len(first) - low] == second[len(second) - middle:len(second) - low]:
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
+def _changed_window(before: str, after: str, tokens: tuple[Token, ...]) -> tuple[tuple[Token, ...], str] | None:
+    """
+        The lines that a fix changed, cut where the lexer starts clean (plan 37, HARDEN-44): from the start of the
+        line of the first change, after a line break that ends any directive, to the start of a line after the last
+        change, right after such a line break. The texts are equal outside the window, and the lexer is in the same
+        state at both ends in the original, so comparing the streams of the windows compares the whole streams once
+        the caller checks that the fixed window ends cleanly too.
+
+        Parameters
+        ----------
+        before : str
+            Original text.
+        after : str
+            Fixed text.
+        tokens : tuple[Token, ...]
+            Tokens of the original text.
+
+        Returns
+        ----------
+        tuple[tuple[Token, ...], str] | None
+            The original tokens of the window and the fixed text of the window, or None when no clean cut exists.
+    """
+    if not tokens:
+        return None
+    prefix: int = _common_prefix(before, after)
+    suffix: int = _common_suffix(before, after, min(len(before), len(after)) - prefix)
+    offsets: list[int] = [token.offset for token in tokens]
+    first: int = bisect.bisect_right(offsets, prefix) - 1
+    while first > 0 and tokens[first - 1].kind is not TokenKind.NEWLINE:
+        first -= 1
+    first = max(first, 0)
+    last: int = bisect.bisect_right(offsets, len(before) - suffix)
+    while last < len(tokens) and tokens[last - 1].kind is not TokenKind.NEWLINE:
+        last += 1
+    start: int = tokens[first].offset
+    end: int = tokens[last].offset if last < len(tokens) else len(before)
+    if last < len(tokens) and end <= len(before) - suffix:
+        return None
+    return tokens[first:last], after[start:end + len(after) - len(before)]
 
 
 def comment_layout_only(before: str, after: str) -> bool:

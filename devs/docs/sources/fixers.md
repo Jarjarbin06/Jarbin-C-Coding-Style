@@ -4,8 +4,8 @@ Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md,
-         devs/plans/30-fix-speed.md
-Checked: 2026-12-22
+         devs/plans/30-fix-speed.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -33,11 +33,11 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 | `comments.py`    | Comment fixers (`CommentTemplate` and subclasses, §5.1; `MoveBodyComment`, §5.6), `gnu_comment`                  |
 | `tokens.py`      | Token-changing fixers (`VoidParameterList` ... `AddConst`, sections 5.2, 5.5), `proof_units`, `node_at`          |
 | `statements.py`  | Statement mover of C (`move_lines`, C9), `StatementRewrite`, statement fixers (`MoveExport` ..., §5.5, §5.6)     |
-| `rename.py`      | C rename helpers (`rename_targets`, `project_rename_targets`, `name_collides`, C12) and `RenameIdentifier`       |
+| `rename.py`      | C rename helpers (`rename_targets`, `name_collides`, `collision_key`, C12), `RenameIdentifier`                   |
 | `registry.py`    | `FIXERS`, `get_fixer`                                                                                            |
 | `conflicts.py`   | `resolve_conflicts`, `conflicts`, `priority`, `apply_edits`, `Resolution`                                        |
 | `verify.py`      | `whitespace_only`, `STREAM_PROOFS`, `stream_proof`, `comment_layout_only`, `comments_only`, `syntax_health`      |
-| `engine.py`      | `fix_project`, `fix_file`, `collect_fixes`, `indent_styles`, `FixOptions`, `FixOutcome`, `RejectedFix`           |
+| `engine.py`      | `fix_project`, `fix_file`, `collect_fixes`, `FixOptions`, `FixOutcome`, `RejectedFix`, `diagnostic_lines`        |
 | `scope.py`       | `ScopedCounter`, `project_scoped`, `scoped_rule_ids`, `restricted_plan` (rules of project scope, §6.3)           |
 | `interactive.py` | `fix_project_interactive`, `InteractiveOutcome`, `fix_key`, `ANSWER_*` (`--fix --interactive`)                   |
 | `session.py`     | `FixSession`, `FixDecisions`, `FixItem`, `FileFixes`, `compute_fixes`, `accept_all`, `fix_lines`                 |
@@ -78,7 +78,8 @@ fixers.engine.fix_project                                   up to MAX_PASSES pas
   |      verify (one-file project): Verifier of the file's language (with the proofs of the fixes),
   |        fixed rule counts decrease, no rule of the plan gets an unfixable new finding
   |        (rules of project scope: scope.ScopedCounter, whole project with the file replaced)
-  |      rejected batch -> retry by halves, then check the kept fixes against every rule
+  |      rejected batch -> suspects of the new findings set aside (_suspects), the rest tried again;
+  |        otherwise retry by halves; then check the kept fixes against every rule
   |    per multi-file fix, by priority, on files no fix changed in this pass: fix_multi
   |      apply to every file, verify each file as above (project scope: ScopedCounter.compare_files)
   |    analysis.project.build_project_context + engine.runner.run_plan on the new contents
@@ -91,7 +92,7 @@ subcommands.check.fixing.run_fixes
   |-- write:  fixers.journal.create_journal (unless --no-backup) -> fixers.writer.replace_file per file
   |           then engine.api.remember_run (final pass stored in the result cache)
   v
-CheckReport after fixing (fixes listed, rejected fixes as jccs/fix-rejected)
+CheckReport after fixing (fixes listed, rejected fixes and unexplained fixable findings as jccs/fix-rejected)
 ```
 
 ## 4. Fix model
@@ -129,17 +130,23 @@ for `("comments_only",)`, `Fixer.declared_proofs`):
 nothing (or a failing proof) gets `fallback` with `--unsafe-fixes`; the fix is then `unsafe` and records
 `FALLBACK_PROOF`. The rule loader needs no change: the check stays `fix = safe` and its diagnostics too.
 
-The C proofs that are normalisations of the significant token stream are `verify.py:STREAM_PROOFS` (one function
-each): `whitespace_only` (identity), `same_literal_values` (a string or character literal compared by its prefix and
-decoded values, `literal_values`: `\e`, `\x1B` and `\033` all give 27), `comment_layout_only` (the whitespace at the
-start of the lines of a comment after its first line is dropped), `comments_only` (comments dropped) and `splice_only`
-(line splices dropped; with it, `significant_stream` reads the space before a directive token through the splices before
-it, `_spaced`, so that `#define F\` then `(x)` and `#define F(x)` agree while `#define F (x)` differs).
-`stream_proof(before, after, names)` lexes both texts and compares their streams normalised by every named proof; an
-unknown name fails. `CVerifier.same_program(before, after, proofs=...)` accepts a batch of safe fixes under the union
-of the proofs of its fixes ("safe with proof"); `engine.py:_same_program` passes `proofs` only to a verifier whose
-`same_program` has that parameter (addon verifiers get the two units). A proof that is not a normalisation is written as
-a function in `verify.py` and called from the fixer's `proof`:
+The C proofs that are normalisations of the significant token stream are `verify.py:STREAM_PROOFS` (one function each):
+`whitespace_only` (identity), `same_literal_values` (a string or character literal compared by its prefix and decoded
+values, `literal_values`: `\e`, `\x1B` and `\033` all give 27), `comment_layout_only` (the whitespace at the start of
+the lines of a comment after its first line is dropped), `comments_only` (comments dropped) and `splice_only` (line
+splices dropped; with it, `significant_stream` reads the space before a directive token through the splices before it,
+`_spaced`, so that `#define F\` then `(x)` and `#define F(x)` agree while `#define F (x)` differs).
+`stream_proof(before, after, names)` compares the streams of both texts normalised by every named proof; an unknown name
+fails. It compares only the changed window when it can (plan 37, HARDEN-44): `_changed_window` finds the common prefix
+and suffix of the texts (`_common_prefix`, `_common_suffix`, by halves over slice comparisons) and widens the change to
+whole lines of the original, from after a `NEWLINE` token to after another; the original tokens of that window are
+compared with the tokens of the same window of the fixed text, re-lexed alone. When the fixed window does not end with a
+`NEWLINE` token after terminated tokens, or no clean cut exists, the whole texts are compared. The tokens of the
+original text are memoised by text (`_memo_tokens`, the last `PROOF_TOKENS_KEPT` = 2 texts), since a pass proves each of
+its fixes against the same original. `CVerifier.same_program(before, after, proofs=...)` accepts a batch of safe fixes
+under the union of the proofs of its fixes ("safe with proof"); `engine.py:_same_program` passes `proofs` only to a
+verifier whose `same_program` has that parameter (addon verifiers get the two units). A proof that is not a
+normalisation is written as a function in `verify.py` and called from the fixer's `proof`:
 
 | Proof                                        | Holds when                                                                                      |
 |----------------------------------------------|-------------------------------------------------------------------------------------------------|
@@ -515,7 +522,11 @@ directive, given to a macro that stringifies its argument, or that an identifier
 ends (any name, when a `##` joins two parameters) refuses the rename; macros of the other project files are read through
 `FixProject.unit`. `name_collides` refuses a new name that is a keyword, a reserved form, an identifier of the file, a
 macro or typedef name of the project, mentioned by another file (file-scope names), or defined by the project (local
-names, which would shadow it, CGNU-V5).
+names, which would shadow it, CGNU-V5). It also refuses a new name whose `collision_key` (lower case, underscores
+removed) is the key of another identifier of the file, or of a macro or typedef name of the project, the renamed name
+excepted (plan 37, HARDEN-01): two names that differ only by case or underscores (`has_e` and `has_E`) would get the
+same new name in the same pass (`JT_FIXERS_JCCS_Rename:JT_rename_case_collisions`). The addon rename fixers apply the
+same rule in their own code.
 
 V-54: `project_rename_targets` reads the unit of every C file of the project whose text holds the name as a word
 (`FixProject.unit`) and checks each one as `rename_targets` checks one file: every declaration of the name in it has
@@ -704,6 +715,18 @@ UTF-8). A review item whose check declares a fix (a heuristic check with `fix = 
 finding, with the same applicability; manual review items never declare one. The applied fix counts in
 `FileFixResult.applied`, so it appears in the `Fixed: N fix(es)` line like any other fix. Each `FixContext` gets the
 style of `indent_styles(plan)` for the file's language; the proof and fallback hooks run here (section 4.1).
+`FixContext.parameters` holds the bound check parameters plus `RENAME_PUBLIC_PARAMETER` (`rename_public`), the value
+of `ActivePlan.rename_public` (`[jccs] rename_public`, plan 37 HARDEN-02): every fixer receives it, and the renaming
+fixers rename a public name only when it is true. In the C `RenameIdentifier`, `renames_public(context)` lifts the
+"library" refusals of section 5.3: `_linkage_allowed` accepts a non-`static` function or global of a file without
+`main`, and `project_rename_targets` accepts a name that a header declares or other files use in a project without
+`main`; the other conditions stay (one definition, no `static` twin, no mention outside the C index, no hazard).
+
+`FixOptions.changed_lines` (`--fix --changed-lines`, plan 37 HARDEN-03) maps each file to the lines a fix may edit
+(None: every line of a new file); a file left out gets no fix. `_collect` keeps a fix only when its diagnostic has a
+line in that set (`diagnostic_lines`) and every edit stays in it, in the file of the diagnostic (`edit_lines`; a fix
+with edits in other files is dropped). `run_fixes` and `session.py:compute_fixes` then make one pass
+(`max_passes = max_multi_file_passes = 1`), as the line numbers belong to the text before the fixes.
 
 ### 6.2 Conflicts
 
@@ -795,11 +818,30 @@ project scope; engine time of `fix_project`): safe fixes 10.0 s with the one-fil
 project scope counted on the project (+13 %); with `--unsafe-fixes` (C-A4 `add_static` and C-A3 `add_const` change the
 facts of the file) 44.6 s and 44.5 s.
 
-If the whole batch fails, `_one_by_one` looks for the fixes that pass by halves (`_split`): a group that passes with
-the fixes kept before it is kept, a group that fails is split, down to single fixes; a single fix that fails is tried
-alone and becomes a `RejectedFix` with the reason when it fails alone too (otherwise it waits for the next pass). This
-step counts only the fixed rules and the rules that grew (`_restricted`); the kept fixes are then checked against the
-whole plan once more, and the step is repeated with the rules that grew until that check passes.
+When the batch fails because rules got new findings, `fix_file` first looks for their cause (plan 37, HARDEN-44;
+`JT_FIXERS_JCCS_Speed:JT_suspect_fix_rejected_at_once`). `_try` returns the counts of the result, and `_suspects`
+groups the kept fixes by new finding of a grown rule (a finding of the batch is new unless the original had one of the
+same rule on a line of the same text, so moved lines keep their findings): for a one-line finding (a line past the
+column limit), the fixes whose edits touch that line; for a longer finding (a function past its line budget), the
+fixes whose edits fall inside its lines; in both cases only edits whose original lines had no finding of that rule.
+A fix may be in several groups. Then:
+
+1. The fixes outside every group are tried alone (`_try`). When they fail, the suspects alone in their group become
+   `RejectedFix`es with the group reason (`rule <id> gets a new finding on line <n>`), and the other fixes go to the
+   retry by halves below.
+2. When they pass, each group in file order, without the fixes an earlier group decided: a lone fix is rejected at
+   once (the others passed without its finding, so it is the cause); a group on one line goes through `_one_each`
+   (the whole group, then each fix in turn); a group inside a span goes through `_split(..., alone=False)` (halves, and
+   a single fix that fails is rejected without a second try alone). These tries count only the fixed and grown rules.
+3. The fixes kept (the rest and the fixes the groups accepted) are checked once with every rule (`_try` with the
+   whole plan); no fix kept returns the original content with the rejected suspects. When that check fails, the run
+   goes on as in step 1 when the rest fails.
+
+If the whole batch fails otherwise, `_one_by_one` looks for the fixes that pass by halves (`_split`): a group that
+passes with the fixes kept before it is kept, a group that fails is split, down to single fixes; a single fix that fails
+is tried alone and becomes a `RejectedFix` with the reason when it fails alone too (otherwise it waits for the next
+pass). This step counts only the fixed rules and the rules that grew (`_restricted`); the kept fixes are then checked
+against the whole plan once more, and the step is repeated with the rules that grew until that check passes.
 
 Cost (scratch projects of generated C files, `epitech` set, engine time of `fix_project`): 1000 files with 10 safe
 fixes each, all accepted, 11.1 s with the rules of the fixes only, 13.2 s with the whole plan (+19 %); 300 files with
@@ -807,6 +849,13 @@ fixes each, all accepted, 11.1 s with the rules of the fixes only, 13.2 s with t
 now (40 s with the former one-by-one retry and the whole plan).
 
 ### 6.4 Passes
+
+`fix_project` runs `_fix_project` inside `analysis.unit.analysis_cache` (`fix_project_interactive` too), so that a
+proof and the scoped comparison of the same text share their tokens and unit (`analysis.md` §8). A single-file fix
+rejected in a pass is not tried again in the later passes: `_refusal_key` (path, rule, check, kind, and for each edit
+the text of its lines, the text it replaces and its replacement, offsets left out) goes into `refusals_seen`, and the
+fixes of a later pass with a key already there are dropped before `fix_file` (plan 37, HARDEN-44); the fix is already
+in the rejected fixes of its file. A change of an edited line gives another key.
 
 `fix_project` analyses the contents again after each pass (`_Passes.analyse`, below) and stops when no fix is collected,
 when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5), raised to `MAX_MULTI_FILE_PASSES` (20,
@@ -1109,6 +1158,16 @@ LIMIT:     the other files counted for a rule of project scope are those whose d
 LIMIT:     the hints of an addon language are reused when the hints of the fixed file alone did not change: this
            takes the hints of a language as the union of what each file contributes, as the `cached` argument of
            `LanguageFrontend.hints` does.
+LIMIT:     the suspects of `_suspects` are found by line: a new finding caused by a fix on another line (a function
+           made too long by a fix outside it) falls back to the retry by halves.
+INVARIANT: a refused rename never gives two names of one file the same new name, whatever their case or underscores
+           (`rename.py:collision_key`, `JT_FIXERS_JCCS_Rename:JT_rename_case_collisions`).
+INVARIANT: with `FixOptions.changed_lines`, no edit falls outside the given lines of its file
+           (`engine.py:_collect`, `JT_APPLICATION_JCCS_ChangedLines:JT_changed_lines_fix`).
+INVARIANT: `stream_proof` on the changed window gives the answer of the comparison of the whole texts; the window is
+           used only when both ends are clean line breaks (`verify.py:_changed_window`).
+LIMIT:     a fix rejected in one pass is not retried in a later pass while its lines are unchanged, even when other
+           fixes of the file would let it pass then (`engine.py:_refusal_key`).
 LIMIT:     a `jccs/fix-rejected` diagnostic carries the location of the diagnostic in the pass where it was rejected,
 which may be shifted by later passes.
 HACK:      `engine.py` imports `sources/engine/plan.py` and `sources/engine/runner.py` to re-run checks, outside the

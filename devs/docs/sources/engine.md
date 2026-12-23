@@ -5,8 +5,8 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md
-Checked: 2026-12-22
+         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -35,7 +35,7 @@ of the worker results) import `sources/cache/`. See section 7 for the current ex
 | `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `compile_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics                                                                                                                                          |
 | `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence`                                                                                                                                  |
 | `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                                                                                                                                                                |
-| `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                                                                                                                                                              |
+| `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `estimate_fix`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                                                                                                                                                              |
 | `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1)                                                          |
 | `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                                                                                                                                                   |
 | `budget.py`      | `RunBudget` (`expired`, `leave`, `reason`, `diagnostics`): the time budget of `check --timeout` (section 3.5.2)                                                                                                                                                                                                     |
@@ -112,6 +112,8 @@ CheckReport
 catalog is loaded),
 `config_file`, `include`/`exclude` (added to the config lists), `fail_on`, `max_errors`, `strict_heuristics`,
 `create_project_directory`, `restrict_to` (files from `--changed-only`), `buffer` (`--stdin` path and bytes),
+`contents` (files whose bytes come from the caller and replace the loaded ones, the file analysed like the others: the
+index versions of `:staged`, plan 37 HARDEN-11; a path that is neither loaded nor skipped is ignored),
 `use_cache` (None: the config decides; False: `--no-cache` or `--ci` without `--cache`; True: `--cache`) and
 `cache_directory` (the `--cache` directory, replacing `[jccs] cache_dir`), `no_addons` (`--no-addons`) and `services`
 (the `Services` whose `env` and `candidates` find the addons; None: the process), `on_forecast` (called once
@@ -125,6 +127,9 @@ without addons), `languages` (`CheckedLanguages`: checked, skipped, reason) and 
 files of each skipped language, for the warning of `check`), `workers` (the worker processes the run used, 1
 when serial) and `parallel` (the worker count asked, `CheckOptions.parallel`, None for auto: `--fix` uses it for its
 passes, plan 30 FIXSPEED-06).
+`CheckReport.other_files_analysed` counts the analysed files of kind `other` (no checked language: they get the
+repository checks only); the terminal summary gives them apart from `Files analysed:` (plan 37, HARDEN-31,
+`outputs.md`).
 `fixing` and `fixes` are set only by `sources/subcommands/check/fixing.py:_fixed_report` after `--fix`.
 `min_severity` (default `info`) and `hidden` (default `0`) are set only by `hide_below` (section 3.7).
 `since_last` (default None) is a `SinceLast` (`reference`, `new`, `fixed`) set only by
@@ -145,10 +150,16 @@ repository checks), how many have a row in the result cache
 (`sources/cache/store.py:CacheStore.known_paths`, whatever its key) and the size of the others. `estimate_run` adds
 `SECONDS_PER_CACHED_FILE` per cached file to the larger of the size model (`SECONDS_PER_BYTE`, measured on a
 benchmark of 400 files of 1.6 kB: about 5.5 s per MB) and the seconds per file of the last recorded full run times
-the uncached files. `long_run_warning` returns the text from `LONG_RUN_SECONDS` (10 s):
-`<n> files to analyse: this check may take about <d> (estimated from the last run|the file sizes)`.
+the uncached files. `RunForecast.total_bytes` is the size of every file to analyse, cached or not; `estimate_fix`
+(plan 37, HARDEN-45) adds `SECONDS_PER_FIX_BYTE` (`1e-4` s per byte, measured on the field projects of 3.9.1) times
+`total_bytes` to `estimate_run`, because every fix pass analyses its files again, cached or not; its source is
+`FROM_FIX_COST`. `long_run_warning` returns the text from `LONG_RUN_SECONDS` (10 s):
+`<n> files to analyse: this check may take about <d> (estimated from the last run|the file sizes)`, or
+`<n> files to analyse: this check and its fixes may take about <d> (estimated from the file sizes and the cost of
+fixing)` for `estimate_fix`.
 `sources/subcommands/check/handler.py:_warn_long_run` reads the last run (`_last_run`: `HistoryStore.open_reader`,
-`runs(limit=1)`), prints the warning on stderr below `--silent`, logs it and passes it to `run_check(notice=...)`.
+`runs(limit=1)`), uses `estimate_fix` with `--fix` and `estimate_run` otherwise, prints the warning on stderr below
+`--silent`, logs it and passes it to `run_check(notice=...)`.
 
 ### 3.1.2 Progress
 
@@ -227,6 +238,10 @@ With a `buffer`, the buffer path is the only analysed file and its content repla
 with a reason and become `jccs/file-skipped` diagnostics. If no file at all can be read, it raises
 `ProjectEnvironmentError`.
 
+`api._relative_targets` checks the positional paths first: a path that does not exist, is not a regular file nor a
+directory (a FIFO, a socket, a device), or is a file the process cannot read raises `ProjectEnvironmentError` (exit
+`4`); a path that is not valid UTF-8 is shown with `backslashreplace` (plan 37, HARDEN-12).
+
 `read_project_files(root, paths)` reads the project files the checked addon languages declare
 (`jccs_api.Language.project_files`, `LanguageRegistry.project_files(checked)`), once per run, before the cache opens. It
 returns a read-only mapping path -> text, sorted, without the declared files the root does not have. A declared file
@@ -241,7 +256,16 @@ set and the custom rules (`RuleCatalog.load(..., custom_prefix=config.custom_pre
 `config_rulesets(catalog, config)` gives the `RulesetSelection`, one set per language: `[rulesets]` (with the
 `--ruleset` values merged), else the default set of the language (plan 22, SET-13). An unknown set raises
 `ProjectConfigError`; `with_ruleset_flags` raises `UsageError` for a bad `--ruleset`. The selection is kept as
-`ActivePlan.rulesets`. Then:
+`ActivePlan.rulesets`.
+
+`[limits]` follow the rulesets they were written for (plan 37, HARDEN-28): `api.prepare_run` passes the config read
+from the file and the one with the `--ruleset` values to `plan.py:limits_for_rulesets`. When the two selections
+differ (`--ruleset c=gnu` on a project whose limits judge `c=epitech`), the run gets empty `SeverityLimits` and the
+note `[limits] (<name>) ignored: they were written for <sets>, this run uses <sets>`, passed to `build_plan(notices=)`
+and printed as one warning; the limits then change neither the reason nor the exit code.
+
+`ActivePlan.rename_public` copies `ProjectConfig.rename_public` (`[jccs] rename_public`, plan 37 HARDEN-02); the fix
+engine passes it to the fixers (`fixers.md`). Then:
 
 1. Without `only`: every rule in scope (`sources/rules/catalog.py:rule_in_scope`: a rule of a selected set, or a custom
    rule whose `[rule] rulesets` allows the selection) whose status is not `preview`, plus `[rules] enable` (which may
@@ -255,7 +279,9 @@ set and the custom rules (`RuleCatalog.load(..., custom_prefix=config.custom_pre
 3. Rules whose `requires_jccs` does not match `PROGRAM_VERSION` are skipped with a warning.
 4. `supersedes` disables the superseded rule with a warning; `conflicts_with` raises `ProjectConfigError`.
 5. Each rule is bound (`_bind_rule`): effective arguments (defaults, `.editorconfig`, config, `--override`), check
-   parameters (`sources/rules/loader.py:bind_parameters`), effective severity and detection.
+   parameters (`sources/rules/loader.py:bind_parameters`), effective severity and detection. An unknown argument or
+   an invalid value is built by `_argument_error`: a `UsageError` (exit `2`) when it comes from `--override`, which
+   no file holds (plan 37, HARDEN-27), else a `ProjectConfigError` (exit `3`) naming the config file.
 6. `ActivePlan.layer` is the highest analysis layer used by any check; `ActivePlan.language_layer(language)` the
    highest layer of the active and dormant rules of one language (`RuleDefinition.language`).
 
@@ -276,7 +302,10 @@ active and dormant rules whose definition has bindings (`RuleDefinition.editorco
 without any `.editorconfig` among the files and at the root, it returns at once. Otherwise it reads, with
 `configs/editorconfig.py:EditorconfigReader`, the property of every file of the rule's language (the language of a
 file comes from `assign_kind`, as for `_language_files`) and skips the arguments of `plan.fixed_arguments` (set by
-`[rule:<id>]` or `--override`). One value for all the files that set the property, accepted by the binding (an int
+`[rule:<id>]` or `--override`). A file without a suffix in its name (a script recognised by its shebang) reads the
+sections of `<path><suffix>`, where `suffix_of` (`api._with_editorconfig`) gives the first `*.<suffix>` claim of the
+first kind of its language (plan 37, HARDEN-21). A value equal to `EDITORCONFIG_OFF` (`off`) counts as not set.
+One value for all the files that set the property, accepted by the binding (an int
 within `editorconfig.min`/`.max`, a bool, an enum choice), becomes a raw value; different values or a refused value
 give one notice. With a value or a notice, `build_plan` runs again with `editorconfig=` (the lowest layer of
 `_effective_arguments`, above the defaults) and `notices=` (first in `ActivePlan.warnings`, printed as
@@ -326,7 +355,11 @@ files, `ru_maxrss`): serial 1759 MiB before, 860 MiB after; with the pool (12 wo
 to 239 MiB and the parent stays at 294 MiB. The remaining serial peak is mostly the `lru_cache` of
 `jccs_python/primitives/code.py:_parsed`, which keeps 256 units alive (251 MiB without it, measured).
 
-1. For each analysed file, internal diagnostics (`_file_diagnostics`): `jccs/file-skipped`, `jccs/encoding`, and
+1. For each analysed file, internal diagnostics (`_file_diagnostics`): `jccs/file-skipped`, `jccs/encoding`, a
+   source file of a checked kind whose content is binary (`SourceFile.binary`) and not skipped gets a `minor`
+   `jccs/encoding` (`file is UTF-16 text, not UTF-8; it is not checked`) when it starts with a byte order mark of
+   `WIDE_ENCODING_BOMS`, else a `minor` `jccs/file-skipped` (`file not analysed: binary content (NUL bytes) in a
+   source file`) (plan 37, HARDEN-12), and
    `jccs/syntax-error` when `plan.language_layer(<language of the file>)` is SYNTAX or more and the file has error
    regions (plan 20 §6.3): `_syntax_regions` takes `CUnit.errors` for a C file, else
    `LanguageFrontend.syntax_errors(ProjectContext.language_unit(path))` (none when the analysis raised). One `info`
@@ -472,14 +505,17 @@ E-cores): 27.9 s serial, 10.6 s with 4 workers, 8.2 s with 12 (auto); same diges
 |---------------------------------------------------------|--------------------------------------------------------------------------------|
 | `build_project_context(stop=)`, `load_project(stop=)`   | The C/H files left are neither lexed nor parsed (no facts); nothing is checked |
 | `execute_plan`, serial loop                             | `RunBudget.leave` records the files left; they get no diagnostic here          |
+| `pool._check_batch`, in a worker, between files         | The files left return in `BatchResult.left`; `run_pool` leaves them            |
 | `pool.run_pool`, after each batch                       | The batches not started are cancelled and left; the running ones finish        |
-| `execute_plan`, before the checks spanning the file set | They do not run (the run is cut even when no file is left)                     |
+| `execute_plan`, before each check spanning the file set | It and the next ones do not run (the run is cut even when no file is left)     |
 | `incremental.run_with_cache`, before the fresh checks   | They do not run; a miss left is never stored                                   |
 
 `run_plan` and `run_with_cache` add `RunBudget.diagnostics()`, one `jccs/timeout` (`TIMEOUT_CODE`, `info`, in
 `NEVER_COUNTED_CODES`) per file left, before `finish_diagnostics`; `files_analyzed` leaves them out, and their
 directives are not read. `RunBudget.cut` makes `describe_outcome(timeout=RunBudget.reason())` return exit `5`
-(section 3.6). The files served by the cache are never left: they cost nothing. The pool cancels every pending batch
+(section 3.6). `run_pool` copies `RunBudget.deadline` into `FileLoop.deadline` before the pool starts, so a worker
+compares `time.monotonic()` with it before each file (plan 37, HARDEN-42). The files served by the cache are never
+left: they cost nothing. The pool cancels every pending batch
 before it waits for the running ones: waiting first would let the executor start the pending ones meanwhile.
 
 ### 3.6 Outcome
@@ -526,7 +562,8 @@ Helpers shared by the outputs (outputs.md §6) and `check` (subcommands.md §4.1
 1. `effective_min_severity(requested, fail_on)` returns the lower of the two levels, so the minimum never rises above
    the failure threshold.
 2. A diagnostic is kept when its severity is at or above that minimum, when its `rule_id` starts with
-   `INTERNAL_CODE_PREFIX` (`jccs/`), or when `counts_toward_failure` holds for it.
+   `INTERNAL_CODE_PREFIX` (`jccs/`) and is not `FIX_REJECTED_CODE` (`jccs/fix-rejected` follows the filter like any
+   `info` item, plan 37 HARDEN-05), or when `counts_toward_failure` holds for it.
 3. The report is copied (`dataclasses.replace`) with the kept diagnostics in `result`, `min_severity` set to the
    effective minimum and `hidden` increased by the number removed.
 
@@ -729,8 +766,13 @@ INVARIANT: a crash in one check never stops the others and always gives exit cod
 `outcome.py:describe_outcome`).
 INVARIANT: the project context holds every discovered file even when only some are analysed (`api.py:check_project`).
 INVARIANT: internal codes in `NEVER_COUNTED_CODES` never count toward failure (`outcome.py:counts_toward_failure`).
-INVARIANT: `hide_below` never removes a counted or `jccs/` diagnostic and never changes `outcome`, so the exit code
-does not depend on `--min-severity` (`api.py:hide_below`, `JT_check_min_severity`).
+INVARIANT: `hide_below` never removes a counted or `jccs/` diagnostic other than `jccs/fix-rejected`, and never
+changes `outcome`, so the exit code does not depend on `--min-severity` (`api.py:hide_below`,
+`JT_check_min_severity`).
+INVARIANT: `[limits]` written for other rulesets than those of the run never change the exit code
+(`plan.py:limits_for_rulesets`).
+INVARIANT: a bad `--override` argument is a usage error (exit `2`), a bad config argument a config error (exit `3`)
+(`plan.py:_argument_error`).
 INVARIANT: the `[limits]` verdict does not depend on `fail_on` or `max_errors`, and an exceeded verdict gives `84`
 (`JT_ENGINE_JCCS_Project:JT_check_project_limits`).
 LIMIT:     the limits are compared with the analysed files only: positional paths and `--changed-only` give a verdict
@@ -739,6 +781,8 @@ LIMIT:     `check_project` always loads every project file, also for `--changed-
 saves parsing and checking, not reading.
 LIMIT:     the run forecast counts a file with any cache row as reused: a file changed since the last run is
            estimated as cached; the last recorded run includes rendering, `--fix` and interactive time.
+LIMIT:     `estimate_fix` charges every file to analyse at `SECONDS_PER_FIX_BYTE`, whether it has findings to fix or
+           not (`forecast.py:estimate_fix`, `JT_ENGINE_JCCS_Forecast:JT_forecast_fix_estimate`).
 INVARIANT: the long-run warning goes to stderr only, never to the report or its exit code
            (`JT_APPLICATION_JCCS_Check:JT_check_long_run_warning`).
 INVARIANT: the progress line goes to a terminal stderr only and is erased before the report; a run gives the same
@@ -774,8 +818,9 @@ LIMIT:     `check_project` loads the built-in catalog a second time only to writ
 (`api.py:_builtin_rules`, iterated by `ensure_project_directory` only then).
 HACK:      `examples.py` imports `sources/fixers/engine.py`, outside the engine's allowed dependencies (plan 01), to
 verify the fixes of rule examples.
-LIMIT:     the budget is asked between files only: one slow file, or the batches running in a pool, can make the run
-           end after its budget (`budget.py`, `JT_ENGINE_JCCS_Budget`).
+LIMIT:     the budget is asked between files only, in the parent and in the workers: one slow file, or one slow
+           check spanning the file set, can make the run end after its budget (`budget.py`, `pool.py:_check_batch`,
+           `JT_ENGINE_JCCS_Budget`).
 INVARIANT: with a budget, every file to analyse is analysed or left, never both, and each file left has exactly one
            diagnostic, its `jccs/timeout` (`JT_ENGINE_JCCS_Budget:JT_budget_pool_cut`).
 INVARIANT: a run with a process pool gives the same report as a serial run: diagnostics, order, data, fingerprints,

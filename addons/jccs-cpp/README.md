@@ -487,11 +487,14 @@ them) are renamed too. When `comment_template` and `rename` fix the same declara
 pass and names the new name (`` // Describe what `kMaxSize` holds ... `` above `const int kMaxSize = 8;`).
 
 `rename` proposes nothing when the new name is a keyword, a reserved name, a macro, a standard library name (`size`,
-`begin`, `string`...) or already used in the scope; when the name is used in a directive or a macro body, declared again
+`begin`, `string`...) or already used in the scope; when another name of the file, a macro of the project or, for a
+project rename, a name another project file uses differs from the new name only by case and underscores (`fooBar` and
+`FooBar` would both become `foo_bar`); when the name is used in a directive or a macro body, declared again
 in a nested scope, used inside a class defined in its scope, or qualified by a scope the file (the project, for a
 project rename) does not declare (`lib::name`); for an override, a method of a class with bases, and a member used
-inside a template. A rename cannot see the users of a name outside the project (a public library API): review it before
-you keep it.
+inside a template. A name of a header that a file outside the C++ files of the project uses (a C file of the project
+included) is never renamed, whatever `rename_public` in `[jccs]` says. A rename cannot see the users of a name outside
+the project (a public library API): review it before you keep it.
 
 `split_statements` (`CPPCORE-NL20`) moves each extra statement of a line to a line of its own, at the indentation of
 the first statement of the line. It leaves alone a one-line block (`{ a(); b(); }`, whose braces would need their own
@@ -639,7 +642,12 @@ PYTHONPATH=. uv run --project ../.. python scripts/generate_docs.py
   `(T)x` is a cast when `T` is a type keyword or a known type. Known types are the project hints, the standard
   library names of `constants.py` and the template parameters in scope.
 - Unknown all-caps macros at namespace or class scope are `macro_invocation` nodes (`TEST(a, b) { ... }` keeps its
-  body); before a declaration they are `macro_specifier` nodes.
+  body); before a declaration they are `macro_specifier` nodes, a run of them too (`FMT_NORETURN FMT_API void f();`).
+  Before `template`, `namespace`, `using`, `static_assert` or `extern template` (`FMT_EXPORT template <...> class`),
+  each one is a `macro_invocation` node followed by the declaration. In a block, macros before a type or specifier
+  keyword start a declaration (`FMT_INDETERMINATE auto buf = ...;`). A function-like macro in a template parameter
+  list (`FMT_ENABLE_IF(...)`), after `if` (`if FMT_CONSTEXPR20 (...)`) or after a parameter is not read: its region
+  is an `error` node.
 
 ## For contributors: add a rule to a set
 

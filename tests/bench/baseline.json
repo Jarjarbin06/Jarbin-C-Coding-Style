@@ -5,96 +5,96 @@
  "workloads": {
   "c-check-20": {
    "diagnostics": 424,
-   "digest": "381568c6d9a25164",
+   "digest": "113778024acd0ceb",
    "files": 21,
-   "median_s": 0.078
+   "median_s": 0.07
   },
   "c-check-400": {
    "diagnostics": 8404,
-   "digest": "bf35f4177391dbad",
+   "digest": "0d2a029e127c0685",
    "files": 401,
-   "median_s": 1.318
+   "median_s": 1.105
   },
   "c-check-400-p4": {
    "diagnostics": 8404,
-   "digest": "bf35f4177391dbad",
+   "digest": "0d2a029e127c0685",
    "files": 401,
-   "median_s": 1.195
+   "median_s": 0.965
   },
   "c-fix-100-unsafe": {
    "applied": 701,
    "converged": true,
-   "digest": "aa808af6575b7e41",
+   "digest": "3cc9b45b88608838",
    "left": 200,
-   "median_s": 5.39,
+   "median_s": 4.2,
    "passes": 2,
    "rejected": 0
   },
   "c-fix-200": {
    "applied": 1001,
    "converged": true,
-   "digest": "81c08f445aa040c8",
+   "digest": "6ce6a43dca2a2269",
    "left": 0,
-   "median_s": 3.83,
+   "median_s": 2.71,
    "passes": 1,
    "rejected": 0
   },
   "cpp-check-60": {
    "diagnostics": 840,
-   "digest": "3df7dfbb414c9810",
+   "digest": "06c52a12dfa587dd",
    "files": 120,
-   "median_s": 0.41
+   "median_s": 0.29
   },
   "cpp-fix-30-unsafe": {
    "applied": 90,
    "converged": true,
-   "digest": "d1b3510015dd5f68",
+   "digest": "d4c1ebbf77904575",
    "left": 0,
-   "median_s": 0.77,
+   "median_s": 0.74,
    "passes": 1,
    "rejected": 0
   },
   "mixed-check-400-warm": {
    "cache_hits": 452,
    "diagnostics": 9108,
-   "digest": "ab5c94174fd12bc0",
+   "digest": "daf2bbb5c8ee3901",
    "files": 452,
-   "median_s": 0.309
+   "median_s": 0.331
   },
   "mixed-check-400-warm-p4": {
    "cache_hits": 452,
    "diagnostics": 9108,
-   "digest": "ab5c94174fd12bc0",
+   "digest": "daf2bbb5c8ee3901",
    "files": 452,
-   "median_s": 0.278
+   "median_s": 0.317
   },
   "python-check-100": {
    "diagnostics": 1404,
-   "digest": "db8d5ada1e84d513",
+   "digest": "452f3fa774c6ddb0",
    "files": 101,
-   "median_s": 0.366
+   "median_s": 0.248
   },
   "python-fix-50-unsafe": {
-   "applied": 300,
+   "applied": 250,
    "converged": true,
-   "digest": "ac9f07df82da934a",
-   "left": 0,
-   "median_s": 2.45,
-   "passes": 3,
+   "digest": "9387d8621f626253",
+   "left": 50,
+   "median_s": 1.28,
+   "passes": 2,
    "rejected": 0
   },
   "typescript-check-60": {
    "diagnostics": 900,
-   "digest": "ba3f55331421249c",
+   "digest": "cec2ecf838374dc2",
    "files": 60,
-   "median_s": 0.271
+   "median_s": 0.276
   },
   "typescript-fix-30-unsafe": {
    "applied": 180,
    "converged": true,
-   "digest": "74ef10e5606766b4",
+   "digest": "8b984234fdb96b3e",
    "left": 90,
-   "median_s": 1.21,
+   "median_s": 1.02,
    "passes": 2,
    "rejected": 0
   }

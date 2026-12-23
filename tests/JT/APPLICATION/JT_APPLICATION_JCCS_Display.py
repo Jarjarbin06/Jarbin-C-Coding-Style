@@ -142,7 +142,8 @@ def JT_since_last() -> None:
     """
         `--since-last` without a previous full run notes that every finding is new; after a recorded run it shows only
         the new findings with `New: N  Fixed: M` (text) or `summary.since_last` (JSON, totals of the shown ones), counts
-        the findings gone as fixed, and never changes the exit code. K22 refusals exit 2.
+        the findings gone as fixed, and never changes the exit code. K22 refusals exit 2. The file-level C-G1 of the
+        rewritten b.c is no new finding: it matches by rule and file (plan 37, HARDEN-19).
 
         Returns
         ----------
@@ -158,13 +159,13 @@ def JT_since_last() -> None:
         (root / "a.c").write_text(FILES["a.c"] + "void h(){}\n", encoding="utf-8")
         code, out, err = _run(["check", "--since-last", "--no-history"], root, env)
         Assertion.eq(code, 84, "exit code of every finding")
-        Assertion("a.c:3:" in out and "a.c:1:" not in out and "a.c:2:" not in out and "\nNew: 5  Fixed: " in out, out)
+        Assertion("a.c:3:" in out and "a.c:1:" not in out and "a.c:2:" not in out and "\nNew: 4  Fixed: " in out, out)
         fixed: int = int(out.split("Fixed: ")[1].split()[0])
         Assertion(fixed >= 2, f"b.c findings fixed: {fixed}")
         code, out, _ = _run(["check", "--since-last", "--no-history", "-f", "json"], root, env)
         document: dict = json.loads(out)
         since: dict = document["summary"]["since_last"]
-        Assertion(since["new"] == 5 and since["fixed"] == fixed and since["reference_run"]["selection_changed"] is False, f"{since}")
+        Assertion(since["new"] == 4 and since["fixed"] == fixed and since["reference_run"]["selection_changed"] is False, f"{since}")
         Assertion.eq(document["summary"]["diagnostics"]["total"], len(document["diagnostics"]), "totals of the shown ones")
         code, _, err = _run(["check", "--since-last", "--no-history", "-R", "jccs:epitech/functions/*"], root, env)
         Assertion("different rule selection" in err, f"selection note: {err}")

@@ -8,7 +8,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api.testing import CheckResult, run_check
 from jccs_typescript.addon import ADDON
 
-from ..helpers import JCCS_LAUNCHER, jccs_command, preset_config, rule_findings, suite_exit_code, write_project
+from ..helpers import JCCS_LAUNCHER, jccs_command, preset_config, rename_public, rule_findings, suite_exit_code, write_project
 
 
 # A module whose exports are not documented, with the documentation slips the unsafe fixers repair: the arrow function
@@ -147,7 +147,8 @@ def _read(root: Path) -> dict[str, str]:
 def JT_unsafe_documentation_fix_run() -> None:
     """
         `bin/jccs check --fix` leaves the documentation alone (the fixes are unsafe); `--fix --unsafe-fixes` writes the
-        templates and the comment fixes, the `google` preset checked again finds none of the fixed rules and nothing
+        templates and the comment fixes (with `rename_public = true`, so that exported names are renamed too), the
+        `google` preset checked again finds none of the fixed rules and nothing
         new, and a second run changes nothing. Skipped when the JCCS launcher is not reachable.
 
         Returns
@@ -159,7 +160,7 @@ def JT_unsafe_documentation_fix_run() -> None:
     Assertion.eq(sorted(code for code in before if code in FIXED_RULES), sorted(FIXED_RULES), "every fixed rule reports before")
     with tempfile.TemporaryDirectory(prefix="jccs-typescript-") as directory:
         root: Path = Path(directory) / "project"
-        write_project(root, {**FILES, ".JCCS/jccs.ini": "[addons]\nenable = typescript\n\n" + preset_config("google")})
+        write_project(root, {**FILES, ".JCCS/jccs.ini": "[addons]\nenable = typescript\n\n" + rename_public(preset_config("google"))})
         global_dir: Path = Path(directory) / "global"
         safe: subprocess.CompletedProcess[str] = jccs_command(root, global_dir, "check", "--fix")
         Assertion("Traceback" not in safe.stdout + safe.stderr, "safe run: no traceback")

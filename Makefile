@@ -163,6 +163,12 @@ corpus-update:
 	@echo -e "$(YELLOW) [CORPUS] ($(SCRIPT_NAME)) Writing the corpus baseline$(NC)"
 	@$(UV) run python scripts/corpus.py --update
 
+# Field gate (plan 37, HARDEN-49): fix the corpus projects, then compile, assembly, changed-lines and memory checks.
+field:
+	@echo -e "$(YELLOW) [FIELD] ($(SCRIPT_NAME)) Fixing the corpus projects and checking that they still compile$(NC)"
+	@$(UV) run python scripts/field.py
+	@echo -e "$(GREEN) [FIELD] ($(SCRIPT_NAME)) Every project still compiles, keeps its assembly and its memory limit$(NC)"
+
 # ------------------------------------------------------------
 # RELEASE (plan 36, POLISH-15)
 # ------------------------------------------------------------
@@ -225,5 +231,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall install-addons install-bin uninstall-bin \
-	tests tests-addons tests-doctor-install bench bench-update fuzz corpus corpus-update release-prepare release-check archive docs \
+	tests tests-addons tests-doctor-install bench bench-update fuzz corpus corpus-update field release-prepare release-check archive docs \
 	clean

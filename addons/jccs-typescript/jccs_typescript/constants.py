@@ -22,6 +22,10 @@ ADDON_NAME: str = "typescript"
 # Name of the language of the addon.
 LANGUAGE: str = "typescript"
 
+# Key of `FixContext.parameters` the core sets from `[jccs] rename_public` (plan 37, HARDEN-02): whether an unsafe
+# rename may change an exported name.
+RENAME_PUBLIC_PARAMETER: str = "rename_public"
+
 # Languages of every primitive and fixer of the addon.
 LANGUAGES: tuple[str, ...] = (LANGUAGE,)
 
@@ -509,8 +513,11 @@ IMPERATIVE_VERBS: frozenset[str] = frozenset({
 # Words of a comment that hold license or copyright information.
 LICENSE_PATTERN: re.Pattern[str] = re.compile(r"\b(?:copyright|licen[cs]ed?|spdx-license-identifier)\b|\(c\)|©", re.IGNORECASE)
 
-# Comments read by tools, never documentation (`// eslint-disable-next-line`, `// prettier-ignore`...).
-PRAGMA_PATTERN: re.Pattern[str] = re.compile(r"^(?://|/\*)\s*(?:eslint|tslint:|prettier-ignore|istanbul|c8\b|jccs:|@ts-|global\b|jshint)", re.IGNORECASE)
+# Comments read by tools, never documentation nor prose (`// eslint-disable-next-line`, `// prettier-ignore`, a JCCS
+# directive `// jccs: ignore[...]`, also in the form the core reports malformed, `// jccs ignore[...]`): the comment rules
+# leave them alone (plan 37, HARDEN-16).
+PRAGMA_PATTERN: re.Pattern[str] = re.compile(r"^(?://|/\*)\s*(?:eslint|tslint:|prettier-ignore|istanbul|c8\b|jccs(?:[ \t]*:|[ \t]+[A-Za-z][A-Za-z-]*\[)|@ts-|global\b|jshint)",
+                                             re.IGNORECASE)
 
 # A parameter-name comment (`/* name= */` or the legacy `/* name */`).
 CALL_COMMENT_PATTERN: re.Pattern[str] = re.compile(r"^/\*\s*([A-Za-z_$][\w$]*)\s*(=?)\s*\*/$")

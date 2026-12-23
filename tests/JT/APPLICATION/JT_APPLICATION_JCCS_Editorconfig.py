@@ -1,8 +1,12 @@
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.engine.editorconfig import editorconfig_arguments
+from sources.enums import ArgumentType
+from sources.rules.definition import EditorconfigBinding
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import _project
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
@@ -85,6 +89,31 @@ def JT_editorconfig_disagreeing_files() -> None:
     code, out, err = _run(files)
     Assertion(code == 84 and "(max 80)" in out, f"disagreeing values applied: {out}")
     Assertion("differently for the c files: 100 (1 file(s)), 90 (1 file(s))" in err, f"warning: {err}")
+
+
+def JT_editorconfig_off_and_shebang_files() -> None:
+    """
+        Plan 37 HARDEN-21: `max_line_length = off` unsets the property (the ruleset value, no notice), and a file
+        without extension of a language reads the sections of the usual suffix of its language (`[*.py]` for a Python
+        script known by its shebang), so it does not disagree with the other files.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    code, out, err = _run({"a.c": WIDE_SOURCE, ".editorconfig": "root = true\n[*.c]\nmax_line_length = off\n"})
+    Assertion(code == 84 and "(max 80)" in out and ".editorconfig" not in err, f"off: {out} {err}")
+    binding = EditorconfigBinding("max_line_length", 79, 99)
+    definition = SimpleNamespace(id="python:pep8/x/y", language="python", ruleset="pep8", package="python", editorconfig={"max_line_length": binding},
+                                 arguments={"max_line_length": SimpleNamespace(type=ArgumentType.INT, choices=())})
+    plan = SimpleNamespace(rules=(SimpleNamespace(rule=definition, arguments={"max_line_length": 79}),), dormant=())
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = Path(directory)
+        (root / ".editorconfig").write_text("root = true\n[*]\nmax_line_length = 120\n[*.py]\nmax_line_length = 99\n", encoding="utf-8")
+        values, notices = editorconfig_arguments(plan, root, (".editorconfig", "a.py", "tool"), lambda path: "python" if path in ("a.py", "tool") else "", {},
+                                                 lambda language: ".py")
+        Assertion.eq((values, notices), ({"python:pep8/x/y": {"max_line_length": "99"}}, []), "shebang file reads [*.py]")
 
 
 def JT_editorconfig_project_wins() -> None:

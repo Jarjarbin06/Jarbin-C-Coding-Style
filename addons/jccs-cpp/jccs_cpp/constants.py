@@ -65,6 +65,10 @@ INCLUDE_DIRECTIVES: frozenset[str] = frozenset({"include", "include_next", "impo
 # Directive names that open a conditional block (`#if`, `#ifdef`, `#ifndef`).
 CONDITIONAL_OPEN_DIRECTIVES: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
 
+# Directive names that test a macro: the conditional openers and the branches that test again (`#elif`, C++23
+# `#elifdef`, `#elifndef`); a macro named in one is a configuration switch, not a constant (plan 37, HARDEN-23).
+CONDITIONAL_TEST_DIRECTIVES: frozenset[str] = CONDITIONAL_OPEN_DIRECTIVES | frozenset({"elif", "elifdef", "elifndef"})
+
 # Assignment operators.
 ASSIGNMENT_OPERATORS: frozenset[str] = frozenset({"=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|="})
 
@@ -274,6 +278,11 @@ NOLINTBEGIN_PATTERN: str = r"\bNOLINTBEGIN" + NOLINT_WORD_END + NOLINT_CHECKS
 
 # Pattern of `NOLINTEND(<checks>)`: end of the block of the NOLINTBEGIN with the same checks.
 NOLINTEND_PATTERN: str = r"\bNOLINTEND" + NOLINT_WORD_END + NOLINT_CHECKS
+
+# A directive comment: a JCCS directive (`// jccs: ignore[...]`, `/* jccs ignore[...] */`, as the core claims one) or a
+# clang-tidy NOLINT form anywhere in the comment. Such a comment is not prose: the comment rules leave it alone (plan
+# 37, HARDEN-16).
+DIRECTIVE_COMMENT_PATTERN: str = r"\A(?://+|/\*+)[ \t]*(?i:jccs)(?=[ \t]*:|[ \t]+[A-Za-z][A-Za-z-]*\[)|\bNOLINT(?:NEXTLINE|BEGIN|END)?" + NOLINT_WORD_END
 
 # clang-tidy check -> code of the addon, only where the check tests the statement of the rule (plan 24, CPP-09: this
 # is not an alias table). A check not listed here, a glob (`google-*`) and a check of another statement are foreign

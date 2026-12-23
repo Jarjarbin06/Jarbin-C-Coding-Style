@@ -198,8 +198,10 @@ Every section other than `[preset]` is written into `.JCCS/jccs.ini`:
 | `[override:<glob>]`, `[files]`             | An active section near the end of the file, in the preset order    |
 | `[addon:<name>]`                           | An active section at the end of the file                           |
 
-Keys that the preset leaves out keep their documented default in the rendered file. The rendered file says
-`version = 6`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `jccs.ini`. Rule IDs in
+Keys that the preset leaves out keep their documented default in the rendered file. When the preset sets
+`[jccs] languages`, the rendered file holds the commented rule blocks of those languages only (since 3.9.1). The
+rendered file says
+`version = 7`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `jccs.ini`. Rule IDs in
 the preset are the 3.0.0 ones: codes, qualified IDs, groups or code patterns.
 
 ## Extends

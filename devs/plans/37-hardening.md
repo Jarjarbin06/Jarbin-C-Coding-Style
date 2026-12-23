@@ -6,9 +6,9 @@ Code:    sources/fixers/rename.py, sources/fixers/session.py, sources/fixers/eng
          sources/application.py, sources/services.py, sources/engine/runner.py, sources/engine/pool.py,
          sources/rules/sets/, addons/jccs-python/, addons/jccs-cpp/, addons/jccs-typescript/
 Plans:   36-speed-and-review.md, 26-check-speed.md, 30-fix-speed.md, 31-fix-quality.md, 28-fix-coverage.md,
-         32-team-adoption.md, 25-inline-suppression.md, 20-language-model.md, 38-memory.md
+         32-team-adoption.md, 25-inline-suppression.md, 20-language-model.md, 38-memory.md, 39-incremental-fix.md
 Checked: 2026-12-23
-Status:  draft
+Status:  accepted
 Version: 3.9.1 (HARDEN-48: 3.9.2)
 Prefix:  HARDEN-
 
@@ -46,12 +46,14 @@ Out of scope: new features, new rules, new languages.
   fixed `lua.c` in the FIXERS group.
 - HARDEN-02, public names: an unsafe rename MUST NOT change the public interface of a package. Python: a module-level
   class, function or constant without a leading underscore, or listed in `__all__`, of a module inside a package
-  (`__init__.py` beside it), is not renamed; the finding stays, with `jccs/fix-rejected` reason `public name`.
+  (`__init__.py` beside it), is not renamed; the finding stays, with the generic `jccs/fix-rejected` reason of
+  HARDEN-04 (`no safe edit could be proved here`: the addon renamers decline the edit, the core does not see why).
   TypeScript: an `export`ed name is not renamed. C and C++: a non-`static` function or global of a header-declared
   interface is not renamed unless every reference is inside the project (already the rule; checked by a test). Field
   case: requests `InvalidHeader` -> `InvalidHeaderError`, `MissingSchema` -> `MissingSchemaError`. A project opts in
   with `[jccs] rename_public = true` (boolean, default `false`, `PROJECT_CONFIG_VERSION` 7): the public names are
-  then renamed like the others, still under HARDEN-01; `jccs init` writes the key commented with its default.
+  then renamed like the others, still under HARDEN-01 (in C too: the library refusals of the C renamer are lifted,
+  the rename stays inside the project); `jccs init` writes the key commented with its default.
 - HARDEN-03, `--fix --changed-lines`: it MUST apply only the fixes of the shown findings whose edits all lie inside
   the changed lines (the rule of the review suggestions, plan 36 POLISH-06). Field case: one changed line of kilo
   gave 766 changed lines.
@@ -67,8 +69,8 @@ Out of scope: new features, new rules, new languages.
   `engine/incremental.py:_file_keys` -> `analysis/project.py:_facts_digest`). Such a file enters the digest by its
   content hash. Test: the reproduction `/tmp/jccs-manual/break/def`, with the cache on and off.
 - HARDEN-07, deep nesting: the parsers MUST NOT recurse without bound. A construct nested deeper than
-  `PARSE_DEPTH_LIMIT` (a constant, at least 1 000) becomes one `jccs/syntax-error` region ("nesting deeper than
-  <n> levels") of that file; the rest of the file and of the project is checked. 200 parentheses and 500 braces
+  `PARSE_DEPTH_LIMIT` (a constant, 100: the Python stack of the recursive parser allows no more under the default
+  recursion limit) becomes one unparsed region of that file (a `RecursionError` too); the rest of the file and of the project is checked. 200 parentheses and 500 braces
   (`RecursionError` today) and `--stdin` with 300 parentheses are tests. A crash of one file's analysis, whatever the
   cause, MUST stay a `jccs/internal-error` diagnostic of that file (exit 1 at the end) with every report still
   written, as `docs/reference/exit-codes.md` already says.
@@ -80,7 +82,8 @@ Out of scope: new features, new rules, new languages.
 - HARDEN-10, standard streams: a closed stdout, stdin or stderr, or a write error (`/dev/full`, `ENOSPC`, `EPIPE`)
   MUST end with a clean `jccs: error:` on whatever stream remains (exit 4) or, for a broken pipe, quietly with the
   exit code of the run, in every format (`--explain` and `-f github` print `BrokenPipeError` today; text to
-  `/dev/full` exits 120). A closed stderr MUST NOT change the exit code (1 instead of 84 today).
+  `/dev/full` exits 120). A closed stderr MUST NOT change the exit code (1 instead of 84 today). A broken pipe
+  (`| head`) keeps the exit code of the run and prints nothing.
 
 ## 4. Wrong results (P0, P2)
 
@@ -94,7 +97,8 @@ Out of scope: new features, new rules, new languages.
   of the defaults.
 - HARDEN-13, report formats: in `--report <prefix>:<path>`, a prefix made of letters, digits and `-` that is not a
   format MUST give a usage error (exit 2, `Unknown report format 'bogus'`, hint: `./bogus:<path>` for such a file
-  name). Field case: `--report bogus:../out/y.txt` wrote a file inside the project, counted by the next run.
+  name). Field case: `--report bogus:../out/y.txt` wrote a file inside the project, counted by the next run. A file
+  name with a colon whose prefix looks like a format (`a:b.json`) is refused too: write `./a:b.json`.
 - HARDEN-14, TypeScript presets: `typescript:google` and `typescript:core` write `languages = typescript`, as the
   Python and C++ presets do (jccs-typescript 1.1.2). Field case: 18 C items on ky.
 - HARDEN-15, disabled addons: with `--no-addons` or `JCCS_DISABLE_ADDONS=1`, `run.languages.skipped` lists the
@@ -104,11 +108,13 @@ Out of scope: new features, new rules, new languages.
   declares, are exempt from the comment rules (C-F8 and its Linux and GNU counterparts, PYPEP8-P701, the Google
   comment rules). Field case: an in-function `/* jccs: ignore[C-L3] -- ... */` gives C-F8.
 - HARDEN-17, review suggestions: only the shown findings get one (`--min-severity` applies: C-A4 info today); the
-  fixes of one line range are combined into one suggestion (all the fixes that prove together, else the first by
-  severity), never several overlapping suggestions for the same lines.
-- HARDEN-18, baseline counts: `--baseline-write` writes the findings the run counts in `Findings:` plus the review
-  items, and says so in its message (`<n> finding(s) and <m> review item(s)`); `jccs/*` internal items are never
-  written (jq: 31 899 shown, 33 209 written).
+  fixes of one line range are combined into one suggestion (every edit when the edits of the overlapping fixes do
+  not overlap each other, else the fix of the most severe finding), never several overlapping suggestions for the
+  same lines.
+- HARDEN-18, baseline counts: the count of `--write-baseline` did not match `Findings:` (jq: 31 899 shown, 33 209
+  written). What is written does not change (every suppressible finding, the ones below `--min-severity` too, so
+  that lowering it later finds them known); the message breaks the count down instead: `<n> finding(s) (<m> below
+  --min-severity <level>); <k> fatal, review or unsuppressible item(s) not written`.
 - HARDEN-19, file-level findings: a finding without a meaningful line (`C-O3`, `C-G1` and every rule whose
   `location` is the file) is matched by rule and file in the baseline and in `--since-last`, not by the text of
   line 1. Field case: three comment lines added at the top of `util.c` made three of them new.
@@ -237,55 +243,55 @@ around them; `--fix` on jq/src and lua peaks above 600 MB; a 1 MB C file costs a
 
 | ID           | Topic              | Decision                                                                          | Status   |
 |--------------|--------------------|-----------------------------------------------------------------------------------|----------|
-| `HARDEN-01`  | Rename collisions  | A rename batch never maps two names to one target, in every renaming fixer        | proposed |
+| `HARDEN-01`  | Rename collisions  | A rename batch never maps two names to one target, in every renaming fixer        | accepted |
 | `HARDEN-02`  | Public names       | Public names kept unless `[jccs] rename_public = true`                            | accepted |
-| `HARDEN-03`  | Fix changed lines  | `--fix --changed-lines` applies only fixes inside the changed lines               | proposed |
-| `HARDEN-04`  | Skipped fixes      | Every skipped safe fix gives `jccs/fix-rejected` with its reason                  | proposed |
-| `HARDEN-05`  | Counts after fix   | `jccs/fix-rejected` follows `--min-severity`                                      | proposed |
-| `HARDEN-06`  | Include digest     | Included files without facts enter the cache digest by content hash               | proposed |
-| `HARDEN-07`  | Deep nesting       | Bounded parser depth; a file's crash never stops the project or the reports       | proposed |
-| `HARDEN-08`  | Config bytes       | A non-UTF-8 `jccs.ini` is a configuration error (exit 3)                          | proposed |
-| `HARDEN-09`  | File lists         | NUL without `--null` is exit 2; invalid UTF-8 paths are missing files             | proposed |
-| `HARDEN-10`  | Standard streams   | Closed or failing streams end cleanly; stderr never changes the exit code         | proposed |
-| `HARDEN-11`  | Staged content     | `:staged` checks the index content                                                | proposed |
-| `HARDEN-12`  | Silent passes      | Binary, UTF-16, unreadable files and configs are reported                         | proposed |
-| `HARDEN-13`  | Report prefix      | An unknown `<prefix>:` of `--report` is exit 2                                    | proposed |
-| `HARDEN-14`  | TS presets         | TypeScript presets write `languages = typescript`                                 | proposed |
-| `HARDEN-15`  | Skipped languages  | Disabled-addon languages listed in JSON and text                                  | proposed |
-| `HARDEN-16`  | Directive comments | Directives are exempt from comment rules                                          | proposed |
-| `HARDEN-17`  | Review fixes       | Shown findings only; one combined suggestion per line range                       | proposed |
-| `HARDEN-18`  | Baseline count     | The written count matches `Findings:` plus review items; no `jccs/*`              | proposed |
-| `HARDEN-19`  | File-level match   | File-level findings match by rule and file, not line 1                            | proposed |
-| `HARDEN-20`  | Other files        | Files of no language have an empty `language`                                     | proposed |
-| `HARDEN-21`  | Editorconfig       | Shebang files use their language section; `off` is no value                       | proposed |
-| `HARDEN-22`  | Ruleset hint       | Unknown addon language hints `[addons] enable`                                    | proposed |
-| `HARDEN-23`  | C++ duplicate      | One CPPCORE-ES31 finding per macro; `#if` macros left out                         | proposed |
-| `HARDEN-24`  | Python FPs         | `@overload` stubs, slice comparisons, directive comments                          | proposed |
-| `HARDEN-25`  | C parser           | Macro-call return types and `extern "C"` blocks parse                             | proposed |
-| `HARDEN-26`  | C++ parser         | Export-macro prefixed declarations parse                                          | proposed |
-| `HARDEN-27`  | `-S` errors        | Name `--override`, not `jccs.ini`                                                 | proposed |
-| `HARDEN-28`  | Limits ruleset     | `[limits]` verdicts only under their ruleset                                      | proposed |
-| `HARDEN-29`  | JSON log name      | `-j` writes `.jsonl`                                                              | proposed |
-| `HARDEN-30`  | Report mode        | Reports use `0666 & ~umask`                                                       | proposed |
-| `HARDEN-31`  | Files analysed     | Count checked files; other context files apart; estimate agrees                   | proposed |
-| `HARDEN-32`  | `-r` file          | Clear message for a file given to `-r`                                            | proposed |
-| `HARDEN-33`  | Log message        | Hint `--no-log` when the log cannot be created                                    | proposed |
-| `HARDEN-34`  | Write errors       | Messages name the real cause                                                      | proposed |
-| `HARDEN-35`  | Version message    | `min_jccs_version` quoted as written                                              | proposed |
-| `HARDEN-36`  | No home            | Unrecorded runs and empty history say why                                         | proposed |
-| `HARDEN-37`  | Corrupt history    | The warning says how to recover                                                   | proposed |
-| `HARDEN-38`  | Silent levels      | `--super-silent` prints only the result line, timeout included                    | proposed |
-| `HARDEN-39`  | Rule listing       | Read-only `rule` actions create nothing; table aligned                            | proposed |
-| `HARDEN-40`  | Addon presets      | No commented C blocks in presets of other languages                               | proposed |
-| `HARDEN-41`  | Review speed       | Suggestions prove only the shown findings' fixes                                  | proposed |
-| `HARDEN-42`  | Timeout            | `--timeout` bounds every phase                                                    | proposed |
+| `HARDEN-03`  | Fix changed lines  | `--fix --changed-lines` applies only fixes inside the changed lines               | accepted |
+| `HARDEN-04`  | Skipped fixes      | Every skipped safe fix gives `jccs/fix-rejected` with its reason                  | accepted |
+| `HARDEN-05`  | Counts after fix   | `jccs/fix-rejected` follows `--min-severity`                                      | accepted |
+| `HARDEN-06`  | Include digest     | Included files without facts enter the cache digest by content hash               | accepted |
+| `HARDEN-07`  | Deep nesting       | Bounded parser depth; a file's crash never stops the project or the reports       | accepted |
+| `HARDEN-08`  | Config bytes       | A non-UTF-8 `jccs.ini` is a configuration error (exit 3)                          | accepted |
+| `HARDEN-09`  | File lists         | NUL without `--null` is exit 2; invalid UTF-8 paths are missing files             | accepted |
+| `HARDEN-10`  | Standard streams   | Closed or failing streams end cleanly; stderr never changes the exit code         | accepted |
+| `HARDEN-11`  | Staged content     | `:staged` checks the index content                                                | accepted |
+| `HARDEN-12`  | Silent passes      | Binary, UTF-16, unreadable files and configs are reported                         | accepted |
+| `HARDEN-13`  | Report prefix      | An unknown `<prefix>:` of `--report` is exit 2                                    | accepted |
+| `HARDEN-14`  | TS presets         | TypeScript presets write `languages = typescript`                                 | accepted |
+| `HARDEN-15`  | Skipped languages  | Disabled-addon languages listed in JSON and text                                  | accepted |
+| `HARDEN-16`  | Directive comments | Directives are exempt from comment rules                                          | accepted |
+| `HARDEN-17`  | Review fixes       | Shown findings only; one combined suggestion per line range                       | accepted |
+| `HARDEN-18`  | Baseline count     | The written count matches `Findings:` plus review items; no `jccs/*`              | accepted |
+| `HARDEN-19`  | File-level match   | File-level findings match by rule and file, not line 1                            | accepted |
+| `HARDEN-20`  | Other files        | Files of no language have an empty `language`                                     | accepted |
+| `HARDEN-21`  | Editorconfig       | Shebang files use their language section; `off` is no value                       | accepted |
+| `HARDEN-22`  | Ruleset hint       | Unknown addon language hints `[addons] enable`                                    | accepted |
+| `HARDEN-23`  | C++ duplicate      | One CPPCORE-ES31 finding per macro; `#if` macros left out                         | accepted |
+| `HARDEN-24`  | Python FPs         | `@overload` stubs, slice comparisons, directive comments                          | accepted |
+| `HARDEN-25`  | C parser           | Macro-call return types and `extern "C"` blocks parse                             | accepted |
+| `HARDEN-26`  | C++ parser         | Export-macro prefixed declarations parse                                          | accepted |
+| `HARDEN-27`  | `-S` errors        | Name `--override`, not `jccs.ini`                                                 | accepted |
+| `HARDEN-28`  | Limits ruleset     | `[limits]` verdicts only under their ruleset                                      | accepted |
+| `HARDEN-29`  | JSON log name      | `-j` writes `.jsonl`                                                              | accepted |
+| `HARDEN-30`  | Report mode        | Reports use `0666 & ~umask`                                                       | accepted |
+| `HARDEN-31`  | Files analysed     | Count checked files; other context files apart; estimate agrees                   | accepted |
+| `HARDEN-32`  | `-r` file          | Clear message for a file given to `-r`                                            | accepted |
+| `HARDEN-33`  | Log message        | Hint `--no-log` when the log cannot be created                                    | accepted |
+| `HARDEN-34`  | Write errors       | Messages name the real cause                                                      | accepted |
+| `HARDEN-35`  | Version message    | `min_jccs_version` quoted as written                                              | accepted |
+| `HARDEN-36`  | No home            | Unrecorded runs and empty history say why                                         | accepted |
+| `HARDEN-37`  | Corrupt history    | The warning says how to recover                                                   | accepted |
+| `HARDEN-38`  | Silent levels      | `--super-silent` prints only the result line, timeout included                    | accepted |
+| `HARDEN-39`  | Rule listing       | Read-only `rule` actions create nothing; table aligned                            | accepted |
+| `HARDEN-40`  | Addon presets      | No commented C blocks in presets of other languages                               | accepted |
+| `HARDEN-41`  | Review speed       | Suggestions prove only the shown findings' fixes                                  | accepted |
+| `HARDEN-42`  | Timeout            | `--timeout` bounds every phase                                                    | accepted |
 | `HARDEN-43`  | Parallel rules     | Per-file rules in the workers; per-project rules stay in the parent               | accepted |
-| `HARDEN-44`  | Fix speed          | Fix proofs re-analyse only what they need; bench targets                          | proposed |
-| `HARDEN-45`  | Forecast           | Estimates per phase from measured costs                                           | proposed |
-| `HARDEN-46`  | Big files          | Remove the quadratic cost on one large file                                       | proposed |
-| `HARDEN-47`  | Bounded reads      | Baseline, stdin and file lists read within limits                                 | proposed |
+| `HARDEN-44`  | Fix speed          | Fix proofs re-analyse only what they need; bench targets                          | accepted |
+| `HARDEN-45`  | Forecast           | Estimates per phase from measured costs                                           | accepted |
+| `HARDEN-46`  | Big files          | Remove the quadratic cost on one large file                                       | accepted |
+| `HARDEN-47`  | Bounded reads      | Baseline, stdin and file lists read within limits                                 | accepted |
 | `HARDEN-48`  | Memory (3.9.2)     | Under 1 GB; `[jccs] max_memory` (empty: no limit); RSS bench; design in plan 38   | accepted |
-| `HARDEN-49`  | Field gate         | `make field`: compile, flows and memory checks on real projects before release    | proposed |
+| `HARDEN-49`  | Field gate         | `make field`: compile, flows and memory checks on real projects before release    | accepted |
 
 ## 14. Invariants and limits
 

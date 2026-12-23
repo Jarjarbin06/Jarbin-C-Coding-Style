@@ -1,19 +1,22 @@
+import dataclasses
 import json
 import os
 import stat
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.constants import FIX_REJECTED_CODE, JOURNAL_RETENTION, NO_NEWLINE_MARKER
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.outcome import counts_toward_failure
-from sources.enums import SeverityLevel
+from sources.enums import FixApplicability, SeverityLevel
 from sources.fixers.diff import file_lines, unified_diff
 from sources.fixers.journal import JournalFile, create_journal, list_journals
 from sources.fixers.writer import replace_file
+from sources.subcommands.check.fixing import _unexplained
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import HEADER, _project
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
@@ -160,6 +163,37 @@ def JT_fix_usage() -> None:
         ):
             Assertion.eq(run_main(["--no-color", *argv, "--no-log"], root)[0], 2, f"{argv} accepted")
         Assertion((root / "src/main.c").read_text(encoding="utf-8") == FIXABLE_SOURCE, "a refused run wrote the file")
+
+
+def JT_fix_unexplained_rejections() -> None:
+    """
+        Plan 37 HARDEN-04: a finding left after `--fix` that claims a fix of an applied level, with no rejected fix to
+        explain it, gets a `jccs/fix-rejected` item saying no edit could be proved (kilo.c:297, C-L4 `closing`); a
+        finding of a level not applied, of a file not written, out of reach (`--changed-lines`) or already explained
+        gets none. HARDEN-05: `jccs/fix-rejected` items are hidden by the default `--min-severity`, so the
+        `Findings:` line of a `--fix` run is the one of a plain check of the result.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    def finding(line: int, fix: FixApplicability) -> Diagnostic:
+        return Diagnostic("jccs:epitech/x/y", "closing", "C-L4", SeverityLevel.MINOR, "m", Location("a.c", line, 1), fix=fix)
+    explained: Diagnostic = finding(4, FixApplicability.SAFE)
+    outcome = SimpleNamespace(
+        result=SimpleNamespace(diagnostics=(finding(1, FixApplicability.SAFE), finding(2, FixApplicability.UNSAFE), finding(3, FixApplicability.SAFE), explained,
+                                            dataclasses.replace(finding(5, FixApplicability.SAFE), location=Location("b.c", 5, 1)))),
+        files=(SimpleNamespace(rejected=(SimpleNamespace(fix=SimpleNamespace(diagnostic=explained)),)),),
+    )
+    found = _unexplained(outcome, {"b.c"}, frozenset({FixApplicability.SAFE}), lambda item: item.location.line != 3)
+    Assertion.eq([(item.location.line, item.message) for item in found], [(1, "fix for C-L4:closing not applied: no safe edit could be proved here")], "unexplained findings")
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, {"src/main.c": FIXABLE_SOURCE})
+        _, fixed_out, _ = run_main(["check", "--no-color", "--no-log", "--no-history", "--fix"], root)
+        _, plain, _ = run_main(["check", "--no-color", "--no-log", "--no-history"], root)
+        totals = [[line for line in out.splitlines() if line.startswith("Files analysed")] for out in (fixed_out, plain)]
+        Assertion("jccs/fix-rejected" not in fixed_out and totals[0] == totals[1], f"counts after --fix: {totals}")
 
 
 def JT_fix_building_blocks() -> None:

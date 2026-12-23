@@ -7,13 +7,16 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 from sources.engine.api import CheckOptions, check_project
 from sources.engine.forecast import (
     FROM_FILE_SIZES,
+    FROM_FIX_COST,
     FROM_LAST_RUN,
     LONG_RUN_SECONDS,
     SECONDS_PER_BYTE,
     SECONDS_PER_CACHED_FILE,
+    SECONDS_PER_FIX_BYTE,
     RunEstimate,
     RunForecast,
     describe_duration,
+    estimate_fix,
     estimate_run,
     long_run_warning,
 )
@@ -87,6 +90,25 @@ def JT_forecast_estimate_from_last_run() -> None:
     Assertion.eq(estimate_run(forecast, (1000, 1)).source, FROM_FILE_SIZES, "a fast (cached) last run never lowers the estimate")
     Assertion.eq(estimate_run(forecast, (0, 5000)).source, FROM_FILE_SIZES, "last run without files")
     Assertion.eq(estimate_run(forecast, (10, 0)).source, FROM_FILE_SIZES, "last run without duration")
+
+
+def JT_forecast_fix_estimate() -> None:
+    """
+        Plan 37 HARDEN-45: the estimate of `--fix` adds `SECONDS_PER_FIX_BYTE` per byte of every file to analyse
+        (cached or not) to the check estimate, and its warning names the fixes.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    forecast: RunForecast = RunForecast(Path("/p"), 10, 100_000, 5, 300_000)
+    estimate: RunEstimate = estimate_fix(forecast)
+    Assertion.eq(estimate.source, FROM_FIX_COST, "source")
+    Assertion(abs(estimate.seconds - (estimate_run(forecast).seconds + 300_000 * SECONDS_PER_FIX_BYTE)) < 1e-9, f"seconds {estimate.seconds}")
+    Assertion.eq(estimate_fix(RunForecast(Path("/p"), 0, 0, 0)).seconds, 0.0, "empty run")
+    Assertion.eq(long_run_warning(forecast, RunEstimate(30, FROM_FIX_COST)),
+                 "10 files to analyse: this check and its fixes may take about 30 s (estimated from the file sizes and the cost of fixing)", "text")
 
 
 def JT_forecast_warning_threshold_and_text() -> None:

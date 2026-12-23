@@ -4,8 +4,8 @@ Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md
-Checked: 2026-12-22
+         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations, HTML, Code Climate, Checkstyle, JSON
 Lines, Markdown and review suggestions.
@@ -33,29 +33,29 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 
 ## 2. Files
 
-| File                       | Holds                                                                                 |
-|----------------------------|---------------------------------------------------------------------------------------|
-| `report.py`                | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`            |
-| `registry.py`              | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`  |
-| `terminal/renderer.py`     | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`            |
-| `terminal/renderer.py`     | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                         |
-| `terminal/style.py`        | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles            |
-| `terminal/progress.py`     | `ProgressLine`, `render_bar`: progress line of `check` and `--fix` on stderr          |
-| `terminal/layout.py`       | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)        |
-| `json/renderer.py`         | `render_json`, `json_document`, `diagnostic_object`, `json_data`, `shown_diagnostics` |
-| `json/report.schema.json`  | JSON Schema (draft 2020-12) of the JSON report, contract v4                           |
-| `json/doctor.schema.json`  | JSON Schema of `jccs doctor --json` (contract v3; plan 36 POLISH-14)                  |
-| `json/explain.schema.json` | JSON Schema of `jccs explain --json` and `--list --json` (`oneOf`, contract v3)       |
-| `junit/renderer.py`        | `render_junit`                                                                        |
-| `sarif/renderer.py`        | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                |
-| `sarif/renderer.py`        | `BASELINE_SUPPRESSION_KIND`, `BASELINE_STATE_KNOWN`, `BASELINE_STATE_NEW`             |
-| `github/renderer.py`       | `render_github`, `escape_data`, `escape_property`                                     |
-| `html/renderer.py`         | `render_html` (one self-contained page)                                               |
-| `codeclimate/renderer.py`  | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)  |
-| `checkstyle/renderer.py`   | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)       |
-| `jsonl/renderer.py`        | `render_jsonl` (JSON Lines, plan 36 POLISH-16)                                        |
-| `markdown/renderer.py`     | `render_markdown`, `cell`, `VERDICTS` (Markdown summary and table, POLISH-16)         |
-| `review/renderer.py`       | `render_review`, `review_document` (`--report review:` only, plan 36 POLISH-06)       |
+| File                       | Holds                                                                                       |
+|----------------------------|---------------------------------------------------------------------------------------------|
+| `report.py`                | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`, `new_file_mode` |
+| `registry.py`              | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target`        |
+| `terminal/renderer.py`     | `render_text`, `TextOptions`, console levels `LEVEL_*`, `suppression_line`                  |
+| `terminal/renderer.py`     | `baseline_line`, `changed_lines_line` (plan 32 summary lines)                               |
+| `terminal/style.py`        | `Style`: adapter over `jarbin_toolkit_console` for colours and text styles                  |
+| `terminal/progress.py`     | `ProgressLine`, `render_bar`: progress line of `check` and `--fix` on stderr                |
+| `terminal/layout.py`       | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)              |
+| `json/renderer.py`         | `render_json`, `json_document`, `diagnostic_object`, `json_data`, `shown_diagnostics`       |
+| `json/report.schema.json`  | JSON Schema (draft 2020-12) of the JSON report, contract v4                                 |
+| `json/doctor.schema.json`  | JSON Schema of `jccs doctor --json` (contract v3; plan 36 POLISH-14)                        |
+| `json/explain.schema.json` | JSON Schema of `jccs explain --json` and `--list --json` (`oneOf`, contract v3)             |
+| `junit/renderer.py`        | `render_junit`                                                                              |
+| `sarif/renderer.py`        | `render_sarif` (SARIF 2.1.0), `SUPPRESSION_KIND`, `SUPPRESSION_STATUS`                      |
+| `sarif/renderer.py`        | `BASELINE_SUPPRESSION_KIND`, `BASELINE_STATE_KNOWN`, `BASELINE_STATE_NEW`                   |
+| `github/renderer.py`       | `render_github`, `escape_data`, `escape_property`                                           |
+| `html/renderer.py`         | `render_html` (one self-contained page)                                                     |
+| `codeclimate/renderer.py`  | `render_codeclimate`, `issue`, `SEVERITY_BY_LEVEL`, `CATEGORY` (GitLab Code Quality)        |
+| `checkstyle/renderer.py`   | `render_checkstyle`, `SEVERITY_BY_LEVEL`, `CHECKSTYLE_VERSION` (Checkstyle XML)             |
+| `jsonl/renderer.py`        | `render_jsonl` (JSON Lines, plan 36 POLISH-16)                                              |
+| `markdown/renderer.py`     | `render_markdown`, `cell`, `VERDICTS` (Markdown summary and table, POLISH-16)               |
+| `review/renderer.py`       | `render_review`, `review_document` (`--report review:` only, plan 36 POLISH-06)             |
 
 ## 3. Data flow
 
@@ -110,7 +110,7 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 | `skipped_header`     | `Not checked: <languages> (addons are disabled: <reason>)`, or None                                                                 |
 | `languages_shown`    | Whether JSON carries `run.languages` and `diagnostics[].language`                                                                   |
 | `languages_payload`  | `{checked, skipped, reason}` of `CheckReport.languages`                                                                             |
-| `language_of`        | Language of a diagnostic's rule, else of its file (internal codes)                                                                  |
+| `language_of`        | `""` for a file of kind `other` (HARDEN-20), else the language of the rule, else of its file (internal codes)                       |
 | `addon_of`           | Addon name of a rule whose origin is `addon:<name>`, else None                                                                      |
 | `show_suppressed`    | `--show-suppressed`: the renderers also list the suppressed diagnostics                                                             |
 | `suppressed`         | `CheckReport.result.suppressed`: diagnostics an inline directive suppresses                                                         |
@@ -179,19 +179,23 @@ JUnit use it; SARIF merges both tuples itself, whatever `show_suppressed` says.
 (`--report text:<path>`); it follows `RenderOptions.group_by`, else `CheckReport.config.group_by` (`[jccs] group_by`),
 and `RenderOptions.top`, so a text report file has the console layout.
 
-`parse_report_target` reads `--report [FORMAT:]PATH`: a prefix is a format only when it names one; otherwise the
-format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`, `.jsonl`, `.md`). Errors are
-`UsageError` (exit `2`). `codeclimate` and `checkstyle` have no extension entry (`.json` and `.xml` stay `json` and
-`junit`): they need their name, as in `--report codeclimate:gl-code-quality.json` (plan 32, TEAM-03).
+`parse_report_target` reads `--report [FORMAT:]PATH`: a prefix that names a format is the format; a prefix that
+matches `REPORT_PREFIX_PATTERN` (a letter, then letters, digits and `-`) and names none is a `UsageError`
+`Unknown report format '<prefix>' in --report '<raw>' (formats: ...)` with the hint `--report <format>:<raw>` (plan 37,
+HARDEN-13); any other value is a path, and the format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`,
+`.sarif`, `.html`, `.htm`, `.jsonl`, `.md`). Errors are `UsageError` (exit `2`). `codeclimate` and `checkstyle` have
+no extension entry (`.json` and `.xml` stay `json` and `junit`): they need their name, as in
+`--report codeclimate:gl-code-quality.json` (plan 32, TEAM-03).
 
 `review` (plan 36, POLISH-06) is a `ReportFormat` but no `OutputFormat`: only `--report review:<path>` writes it.
 `check/handler.py:read_settings` refuses it without `--changed-lines` (`UsageError`) and with `--fix`
 (`ConflictingFlagsError`). The renderer serialises `CheckReport.review`, the suggestions the handler computes with
 `sources/integrations/review/suggest.py` right after `changed_lines_report` (`devs/docs/sources/integrations.md`,
 review). With `--changed-lines`, without `--fix`, and a `sarif` or `review` target, the handler computes
-`fix_suggestions(report, changes=report.changed_lines)` once: `CheckReport.suggestions` (project paths, for SARIF
-`fixes`, POLISH-11) and, for a review target, `CheckReport.review` (`review_suggestions(report, suggestions)`, the same
-suggestions with paths from the work tree root).
+`fix_suggestions(<report after hide_below>, changes=report.changed_lines)` once, for the shown findings only (plan
+37, HARDEN-17): `CheckReport.suggestions` (project paths, for SARIF `fixes`, POLISH-11) and, for a review target,
+`CheckReport.review` (`review_suggestions(report, suggestions)`, the same suggestions with paths from the work tree
+root).
 
 ## 6. Formats
 
@@ -207,7 +211,9 @@ suggestions with paths from the work tree root).
 | `LEVEL_EXTREME_SILENT` | Nothing                                                           |
 
 The totals line is `Files analysed: N  |  Findings: N (<per severity>)  |  To review: N`, followed by
-`  |  Hidden: N below <level>` when `CheckReport.hidden` is not `0`.
+`  |  Hidden: N below <level>` when `CheckReport.hidden` is not `0`. `N` of `Files analysed:` leaves out
+`CheckReport.other_files_analysed`, the analysed files of kind `other`, given after it as
+`(<M> other file(s) in the context)` when there are some (plan 37, HARDEN-31).
 
 At `LEVEL_NORMAL` and `LEVEL_SILENT`, the header lines come first, followed by one blank line, each only when it is
 not None, in this order: `ReportView.addons_header` (plan 18 §10.6), `ReportView.skipped_header` and
@@ -467,8 +473,18 @@ No table under `summary_only`; no date, so the output is deterministic.
 ## 7. Writing
 
 `sources/outputs/report.py:write_atomically` writes text to a temporary file in the target directory, creates the
-parent directories, then replaces the target; any `OSError` becomes `ProjectEnvironmentError` (exit `4`). Also used
-by `jccs rule` and `jccs test` for their `--output` files.
+parent directories, then replaces the target; any `OSError` becomes `ProjectEnvironmentError` (exit `4`)
+`Cannot write '<path>': <strerror>.` (the error itself when it has no `strerror`). Also used by `jccs rule` and
+`jccs test` for their `--output` files.
+
+Modes (plan 37, HARDEN-30): the temporary file gets the mode of the file it replaces, or `new_file_mode()` for a new
+file: `NEW_FILE_MODE` (`0666`) without the bits of the umask, read from the `Umask:` line of `/proc/self/status`, else
+by setting and restoring `os.umask`. A target that exists and is not a regular file (`/dev/stdout`, `/dev/full`, a
+FIFO) is opened and written in place, so its own error (`No space left on device`) is reported (HARDEN-34).
+
+`ReportView.language_of` gives `""` to every diagnostic of a file of kind `OTHER_KIND` (`.md`, `.png`, a file of an
+unchecked language), before the language of the rule (HARDEN-20): the JSON `diagnostics[].language` and the HTML
+`data-language` of a repository finding on such a file are empty.
 
 ## 8. Extension points
 
@@ -481,6 +497,9 @@ by `jccs rule` and `jccs test` for their `--output` files.
 ## 9. Invariants and limits
 
 INVARIANT: renderers do no I/O; `write_atomically` is the only writer of the package.
+INVARIANT: a report file replaced by `write_atomically` keeps its mode; a new one gets `0666 & ~umask`, never a
+           private mode (`report.py:write_atomically`, `JT_APPLICATION_JCCS_Hardening:JT_hardening_written_files`).
+LIMIT:     a non-regular target is written in place, not atomically (`report.py:write_atomically`).
 INVARIANT: no renderer reads the clock; with `include_timing` false, two runs on the same input give the same
 report (SARIF checked byte for byte by `JT_APPLICATION_JCCS_Formats`).
 INVARIANT: real JSON reports validate against `json/report.schema.json` (`JT_APPLICATION_JCCS_Info`).

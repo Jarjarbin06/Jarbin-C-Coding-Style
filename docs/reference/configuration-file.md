@@ -111,7 +111,7 @@ Run settings.
 
 | Key                 | Type                              | Default       | Effect                                                                    |
 |---------------------|-----------------------------------|---------------|---------------------------------------------------------------------------|
-| `version`           | integer, `3` to `6`               | `6`           | Schema version of the file; `1` and `2` are from **JCCS** 2.x and refused |
+| `version`           | integer, `3` to `7`               | `7`           | Schema version of the file; `1` and `2` are from **JCCS** 2.x and refused |
 | `min_jccs_version`  | version, e.g. `2.0.0`             | not set       | An older **JCCS** refuses to check the project                            |
 | `include`           | list of globs                     | empty         | Only matching files are analysed; every file stays in the project context |
 | `exclude`           | list of globs                     | empty         | Matching files are removed from the project entirely                      |
@@ -128,6 +128,7 @@ Run settings.
 | `languages`         | list of languages                 | empty         | Only the files of these languages are checked; since 3.0.0                |
 | `baseline`          | path                              | not set       | Baseline file applied to every `jccs check`; since 3.8.0                  |
 | `editorconfig`      | boolean                           | `true`        | `.editorconfig` sets the rule arguments that allow it; since 3.9.0        |
+| `rename_public`     | boolean                           | `false`       | Unsafe fixes may rename public names; since 3.9.1                         |
 
 - **`version`:** **JCCS** 3.0.0 reads schema 3 only: rule IDs changed, so a 2.x file is never read with a guessed
   meaning. See [Schema versions](#schema-versions).
@@ -136,6 +137,10 @@ Run settings.
 - **`editorconfig`:** a rule argument that declares an `.editorconfig` property takes the value of the
   `.editorconfig` files, within the bounds of its ruleset, unless [`[rule:<id>]`](#ruleid) sets it. See
   [Use .editorconfig](../guides/configuration.md#use-editorconfig).
+- **`rename_public`:** by default, `--fix --unsafe-fixes` keeps every public name of the project: a public Python
+  class, function or constant of a package, an exported TypeScript name, a C or C++ name other code can use. Set it to
+  `true` to rename them too, when no code outside the project uses them. See
+  [Apply unsafe fixes](../guides/fixing.md#apply-unsafe-fixes).
 - **`exclude`:** excluded files are neither analysed nor read. The `.git` and `.JCCS` directories are always
   excluded.
 - **`max_file_size`:** each skipped file gets one `jccs/file-skipped` diagnostic of severity `info`.
@@ -199,6 +204,8 @@ Findings tolerated per severity by an external grader, such as the **Epitech** a
 - **Generated file:** `jccs check` writes the section with every key empty, so no limit applies. The built-in
   `epitech` preset of `jccs init` fills it; `linux` and `gnu` leave it empty. See
   [Preset format](preset-format.md#built-in-presets).
+- **Rulesets:** the limits judge the rulesets of the file only. Since 3.9.1, a run with another `--ruleset` ignores
+  them, with the warning `[limits] (<name>) ignored: they were written for <sets>, this run uses <sets>`.
 - It is a project section only: the global configuration file refuses it.
 
 ```ini
@@ -278,9 +285,11 @@ unused = minor
 | `4`       | 3.5.0 | [`[suppressions]`](#suppressions), `suppressible` in [`[rule:<id>]`](#ruleid)               |
 | `5`       | 3.8.0 | `baseline` in [`[jccs]`](#jccs)                                                             |
 | `6`       | 3.9.0 | `editorconfig` in [`[jccs]`](#jccs)                                                         |
+| `7`       | 3.9.1 | `rename_public` in [`[jccs]`](#jccs)                                                        |
 
-- Files written by `jccs check` and `jccs init` since 3.9.0 say `version = 6` (`version = 5` since 3.8.0,
-  `version = 4` since 3.5.0, `version = 3` since 3.0.0). A file without `version` is read as the current schema.
+- Files written by `jccs check` and `jccs init` since 3.9.1 say `version = 7` (`version = 6` since 3.9.0,
+  `version = 5` since 3.8.0, `version = 4` since 3.5.0, `version = 3` since 3.0.0). A file without `version` is read
+  as the current schema.
 - A `version = 1` or `version = 2` file stops every command with exit code `3`: its rule IDs are the 2.x ones.
 - A `[suppressions]` section in a `version = 3` file is refused: set `version = 4` or later. A newer schema than 6
   is refused.
@@ -658,7 +667,7 @@ A flag given on the command line wins over the configuration file for that run. 
 | Text layout        | `group_by`                       | [`--group-by`](cli/check.md#--group-by)         | Flag replaces               |
 | Known findings     | `baseline`                       | [`--baseline`](cli/check.md#--baseline)         | Flag replaces the file      |
 | Known findings     | `baseline`                       | [`--no-baseline`](cli/check.md#--no-baseline)   | Key ignored                 |
-| Grader limits      | `[limits]`                       | -                                               | No flag changes them        |
+| Grader limits      | `[limits]`                       | [`--ruleset`](cli/check.md#--ruleset)           | Ignored under another set   |
 | Watch settings     | `[watch]` keys                   | [`jccs watch`](cli/watch.md) flags              | Flag replaces               |
 
 - `--fail-on` and `--max-errors` never change the `[limits]` verdict; `--strict` makes heuristic review items count
@@ -700,15 +709,16 @@ hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://githu
 | Problem                                                     | Exit code |
 |-------------------------------------------------------------|----------:|
 | Unknown section or key, value of the wrong type or range    | `3`       |
-| `version` other than `3` to `5`, 2.x rule ID                | `3`       |
+| `version` other than `3` to `7`, 2.x rule ID                | `3`       |
 | Unknown ruleset in `[rulesets]`, code with a wrong prefix   | `3`       |
 | Invalid `[addons]`, `[addon:<name>]`, language or `[files]` | `3`       |
 | Enabled addon not installed or out of range, no language    | `4`       |
 | Malformed INI (line outside a section, duplicate key)       | `3`       |
 | Unknown selector, rule configured twice, unknown check      | `3`       |
-| `min_jccs_version` newer than the running **JCCS**          | `3`       |
+| `min_jccs_version` newer than the running **JCCS**, invalid | `3`       |
+| Not UTF-8 text, unreadable or not a regular file (3.9.1)    | `3`       |
 | No active rule left                                         | `3`       |
-| File that cannot be read, `--config` path without a file    | `4`       |
+| `--config` path without a file                              | `4`       |
 
 `jccs --paths`, `jccs info --config-path` and `jccs rule` read the file too and stop the same way.
 

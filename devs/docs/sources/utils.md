@@ -2,8 +2,8 @@
 
 Code:    sources/utils/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/08-output-and-reporting.md,
-         devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-21
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Small helpers shared by several packages: path globs, version constraints, the run log, the git runner, build
 information and JSON schema validation.
@@ -66,9 +66,14 @@ pre-release labels are parsed elsewhere (`sources/integrations/update/releases.p
 - `RunLog(None)` is a disabled log: every call is accepted and nothing is written (`--no-log`).
 - Default format: JAR-LOG through `jarbin_toolkit_log.Log`, file named by the toolkit.
 - `json_format=True` (`--json-log`): entries buffered in memory and written as JSON lines
-  (`time`, `level`, `scope`, `message`) to `jccs_<UTC timestamp>.json` on `close`.
-- `log(level, message, scope=...)`, `close(result=...)`, `read()` (used by `--show-log`); filesystem and toolkit
-  errors become `ProjectEnvironmentError`.
+  (`time`, `level`, `scope`, `message`) to `jccs_<UTC timestamp><JSON_LOG_SUFFIX>` (`.jsonl`) on `close` (JSON Lines,
+  plan 37 HARDEN-29).
+- `log(level, message, scope=...)`, `close(result=...)`, `read()` (used by `--show-log`). `log` writes a message
+  that holds lone surrogates (a path that is not UTF-8) with `backslashreplace`.
+- A log that cannot be created (`Cannot create the log in '<directory>': <cause>`) or written
+  (`Cannot write the log '<path>': <cause>`) raises `ProjectEnvironmentError` with the hint `LOG_HINT`
+  (`Use --no-log, or make '<directory>' a writable directory.`, plan 37 HARDEN-33); `_cause` gives the `strerror` of
+  an `OSError` (`No space left on device`), else the text of the error.
 
 ## 6. git.py
 

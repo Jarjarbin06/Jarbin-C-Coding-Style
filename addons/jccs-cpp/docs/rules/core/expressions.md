@@ -210,8 +210,8 @@ Expected findings: line 5 (`empty_parens`).
 ## CPPCORE-ES31 Don't use macros for constants or "functions"
 
 No object-like macro with a value and no function-like macro: constants are constexpr variables or enumerators, and
-"functions" are functions or templates. Macros used only for conditional compilation (#ifdef) and the include guard are
-accepted.
+"functions" are functions or templates. Macros used only for conditional compilation (#ifdef), a macro with a value that
+a conditional directive of its file tests (#if X), and the include guard are accepted.
 
 Macros ignore scopes and types, so a macro constant or a macro "function" is invisible to the compiler and to tools. A
 constexpr variable, an enumeration or an inline function does the same job with types, scopes and debugging.
@@ -262,8 +262,7 @@ Code that breaks rule `CPPCORE-ES31`:
 #define SQUARE(x) ((x) * (x))
 ```
 
-Expected findings: line 1 (`object_like_values`), line 1 (`integer_values`), line 2 (`object_like_values`), line 3
-(`function_like`).
+Expected findings: line 1 (`integer_values`), line 2 (`object_like_values`), line 3 (`function_like`).
 
 ## CPPCORE-ES34 No C-style variadic function
 

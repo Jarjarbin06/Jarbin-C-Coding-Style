@@ -136,7 +136,12 @@ def JT_formats_report_targets() -> None:
     Assertion.eq(parse_report_target("r.HTML").format, ReportFormat.HTML, "extension case not ignored")
     target = parse_report_target("github:annotations.log")
     Assertion(target.format is ReportFormat.GITHUB and target.path == "annotations.log", "prefix not parsed")
-    Assertion.eq(parse_report_target("dir:x/r.json").path, "dir:x/r.json", "non-format prefix taken as a format")
+    Assertion.eq(parse_report_target("./dir:x/r.json").path, "./dir:x/r.json", "explicit path with a colon")
+    try:
+        parse_report_target("dir:x/r.json")
+        Assertion(False, "an unknown prefix was taken as a path (plan 37, HARDEN-13)")
+    except UsageError:
+        pass
     for raw in ("r.pdf", "json:", "-"):
         try:
             parse_report_target(raw)

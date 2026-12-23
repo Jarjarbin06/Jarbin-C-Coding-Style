@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sources.constants import LOCAL_TIME_FORMAT, NEVER_COUNTED_CODES, SEVERITY_RANK, SNAPSHOT_DIRECTORY_NAME, SNAPSHOT_SCHEMA_VERSION, STORE_TIME_FORMAT
+from sources.constants import LOCAL_TIME_FORMAT, NEVER_COUNTED_CODES, OTHER_KIND, SEVERITY_RANK, SNAPSHOT_DIRECTORY_NAME, SNAPSHOT_SCHEMA_VERSION, STORE_TIME_FORMAT
 from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import Detection, FixApplicability, SeverityLevel
@@ -143,7 +143,8 @@ def snapshot_path(global_directory: Path, project: str) -> Path:
 
 def diagnostic_language(report: CheckReport, item: Any) -> str:
     """
-        Language of a diagnostic: the language of its rule, else of its file (internal codes).
+        Language of a diagnostic: the language of its rule, else of its file (internal codes); "" for a file that no
+        checked language claims (plan 37, HARDEN-20).
 
         Parameters
         ----------
@@ -157,10 +158,12 @@ def diagnostic_language(report: CheckReport, item: Any) -> str:
         str
             The language ("" when unknown).
     """
+    source: Any = report.project.files.get(item.location.path)
+    if source is not None and source.kind == OTHER_KIND:
+        return ""
     rule: Any = report.catalog.rules.get(item.rule_id)
     if rule is not None:
         return str(rule.language)
-    source: Any = report.project.files.get(item.location.path)
     return str(source.language) if source is not None else ""
 
 

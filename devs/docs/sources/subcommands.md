@@ -6,8 +6,9 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
-         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
-Checked: 2026-12-22
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md,
+         devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -123,9 +124,13 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    on one destination; `--diff` with a non-text format; K20: `check_text_layout`, `--group-by` or `--top` without a
    text output, section 4.5). `--group-by` (`GroupBy`), `--top`, `--since-last` and `--interactive` fill
    `CheckSettings.group_by`, `top`, `since_last` and `interactive`.
-2. Checks `--root`, then `read_options` builds `sources/engine/api.py:CheckOptions`: operands and `--stdin-filelist`
-   paths as targets, `--changed-only` files from `sources/integrations/git/repository.py:changed_files` (with
-   `--changed-lines`, the same function with its ref: only the touched files are analysed), the `--stdin` buffer, rule
+2. `sources/configs/project.py:require_root_directory` checks `--root` (a file is a `UsageError`, exit `2`, that
+   says to give its folder; a missing path a `ProjectEnvironmentError`, exit `4`), then `read_options` builds
+   `sources/engine/api.py:CheckOptions`: operands and `--stdin-filelist` paths as targets, `--changed-only` files
+   from `sources/integrations/git/repository.py:changed_files` (with `--changed-lines`, the same function with its
+   ref: only the touched files are analysed; with the ref `:staged` (`STAGED_REF`), `staged_contents` reads the index
+   version of each added, copied, modified or renamed file into `CheckOptions.contents`, so the engine checks what
+   the commit holds, not the work tree), the `--stdin` buffer, rule
    selection (`--only` selectors as typed), overrides (`--override <rule> <arg> <value>`, by rule as typed), the
    `--ruleset` values (`CheckOptions.rulesets`), the thresholds. `--strict` sets both `fail_on = info` and
    `strict_heuristics = True`. Cache fields: `--no-cache` sets `use_cache = False`; `--cache <dir>` sets
@@ -137,22 +142,33 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    conflict in their `FlagSpec` (`sources/constants.py:CHECK_FLAGS`), so the parser refuses both together (exit `2`).
    K19: with `--interactive`, stdin and stdout MUST both be terminals (`Services.is_tty`), else `UsageError`
    `--interactive needs a terminal.` (exit `2`). With `--since-last`, `read_reference` reads the reference snapshot now,
-   before the analysis (section 4.6).
+   before the analysis (section 4.6). Standard input is read by `_read_stdin_bytes` in chunks of
+   `STDIN_CHUNK_BYTES` up to a limit (`STDIN_MAX_BYTES` for `--stdin`, `FILELIST_MAX_BYTES` for `--stdin-filelist`):
+   a closed stdin or a larger input is a `UsageError` (exit `2`), so `/dev/zero` never fills the memory.
+   `_stdin_filelist` refuses NUL bytes without `--null` (hint: add `--null`) and more than `FILELIST_MAX_PATHS`
+   paths, both `UsageError` (exit `2`).
 3. Opens the run log (`sources/utils/logging.py:RunLog`) in `.JCCS/logs/` unless `--no-log`.
 4. `--rollback`: `_run_rollback` restores a fix journal and returns (no analysis).
-5. `sources/engine/api.py:check_project` analyses the project; `_trace_report` writes warnings and verbose traces,
-   including `workers: <n>` (`CheckReport.workers`, the processes actually used) and the `describe_cache` line:
-   `cache: off`, `cache: unusable (<reason>), every file analysed`, or
+5. `sources/engine/api.py:check_project` analyses the project. Through `CheckOptions.on_forecast`, `_warn_long_run`
+   warns before the analysis when the run is estimated to last at least `LONG_RUN_SECONDS`; with `--fix` the estimate
+   is `sources/engine/forecast.py:estimate_fix` (scan plus fix passes), else `estimate_run`. Then `_trace_report`
+   writes warnings and verbose traces, including `workers: <n>` (`CheckReport.workers`, the processes actually used)
+   and the `describe_cache` line: `cache: off`, `cache: unusable (<reason>), every file analysed`, or
    `cache: <hits>/<total> file(s) from cache (<directory>[; read only][; <problem>])`. Cache problems are never
    warnings or errors.
 6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes` (with `make_asker` under `--interactive`, section 4.7;
-   `unsafe=True` under `--unsafe-fixes`, which adds `unsafe` to `FixOptions.applicability`).
+   `unsafe=True` under `--unsafe-fixes`, which adds `unsafe` to `FixOptions.applicability`). With `--changed-lines`,
+   `_run_fix` first computes the changed lines (`changed_lines_report`) and passes them as `changed_lines`: every line
+   of a new file (`None`), else the changed lines of each file (section 4.2).
    With `--diff`, `_finish_diff` prints the diff and returns the exit code of the analysis before fixing. When
    `FixRun.interrupted`, it writes `jccs: interrupted: N file(s) fixed before Ctrl-C were kept`, closes the log with
    `INTERRUPTED` and returns `ExitCode.INTERRUPTED` (130): no status, no report, no history. Otherwise the report
    becomes the post-fix report, kept as `recorded`. Then the two filters of plan 32 run, in this order, on the
    post-fix report (section 4.8): `baseline_report` (TEAM-01) and `changed_lines_report` (TEAM-02). The `--diff` path
-   applies them too before `_finish_diff`, so its exit code counts only the findings both filters keep.
+   applies them too before `_finish_diff`, so its exit code counts only the findings both filters keep. After the
+   filters, when `--changed-lines` is given without `--fix` and a `sarif` or `review` report is asked for,
+   `sources/integrations/review/suggest.py:fix_suggestions` runs on `hide_below` of the filtered report, so only the
+   findings shown after `--min-severity` get a suggestion; `review_suggestions` then combines them.
 7. `write_run_status` writes `<root>/.JCCS/status` for the shell prompt (`devs/docs/sources/insights.md` §4):
    state from the exit code of the report (before `--exit-zero`), counted findings, review items, `report_score`,
    end time and `run_scope`. It runs after `--fix` and before `--min-severity`, so the status describes the post-fix
@@ -161,8 +177,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    `JccsError` other than a usage error, `run_check` writes an error status (`error - - - <epoch> <scope>`) before
    re-raising.
 8. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (counted ones included, since
-   3.3.0), except `jccs/` ones, and records the minimum, the hidden count and the hidden counted count
-   (`CheckReport.hidden_counted`, shown as `(N counted)` by the text summary) in the report. The outcome is
+   3.3.0), except `jccs/` ones other than `jccs/fix-rejected` (it follows the filter like any `info` item), and
+   records the minimum, the hidden count and the hidden counted count (`CheckReport.hidden_counted`, shown as
+   `(N counted)` by the text summary) in the report. The outcome is
    already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
    the `--diff` path (step 6) and the status (step 7) see the full one. With `--since-last`, `since_last_report`
    then keeps the new diagnostics only (section 4.6). Then the optional `observe(analysed, shown)` callback of
@@ -179,12 +196,14 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
     `recorded`, the report before the filters of step 6 and before `hide_below` (post-fix with `--fix`), and the hidden
     count after it. It returns without recording
     with `--no-history` (`CheckSettings.no_history`), under `--ci`, for a `--stdin` buffer, when the outcome is
-    neither `0` nor `84`, without a global directory (no `JCCS_GLOBAL_DIR`, no `HOME`), or when
+    neither `0` nor `84`, without a global directory (no `JCCS_GLOBAL_DIR`, no `HOME`: warning
+    `history not recorded: <NO_GLOBAL_DIRECTORY>`, `sources/insights/store.py`), or when
     `sources/configs/project.py:history_settings` says off. `--fix --diff` (step 6) and `--rollback` (step 4) return
     before it. A relative `JCCS_GLOBAL_DIR` or a `HistoryStoreError` of the store gives the warning
-    `history not recorded: <message>`; an invalid global config gives `global config ignored: <message>` and the
-    defaults. `_warn` writes `jccs: warning: <text>` on stderr unless `--super-silent` or `--extreme-silent`, and
-    always to the run log (scope `history`); `_error_text` keeps the first line of the message, without the hint.
+    `history not recorded: <message> <hint>` (the hint of the error, when it has one); an invalid global config
+    gives `global config ignored: <message>` and the defaults. `_warn` writes `jccs: warning: <text>` on stderr
+    unless `--super-silent` or `--extreme-silent`, and always to the run log (scope `history`); `_error_text` keeps
+    the first line of the message, without the hint.
     For a `full` run (`run_scope`), it then writes the snapshot `<global>/projects-3/<id>.json` read by `stats`
     (`sources/insights/snapshot.py:build_snapshot`, `write_snapshot`; `devs/docs/sources/insights.md` §6.5) with the
     run id `HistoryStore.record` returned. A `HistoryStoreError` there gives the warning
@@ -209,7 +228,15 @@ K9 refusal), `render_check_report`, `check_report_view`, `check_render_options`,
 
 `_fixed_report` rebuilds the `CheckReport`: remaining diagnostics (original ones for files that could not be
 written), rejected fixes as `jccs/fix-rejected` info diagnostics, fingerprints, a recomputed outcome and the
-`FixRecord` list. `dirty_files` lists files with uncommitted changes for a verbose warning.
+`FixRecord` list. `_unexplained` adds one more `jccs/fix-rejected` info diagnostic
+(`fix for <code> not applied: no <level> edit could be proved here`) for each remaining finding that claims a fix of
+an applied level, in a written file the run could fix, with no rejected fix on the same path, line and rule: the
+fixer found no edit it could prove. `dirty_files` lists files with uncommitted changes for a verbose warning.
+
+`run_fixes(..., changed_lines=)` (`--fix --changed-lines`) maps each path to the lines fixes may edit (`None`: the
+whole file, for a new file). It sets `FixOptions.changed_lines` and makes one pass (`max_passes = 1`,
+`max_multi_file_passes = 1`), since the line numbers belong to the text before the fixes. A finding is eligible for
+`_unexplained` only when one of its lines (`sources/fixers/engine.py:diagnostic_lines`) is a changed line.
 
 When at least one file was written, `run_fixes` calls `sources/engine/api.py:remember_run` with the project and
 result of the final fix pass, so the next `check` serves the fixed files from the result cache. `--diff` writes
@@ -217,15 +244,15 @@ nothing, so it stores nothing. The fix engine itself never reads the cache.
 
 ### 4.3 Exit codes
 
-| Code  | When                                                                            |
-|-------|---------------------------------------------------------------------------------|
-| `0`   | No failing finding, or `--exit-zero`                                            |
-| `84`  | Findings above the threshold and budget, or a `[limits]` severity exceeded      |
-| `1`   | A check crashed                                                                 |
-| `2`   | Usage error                                                                     |
-| `3`   | Invalid `jccs.ini`, `--config` or rule file                                     |
-| `4`   | Missing root or path, git or stdin problem, write failure, rollback kept a file |
-| `130` | Ctrl-C during `--fix --interactive` (files finished before are written)         |
+| Code  | When                                                                                                 |
+|-------|------------------------------------------------------------------------------------------------------|
+| `0`   | No failing finding, or `--exit-zero`                                                                 |
+| `84`  | Findings above the threshold and budget, or a `[limits]` severity exceeded                           |
+| `1`   | A check crashed                                                                                      |
+| `2`   | Usage error, `-r <file>`, closed or oversized stdin, NUL bytes without `--null`                      |
+| `3`   | Invalid `jccs.ini`, `--config`, rule file or baseline file                                           |
+| `4`   | Missing root or path, unreadable target, git problem, write failure, rollback kept a file            |
+| `130` | Ctrl-C during `--fix --interactive` (files finished before are written)                              |
 
 ### 4.4 Explanations
 
@@ -295,7 +322,13 @@ from the report and computes the outcome again on the kept ones (`devs/docs/sour
   snapshot see `recorded`, so `--since-last` (refused with `--baseline`) and `stats` stay comparable with runs
   without a filter.
 - `write_baseline_file` writes the report after `--fix`: `--fix --baseline-write` prunes the fixed findings. It prints
-  `jccs: baseline written to <path>: <n> finding(s)` on stderr below `--extreme-silent`, and a log line.
+  `jccs: baseline written to <path>: <n> finding(s)[ (<m> below --min-severity <level>)][; <k> fatal, review or
+  unsuppressible item(s) not written]` on stderr below `--extreme-silent`, and the same text in a log line. `<m>`
+  counts the written findings (`sources/insights/baseline.py:hideable`) below the effective `--min-severity`
+  (`effective_min_severity`); `<k>` counts the findings `hideable` refuses, internal `jccs/` items left out. Each
+  part is printed only when its count is not 0.
+- `--baseline` and `[jccs] baseline` files are read up to `BASELINE_MAX_BYTES`
+  (`sources/insights/baseline.py:read_baseline`); a larger file is a `ConfigError` (exit `3`).
 - Refusals in the `FlagSpec` conflicts (`sources/constants.py:CHECK_FLAGS`, exit `2`): `--baseline` with
   `--baseline-write`, `--no-baseline` or `--since-last`; `--baseline-write` with `--stdin`, `--diff` or `--rollback`;
   `--no-baseline` with `--baseline-write`; `--changed-lines` with `--changed-only`, `--stdin-filelist`, `--stdin` or
@@ -335,7 +368,9 @@ The journal and the report hold only the accepted fixes.
 
 - `--validate <path>` runs without a project: `RuleActions.validate` calls
   `sources/rules/validation.py:validate_rule_file` (load, then `run_rule_examples`); exit `3` when there are problems.
-- Every other action opens a `Workspace` (`_open_workspace`): project root, `.JCCS/` (created if missing), the
+- Every other action opens a `Workspace` (`_open_workspace`): project root, `.JCCS/` (created if missing, except for
+  the actions of `READ_ONLY_ACTIONS`: `list`, `show`, `search`, `export` and `list_rulesets` create nothing and load
+  the default config when the project has no `.JCCS/`), the
   project config loaded with its addons (`sources/addons/project.py:load_project`, honouring `--no-addons`), the
   `AddonSet` and the custom rules directory; `--ruleset` values are merged into the config with
   `sources/engine/plan.py:with_ruleset_flags` (exit `2` on an unknown set). `_catalog` loads the rules of every
@@ -354,7 +389,8 @@ The journal and the report hold only the accepted fixes.
   (exit `2`, `Unknown language 'mak'. Did you mean 'make'?`, hint `Languages: c, make.`), and so is `--language`
   with another action (`--language only applies to --create.`).
 - `list_rulesets` (`--list-rulesets`) prints one row per set of `catalog.rulesets` (qualified name, language,
-  `code_prefix`, number of rules, `selected` and `default`) with its title and summary; `--json` gives
+  `code_prefix`, number of rules, `selected` and `default`) with its title and summary; the name, language and
+  prefix columns are as wide as their longest value or header, so they stay aligned; `--json` gives
   `schema_version` 1 and `rulesets` (`id`, `package`, `name`, `language`, `title`, `summary`, `code_prefix`,
   `default`, `selected`, `rules`, `silent`, `standard`).
 - `RuleActions` parses the flags and prints; the work is done by `sources/configs/rule_settings.py` (settings),
@@ -491,15 +527,15 @@ See `devs/docs/sources/integrations.md` §6 for the segment and the snippets.
 It never analyses, never reads the global config, and never creates `.JCCS/`, the global directory or the store.
 
 1. `sources/insights/store.py:global_directory` from `Services.env` (a relative `JCCS_GLOBAL_DIR` raises
-   `HistoryStoreError`, exit `4`).
+   `HistoryStoreError`, exit `4`). No global directory (no `JCCS_GLOBAL_DIR`, no `HOME`) raises `HistoryStoreError`
+   `No history: <NO_GLOBAL_DIRECTORY>.` with `NO_GLOBAL_DIRECTORY_HINT` (exit `4`).
 2. `_project_root`: the project root of `-r/--root` (`find_project_root`), or the resolved path itself when it is
    not a directory, so a removed project can still be forgotten. The project id is `project_id(root)`.
 3. `--forget`: `_forget` (below) and return.
 4. `--since <when>`: `sources/insights/history_view.py:parse_since` gives a UTC lower bound; `YYYY-MM-DD` is local
    midnight, `Nm`, `Nh`, `Nd`, `Nw` (`DURATION_PATTERN`) count back from now; anything else raises `UsageError`
    (exit `2`).
-5. `HistoryStore.open_reader` (`history_view.py:load_runs` for the runs); no global directory or no store reads as no
-   run.
+5. `HistoryStore.open_reader` (`history_view.py:load_runs` for the runs); no store reads as no run.
 6. `--projects`: `HistoryStore.projects(limit)`, rendered by `render_projects` (path, `(missing)` when the root is
    gone, last run, `PASSED` or `FAILED` of the newest full run, score, run count) or `_projects_payload` with
    `--json`.
@@ -955,7 +991,8 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
    `--strict` with another `--fail-on` (K8) and an empty `--on-change` (W5). Flags of `check` that watch refuses
    (`--fix`, `--ci`, `-o`, `--stdin`, `--exit-zero`...) are not in `WATCH_FLAGS`, so the parser reports them as unknown
    (exit `2`).
-2. `build_session` checks `-r` (`ProjectEnvironmentError`, exit `4`), then `_configs` calls
+2. `build_session` checks `-r` with `sources/configs/project.py:require_root_directory` (a file: `UsageError`, exit
+   `2`; missing: `ProjectEnvironmentError`, exit `4`), then `_configs` calls
    `load_watch_configs(start, config_file, services)`: the project config (the `-c` file, else the one of the
    project found from `start`; invalid: `ProjectConfigError`, exit `3`) and the global config (invalid: warning on
    stderr, defaults).
@@ -1161,3 +1198,9 @@ LIMIT:     `stats` shows the project as of its last full `check`; edits since th
 checked only with paths, `--only`, `--include`, `--ci` or `--no-history` has no statistics.
 INVARIANT: `--baseline-write` writes the findings of `recorded`, never the report after a filter
            (`check/handler.py:run_check`; `JT_APPLICATION_JCCS_Baseline`).
+INVARIANT: `rule --list`, `--show`, `--search`, `--export` and `--list-rulesets` create no `.JCCS/` outside a project
+(`rule/handler.py:READ_ONLY_ACTIONS`, `JT_APPLICATION_JCCS_Hardening:JT_hardening_rule_listing`).
+INVARIANT: `--stdin` and `--stdin-filelist` read at most `STDIN_MAX_BYTES` and `FILELIST_MAX_BYTES` from standard
+input (`check/handler.py:_read_stdin_bytes`, `JT_hardening_standard_input`).
+LIMIT:     `--fix --changed-lines` makes one fix pass: a fix that a first fix makes possible waits for the next run
+(`check/fixing.py:run_fixes`).

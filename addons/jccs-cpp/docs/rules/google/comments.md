@@ -23,7 +23,8 @@ checks, its arguments and an example of code that follows it and code that break
 
 Use either the // or the /* */ syntax, as long as you are consistent.
 
-One comment syntax per file keeps the comments easy to spot and to edit.
+One comment syntax per file keeps the comments easy to spot and to edit. Directive comments (jccs: directives, NOLINT
+forms) are not prose: they are neither counted nor reported.
 
 | Property      | Value                               |
 |---------------|-------------------------------------|

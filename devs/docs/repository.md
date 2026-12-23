@@ -3,8 +3,9 @@
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
          VERSION, STATUS, BADGES, DEPENDS, resources/, .github/workflows/, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
-         devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
-Checked: 2026-12-22
+         devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md,
+         devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -112,7 +113,8 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `fuzz`                 | `scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save` (`devs/docs/scripts.md` §8); fails on a failing variant                           |
 | `corpus`               | `scripts/corpus.py` (`devs/docs/scripts.md` §10): pinned corpus of `tests/corpus/projects.toml`; fails on a crash, a new parse error, a slow project    |
 | `corpus-update`        | `scripts/corpus.py --update`: writes `tests/corpus/baseline.json`                                                                                       |
-| `release-prepare`      | `scripts/release.py prepare $(RELEASE)` (`devs/docs/scripts.md` §11): version in its three places and the CHANGELOG heading; exit `2` without `RELEASE` |
+| `field`                | `scripts/field.py` (`devs/docs/scripts.md` §11): fixes the corpus projects; fails on a broken build, a fix off the changed lines, a memory peak         |
+| `release-prepare`      | `scripts/release.py prepare $(RELEASE)` (`devs/docs/scripts.md` §12): version in its three places and the CHANGELOG heading; exit `2` without `RELEASE` |
 | `release-check`        | `scripts/release.py check $(RELEASE)`: the three version places agree (and hold `RELEASE` when given)                                                   |
 | `archive`              | `scripts/build_archive.py --python $(ARCHIVE_PYTHON) --out dist --test`: the portable archive of plan 33, tested (`devs/docs/scripts.md` §9)            |
 | `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                                                    |

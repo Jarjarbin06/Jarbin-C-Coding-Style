@@ -409,7 +409,7 @@ def JT_history_refusals() -> None:
         for argv in cases:
             Assertion.eq(_run(argv, root, env)[0], 2, f"accepted: {argv}")
         Assertion.eq(_run(["history"], root, {"JCCS_GLOBAL_DIR": "relative"})[0], 4, "relative JCCS_GLOBAL_DIR")
-        Assertion.eq(_run(["history"], root, {})[:2], (0, "no history yet\n"), "no global directory")
+        Assertion.eq(_run(["history"], root, {})[:2], (4, ""), "no global directory (plan 37, HARDEN-36)")
 
 
 

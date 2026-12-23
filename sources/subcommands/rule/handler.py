@@ -7,7 +7,7 @@ from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs import custom_rules, rule_settings
 from sources.configs.editor import edit_config_file
 from sources.configs.project import ProjectConfig, ensure_project_directory, find_project_root
-from sources.constants import CONFIG_FILE_NAME, PACKAGE_SEPARATOR, PROJECT_PACKAGE, RULESETS_JSON_SCHEMA_VERSION
+from sources.constants import CONFIG_FILE_NAME, PACKAGE_SEPARATOR, PROJECT_DIRECTORY_NAME, PROJECT_PACKAGE, RULESETS_JSON_SCHEMA_VERSION
 from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
 from sources.enums import ExitCode
 from sources.errors.config import ConfigError
@@ -35,6 +35,9 @@ CATEGORY_ACTIONS: frozenset[str] = frozenset({"list", "search"})
 
 # Actions that accept `--language`.
 LANGUAGE_ACTIONS: frozenset[str] = frozenset({"create"})
+
+# Actions that only read: outside a project they use the default config and create no `.JCCS` (plan 37, HARDEN-39).
+READ_ONLY_ACTIONS: frozenset[str] = frozenset({"list", "show", "search", "export", "list_rulesets"})
 
 # Actions that accept `--json`.
 JSON_ACTIONS: frozenset[str] = frozenset({"list", "show", "search", "validate", "list_rulesets"})
@@ -84,9 +87,10 @@ class Workspace:
         return self.rules_directory / category / f"{name}.ini"
 
 
-def _open_workspace(services: Services, no_addons: bool = False) -> Workspace:
+def _open_workspace(services: Services, no_addons: bool = False, read_only: bool = False) -> Workspace:
     """
         Find the project of the working directory, create `.JCCS` when missing and load its config with its addons.
+        A read-only action never creates `.JCCS`: without one it uses the default config (plan 37, HARDEN-39).
 
         Parameters
         ----------
@@ -94,6 +98,8 @@ def _open_workspace(services: Services, no_addons: bool = False) -> Workspace:
             Process seams.
         no_addons : bool
             Whether `--no-addons` was given.
+        read_only : bool
+            Whether the action only reads (READ_ONLY_ACTIONS).
 
         Returns
         ----------
@@ -108,9 +114,10 @@ def _open_workspace(services: Services, no_addons: bool = False) -> Workspace:
             `.JCCS` cannot be created.
     """
     root: Path = find_project_root(services.cwd)
-    builtin: RuleCatalog = RuleCatalog.load()
-    directory: Path = ensure_project_directory(root, builtin.rules.values())
-    config, addons = load_project(directory, services, no_addons=no_addons)
+    directory: Path = root / PROJECT_DIRECTORY_NAME
+    if not (read_only and not directory.exists()):
+        directory = ensure_project_directory(root, RuleCatalog.load().rules.values())
+    config, addons = load_project(directory if directory.is_dir() else None, services, no_addons=no_addons)
     rules_directory: Path = config.custom_rules_directory or directory / "rules"
     return Workspace(root, directory / CONFIG_FILE_NAME, config, rules_directory, addons)
 
@@ -581,11 +588,15 @@ class RuleActions:
                 for ruleset in sets
             ]}, indent=2, ensure_ascii=False))
             return ExitCode.OK
-        id_width: int = max((len(ruleset.qualified) for ruleset in sets), default=2)
-        lines: list[str] = [self.style.bold(f"{'RULESET':<{id_width}}  LANGUAGE  PREFIX  RULES  STATE")]
+        id_width: int = max((len(ruleset.qualified) for ruleset in sets), default=len("RULESET"))
+        language_width: int = max((len(ruleset.language) for ruleset in sets), default=0)
+        language_width = max(language_width, len("LANGUAGE"))
+        prefix_width: int = max(max((len(ruleset.code_prefix) for ruleset in sets), default=0), len("PREFIX"))
+        lines: list[str] = [self.style.bold(f"{'RULESET':<{id_width}}  {'LANGUAGE':<{language_width}}  {'PREFIX':<{prefix_width}}  RULES  STATE")]
         for ruleset in sets:
             state: str = ("selected" if ruleset.qualified in chosen else "-") + (", default" if ruleset.default else "")
-            lines.append(f"{ruleset.qualified:<{id_width}}  {ruleset.language:<8}  {ruleset.code_prefix:<6}  {counts.get(ruleset.qualified, 0):>5}  {state}")
+            lines.append(f"{ruleset.qualified:<{id_width}}  {ruleset.language:<{language_width}}  {ruleset.code_prefix:<{prefix_width}}  "
+                         f"{counts.get(ruleset.qualified, 0):>5}  {state}")
             lines.append(f"{'':<{id_width}}  {self.style.dim(ruleset.title + (': ' + ruleset.summary if ruleset.summary else ''))}")
             if ruleset.silent:
                 lines.append(f"{'':<{id_width}}  {self.style.dim('Not covered by its guide: ' + ', '.join(ruleset.silent))}")
@@ -700,7 +711,7 @@ def run_rule(arguments: ParsedArguments, services: Services) -> ExitCode:
     actions: RuleActions = RuleActions(services, flags, style)
     if action == "validate":
         return actions.validate(flags["validate"].value[0] if isinstance(flags["validate"].value, tuple) else flags["validate"].value)
-    workspace: Workspace = _open_workspace(services, bool(arguments.value("no_addons")))
+    workspace: Workspace = _open_workspace(services, bool(arguments.value("no_addons")), action in READ_ONLY_ACTIONS)
     if flags["ruleset"].value:
         workspace = replace(workspace, config=with_ruleset_flags(workspace.config, _catalog(workspace), flags["ruleset"].value))
     value: Any = flags[action].value

@@ -5,7 +5,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api.testing import run_check, run_fix
 from jccs_typescript.addon import ADDON
 
-from ..helpers import preset_config, rule_findings, suite_exit_code
+from ..helpers import preset_config, rename_public, rule_findings, suite_exit_code
 
 
 # A three-file project with the slips the multi-file fixes of plan 28 milestone M5 repair: an interface with an `I`
@@ -36,10 +36,10 @@ PROJECT: dict[str, str] = {
         "import * as shapes from './shape';\n"
         "\n"
         "/** Runs. */\n"
-        "export function run(point: IPoint): number {\n"
+        "export function run(origin: IPoint): number {\n"
         "  const box: shape_box = makeBox();\n"
         "  const other = new shapes.shape_box();\n"
-        "  return box.width + other.width + point.x;\n"
+        "  return box.width + other.width + origin.x;\n"
         "}\n"
     ),
 }
@@ -70,10 +70,10 @@ FIXED: dict[str, str] = {
         "import * as shapes from './shape';\n"
         "\n"
         "/** Runs. */\n"
-        "export function run(point: Point): number {\n"
+        "export function run(origin: Point): number {\n"
         "  const box: ShapeBox = makeBox();\n"
         "  const other = new shapes.ShapeBox();\n"
-        "  return box.width + other.width + point.x;\n"
+        "  return box.width + other.width + origin.x;\n"
         "}\n"
     ),
 }
@@ -143,7 +143,8 @@ DEFAULT: dict[str, str] = {
 
 def _fix(files: dict[str, str], config: str = "") -> tuple[dict[str, str], list[str]]:
     """
-        `jccs check --fix --unsafe-fixes` of the `google` preset on a project held in memory.
+        `jccs check --fix --unsafe-fixes` of the `google` preset on a project held in memory, exported names allowed to
+        change (`rename_public = true`, plan 37 HARDEN-02).
 
         Parameters
         ----------
@@ -157,7 +158,7 @@ def _fix(files: dict[str, str], config: str = "") -> tuple[dict[str, str], list[
         tuple[dict[str, str], list[str]]
             The files after the run and the kinds of the applied fixes.
     """
-    result: Any = run_fix(files, preset_config("google") + config, addons=(ADDON,), unsafe=True)
+    result: Any = run_fix(files, rename_public(preset_config("google")) + config, addons=(ADDON,), unsafe=True)
     return {path: result.files[path] for path in files}, [fix.kind for fix in result.applied]
 
 
@@ -332,7 +333,9 @@ def JT_project_rename_refusals() -> None:
     """
         T-11 refuses: a public entry point on the chain, a module loaded by `import()`, merged declarations, a
         `declare global` block, a collision in an importer, a namespace import read as a whole, a decorated class, a
-        new name the module already exports, a namespace re-export, and a lower-case name written as a JSX tag.
+        new name the module already exports, a namespace re-export, a lower-case name written as a JSX tag, and a
+        name of an importer that shares the collision key of the new name (`point` for `IPoint` -> `Point`, plan 37
+        HARDEN-01).
 
         Returns
         ----------
@@ -363,6 +366,36 @@ def JT_project_rename_refusals() -> None:
         "src/app.tsx": "import {userCard} from './card';\n\n/** The app. */\nexport const app = <userCard />;\n",
     }
     _assert_kept(tag, "src/card.tsx", "userCard", "lower-case JSX tag")
+    point: dict[str, str] = {"src/shape.ts": "/** A point. */\nexport interface IPoint {\n  x: number;\n}\n",
+                             "src/use.ts": "import {IPoint} from './shape';\n\n/** X. */\nexport function getX(point: IPoint): number {\n  return point.x;\n}\n"}
+    _assert_kept(point, "src/shape.ts", "IPoint", "a name of the same collision key in an importer (HARDEN-01)")
+
+
+def JT_project_rename_public_names() -> None:
+    """
+        An exported name is not renamed unless `[jccs] rename_public` is on (plan 37, HARDEN-02): with the preset alone,
+        `export class car_part`, `export {carPart as x}` style exports and `export default` keep their names and the
+        findings stay; a module-private name is still renamed. Two names of one file that share a collision key
+        (`fooBar` and `FooBar`) never both get the same new name (HARDEN-01).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    plain: Any = run_fix(SMALL, preset_config("google"), addons=(ADDON,), unsafe=True)
+    Assertion.eq(dict(plain.files), SMALL, "exported class kept")
+    Assertion("TSGOOGLE-N11" in [diagnostic.code for diagnostic in plain.diagnostics], "finding kept")
+    listed: dict[str, str] = {"src/part.ts": "/** A part. */\nclass car_part {}\n\nexport {car_part};\n"}
+    Assertion.eq(dict(run_fix(listed, preset_config("google"), addons=(ADDON,), unsafe=True).files), listed, "export specifier kept")
+    private: dict[str, str] = {"src/part.ts": "/** A part. */\nclass car_part {}\n\n/** One. */\nexport const one = new car_part();\n"}
+    Assertion("CarPart" in run_fix(private, preset_config("google"), addons=(ADDON,), unsafe=True).files["src/part.ts"], "module-private class renamed")
+    opted, _ = _fix(SMALL)
+    Assertion("car_part" not in opted["src/part.ts"] + opted["src/use.ts"], "renamed with rename_public")
+    both: dict[str, str] = {"src/calc.ts": "/** Diff. */\nexport function diff(foo_bar: number, FooBar: number): number {\n  return foo_bar - FooBar;\n}\n"}
+    result: Any = run_fix(both, preset_config("google"), addons=(ADDON,), unsafe=True)
+    Assertion.eq((dict(result.files), sorted(diagnostic.code for diagnostic in result.diagnostics if diagnostic.code == "TSGOOGLE-N12")),
+                 (both, ["TSGOOGLE-N12", "TSGOOGLE-N12"]), "parameters of the same key: both kept")
 
 
 def JT_named_export_refusals() -> None:

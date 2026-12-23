@@ -1,6 +1,6 @@
 import dataclasses
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,7 +13,7 @@ from sources.engine.progress import CheckProgress
 from sources.engine.runner import RunResult
 from sources.enums import FixApplicability, SeverityLevel
 from sources.fixers.diff import project_diff
-from sources.fixers.engine import FileFixResult, FixOptions, FixOutcome, analysis_of, fix_project
+from sources.fixers.engine import FileFixResult, FixOptions, FixOutcome, analysis_of, diagnostic_lines, fix_project
 from sources.fixers.interactive import InteractiveOutcome, fix_project_interactive
 from sources.fixers.journal import JournalFile, create_journal
 from sources.fixers.writer import inside, replace_file
@@ -179,7 +179,48 @@ def _records(files: list[FileFixResult], codes: dict[str, str]) -> tuple[FixReco
     return tuple(sorted(records, key=lambda record: (record.path, record.line, record.rule_id, record.check_id or "", record.kind)))
 
 
-def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) -> CheckReport:
+def _unexplained(outcome: FixOutcome, failed: set[str], levels: frozenset[FixApplicability],
+                 eligible: Callable[[Diagnostic], bool]) -> list[Diagnostic]:
+    """
+        `jccs/fix-rejected` diagnostics of the findings left after fixing that claim a fix of an applied level and
+        have no rejected fix to explain why (plan 37, HARDEN-04: the fixer found no edit it could prove, as for a
+        comment between `}` and `else`).
+
+        Parameters
+        ----------
+        outcome : FixOutcome
+            Result of the fix engine.
+        failed : set[str]
+            Files that could not be rewritten (left out).
+        levels : frozenset[FixApplicability]
+            Applicability levels the run applied.
+        eligible : Callable[[Diagnostic], bool]
+            Whether the run could fix a diagnostic (`--changed-lines` limits it).
+
+        Returns
+        ----------
+        list[Diagnostic]
+            One info diagnostic per unexplained finding.
+    """
+    explained: set[tuple[str, int, str]] = {(rejected.fix.diagnostic.location.path, rejected.fix.diagnostic.location.line, rejected.fix.diagnostic.rule_id)
+                                            for file in outcome.files for rejected in file.rejected}
+    found: list[Diagnostic] = []
+    for item in outcome.result.diagnostics:
+        location = item.location
+        if item.fix not in levels or location.path in failed or not eligible(item):
+            continue
+        if (location.path, location.line, item.rule_id) in explained:
+            continue
+        found.append(Diagnostic(
+            rule_id=FIX_REJECTED_CODE, check_id=None, code=FIX_REJECTED_CODE, severity=SeverityLevel.INFO,
+            message=f"fix for {item.display_code} not applied: no {item.fix.value} edit could be proved here",
+            location=Location(location.path, location.line, location.column),
+        ))
+    return found
+
+
+def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str], levels: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE}),
+                  eligible: Callable[[Diagnostic], bool] = lambda item: True) -> CheckReport:
     """
         Report of the state after fixing: remaining diagnostics (the original ones for files that could not be
         rewritten), rejected fixes as info diagnostics, outcome recomputed, applied fixes listed.
@@ -192,6 +233,10 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
             Result of the fix engine.
         failed : set[str]
             Files that could not be rewritten.
+        levels : frozenset[FixApplicability]
+            Applicability levels the run applied (`_unexplained`).
+        eligible : Callable[[Diagnostic], bool]
+            Whether the run could fix a diagnostic (`_unexplained`).
 
         Returns
         ----------
@@ -203,6 +248,7 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
     written: list[FileFixResult] = [file for file in outcome.files if file.path not in failed]
     for file in outcome.files:
         kept.extend(_rejected(file))
+    kept.extend(_unexplained(outcome, failed, levels, eligible))
     project = outcome.project
 
     def line_text(path: str, number: int) -> str:
@@ -223,7 +269,8 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
 
 
 def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_directory: Path,
-              ask: Callable[..., str] | None = None, unsafe: bool = False, progress: Callable[[CheckProgress], None] | None = None) -> FixRun:
+              ask: Callable[..., str] | None = None, unsafe: bool = False, progress: Callable[[CheckProgress], None] | None = None,
+              changed_lines: Mapping[str, frozenset[int] | None] | None = None) -> FixRun:
     """
         `check --fix`: fix the analysed files in memory, then either return the diff (`--diff`, nothing is
         written, no journal) or save a journal and rewrite the changed files atomically (plan 07, sections 4, 8
@@ -249,6 +296,9 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
             same-program check; plan 07, FIX-08).
         progress : Callable[[CheckProgress], None] | None
             Called with the progress of the fix passes (`fix_project`); not used with `ask`.
+        changed_lines : Mapping[str, frozenset[int] | None] | None
+            `--changed-lines`: the lines fixes may edit (`FixOptions.changed_lines`); the run then makes one pass, as
+            the line numbers belong to the text before the fixes (plan 37, HARDEN-03).
 
         Returns
         ----------
@@ -266,6 +316,8 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
     interrupted: bool = False
     levels: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}) if unsafe else frozenset({FixApplicability.SAFE})
     options: FixOptions = FixOptions(applicability=levels, parallel=report.parallel)
+    if changed_lines is not None:
+        options = dataclasses.replace(options, max_passes=1, max_multi_file_passes=1, changed_lines=changed_lines)
     if ask is not None:
         session: InteractiveOutcome = fix_project_interactive(report.plan, contents, ask, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root,
                                                                options=options, analysis=analysis_of(report))
@@ -292,4 +344,9 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
             failed.append((file.path, problem))
     if written:
         remember_run(report, outcome.project, outcome.result)
-    return FixRun(_fixed_report(report, outcome, {path for path, _ in failed}), outcome, None, journal_id, tuple(written), tuple(failed), interrupted)
+    def eligible(item: Diagnostic) -> bool:
+        if changed_lines is None:
+            return True
+        lines: frozenset[int] | None = changed_lines.get(item.location.path, frozenset())
+        return lines is None or any(number in lines for number in diagnostic_lines(item))
+    return FixRun(_fixed_report(report, outcome, {path for path, _ in failed}, levels, eligible), outcome, None, journal_id, tuple(written), tuple(failed), interrupted)

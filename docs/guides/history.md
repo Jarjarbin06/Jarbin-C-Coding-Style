@@ -348,6 +348,8 @@ machine whose home is read-only.
 |-------------------------------------------------|---------------------------------------------------------------------------------------|
 | `no history yet`                                | No recorded run in this project: run `jccs check` without `--ci`                      |
 | `warning: history not recorded: ...`            | The history file cannot be written: the reason follows. The check result is unchanged |
+| `No history: neither JCCS_GLOBAL_DIR nor ...`   | Neither variable is set (exit code `4`): set `JCCS_GLOBAL_DIR` to an absolute path    |
+| `Cannot read the history store ...`             | The store is damaged (exit code `4`): run `jccs doctor --fix`, or move the file aside |
 | `warning: history snapshot not written: ...`    | The snapshot cannot be written: `jccs stats` keeps showing the previous full run      |
 | `warning: global config ignored: ...`           | `~/.JCCS-global/config.ini` is invalid: fix the key named in the message              |
 | `History store written by a newer jccs`         | A newer **JCCS** upgraded the file: update **JCCS**                                   |

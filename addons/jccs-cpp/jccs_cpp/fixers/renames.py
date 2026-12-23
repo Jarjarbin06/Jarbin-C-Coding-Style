@@ -13,6 +13,11 @@
     waits for the next pass and writes the new name. The proof `references_bound` checks, in each edited file, that the
     fixed text holds the same tokens but the renamed ones (comments compared after mapping the mentions), and that the
     same tokens are bound to the renamed declaration.
+
+    Every rename is refused when another name of the file, a macro of the project or, for a project rename, a name any
+    project file references shares the collision key of the new name (`collision_key`: lower case, no underscores;
+    plan 37, HARDEN-01): `fooBar` and `FooBar` never both become `foo_bar`. A name a file outside the project uses
+    (`is_used_outside`, a public name of a library) is never renamed (plan 37, HARDEN-02).
 """
 import bisect
 import dataclasses
@@ -41,7 +46,7 @@ from jccs_cpp.unit import CppUnit
 from jccs_cpp.verifier import renamed_only
 
 
-__all__ = ["LIBRARY_NAMES", "Rename", "RenamePlan", "mention", "named_elsewhere"]
+__all__ = ["LIBRARY_NAMES", "Rename", "RenamePlan", "collision_key", "key_collision", "mention", "named_elsewhere"]
 
 
 # Names the language or the libraries need (special member names, range and container protocols, `main`): a
@@ -146,6 +151,47 @@ def named_elsewhere(context: FixContext, names: Iterable[str]) -> bool:
         if references is None or any(_sorted_contains(references, name) for name in wanted):
             return True
     return any(context.project.is_used_outside(name) for name in wanted)
+
+
+def collision_key(name: str) -> str:
+    """
+        Key two names share when a case conversion can give them the same new name: the name in lower case, without
+        underscores (`fooBar`, `FooBar` and `foo_bar` share `foobar`; plan 37, HARDEN-01).
+
+        Parameters
+        ----------
+        name : str
+            The name.
+
+        Returns
+        ----------
+        str
+            The key.
+    """
+    return name.lower().replace("_", "")
+
+
+def key_collision(names: Iterable[str], old: str, new: str) -> bool:
+    """
+        Whether a name other than the renamed one shares the collision key of the new name (plan 37, HARDEN-01):
+        renamed in the same pass, it could get the same new name (`fooBar` and `FooBar` both becoming `foo_bar`).
+
+        Parameters
+        ----------
+        names : Iterable[str]
+            Names in scope (identifiers of a file, macros and references of the project).
+        old : str
+            The renamed name.
+        new : str
+            Its new form.
+
+        Returns
+        ----------
+        bool
+            True when one does.
+    """
+    key: str = collision_key(new)
+    return any(name != old and collision_key(name) == key for name in names)
 
 
 def _project_macros(context: FixContext) -> frozenset[str]:
@@ -617,7 +663,7 @@ def _build_project_plan(context: FixContext, unit: CppUnit, entity: Entity, new:
     macros: set[str] = set(project.macro_names())
     for path, facts in files.items():
         references: Any = getattr(facts, "references", None)
-        if references is None or _sorted_contains(references, new):
+        if references is None or _sorted_contains(references, new) or key_collision(references, name, new):
             return None
         if _sorted_contains(references, name):
             naming.append(path)
@@ -755,7 +801,7 @@ class Rename(ProvenFixer):
         except CppSettingsError:
             return None
         new: str | None = conforming_name(entity, parameters, prefix, suffix, settings, root_name)
-        if new is None:
+        if new is None or key_collision({token.text for token in unit.tokens if token.kind == "identifier"} | _project_macros(context), entity.name, new):
             return None
         binding: Binding | None = binding_of(unit, entity)
         if binding is not None and binding.kind == "local":

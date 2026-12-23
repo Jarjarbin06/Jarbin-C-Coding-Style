@@ -1,3 +1,5 @@
+import dataclasses
+import errno
 import os
 import sys
 import traceback
@@ -21,6 +23,10 @@ OWN_PACKAGES: tuple[str, ...] = ("sources", "jccs_api")
 MISSING_MODULE_HINT: str = ("Reinstall JCCS with its installer (pipx reinstall jarbin-c-coding-style, or uv sync in a checkout), "
                             "then run jccs doctor.")
 
+
+# Errors of a write to standard output that end the run with a clean environment error (plan 37, HARDEN-10): full
+# disk or device (`/dev/full`), quota, file too large. Only writes give them; any other OSError stays an internal error.
+OUTPUT_ERRNOS: frozenset[int] = frozenset({errno.ENOSPC, errno.EDQUOT, errno.EFBIG})
 
 def _error_parts(error: JccsError) -> tuple[str, str | None]:
     """
@@ -159,12 +165,19 @@ def main(argv: Sequence[str] | None = None, services: Services | None = None) ->
     """
     services = services or Services.from_process()
     tokens: Sequence[str] = sys.argv[1:] if argv is None else argv
+    if services.stderr is None:
+        services = dataclasses.replace(services, stderr=open(os.devnull, "w", encoding="utf-8"))
+    if services.stdout is None:
+        services.stderr.write(f"{PROGRAM_NAME}: error: standard output is closed.\n")
+        services.stderr.write("hint: run jccs with an open standard output, or redirect it to a file or /dev/null.\n")
+        return int(ExitCode.ENVIRONMENT)
     try:
         from sources.subcommands.runner import dispatch
 
         code: int = int(dispatch(ArgumentParser(ROOT_COMMAND).parse(tokens), services))
         if services.user_session:
             _after_command(services, tokens)
+        services.stdout.flush()
         return code
     except JccsError as error:
         report_error(services, error)
@@ -176,6 +189,10 @@ def main(argv: Sequence[str] | None = None, services: Services | None = None) ->
         _silence_closed_stdout(services)
         return int(ExitCode.OK)
     except Exception as error:
+        if isinstance(error, OSError) and error.errno in OUTPUT_ERRNOS:
+            _silence_closed_stdout(services)
+            services.stderr.write(f"{PROGRAM_NAME}: error: cannot write the output: {error.strerror or error}.\n")
+            return int(ExitCode.ENVIRONMENT)
         if isinstance(error, ModuleNotFoundError) and error.name is not None and error.name.split(".")[0] not in OWN_PACKAGES:
             # Written without the style module: it may be the one missing.
             services.stderr.write(f"{PROGRAM_NAME}: error: the Python module '{error.name}' is missing: this installation of JCCS is incomplete.\n")
@@ -191,6 +208,9 @@ def main(argv: Sequence[str] | None = None, services: Services | None = None) ->
         _report_renamed_configs(services)
         try:
             services.stdout.flush()
+        except (OSError, ValueError):
+            _silence_closed_stdout(services)
+        try:
             services.stderr.flush()
         except (OSError, ValueError):
             pass
