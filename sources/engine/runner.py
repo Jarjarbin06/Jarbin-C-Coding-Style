@@ -27,6 +27,7 @@ from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.diagnostics.directives import DirectiveFile
 from sources.diagnostics.suppression import apply_suppressions, file_directives, remember_directives
 from sources.engine.budget import RunBudget
+from sources.engine.memory import checkpoint
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, CheckSelection
 from sources.engine.progress import StepCallback
 from sources.enums import Detection, Layer, ReportMode, SeverityLevel
@@ -850,6 +851,7 @@ def execute_plan(
         crashed.update(pooled.crashed)
     else:
         for position, source in enumerate(sources):
+            checkpoint()
             if budget is not None and budget.expired():
                 budget.leave(other.path for other in sources[position:])
                 break
@@ -864,6 +866,7 @@ def execute_plan(
     if spanning and budget is not None and budget.expired():
         spanning = []
     for position, index in enumerate(spanning, 1):
+        checkpoint()
         if budget is not None and budget.expired():
             break
         if step is not None:

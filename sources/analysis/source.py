@@ -1,9 +1,10 @@
 from bisect import bisect_right
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from itertools import accumulate, repeat
 from typing import Any
 
-from sources.constants import EOL_PATTERN, UTF8_BOM
+from sources.constants import DERIVED_BYTES_PER_SOURCE_BYTE, DERIVED_SOURCE_BYTES, EOL_PATTERN, UTF8_BOM
 from sources.languages.kinds import VANILLA_KIND_REGISTRY, assign_kind
 
 
@@ -128,6 +129,13 @@ class Line:
 # `__init__` (plan 26, SPEED-06); `Line` has no `__post_init__` to skip.
 LINE_SETTERS: tuple[Any, Any, Any, Any] = (Line.number.__set__, Line.start.__set__, Line.text.__set__, Line.eol.__set__)  # type: ignore[attr-defined]
 
+# Derived values (text, lines, line starts) of the lazy files decoded most recently, by `id` of their bytes, with the
+# bytes for the identity check (plan 38, MEM-03).
+_DERIVED: "OrderedDict[int, tuple[bytes, str, tuple[Line, ...], tuple[int, ...]]]" = OrderedDict()
+
+# Estimated size of `_DERIVED`, in bytes.
+_DERIVED_SIZE: int = 0
+
 
 def _new_line(number: int, start: int, text: str, eol: str) -> Line:
     """
@@ -221,19 +229,81 @@ class SourceFile:
             Physical lines of the text.
         language : str
             Language of the file ("" for `other`).
+
+        A lazy file (`build_source_file(lazy=True)`, plan 38 MEM-03: a file the run does not check) keeps only its
+        bytes: `text`, `lines` and the line starts are decoded on use and kept in a side cache bounded in bytes
+        (`DERIVED_SOURCE_BYTES`), not in the file.
     """
 
     path: str
     raw: bytes
     kind: str
-    text: str
     has_bom: bool
     decode_error: bool
     binary: bool
     skipped: str | None
-    lines: tuple[Line, ...]
-    _line_starts: tuple[int, ...] = field(repr=False, compare=False)
     language: str = ""
+    _text: str | None = field(default=None, repr=False, compare=False)
+    _lines: tuple[Line, ...] | None = field(default=None, repr=False, compare=False)
+    _line_starts: tuple[int, ...] | None = field(default=None, repr=False, compare=False)
+
+    def _derived(self) -> tuple[str, tuple[Line, ...], tuple[int, ...]]:
+        """
+            Text, lines and line starts of the file: its own, or for a lazy file the side cache, filled on a miss.
+
+            Returns
+            ----------
+            tuple[str, tuple[Line, ...], tuple[int, ...]]
+                The derived values.
+        """
+        if self._text is not None and self._lines is not None and self._line_starts is not None:
+            return self._text, self._lines, self._line_starts
+        key: int = id(self.raw)
+        entry: tuple[bytes, str, tuple[Line, ...], tuple[int, ...]] | None = _DERIVED.get(key)
+        if entry is not None and entry[0] is self.raw:
+            _DERIVED.move_to_end(key)
+            return entry[1], entry[2], entry[3]
+        text: str = _decode(self.raw, self.has_bom, self.binary, self.skipped)[0]
+        lines: tuple[Line, ...] = split_lines(text)
+        starts: tuple[int, ...] = tuple(line.start for line in lines)
+        _remember(key, (self.raw, text, lines, starts))
+        return text, lines, starts
+
+    @property
+    def text(self) -> str:
+        """
+            Content decoded as UTF-8 (invalid bytes kept with `surrogateescape`, BOM removed).
+
+            Returns
+            ----------
+            str
+                The text ("" for a binary or skipped file).
+        """
+        return self._text if self._text is not None else self._derived()[0]
+
+    @property
+    def lines(self) -> tuple[Line, ...]:
+        """
+            Physical lines of the text.
+
+            Returns
+            ----------
+            tuple[Line, ...]
+                The lines.
+        """
+        return self._lines if self._lines is not None else self._derived()[1]
+
+    @property
+    def lazy(self) -> bool:
+        """
+            Whether the file keeps only its bytes (plan 38, MEM-03).
+
+            Returns
+            ----------
+            bool
+                True for a lazy file.
+        """
+        return self._text is None
 
     @property
     def is_c_like(self) -> bool:
@@ -261,10 +331,11 @@ class SourceFile:
             tuple[int, int]
                 1-based line and 1-based column (in code points).
         """
-        if not self._line_starts:
+        starts: tuple[int, ...] = self._line_starts if self._line_starts is not None else self._derived()[2]
+        if not starts:
             return 1, 1
-        index: int = max(bisect_right(self._line_starts, offset) - 1, 0)
-        return index + 1, offset - self._line_starts[index] + 1
+        index: int = max(bisect_right(starts, offset) - 1, 0)
+        return index + 1, offset - starts[index] + 1
 
     def char_offset_of_byte(self, byte_offset: int) -> int:
         """
@@ -309,7 +380,68 @@ class SourceFile:
         return self.lines[number - 1]
 
 
-def build_source_file(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None) -> SourceFile:
+def _decode(raw: bytes, has_bom: bool, binary: bool, skipped: str | None) -> tuple[str, bool]:
+    """
+        Decode the bytes of a file.
+
+        Parameters
+        ----------
+        raw : bytes
+            Exact content.
+        has_bom : bool
+            Whether it starts with a UTF-8 byte order mark (removed).
+        binary : bool
+            Whether it holds NUL bytes (no text).
+        skipped : str | None
+            Reason why the content was not loaded (no text).
+
+        Returns
+        ----------
+        tuple[str, bool]
+            The text and whether some bytes were not valid UTF-8.
+    """
+    if binary or skipped is not None:
+        return "", False
+    body: bytes = raw[len(UTF8_BOM):] if has_bom else raw
+    try:
+        return body.decode("utf-8"), False
+    except UnicodeDecodeError:
+        return body.decode("utf-8", "surrogateescape"), True
+
+
+def _remember(key: int, entry: tuple[bytes, str, tuple[Line, ...], tuple[int, ...]]) -> None:
+    """
+        Keep the derived values of a lazy file, dropping the oldest past `DERIVED_SOURCE_BYTES` (estimated from the
+        size of the bytes).
+
+        Parameters
+        ----------
+        key : int
+            `id` of the bytes of the file.
+        entry : tuple[bytes, str, tuple[Line, ...], tuple[int, ...]]
+            The bytes (kept for the identity check) and the derived values.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    global _DERIVED_SIZE
+    cost: int = len(entry[0]) * DERIVED_BYTES_PER_SOURCE_BYTE
+    if cost > DERIVED_SOURCE_BYTES:
+        return
+    old: tuple[bytes, str, tuple[Line, ...], tuple[int, ...]] | None = _DERIVED.pop(key, None)
+    if old is not None:
+        _DERIVED_SIZE -= len(old[0]) * DERIVED_BYTES_PER_SOURCE_BYTE
+    _DERIVED[key] = entry
+    _DERIVED_SIZE += cost
+    while _DERIVED_SIZE > DERIVED_SOURCE_BYTES:
+        _, dropped = _DERIVED.popitem(last=False)
+        _DERIVED_SIZE -= len(dropped[0]) * DERIVED_BYTES_PER_SOURCE_BYTE
+
+
+def build_source_file(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None,
+                      lazy: bool = False) -> SourceFile:
     """
         Decode a file and split it into lines. Never fails: invalid UTF-8 is kept with `surrogateescape`
         and flagged, binary files get no text.
@@ -326,6 +458,8 @@ def build_source_file(path: str, raw: bytes, *, skipped: str | None = None, kind
             Kind assigned by the caller (`[files]`, addon languages), or None to detect a vanilla kind.
         language : str | None
             Language of that kind, or None to take it from the vanilla kinds.
+        lazy : bool
+            Whether the file keeps only its bytes, its text and lines being decoded on use (plan 38, MEM-03).
 
         Returns
         ----------
@@ -336,26 +470,22 @@ def build_source_file(path: str, raw: bytes, *, skipped: str | None = None, kind
     language = VANILLA_KIND_REGISTRY.language_of(kind) if language is None else language
     binary: bool = b"\0" in raw
     has_bom: bool = raw.startswith(UTF8_BOM)
-    text: str = ""
-    decode_error: bool = False
-    if not binary and skipped is None:
-        body: bytes = raw[len(UTF8_BOM):] if has_bom else raw
-        try:
-            text = body.decode("utf-8")
-        except UnicodeDecodeError:
-            text = body.decode("utf-8", "surrogateescape")
-            decode_error = True
+    text: str
+    decode_error: bool
+    text, decode_error = _decode(raw, has_bom, binary, skipped)
+    if lazy:
+        return SourceFile(path=path, raw=raw, kind=kind, has_bom=has_bom, decode_error=decode_error, binary=binary, skipped=skipped, language=language)
     lines: tuple[Line, ...] = split_lines(text)
     return SourceFile(
         path=path,
         raw=raw,
         kind=kind,
-        text=text,
         has_bom=has_bom,
         decode_error=decode_error,
         binary=binary,
         skipped=skipped,
-        lines=lines,
-        _line_starts=tuple(line.start for line in lines),
         language=language,
+        _text=text,
+        _lines=lines,
+        _line_starts=tuple(line.start for line in lines),
     )

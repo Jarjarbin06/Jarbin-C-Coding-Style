@@ -82,6 +82,7 @@ SAMPLE_VALUES: dict[str, str] = {
     "path": "src",
     "n": "10",
     "seconds": "30",
+    "size": "1G",
     "git-ref": "origin/main",
     "glob": "'src/*.c'",
     "category": "functions",

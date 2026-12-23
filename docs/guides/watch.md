@@ -344,8 +344,10 @@ The values are read when `jccs watch` starts; restart it after you change them. 
 
 These flags of `jccs check` work the same way and apply to every run: `-r`, `-c`, `-e`, `--include`, `-R`,
 `--ruleset`, `--cache`, `--no-cache`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`,
-`--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by`, `--top`, `-p`, and since 3.5.0
-`--show-suppressed` and `--no-suppressions`. The global flags `--no-color` and `--no-addons` work too.
+`--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by`, `--top`, `-p`, since 3.5.0
+`--show-suppressed` and `--no-suppressions`, and since 3.9.2 `--max-memory`. The global flags `--no-color` and
+`--no-addons` work too. With a memory budget, from `--max-memory` or `[jccs] max_memory`, each run stays under it or
+shows the error of [Limit the memory of a check](configuration.md#limit-the-memory-of-a-check).
 
 `jccs watch` does not apply a baseline, even with `baseline` set in `.JCCS/jccs.ini`, and has no `--changed-lines`:
 every run shows every finding. Both are [`jccs check`](../reference/cli/check.md) flags only, since 3.8.0.

@@ -185,6 +185,36 @@ def JT_one_file_counts_kept() -> None:
     Assertion(again is not counts and again.findings == counts.findings, "another plan shares the counts")
 
 
+def JT_one_file_projects_bounded() -> None:
+    """
+        The one-file projects kept by `_single_file` stay within FIX_CONTEXT_CACHE_BYTES estimated from the size of their
+        contents, never from their paths (plan 38, MEM-05: the bound once summed the path lengths, so lua fixed past
+        3.4 GB); the most recent project is kept.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.fixers.engine as engine
+
+    files: dict[str, bytes] = _project(6)
+    project = build_project_context(files)
+    budget: int = engine.FIX_CONTEXT_CACHE_BYTES
+    each: int = max(len(content) for content in files.values()) * engine.UNIT_BYTES_PER_SOURCE_BYTE
+    engine.FIX_CONTEXT_CACHE_BYTES = 2 * each
+    try:
+        engine._SINGLE_FILES.clear()
+        for path in sorted(files):
+            last = _single_file(project, path, files[path])
+        kept: int = sum(len(key[1]) for key in engine._SINGLE_FILES) * engine.UNIT_BYTES_PER_SOURCE_BYTE
+        Assertion(1 <= len(engine._SINGLE_FILES) <= 2 and kept <= 2 * each, f"{len(engine._SINGLE_FILES)} projects, {kept} bytes")
+        Assertion(next(reversed(engine._SINGLE_FILES.values()))[1] is last, "most recent kept")
+    finally:
+        engine.FIX_CONTEXT_CACHE_BYTES = budget
+        engine._SINGLE_FILES.clear()
+
+
 def JT_suspect_fix_rejected_at_once() -> None:
     """
         Plan 37 HARDEN-44: a fix that puts a new finding of another rule on its own line (`if(` made `if (` on a line

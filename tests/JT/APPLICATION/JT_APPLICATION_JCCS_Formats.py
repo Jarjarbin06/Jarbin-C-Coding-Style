@@ -122,6 +122,52 @@ def JT_formats_fingerprint_single_pass() -> None:
                   for after, before in zip(assigned, items)), "message, data or suppression built again (plan 36, POLISH-02)")
 
 
+def JT_formats_streamed_documents() -> None:
+    """
+        Plan 38 MEM-04: `stream_document` writes the bytes of `json.dumps(indent=2, ensure_ascii=False)` with the items
+        in place of the marker, at any depth and for an empty array; the streamed JSON, SARIF and JSON Lines reports
+        of a project are well formed and their JSON documents keep that exact layout, written in several pieces; the
+        compact form embedded in the HTML report too.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.outputs.stream import STREAM_MARKER, collect, stream_document
+
+    items: list[object] = [{"a": 1, "b": ["x", "é\n"]}, 2, [], {}]
+    for document, path in (({"k": STREAM_MARKER, "z": 0}, ("k",)), ({"runs": [{"r": {"results": STREAM_MARKER}}]}, ("runs", 0, "r", "results"))):
+        for values in (items, []):
+            expected: object = json.loads(json.dumps(document))
+            target: object = expected
+            for key in path[:-1]:
+                target = target[key]  # type: ignore[index]
+            target[path[-1]] = values  # type: ignore[index]
+            Assertion.eq(collect(lambda write, document=document, values=values: stream_document(document, values, write)),
+                         json.dumps(expected, indent=2, ensure_ascii=False), f"{path} {values}")
+            Assertion.eq(collect(lambda write, document=document, values=values: stream_document(document, values, write, indent=None)),
+                         json.dumps(expected, ensure_ascii=False), f"compact {path} {values}")
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, {"a.c": DIRTY_SOURCE, "b.c": DIRTY_SOURCE})
+        for report_format in ("json", "sarif"):
+            pieces: list[str] = []
+            out: io.StringIO = io.StringIO()
+            out.write = lambda text, pieces=pieces: pieces.append(text) or len(text)  # type: ignore[method-assign]
+            main(["check", "--no-color", "--no-log", "--no-history", "--ci", "-f", report_format], Services(io.StringIO(), out, io.StringIO(), {}, root, addon_candidates=()))
+            text: str = "".join(pieces)
+            Assertion(len(pieces) > 3, f"{report_format} written in one piece")
+            Assertion.eq(text, json.dumps(json.loads(text), indent=2, ensure_ascii=False) + "\n", f"{report_format} layout")
+        run_main(["check", "--no-color", "--no-log", "--no-history", "--ci", "-s", "--report", f"html:{root / 'r.html'}"], root)
+        page: str = (root / "r.html").read_text(encoding="utf-8")
+        data: str = page.split('<script type="application/json" id="jccs-report">', 1)[1].split("</script>", 1)[0]
+        plain: str = data.replace("\\u003c", "<").replace("\\u003e", ">").replace("\\u0026", "&")
+        Assertion(json.loads(plain)["diagnostics"] and json.dumps(json.loads(plain), ensure_ascii=False) == plain, "html embedded report")
+        code, out_text, _ = run_main(["check", "--no-color", "--no-log", "--no-history", "--ci", "-f", "jsonl"], root)
+        lines: list[str] = out_text.splitlines()
+        Assertion(all(json.loads(line) for line in lines) and json.loads(lines[0])["kind"] == "run" and json.loads(lines[-1])["kind"] == "summary", "jsonl")
+
+
 def JT_formats_report_targets() -> None:
     """
         `--report [FORMAT:]PATH`: explicit prefix, extension inference, and refusals.

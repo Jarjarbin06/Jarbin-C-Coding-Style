@@ -315,6 +315,8 @@ class ProjectConfig:
             Whether `.editorconfig` sets the rule arguments that declare a property (plan 36, POLISH-04).
         rename_public : bool
             Whether unsafe renames may change public names (plan 37, HARDEN-02).
+        max_memory : int | None
+            `[jccs] max_memory` in bytes, or None for no limit (plan 38, MEM-07).
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
         rules_dir : str
@@ -371,6 +373,7 @@ class ProjectConfig:
     baseline: str = ""
     editorconfig: bool = True
     rename_public: bool = False
+    max_memory: int | None = None
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
@@ -1707,6 +1710,7 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         baseline=values["baseline"],
         editorconfig=values["editorconfig"],
         rename_public=values["rename_public"],
+        max_memory=_memory_budget(values["max_memory"], path),
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),
@@ -1740,6 +1744,8 @@ class GlobalConfig:
             Whether check runs are recorded in the history; false wins over every project.
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
+        max_memory : int | None
+            `[jccs] max_memory` in bytes, the budget of the projects that set none, or None (plan 38, MEM-07).
         watch : WatchConfig
             `[watch]`: personal defaults of `jccs watch`.
         ui : UiConfig
@@ -1755,6 +1761,7 @@ class GlobalConfig:
     source: str | None = None
     history: bool = True
     history_limit: int | None = None
+    max_memory: int | None = None
     watch: WatchConfig = WatchConfig()
     ui: UiConfig = UiConfig()
     disabled_addons: tuple[str, ...] = ()
@@ -1796,12 +1803,68 @@ def load_global_config(config_file: Path | None) -> GlobalConfig:
         source=path,
         history=reader.typed("jccs", GLOBAL_SECTIONS["jccs"][0]),
         history_limit=reader.typed("history", HISTORY_KEYS[0]),
+        max_memory=_memory_budget(reader.typed("jccs", GLOBAL_SECTIONS["jccs"][1]), path),
         watch=read_watch_section(reader),
         ui=UiConfig(**{spec.name: reader.typed("ui", spec) for spec in UI_KEYS}),
         disabled_addons=reader.typed("addons", GLOBAL_ADDONS_KEYS[0]),
         update_check=reader.typed("update", GLOBAL_UPDATE_KEYS[0]),
         update_notice=reader.typed("update", GLOBAL_UPDATE_KEYS[1]),
     )
+
+
+def _memory_budget(value: str, path: str | None) -> int | None:
+    """
+        `[jccs] max_memory` in bytes (plan 38, MEM-07).
+
+        Parameters
+        ----------
+        value : str
+            The value as written ("" for no limit).
+        path : str | None
+            The config file, for the error.
+
+        Returns
+        ----------
+        int | None
+            Bytes, or None for no limit.
+
+        Raises
+        ----------
+        ProjectConfigError
+            The value is not a size or is below the smallest budget (exit 3).
+    """
+    from sources.utils.sizes import parse_memory_size
+
+    try:
+        return parse_memory_size(value)
+    except ValueError as error:
+        raise ProjectConfigError(f"Invalid max_memory: {error}.", path=path) from None
+
+
+def memory_budget(project: ProjectConfig, global_config: GlobalConfig, flag: str | None = None) -> int | None:
+    """
+        Memory budget of a run (plan 38, MEM-07): `--max-memory` when given (`none` lifts the budget of the files), else
+        the project `[jccs] max_memory`, else the global one; None for no limit.
+
+        Parameters
+        ----------
+        project : ProjectConfig
+            The project config.
+        global_config : GlobalConfig
+            The global config.
+        flag : str | None
+            The value of `--max-memory`, or None when not given (already checked by the parser).
+
+        Returns
+        ----------
+        int | None
+            Bytes, or None.
+    """
+    if flag is not None:
+        from sources.utils.sizes import parse_memory_size
+
+        return parse_memory_size(flag)
+    return project.max_memory if project.max_memory is not None else global_config.max_memory
 
 
 def history_settings(project: ProjectConfig, global_config: GlobalConfig) -> tuple[bool, int]:

@@ -3,8 +3,8 @@
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
-Checked: 2026-12-22
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/38-memory.md
+Checked: 2026-12-23
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -26,14 +26,14 @@ nothing about what a command does.
 
 ## 2. Files
 
-| File            | Holds                                                                                                                                                                                      |
-|-----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `arguments.py`  | `ValueSpec`, `FlagSpec`, `CommandSpec`, `resolve_flag_name`, `validate_command_tree`                                                                                                       |
-| `converters.py` | Value converters: `non_empty_path`, `non_empty_str`, `non_negative_int`, `positive_int`, `positive_int_or_auto`, `positive_float`, `watch_interval` (0.1 to 10), `watch_debounce` (0 to 5) |
-| `parser.py`     | `ArgumentParser` (public), `_ParseSession` (one parse), `is_flag_token`                                                                                                                    |
-| `context.py`    | Parse result: `FlagValue`, `CommandArguments`, `ParsedArguments`                                                                                                                           |
-| `help.py`       | `render_usage`, `render_help`, `command_chain`                                                                                                                                             |
-| `completion.py` | `generate_completion` and the bash, zsh and fish generators                                                                                                                                |
+| File            | Holds                                                                                                                                                                                                                                                                                 |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `arguments.py`  | `ValueSpec`, `FlagSpec`, `CommandSpec`, `resolve_flag_name`, `validate_command_tree`                                                                                                                                                                                                  |
+| `converters.py` | Value converters: `non_empty_path`, `non_empty_str`, `non_negative_int`, `positive_int`, `positive_int_or_auto`, `positive_float`, `watch_interval` (0.1 to 10), `watch_debounce` (0 to 5), `memory_size` (through `sources/utils/sizes.py:parse_memory_size`)                        |
+| `parser.py`     | `ArgumentParser` (public), `_ParseSession` (one parse), `is_flag_token`                                                                                                                                                                                                               |
+| `context.py`    | Parse result: `FlagValue`, `CommandArguments`, `ParsedArguments`                                                                                                                                                                                                                      |
+| `help.py`       | `render_usage`, `render_help`, `command_chain`                                                                                                                                                                                                                                        |
+| `completion.py` | `generate_completion` and the bash, zsh and fish generators                                                                                                                                                                                                                           |
 
 ## 3. Data flow
 
@@ -83,6 +83,17 @@ subcommands.runner.dispatch              help / usage / global action / Command.
 Each converter takes the raw string and returns the value, or raises `ValueConversionError` with a reason. The
 parser turns that into `InvalidFlagValueError` (flags) or `InvalidOperandError` (operands). A new converter goes in
 `converters.py` and is referenced from `sources/constants.py` through a `ValueSpec`.
+
+Memory sizes (3.9.2, plan 38 MEM-07): `parse_memory_size(text)` reads `<number>[.<fraction>]<unit>` (pattern
+`MEMORY_SIZE_PATTERN`, unit `K`, `M` or `G` in any case, `MEMORY_UNITS` base 1024) and returns bytes; empty or
+`MAX_MEMORY_NONE` (`none`, any case) returns None. It raises `ValueError` for a text that is not a size or a size
+below `MAX_MEMORY_FLOOR` (256 MiB). Both the converter and the configuration readers use it:
+
+- `memory_size` is the converter of `VALUE_MEMORY` (`<size>`, flag `--max-memory` of `check`, `watch` and `ui`): it
+  turns the `ValueError` into `ValueConversionError` (exit `2`) and returns the text as written, `none` included, so
+  `CheckOptions.max_memory` and `RunSettings.to_argv(max_memory=)` carry it unchanged. An empty value gives
+  `must be a memory size such as 768M or 1G, or none`.
+- `sources/configs/project.py:_memory_budget` turns it into `ProjectConfigError` (exit `3`, `configs.md` §6.19).
 
 ## 5. Parser
 

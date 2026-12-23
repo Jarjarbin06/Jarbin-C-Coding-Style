@@ -18,6 +18,7 @@ Open the terminal user interface: every jccs command with mouse and keyboard. Ev
 - [`--config`](#--config)
 - [`--ruleset`](#--ruleset)
 - [`--no-suppressions`](#--no-suppressions)
+- [`--max-memory`](#--max-memory)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
@@ -134,6 +135,21 @@ Example:
 
 ```bash
 jccs ui --no-suppressions
+```
+
+## `--max-memory`
+
+| Syntax                | Default | Since |
+|-----------------------|---------|-------|
+| `--max-memory <size>` | -       | 3.9.2 |
+
+Every check of the session stops with exit 4 before it uses more memory than this size (768M, 1G); wins over [jccs]
+max_memory; none lifts it.
+
+Example:
+
+```bash
+jccs ui --max-memory 1G
 ```
 
 ## Global flags

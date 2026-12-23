@@ -171,13 +171,15 @@ leave the ruleset folder are rewritten to the JCCS documentation online (`JCCS_D
 | Name           | Value | Meaning                                                                                 |
 |----------------|------:|-----------------------------------------------------------------------------------------|
 | `API_VERSION`  | `1`   | Major version of the API, for the whole JCCS 3.x series (plan 19 §7)                    |
-| `API_REVISION` | `2`   | Additions made to `API_VERSION` since its first release; one more per addition (API-S3) |
+| `API_REVISION` | `4`   | Additions made to `API_VERSION` since its first release; one more per addition (API-S3) |
 
 Revisions: `1` (3.4.0) adds the keyword parameter `unsafe` of `testing.run_fix`, the fixer hooks `Fixer.proofs`,
 `proof`, `fallback`, `fallback_proof`, `fixers.IndentStyle` and `FixContext.indent`, `insert_line`, the project view
 `FixContext.project` (`fixers.FixProject`, `NameUse`) and the module `naming`. 3.4.0 is unpublished, so they share
 one revision. `2` (3.5.0) adds `NativeSuppression`, `NativeScope`, `NextLine`, `NativePosition` and
-`Language.native_suppressions` (plan 25).
+`Language.native_suppressions` (plan 25). `3` (3.9.0) adds the rule files of schema 6 and the `editorconfig` keys of
+`[argument:*]` (plan 36). `4` (3.9.2) adds `analysis.SourceFile.lazy` and the keyword parameter `lazy` of
+`build_source_file` (plan 38, MEM-03): `text` and `lines` stay readable as before, now as properties.
 
 Within one `API_VERSION`, a public name is never removed or renamed, a parameter never removed and a return type
 never narrowed (API-S2); abstract methods are never added to a public base class (API-S5). A removal or a narrowing

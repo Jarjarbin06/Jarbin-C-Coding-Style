@@ -315,7 +315,7 @@ tab_width    integer >= 1
 ```
 
 `jccs check --changed-only ` then <kbd>Tab</kbd> in **Bash**, in a repository with a `feature/parser` branch and a
-`v3.9.1` tag:
+`v3.9.2` tag:
 
 ```text
 :staged         the staged changes (index)

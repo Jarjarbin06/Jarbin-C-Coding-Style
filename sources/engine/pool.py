@@ -25,6 +25,7 @@ from sources.constants import (
 )
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.budget import RunBudget
+from sources.engine.memory import checkpoint
 from sources.engine.plan import CheckSelection
 from sources.diagnostics.suppression import remember_directives
 from sources.engine.runner import FileLoop, analysis_error_of, build_file_loop, check_file
@@ -960,6 +961,7 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
             for future in as_completed(futures):
                 handled.add(future)
                 take(future)
+                checkpoint()
                 if budget is not None and len(handled) < len(futures) and budget.expired():
                     break
             rest: list[Future[BatchResult]] = [future for future in futures if future not in handled]
@@ -977,6 +979,7 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
         _STATE = None
     crashes_seen: dict[int, str] = {}
     for batch in sorted(local):
+        checkpoint()
         if budget is not None and budget.expired():
             budget.leave(batch)
             continue

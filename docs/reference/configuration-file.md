@@ -111,7 +111,7 @@ Run settings.
 
 | Key                 | Type                              | Default       | Effect                                                                    |
 |---------------------|-----------------------------------|---------------|---------------------------------------------------------------------------|
-| `version`           | integer, `3` to `7`               | `7`           | Schema version of the file; `1` and `2` are from **JCCS** 2.x and refused |
+| `version`           | integer, `3` to `8`               | `8`           | Schema version of the file; `1` and `2` are from **JCCS** 2.x and refused |
 | `min_jccs_version`  | version, e.g. `2.0.0`             | not set       | An older **JCCS** refuses to check the project                            |
 | `include`           | list of globs                     | empty         | Only matching files are analysed; every file stays in the project context |
 | `exclude`           | list of globs                     | empty         | Matching files are removed from the project entirely                      |
@@ -129,6 +129,7 @@ Run settings.
 | `baseline`          | path                              | not set       | Baseline file applied to every `jccs check`; since 3.8.0                  |
 | `editorconfig`      | boolean                           | `true`        | `.editorconfig` sets the rule arguments that allow it; since 3.9.0        |
 | `rename_public`     | boolean                           | `false`       | Unsafe fixes may rename public names; since 3.9.1                         |
+| `max_memory`        | size (`768M`, `1G`) or `none`     | not set       | Memory budget of a check; since 3.9.2                                     |
 
 - **`version`:** **JCCS** 3.0.0 reads schema 3 only: rule IDs changed, so a 2.x file is never read with a guessed
   meaning. See [Schema versions](#schema-versions).
@@ -141,6 +142,12 @@ Run settings.
   class, function or constant of a package, an exported TypeScript name, a C or C++ name other code can use. Set it to
   `true` to rename them too, when no code outside the project uses them. See
   [Apply unsafe fixes](../guides/fixing.md#apply-unsafe-fixes).
+- **`max_memory`:** a size with the unit `K`, `M` or `G` (base 1024): `768M`, `1G`, `1.5G`. Empty or `none` means no
+  limit. A value below `256M` or that is not a size stops the command with exit code `3`. A check, a `--fix` run, each
+  run of `jccs watch` and each check of `jccs ui` stay under it, or stop with exit code `4` and write no report.
+  [`--max-memory`](cli/check.md#--max-memory) wins over it for one run, and the
+  [global configuration file](#global-configuration-file) gives it to the projects that set none. See
+  [Limit the memory of a check](../guides/configuration.md#limit-the-memory-of-a-check).
 - **`exclude`:** excluded files are neither analysed nor read. The `.git` and `.JCCS` directories are always
   excluded.
 - **`max_file_size`:** each skipped file gets one `jccs/file-skipped` diagnostic of severity `info`.
@@ -275,7 +282,7 @@ unused = minor
 
 ## Schema versions
 
-`version` in `[jccs]` names the schema of the file. **JCCS** 3.9.0 reads schemas 3 to 6.
+`version` in `[jccs]` names the schema of the file. **JCCS** 3.9.2 reads schemas 3 to 8.
 
 | `version` | Since | Adds                                                                                        |
 |----------:|-------|---------------------------------------------------------------------------------------------|
@@ -286,12 +293,13 @@ unused = minor
 | `5`       | 3.8.0 | `baseline` in [`[jccs]`](#jccs)                                                             |
 | `6`       | 3.9.0 | `editorconfig` in [`[jccs]`](#jccs)                                                         |
 | `7`       | 3.9.1 | `rename_public` in [`[jccs]`](#jccs)                                                        |
+| `8`       | 3.9.2 | `max_memory` in [`[jccs]`](#jccs)                                                           |
 
-- Files written by `jccs check` and `jccs init` since 3.9.1 say `version = 7` (`version = 6` since 3.9.0,
-  `version = 5` since 3.8.0, `version = 4` since 3.5.0, `version = 3` since 3.0.0). A file without `version` is read
-  as the current schema.
+- Files written by `jccs check` and `jccs init` since 3.9.2 say `version = 8` (`version = 7` since 3.9.1,
+  `version = 6` since 3.9.0, `version = 5` since 3.8.0, `version = 4` since 3.5.0, `version = 3` since 3.0.0). A
+  file without `version` is read as the current schema.
 - A `version = 1` or `version = 2` file stops every command with exit code `3`: its rule IDs are the 2.x ones.
-- A `[suppressions]` section in a `version = 3` file is refused: set `version = 4` or later. A newer schema than 6
+- A `[suppressions]` section in a `version = 3` file is refused: set `version = 4` or later. A newer schema than 8
   is refused.
 
 To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
@@ -309,29 +317,34 @@ To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
 `~/.JCCS-global/config.ini` holds your personal settings, shared by every project. It uses the same syntax as
 `jccs.ini` and accepts only these keys:
 
-| Section     | Keys      | Effect                                                                     |
-|-------------|-----------|----------------------------------------------------------------------------|
-| `[jccs]`    | `history` | `false` turns the history off for every project, whatever the project says |
-| `[history]` | `limit`   | Runs kept per project when the project file does not set `limit`           |
-| `[watch]`   | every key | Defaults of `jccs watch` for the keys the project file does not set        |
-| `[ui]`      | every key | Settings of `jccs ui`; global file only                                    |
-| `[addons]`  | `disable` | Addons never loaded on this machine, whatever the projects enable; 3.0.0   |
-| `[update]`  | every key | The daily update check and where its notice shows; global file only; 3.8.0 |
+| Section     | Keys         | Effect                                                                     |
+|-------------|--------------|----------------------------------------------------------------------------|
+| `[jccs]`    | `history`    | `false` turns the history off for every project, whatever the project says |
+| `[jccs]`    | `max_memory` | Memory budget of the projects that set none; 3.9.2                         |
+| `[history]` | `limit`      | Runs kept per project when the project file does not set `limit`           |
+| `[watch]`   | every key    | Defaults of `jccs watch` for the keys the project file does not set        |
+| `[ui]`      | every key    | Settings of `jccs ui`; global file only                                    |
+| `[addons]`  | `disable`    | Addons never loaded on this machine, whatever the projects enable; 3.0.0   |
+| `[update]`  | every key    | The daily update check and where its notice shows; global file only; 3.8.0 |
 
 - The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
   creates it with the first recorded run. Create `config.ini` yourself; since 3.8.0, **JCCS** also creates it, or
   adds `[update] notice` to it, when you answer the update notice question.
 - Keys that change the result of a check (`fail_on`, `max_errors`, rules, `[limits]`) are project-only, so a
   project gives the same result on every machine.
-- An invalid global file never stops a check: `jccs check` prints `jccs: warning: global config ignored: <reason>`
-  and uses the defaults for that run, also with `--no-history` or `--ci`. The whole file is ignored, its
-  `[addons] disable` included.
+- `max_memory` of a project wins over the global one, and [`--max-memory`](cli/check.md#--max-memory) wins over both.
+  An invalid `max_memory` in the global file stops a check that takes its budget from it with exit code `3`, after
+  the warning below.
+- Any other invalid global file never stops a check: `jccs check` prints
+  `jccs: warning: global config ignored: <reason>` and uses the defaults for that run, also with `--no-history` or
+  `--ci`. The whole file is ignored, its `[addons] disable` included.
 - `[addons]` takes `disable` only: `enable` is refused, because enabling an addon is a decision of the project. A
   disabled addon is listed as `disabled` by `jccs addons`, and the languages it provides are not checked.
 
 ```ini
 [jccs]
 history = true
+max_memory = 1G
 
 [history]
 limit = 200
@@ -667,6 +680,7 @@ A flag given on the command line wins over the configuration file for that run. 
 | Text layout        | `group_by`                       | [`--group-by`](cli/check.md#--group-by)         | Flag replaces               |
 | Known findings     | `baseline`                       | [`--baseline`](cli/check.md#--baseline)         | Flag replaces the file      |
 | Known findings     | `baseline`                       | [`--no-baseline`](cli/check.md#--no-baseline)   | Key ignored                 |
+| Memory budget      | `max_memory`                     | [`--max-memory`](cli/check.md#--max-memory)     | Flag replaces; `none` lifts |
 | Grader limits      | `[limits]`                       | [`--ruleset`](cli/check.md#--ruleset)           | Ignored under another set   |
 | Watch settings     | `[watch]` keys                   | [`jccs watch`](cli/watch.md) flags              | Flag replaces               |
 
@@ -709,7 +723,7 @@ hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://githu
 | Problem                                                     | Exit code |
 |-------------------------------------------------------------|----------:|
 | Unknown section or key, value of the wrong type or range    | `3`       |
-| `version` other than `3` to `7`, 2.x rule ID                | `3`       |
+| `version` other than `3` to `8`, 2.x rule ID                | `3`       |
 | Unknown ruleset in `[rulesets]`, code with a wrong prefix   | `3`       |
 | Invalid `[addons]`, `[addon:<name>]`, language or `[files]` | `3`       |
 | Enabled addon not installed or out of range, no language    | `4`       |
@@ -717,8 +731,15 @@ hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://githu
 | Unknown selector, rule configured twice, unknown check      | `3`       |
 | `min_jccs_version` newer than the running **JCCS**, invalid | `3`       |
 | Not UTF-8 text, unreadable or not a regular file (3.9.1)    | `3`       |
+| `max_memory` not a size, or below `256M` (3.9.2)            | `3`       |
 | No active rule left                                         | `3`       |
 | `--config` path without a file                              | `4`       |
+
+An invalid `max_memory` names the file only. With `max_memory = 100M`, the output looks like this:
+
+```text
+jccs: error: /home/user/project/.JCCS/jccs.ini: Invalid max_memory: '100M' is below the smallest budget, 256M.
+```
 
 `jccs --paths`, `jccs info --config-path` and `jccs rule` read the file too and stop the same way.
 

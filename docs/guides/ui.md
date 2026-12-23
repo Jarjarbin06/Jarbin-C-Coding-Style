@@ -84,7 +84,9 @@ jccs ui --no-suppressions
 
 `--screen history` opens **Insights** > **History**. Every other tab than `projects` needs a project.
 `--ruleset` (since 3.0.0) is described in [Rulesets](#rulesets), `--no-addons` (since 3.0.0) in [Addons](#addons),
-`--no-suppressions` (since 3.5.0) in [Suppressed findings](#suppressed-findings).
+`--no-suppressions` (since 3.5.0) in [Suppressed findings](#suppressed-findings). Since 3.9.2,
+`jccs ui --max-memory <size>` gives every check of the session a memory budget, as `jccs check --max-memory` does;
+see [Limit the memory of a check](configuration.md#limit-the-memory-of-a-check).
 Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 
 ## The screen
@@ -92,7 +94,7 @@ Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 From top to bottom:
 
 ```text
- jccs 3.9.1 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
+ jccs 3.9.2 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System•
 ```
 

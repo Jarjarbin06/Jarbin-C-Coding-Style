@@ -15,6 +15,8 @@ pipeline must do to keep the gate meaningful.
 - **No escape from the root:** it never follows symbolic links, and refuses a path outside the project root with
   exit code `4`.
 - **Bounded reads:** a file larger than the `max_file_size` setting of the configuration is listed but not read.
+- **Bounded memory:** since 3.9.2, `max_memory` or `--max-memory` sets a memory budget: a file too large for it, or a
+  run that reaches it, stops the check with exit code `4` and no report.
 - **Controlled git:** git runs with an argument list, never a shell, and with a timeout. No `GIT_*` variable of the
   job reaches it, so `GIT_DIR` cannot point it at another repository.
 - **No option injection:** a ref given to `--changed-only` is never read as a git option, even when it starts with
@@ -81,7 +83,7 @@ never changes your gate without a reviewed commit.
 
 ```yaml
       - uses: actions/checkout@v4
-      - run: pipx install "jarbin-c-coding-style==3.9.1"
+      - run: pipx install "jarbin-c-coding-style==3.9.2"
 ```
 
 ### Restore the cache from trusted runs

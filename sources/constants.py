@@ -7,6 +7,8 @@ from typing import Any
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
 from sources.cli.converters import (
+    MAX_MEMORY_NONE,
+    memory_size,
     non_empty_path,
     non_empty_str,
     non_negative_int,
@@ -55,7 +57,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "3.9.1"
+PROGRAM_VERSION: str = "3.9.2"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -754,8 +756,8 @@ CACHE_DISABLED: str = "disabled"
 
 # Schema version of `jccs.ini` understood by this JCCS (2: `[limits]`; 3: qualified rule IDs and `[rulesets]`,
 # plan 22; 4: `[suppressions]` and `[rule:<id>] suppressible`, plan 25; 5: `[jccs] baseline`, plan 32; 6: `[jccs]
-# editorconfig`, plan 36; 7: `[jccs] rename_public`, plan 37).
-PROJECT_CONFIG_VERSION: int = 7
+# editorconfig`, plan 36; 7: `[jccs] rename_public`, plan 37; 8: `[jccs] max_memory`, plan 38).
+PROJECT_CONFIG_VERSION: int = 8
 
 # Oldest `jccs.ini` schema this JCCS reads: 1 and 2 are from JCCS 2.x and are refused with the migration guide
 # (plan 22, SET-11).
@@ -784,6 +786,7 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("baseline", ArgumentType.STR, default="", description="Baseline file of known findings hidden on every check, relative to the project root (check --baseline; --no-baseline ignores it)."),
     ArgumentSpec("editorconfig", ArgumentType.BOOL, default=True, description="Let .editorconfig set the rule arguments that declare it, within the bounds of their ruleset."),
     ArgumentSpec("rename_public", ArgumentType.BOOL, default=False, description="Let unsafe fixes rename public names (exported functions, classes, constants of a package); off keeps the interface of the project."),
+    ArgumentSpec("max_memory", ArgumentType.STR, default="", description="Memory budget of a check, e.g. 768M or 1G (empty: no limit); past it the check stops with exit code 4."),
 )
 
 # Key of `FixContext.parameters` telling a renaming fixer whether public names may change (`[jccs] rename_public`,
@@ -916,7 +919,7 @@ FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyTy
 CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2, "rulesets": 3, "addons": 3, "files": 3, "suppressions": 4})
 
 # Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
-GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
+GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name in ("history", "max_memory"))
 
 # Theme of `jccs ui` when neither `--theme` nor `[ui] theme` names one (plan 17 section 8.1).
 UI_DEFAULT_THEME: str = "jccs-dark"
@@ -1551,6 +1554,53 @@ STDIN_MAX_BYTES: int = 64 * 1024 * 1024
 # Largest baseline file read (`--baseline`, `[jccs] baseline`; plan 37, HARDEN-47): about 600 000 findings.
 BASELINE_MAX_BYTES: int = 128 * 1024 * 1024
 
+# Seconds between two samples of the memory watchdog (plan 38, MEM-08).
+MEMORY_SAMPLE_SECONDS: float = 0.1
+
+# Share of the budget at which the watchdog stops the run (plan 38, MEM-08).
+MEMORY_STOP_RATIO: float = 0.95
+
+# Estimated memory of the parent process of a check before any file (interpreter, rules, configuration).
+MEMORY_BASE_BYTES: int = 96 * 1024 ** 2
+
+# Estimated memory of one worker process of a check before its files (plan 38, MEM-08).
+WORKER_BASE_BYTES: int = 64 * 1024 ** 2
+
+# Budget used without `max_memory` to choose the worker count of `-p auto` (plan 38, MEM-08: the 1 GB goal), with no
+# watchdog and no refusal.
+DEFAULT_MEMORY_GOAL: int = 1024 ** 3
+
+# Estimated bytes of tokens per byte of C source (plan 38, MEM-01; measured on redis `ziplist.c`: 100 KB of source,
+# 4.6 MB of tokens).
+TOKEN_BYTES_PER_SOURCE_BYTE: int = 46
+
+# Largest estimated size of the tokens a project context keeps from its lex pass for the parse pass and the checks
+# (plan 38, MEM-01, counted in the memory budget).
+CONTEXT_TOKEN_CACHE_BYTES: int = 64 * 1024 * 1024
+
+# Estimated bytes of a C unit (tokens, tree, index and facts) per byte of source (plan 38, MEM-01; measured on redis
+# `ziplist.c`: 100 KB of source, about 9.5 MB of unit).
+UNIT_BYTES_PER_SOURCE_BYTE: int = 95
+
+# Estimated peak bytes of the analysis of one file per byte of its source (plan 38, MEM-08: the unit, the tokens and
+# the temporary objects while it is built; measured on a C file of 1.6 MB, 440 MB against 96 MB of base).
+FILE_PEAK_BYTES_PER_SOURCE_BYTE: int = 220
+
+# Largest estimated size of the units of the checked files that a project context keeps from its parse pass for their
+# checks (plan 38, MEM-01): a project that fits is parsed once, a larger one parses the others again for their checks.
+CONTEXT_UNIT_KEEP_BYTES: int = 256 * 1024 * 1024
+
+# Estimated bytes of the text, lines and line starts decoded from one byte of a file (plan 38, MEM-03: a `Line`
+# object per line, the text and the offsets).
+DERIVED_BYTES_PER_SOURCE_BYTE: int = 12
+
+# Largest estimated size of the text and lines of the lazy files kept after use (plan 38, MEM-03).
+DERIVED_SOURCE_BYTES: int = 32 * 1024 * 1024
+
+# Units a check keeps when its context does not keep them all (plan 38, MEM-01): the most recent ones, for the rules
+# that read the unit of another file several times.
+CONTEXT_UNITS_KEPT: int = 4
+
 # Mode of a new report or output file before the umask (plan 37, HARDEN-30): a normal file, not a private one.
 NEW_FILE_MODE: int = 0o666
 
@@ -2009,6 +2059,9 @@ VALUE_RULE_ARGUMENT_VALUE: ValueSpec = ValueSpec("value", str)
 # A duration in seconds, strictly positive.
 VALUE_SECONDS: ValueSpec = ValueSpec("seconds", positive_float, requirement="seconds > 0")
 
+# A memory budget (`--max-memory`, plan 38 MEM-07): `768M`, `1G`, `1.5G`, at least 256M, or `none`.
+VALUE_MEMORY: ValueSpec = ValueSpec("size", memory_size, requirement=f"a size such as 768M or 1G, at least 256M, or {MAX_MEMORY_NONE}")
+
 
 # ============================================================
 # GLOBAL FLAGS (no subcommand)
@@ -2364,6 +2417,14 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         conflicts=("fix", "rollback"),
         since="3.6.0",
     ),
+    # Memory budget of the run (plan 38, MEM-07).
+    FlagSpec(
+        name="max_memory",
+        long="--max-memory",
+        description="Stop the check with exit 4 before it uses more memory than this size (768M, 1G; at least 256M); wins over [jccs] max_memory; none lifts it.",
+        values=(VALUE_MEMORY,),
+        since="3.9.2",
+    ),
     # Result cache directory (plan 09, section 6).
     FlagSpec(
         name="cache",
@@ -2552,7 +2613,7 @@ CHECK_COMMAND: CommandSpec = CommandSpec(
 WATCH_SHARED_FLAGS: tuple[str, ...] = (
     "root", "config", "exclude", "include", "only", "cache", "no_cache", "fail_on", "strict", "min_severity",
     "max_errors", "explain", "silent", "summary_only", "format", "report", "changed_only", "group_by", "top",
-    "ruleset", "parallel", "show_suppressed", "no_suppressions",
+    "ruleset", "parallel", "show_suppressed", "no_suppressions", "max_memory",
 )
 
 # Report formats `watch -f` accepts (text screen, or JSON lines).
@@ -3682,6 +3743,14 @@ UI_FLAGS: tuple[FlagSpec, ...] = (
         long="--no-suppressions",
         description="Every check of the session honours no inline suppression directive (audits); its runs are not recorded in the history.",
         since="3.5.0",
+    ),
+    # Memory budget of the checks of the session (plan 38, MEM-07).
+    FlagSpec(
+        name="max_memory",
+        long="--max-memory",
+        description="Every check of the session stops with exit 4 before it uses more memory than this size (768M, 1G); wins over [jccs] max_memory; none lifts it.",
+        values=(VALUE_MEMORY,),
+        since="3.9.2",
     ),
 )
 

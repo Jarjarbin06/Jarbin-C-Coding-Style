@@ -8,14 +8,21 @@
         make bench-update   # write the baseline
 
     A workload fails when its digest differs from the baseline (the report or the fixes changed: `bench_check.py`
-    and `bench_fix.py` digests) or when its median time is above the baseline times the tolerance. A workload of an
+    and `bench_fix.py` digests), when its median time is above the baseline times the tolerance, or when its peak
+    memory is above its budget (`Workload.memory_mb`) or the baseline peak times `MEMORY_TOLERANCE` (plan 38, MEM-09).
+    Each run is a child process, so that its peak is its own. A workload of an
     addon that is not installed is skipped. Times depend on the machine: write the baseline on the machine that
     compares (`--update`), and compare on a quiet machine.
 """
 
 import argparse
 import dataclasses
+import hashlib
+import io
 import json
+import multiprocessing
+import os
+import resource
 import shutil
 import statistics
 import subprocess
@@ -31,8 +38,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bench_check import diagnostics_digest  # noqa: E402
-from bench_fix import generate_project, run_fix  # noqa: E402
+from bench_fix import GENERATED_HEADER, generate_project, run_fix  # noqa: E402
+from sources.application import main as jccs_main  # noqa: E402
 from sources.engine.api import CheckOptions, CheckReport, check_project  # noqa: E402
+from sources.services import Services  # noqa: E402
 
 
 # Version of the layout of the baseline file; a baseline of another version is refused.
@@ -46,6 +55,12 @@ DEFAULT_TOLERANCE: float = 1.3
 
 # Default number of runs of each workload; the median is compared.
 DEFAULT_REPEAT: int = 3
+
+# Factor above the baseline peak memory that fails a workload (plan 38, MEM-09).
+MEMORY_TOLERANCE: float = 1.25
+
+# Size of each file of the large C project (`generate_large`), in functions of about 300 bytes.
+LARGE_FILE_FUNCTIONS: int = 80
 
 # Header of every generated Python file.
 PYTHON_TEMPLATE: str = (
@@ -101,10 +116,16 @@ class Workload:
         unsafe : bool
             Whether the unsafe fixes are applied too.
         parallel : int
-            Worker count (1: one process).
+            Worker count (1: one process, 0: `-p auto`).
         warm : bool
             Whether the timed check is the second of two with the result cache (plan 36, POLISH-01): the first run
             fills the cache, untimed; the timed one must serve every file from it.
+        report : str | None
+            Format of a report the run writes to a file through the command line (`--report <format>:<file>`), or
+            None for a run of `check_project` without report.
+        memory_mb : int | None
+            Peak memory budget of one run in MiB, the largest process (plan 38, MEM-09), or None for the baseline peak
+            times `MEMORY_TOLERANCE` only.
     """
 
     name: str
@@ -114,6 +135,8 @@ class Workload:
     unsafe: bool = False
     parallel: int = 1
     warm: bool = False
+    report: str | None = None
+    memory_mb: int | None = None
 
 
 # The workloads, in run order.
@@ -131,6 +154,14 @@ WORKLOADS: tuple[Workload, ...] = (
     Workload("cpp-fix-30-unsafe", "cpp", 30, fix=True, unsafe=True),
     Workload("typescript-check-60", "typescript", 60),
     Workload("typescript-fix-30-unsafe", "typescript", 30, fix=True, unsafe=True),
+    # Plan 38 (MEM-09): a large project (redis-like), its JSON report, its parallel run, the fix of one large file and
+    # one file of 1 MB, with their memory budgets (MiB: the 256 MiB of units a check keeps plus the base; 1 GB for
+    # `-p auto`).
+    Workload("c-large-check-120", "large", 120, memory_mb=640),
+    Workload("c-large-check-120-json", "large", 120, report="json", memory_mb=640),
+    Workload("c-large-check-120-pauto", "large", 120, parallel=0, memory_mb=1024),
+    Workload("c-large-fix-1", "large", 1, fix=True, memory_mb=500),
+    Workload("c-huge-check-1", "huge", 1, memory_mb=256),
 )
 
 # Addon that checks each language besides C (a workload whose addon is missing is skipped).
@@ -264,6 +295,89 @@ def generate_mixed(root: Path, count: int) -> None:
 # Project configuration of the mixed project: C and Python checked, the python addon enabled.
 MIXED_CONFIG: str = "[jccs]\nversion = 3\nlanguages = c, python\n\n[addons]\nenable = python\n"
 
+def _large_file(index: int, functions: int) -> str:
+    """
+        One file of the large C project: `functions` functions with layout findings that call each other.
+
+        Parameters
+        ----------
+        index : int
+            Number of the file.
+        functions : int
+            Number of functions.
+
+        Returns
+        ----------
+        str
+            The content.
+    """
+    parts: list[str] = [GENERATED_HEADER.format(what=f"large {index}"), "\n#include \"large.h\"\n"]
+    for number in range(functions):
+        parts.append(
+            f"\nstatic int step_{index}_{number}(int *data, int size)\n{{\n    int total = 0;   \n\n"
+            f"    for(int k = 0; k < size; k++){{\n        total += data[k] * {number};\n    }}\n"
+            f"    if (total > {number}) return total - {number};\n    return total;\n}}\n"
+        )
+    parts.append(f"\nint large_{index}(int *data, int size)\n{{\n    return step_{index}_0(data, size);\n}}\n")
+    return "".join(parts)
+
+
+def generate_large(root: Path, count: int) -> None:
+    """
+        Large C project (plan 38, MEM-09): `count` files of `LARGE_FILE_FUNCTIONS` functions each (about 30 KB) and a
+        header that declares their entry points.
+
+        Parameters
+        ----------
+        root : Path
+            Empty directory.
+        count : int
+            Number of C files.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    (root / "include").mkdir(parents=True)
+    (root / "src").mkdir()
+    declarations: str = "\n".join(f"int large_{index}(int *data, int size);" for index in range(count))
+    (root / "include" / "large.h").write_text(GENERATED_HEADER.format(what="large") + "\n#ifndef LARGE_H\n#define LARGE_H\n\n" + declarations
+                                              + "\n\n#endif\n", encoding="utf-8")
+    for index in range(count):
+        (root / "src" / f"large_{index}.c").write_text(_large_file(index, LARGE_FILE_FUNCTIONS), encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+
+
+def generate_huge(root: Path, count: int) -> None:
+    """
+        One C file of about 1 MB per `count` (plan 38, MEM-09: a single large target).
+
+        Parameters
+        ----------
+        root : Path
+            Empty directory.
+        count : int
+            Number of files.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    (root / "include").mkdir(parents=True)
+    (root / "src").mkdir()
+    (root / "include" / "large.h").write_text(GENERATED_HEADER.format(what="large") + "\n#ifndef LARGE_H\n#define LARGE_H\n\n#endif\n", encoding="utf-8")
+    for index in range(count):
+        (root / "src" / f"huge_{index}.c").write_text(_large_file(index, LARGE_FILE_FUNCTIONS * 35), encoding="utf-8")
+    (root / ".JCCS").mkdir()
+    (root / ".JCCS" / "jccs.ini").write_text(HUGE_CONFIG, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+
+
+# Project configuration of the huge file: `max_file_size` lets a file of 1 MB be checked.
+HUGE_CONFIG: str = "[jccs]\nversion = 7\nmax_file_size = 4194304\n"
+
 # Generator of each language.
 GENERATORS: dict[str, Callable[[Path, int], None]] = {
     "c": generate_project,
@@ -271,6 +385,8 @@ GENERATORS: dict[str, Callable[[Path, int], None]] = {
     "cpp": generate_cpp,
     "typescript": generate_typescript,
     "mixed": generate_mixed,
+    "large": generate_large,
+    "huge": generate_huge,
 }
 
 
@@ -300,7 +416,8 @@ def available(workload: Workload) -> bool:
 
 def run_once(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]]:
     """
-        One run of a workload on its generated project: cold, or the second of two with the cache (`warm`).
+        One run of a workload on its generated project: cold, or the second of two with the cache (`warm`); a
+        report workload runs the command line and digests its report.
 
         Parameters
         ----------
@@ -314,25 +431,107 @@ def run_once(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]
         tuple[float, str, dict[str, Any]]
             Seconds (the fix engine only for a fix workload), the digest and the counts.
     """
+    parallel: int | None = workload.parallel or None
     if workload.fix:
-        result: dict[str, Any] = run_fix(root, workload.unsafe, workload.parallel)
+        result: dict[str, Any] = run_fix(root, workload.unsafe, parallel)
         counts: dict[str, Any] = {key: result[key] for key in ("passes", "converged", "applied", "rejected", "left")}
         return float(result["fix_seconds"]), str(result["digest"]), counts
-    options: CheckOptions = CheckOptions(use_cache=workload.warm, create_project_directory=False, parallel=workload.parallel)
+    if workload.report is not None:
+        target: Path = root.parent / f"report.{workload.report}"
+        argv: list[str] = ["check", "--ci", "--no-cache", "--no-log", "-s", "-p", str(workload.parallel or "auto"), "--report", f"{workload.report}:{target}"]
+        with open(os.devnull, "w", encoding="utf-8") as sink:
+            started: float = time.perf_counter()
+            jccs_main(argv, Services(io.StringIO(), sink, sink, {}, root))
+            elapsed: float = time.perf_counter() - started
+        # The report names the generated project, whose temporary path changes from one bench run to the next.
+        content: bytes = target.read_bytes().replace(str(root).encode("utf-8"), b"<root>")
+        return elapsed, hashlib.sha256(content).hexdigest()[:16], {"report_bytes": len(content)}
+    options: CheckOptions = CheckOptions(use_cache=workload.warm, create_project_directory=False, parallel=parallel)
     if workload.warm:
         check_project(root, options)
-    started: float = time.perf_counter()
+    started = time.perf_counter()
     report: CheckReport = check_project(root, options)
-    elapsed: float = time.perf_counter() - started
-    counts: dict[str, Any] = {"files": len(report.result.files_analyzed), "diagnostics": len(report.result.diagnostics)}
+    elapsed = time.perf_counter() - started
+    counts = {"files": len(report.result.files_analyzed), "diagnostics": len(report.result.diagnostics)}
     if workload.warm:
         counts["cache_hits"] = report.cache.hits
     return elapsed, diagnostics_digest(report), counts
 
 
+def peak_mb() -> int:
+    """
+        Peak resident memory of this process or of its largest child, in MiB (`ru_maxrss` is in KiB on Linux).
+
+        Returns
+        ----------
+        int
+            The peak.
+    """
+    return max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss) // 1024
+
+
+def _child(workload: Workload, root: Path, results: Any) -> None:
+    """
+        Body of the child process of one run: run the workload, then send its result and peak memory.
+
+        Parameters
+        ----------
+        workload : Workload
+            The workload.
+        root : Path
+            The generated project.
+        results : Any
+            Queue the result is put on.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    try:
+        elapsed, digest, counts = run_once(workload, root)
+        results.put((elapsed, digest, counts, peak_mb(), None))
+    except BaseException as error:  # noqa: BLE001 - reported by the parent
+        results.put((0.0, "", {}, peak_mb(), f"{type(error).__name__}: {error}"))
+
+
+def run_isolated(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any], int]:
+    """
+        One run of a workload in a fresh child process (`spawn`), so that its peak memory is its own and not the one of
+        the harness or of the previous workloads (plan 38, MEM-09).
+
+        Parameters
+        ----------
+        workload : Workload
+            The workload.
+        root : Path
+            The generated project.
+
+        Returns
+        ----------
+        tuple[float, str, dict[str, Any], int]
+            Seconds, digest, counts and peak memory in MiB.
+
+        Raises
+        ----------
+        SystemExit
+            The run failed in the child.
+    """
+    context: Any = multiprocessing.get_context("spawn")
+    results: Any = context.Queue()
+    process: Any = context.Process(target=_child, args=(workload, root, results))
+    process.start()
+    elapsed, digest, counts, peak, error = results.get()
+    process.join()
+    if error is not None:
+        raise SystemExit(f"bench: {workload.name} failed: {error}")
+    return elapsed, digest, counts, peak
+
+
 def measure(workload: Workload, repeat: int) -> dict[str, Any]:
     """
-        Generate the project of a workload in a temporary directory and run it `repeat` times.
+        Generate the project of a workload in a temporary directory and run it `repeat` times, each in its own child
+        process.
 
         Parameters
         ----------
@@ -344,12 +543,13 @@ def measure(workload: Workload, repeat: int) -> dict[str, Any]:
         Returns
         ----------
         dict[str, Any]
-            `median_s`, `runs_s`, `digest` and the counts of the last run.
+            `median_s`, `runs_s`, `digest`, `peak_mb` (the largest of the runs) and the counts of the last run.
     """
     directory: Path = Path(tempfile.mkdtemp(prefix=f"jccs-bench-{workload.name}-"))
     try:
         times: list[float] = []
         digests: set[str] = set()
+        peaks: list[int] = []
         counts: dict[str, Any] = {}
         for _ in range(max(1, repeat)):
             root: Path = directory / "project"
@@ -357,10 +557,11 @@ def measure(workload: Workload, repeat: int) -> dict[str, Any]:
                 shutil.rmtree(root)
             root.mkdir()
             GENERATORS[workload.language](root, workload.files)
-            elapsed, digest, counts = run_once(workload, root)
+            elapsed, digest, counts, peak = run_isolated(workload, root)
             times.append(elapsed)
             digests.add(digest)
-        return {"median_s": round(statistics.median(times), 3), "runs_s": [round(value, 3) for value in times],
+            peaks.append(peak)
+        return {"median_s": round(statistics.median(times), 3), "runs_s": [round(value, 3) for value in times], "peak_mb": max(peaks),
                 "digest": digests.pop() if len(digests) == 1 else "unstable:" + ",".join(sorted(digests)), **counts}
     finally:
         shutil.rmtree(directory, ignore_errors=True)
@@ -398,7 +599,41 @@ def compare(name: str, result: dict[str, Any], baseline: dict[str, Any] | None, 
     ratio: float = result["median_s"] / float(baseline["median_s"]) if float(baseline["median_s"]) > 0 else 1.0
     if result["median_s"] > limit:
         return "FAIL", f"{name}: slower, {result['median_s']:.3f} s against {baseline['median_s']:.3f} s (x{ratio:.2f}, limit x{tolerance:.2f})"
-    return "PASS", f"{name}: {result['median_s']:.3f} s against {baseline['median_s']:.3f} s (x{ratio:.2f})"
+    memory: str | None = memory_problem(name, result, baseline)
+    if memory is not None:
+        return "FAIL", memory
+    return "PASS", f"{name}: {result['median_s']:.3f} s against {baseline['median_s']:.3f} s (x{ratio:.2f}), {result.get('peak_mb', '?')} MiB"
+
+
+def memory_problem(name: str, result: dict[str, Any], baseline: dict[str, Any] | None) -> str | None:
+    """
+        Why the peak memory of a workload fails (plan 38, MEM-09): above its budget (`Workload.memory_mb`), or above
+        its baseline peak times `MEMORY_TOLERANCE`.
+
+        Parameters
+        ----------
+        name : str
+            Workload name.
+        result : dict[str, Any]
+            Its measure (`peak_mb`).
+        baseline : dict[str, Any] | None
+            Its baseline entry, or None.
+
+        Returns
+        ----------
+        str | None
+            The reason, or None when the peak is within its limits.
+    """
+    peak: int | None = result.get("peak_mb")
+    if peak is None:
+        return None
+    budget: int | None = next((workload.memory_mb for workload in WORKLOADS if workload.name == name), None)
+    if budget is not None and peak > budget:
+        return f"{name}: {peak} MiB, above its budget of {budget} MiB"
+    reference: int | None = baseline.get("peak_mb") if baseline is not None else None
+    if reference is not None and peak > reference * MEMORY_TOLERANCE:
+        return f"{name}: {peak} MiB against {reference} MiB (limit x{MEMORY_TOLERANCE:.2f})"
+    return None
 
 
 def read_baseline(path: Path) -> dict[str, Any]:
@@ -474,7 +709,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             failed = failed or verdict == "FAIL"
             print(f"{verdict} {text}", flush=True)
         else:
-            print(f"DONE {workload.name}: {results[workload.name]['median_s']:.3f} s, digest {results[workload.name]['digest']}", flush=True)
+            print(f"DONE {workload.name}: {results[workload.name]['median_s']:.3f} s, {results[workload.name]['peak_mb']} MiB, digest "
+                  f"{results[workload.name]['digest']}", flush=True)
     if arguments.json:
         print(json.dumps(results, sort_keys=True, indent=1))
     if arguments.update:

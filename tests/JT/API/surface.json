@@ -2,7 +2,7 @@
   "jccs_api": {
     "API_REVISION": {
       "kind": "constant",
-      "value": 3
+      "value": 4
     },
     "API_VERSION": {
       "kind": "constant",
@@ -599,12 +599,10 @@
         "path",
         "raw",
         "kind",
-        "text",
         "has_bom",
         "decode_error",
         "binary",
         "skipped",
-        "lines",
         "language"
       ],
       "kind": "class",
@@ -616,13 +614,14 @@
         "is_c_like": "property (self) -> bool",
         "kind": "attribute",
         "language": "attribute",
+        "lazy": "property (self) -> bool",
         "line": "method (self, number: int) -> sources.analysis.source.Line",
-        "lines": "attribute",
+        "lines": "property (self) -> tuple[sources.analysis.source.Line, ...]",
         "path": "attribute",
         "position": "method (self, offset: int) -> tuple[int, int]",
         "raw": "attribute",
         "skipped": "attribute",
-        "text": "attribute"
+        "text": "property (self) -> str"
       }
     },
     "Token": {
@@ -654,7 +653,7 @@
     },
     "build_source_file": {
       "kind": "function",
-      "signature": "(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None) -> sources.analysis.source.SourceFile"
+      "signature": "(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None, lazy: bool = False) -> sources.analysis.source.SourceFile"
     }
   },
   "jccs_api.docs": {

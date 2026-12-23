@@ -10,6 +10,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("", "restore", "project.maintenance.restore", "Project > Maintenance: backup list, Restore"),
     Control("", "clean_backups", "project.maintenance.delete_backups", "Project > Maintenance: delete the backups of one or every project"),
     Control("check", "config", "project.configuration.choose_file", "Project > Configuration: -c file picker, kept for the session (UIP-10)"),
+    Control("check", "max_memory", "project.configuration", "Project > Configuration: [jccs] max_memory; jccs ui --max-memory sets it for every check of the session (plan 38)"),
     Control("init", None, "project.init", "Project > Init wizard"),
     Control("init", "root", "project.init.directory", "Init step 1: the directory"),
     Control("init", "preset", "project.init.preset", "Init step 2: a preset, a preset file or none"),

@@ -21,9 +21,11 @@ from sources.configs.project import (
     resolve_config_argument,
 )
 from sources.constants import (
+    C_LANGUAGE,
     CACHE_FILE_NAME,
     CONFIGURING_STEPS,
     DEBUG_CACHE_VARIABLE,
+    DEFAULT_MEMORY_GOAL,
     FIX_REJECTED_CODE,
     INTERNAL_CODE_PREFIX,
     OFFICIAL_ADDON_LANGUAGES,
@@ -44,13 +46,15 @@ from sources.engine.budget import RunBudget
 from sources.engine.forecast import RunForecast, estimate_run
 from sources.engine.progress import CheckProgress, StepCallback
 from sources.engine.editorconfig import editorconfig_arguments
+from sources.engine.memory import admit_workers, checkpoint, memory_guard, refuse_large_files, run_memory
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan, fixed_arguments, limits_for_rulesets, with_ruleset_flags
 from sources.engine.pool import RunSpec, pool_start, resolve_workers
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files, read_project_files
-from sources.enums import ExitCode, PoolStart, SeverityLevel
+from sources.enums import ExitCode, Layer, PoolStart, SeverityLevel
+from sources.errors.base import JccsError
 from sources.errors.internal import PoolRebuildError
 from sources.errors.config import ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
@@ -124,6 +128,9 @@ class CheckOptions:
         timeout : float | None
             `--timeout`: seconds the run may take from the start of `check_project` (`budget.RunBudget`, IDEAS 1.2);
             None for no budget.
+        max_memory : str | None
+            `--max-memory` as written (`1G`, `none`), or None to take `[jccs] max_memory` of the project, then of the
+            global config (plan 38, MEM-07).
     """
 
     targets: tuple[Path, ...] = ()
@@ -149,6 +156,7 @@ class CheckOptions:
     parallel: int | None = None
     no_suppressions: bool = False
     timeout: float | None = None
+    max_memory: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1099,7 +1107,75 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
                        project_files)
 
 
-def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None, stop: Callable[[], bool] | None = None) -> tuple[ProjectContext, CachedProject | None]:
+def run_memory_budget(prepared: PreparedRun, settings: CheckOptions) -> int | None:
+    """
+        Memory budget of a check (plan 38, MEM-07): `--max-memory`, else `[jccs] max_memory` of the project, else of
+        the global config; None for no limit.
+
+        Parameters
+        ----------
+        prepared : PreparedRun
+            The run (its project config and environment).
+        settings : CheckOptions
+            Run settings (`max_memory`).
+
+        Returns
+        ----------
+        int | None
+            Bytes, or None.
+
+    """
+    from sources.configs.project import GlobalConfig, load_global_config, memory_budget
+    from sources.constants import GLOBAL_CONFIG_FILE_NAME
+    from sources.insights.store import global_directory
+
+    global_config: GlobalConfig = GlobalConfig()
+    if settings.max_memory is None and prepared.config.max_memory is None:
+        try:
+            directory: Path | None = global_directory(prepared.services.env) if prepared.services is not None else None
+        except JccsError:
+            directory = None
+        if directory is not None:
+            try:
+                global_config = load_global_config(directory / GLOBAL_CONFIG_FILE_NAME)
+            except JccsError:
+                # An invalid global config never stops a check (the handler warns about it): no global budget.
+                global_config = GlobalConfig()
+    return memory_budget(prepared.config, global_config, settings.max_memory)
+
+
+def _stopper(budget: RunBudget | None) -> Callable[[], bool]:
+    """
+        What the project context asks before each file: the memory checkpoint (it raises past the budget, plan 38
+        MEM-08), then the time budget of `--timeout`.
+
+        Parameters
+        ----------
+        budget : RunBudget | None
+            The time budget, or None.
+
+        Returns
+        ----------
+        Callable[[], bool]
+            True once the time budget is spent.
+    """
+    def stop() -> bool:
+        """
+            Memory checkpoint, then the time budget.
+
+            Returns
+            ----------
+            bool
+                True once the time budget is spent.
+        """
+        checkpoint()
+        return budget.expired() if budget is not None else False
+
+    return stop
+
+
+def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None, stop: Callable[[], bool] | None = None,
+                    targets: Iterable[str] = ()) -> tuple[ProjectContext, CachedProject | None]:
     """
         Project context of a prepared run: from the result cache when there is one (unchanged files reuse their
         names and facts), else built from the files.
@@ -1114,6 +1190,9 @@ def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None
             Progress callback, or None.
         stop : Callable[[], bool] | None
             Asked before each file to lex or parse (`RunBudget.expired` of `--timeout`), or None.
+        targets : Iterable[str]
+            Files the run checks: the context keeps their units within `CONTEXT_UNIT_KEEP_BYTES`, and only the facts of
+            the other files (plan 38, MEM-01).
 
         Returns
         ----------
@@ -1121,7 +1200,8 @@ def project_context(prepared: PreparedRun, store: Any, step: StepCallback | None
             The project, and its cached form (None without cache).
     """
     context: dict[str, Any] = {"languages": prepared.registry, "checked": prepared.languages.checked, "file_kinds": prepared.config.files,
-                               "addon_settings": prepared.config.addon_settings, "project_files": prepared.project_files, "progress": step, "stop": stop}
+                               "addon_settings": prepared.config.addon_settings, "project_files": prepared.project_files, "progress": step, "stop": stop,
+                               "keep_units": False, "targets": tuple(targets), "parse_context": prepared.plan.language_layer(C_LANGUAGE) >= Layer.PROJECT}
     cached: CachedProject | None = load_project(prepared.contents, root=str(prepared.root), skipped=prepared.skipped, store=store, **context) if store is not None else None
     project: ProjectContext = cached.project if cached is not None else build_project_context(prepared.contents, root=str(prepared.root), skipped=prepared.skipped,
                                                                                              **context)
@@ -1292,7 +1372,12 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     store, problem = open_cache(cache_directory, writable=settings.buffer is None, addons=prepared.addons)
     statistics: CacheStatistics = CacheStatistics(cache_directory, problem=problem)
     trace: Callable[[str], None] | None = _cache_trace(prepared.services)
+    memory: int | None = run_memory_budget(prepared, settings)
     try:
+        if memory is not None:
+            # Every file of a checked language is analysed, for its checks or for its facts: each must fit (MEM-08).
+            analysed_files: list[str] = _language_files([path for path in contents if path not in skipped], contents, registry, languages.checked, config.files)
+            refuse_large_files(((path, len(contents[path])) for path in analysed_files), memory)
         workers: int = 1
         if buffered is None and (settings.on_forecast is not None or settings.parallel is None):
             analysed_paths: list[str] = _analysed_files(root, (path for path in contents if path not in skipped), settings, prepared.include, None)
@@ -1303,22 +1388,30 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
             workers = resolve_workers(settings.parallel, estimate_run(forecast).seconds, len(language_paths))
         elif buffered is None:
             workers = resolve_workers(settings.parallel, 0.0, 0)
+        if workers > 1 and (memory is not None or settings.parallel is None):
+            # A budget bounds every worker count; without one, `-p auto` only aims at the 1 GB goal (plan 38, MEM-08).
+            largest: int = max((len(contents[path]) for path in contents if path not in skipped), default=0)
+            workers = admit_workers(workers, memory if memory is not None else DEFAULT_MEMORY_GOAL, run_memory(), largest)
         rebuild: RunSpec | None = None
         if workers > 1 and pool_start() is PoolStart.FORKSERVER:
             rebuild = run_spec(start, settings, prepared)
             if rebuild is None:
                 workers = 1
-        project, cached = project_context(prepared, store, step, budget.expired if budget is not None else None)
-        watch.lap("analyze")
-        analysed: list[str] = _analysed_files(root, project.files, settings, prepared.include, buffered)
-        on_file: Callable[[Sequence[str]], None] | None = _checking_progress(step, project, analysed) if step is not None else None
-        result: RunResult
-        hits: int = 0
-        if store is not None and cached is not None:
-            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild, budget,
-                                          step, trace)
-        else:
-            result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget, step)
+        targets: list[str] = _analysed_files(root, (*contents, *skipped), settings, prepared.include, buffered)
+        with memory_guard(memory):
+            stop: Callable[[], bool] = _stopper(budget)
+            project, cached = project_context(prepared, store, step, stop, targets)
+            watch.lap("analyze")
+            analysed: list[str] = _analysed_files(root, project.files, settings, prepared.include, buffered)
+            on_file: Callable[[Sequence[str]], None] | None = _checking_progress(step, project, analysed) if step is not None else None
+            result: RunResult
+            hits: int = 0
+            if store is not None and cached is not None:
+                result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file, workers, rebuild,
+                                              budget, step, trace)
+            else:
+                result = run_plan(plan, project, analysed, on_file, workers, rebuild, budget, step)
+            checkpoint()
     finally:
         if store is not None:
             store.close()

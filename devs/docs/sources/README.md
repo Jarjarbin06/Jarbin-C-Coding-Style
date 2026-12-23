@@ -154,10 +154,19 @@ Shared constants of `jccs doctor` and `jccs init`: `COMPLETION_HEADER`, `COMPLET
 `PRESET_NAME_PATTERN`, `NO_PRESET` (`none`), `DEFAULT_PRESET` (`epitech`), `PRESET_EXTENDS_DEPTH` (`8`) and
 `PRESET_KEYS`. See `devs/docs/sources/configs.md` §6.8 and `devs/docs/sources/setup.md` §6.
 
-Constants of the `jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`5`), `FIXED_SECTIONS` (with `limits` and `watch`),
+Constants of the `jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`8`), `FIXED_SECTIONS` (with `limits` and `watch`),
 `CONFIG_SECTION_SCHEMAS` (`limits` and `watch` need schema `2`, `rulesets`, `addons` and `files` schema `3`),
 `LIMITS_KEYS`, `DEFAULT_LIMITS_NAME` (`limits`), `WATCH_KEYS` (`[watch]`, also in `GLOBAL_SECTIONS`). See
 `devs/docs/sources/configs.md` §6.2 and §6.9.
+
+Constants of the memory budget (plan 38): `MEMORY_SAMPLE_SECONDS` (0.1), `MEMORY_STOP_RATIO` (0.95),
+`MEMORY_BASE_BYTES` (96 MiB), `WORKER_BASE_BYTES` (64 MiB) and `DEFAULT_MEMORY_GOAL` (1 GiB, the worker count of
+`-p` without a budget), read by `sources/engine/memory.py` (`devs/docs/sources/engine.md` §3.5.3); the estimates
+`TOKEN_BYTES_PER_SOURCE_BYTE` (46), `UNIT_BYTES_PER_SOURCE_BYTE` (95) and `DERIVED_BYTES_PER_SOURCE_BYTE` (12); the
+caps `CONTEXT_TOKEN_CACHE_BYTES` (64 MiB), `CONTEXT_UNIT_KEEP_BYTES` (256 MiB), `CONTEXT_UNITS_KEPT` (4) and
+`DERIVED_SOURCE_BYTES` (32 MiB) of the project context and the lazy source files (`devs/docs/sources/analysis.md` §4,
+§9.2); `VALUE_MEMORY` (`<size>` of `--max-memory`). The size units and the floor are in `sources/cli/converters.py`
+(`MEMORY_UNITS`, `MAX_MEMORY_FLOOR`, `MAX_MEMORY_NONE`).
 
 Constants of `jccs ui`: `UI_KEYS` (the `[ui]` section of the global config, in `GLOBAL_SECTIONS` only; every key
 without a default), `UI_DEFAULT_THEME` (`jccs-dark`, when neither `--theme` nor `[ui] theme` names one),

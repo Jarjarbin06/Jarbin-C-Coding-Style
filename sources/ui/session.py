@@ -48,6 +48,8 @@ class ProjectSession:
             `jccs ui --ruleset` values: every check of the session runs with them, whatever project is open.
         no_suppressions : bool
             `jccs ui --no-suppressions`: every check of the session honours no inline directive (plan 25).
+        max_memory : str | None
+            `jccs ui --max-memory`: the memory budget of every check of the session (plan 38, MEM-07), or None.
     """
 
     root: Path | None = None
@@ -67,6 +69,7 @@ class ProjectSession:
     extra: dict[str, Any] = field(default_factory=dict)
     rulesets: tuple[str, ...] = ()
     no_suppressions: bool = False
+    max_memory: str | None = None
 
     @property
     def has_project(self) -> bool:

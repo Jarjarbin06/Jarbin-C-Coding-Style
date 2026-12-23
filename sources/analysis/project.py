@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -11,10 +12,24 @@ from sources.analysis.facts import CallFact, FileFacts, FunctionFact, IncludeFac
 from sources.analysis.source import SourceFile, build_source_file
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, build_unit, lex_unit
-from sources.constants import CONTEXT_BATCH, KEPT_UNITS_MEMO_KEY, PROGRESS_CONTEXT, PROGRESS_PARSING, PROGRESS_READING
+from sources.constants import (
+    CONTEXT_BATCH,
+    CONTEXT_TOKEN_CACHE_BYTES,
+    CONTEXT_UNIT_KEEP_BYTES,
+    CONTEXT_UNITS_KEPT,
+    KEPT_UNITS_MEMO_KEY,
+    PROGRESS_CONTEXT,
+    PROGRESS_PARSING,
+    PROGRESS_READING,
+    TOKEN_BYTES_PER_SOURCE_BYTE,
+    UNIT_BYTES_PER_SOURCE_BYTE,
+)
 from sources.enums import FileKind
 from sources.errors.config import ConfigError
 
+
+# Bytes of the `typedef` keyword: a file without them declares no typedef name (`lexical_typedef_names`).
+TYPEDEF_KEYWORD: bytes = b"typedef"
 
 # Version of the dependency digest rule; changing the rule changes every digest.
 DIGEST_VERSION: int = 1
@@ -75,6 +90,88 @@ def _hash_lines(lines: list[str]) -> str:
     return hashlib.sha256("\n".join(sorted(lines)).encode("utf-8", "surrogatepass")).hexdigest()
 
 
+class TokenCache:
+    """
+        Tokens of the most recently lexed C/H files, bounded by an estimate of their size in bytes (plan 38, MEM-01):
+        the lex pass of a project context puts the tokens of each file here instead of keeping them all, and the parse
+        pass (or a later `LazyUnits[path]`) takes them back instead of lexing again; the oldest are dropped first.
+
+        Attributes
+        ----------
+        limit : int
+            Largest estimated size kept, in bytes.
+        size : int
+            Estimated size kept now, in bytes.
+    """
+
+    def __init__(self, limit: int = CONTEXT_TOKEN_CACHE_BYTES) -> None:
+        """
+            Prepare an empty cache.
+
+            Parameters
+            ----------
+            limit : int
+                Largest estimated size kept, in bytes.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.limit: int = limit
+        self.size: int = 0
+        self._entries: OrderedDict[str, tuple[int, tuple[Token, ...]]] = OrderedDict()
+
+    def put(self, path: str, source: SourceFile, tokens: tuple[Token, ...]) -> None:
+        """
+            Keep the tokens of a file, dropping the oldest entries past the limit (a file larger than the limit is not
+            kept).
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+            source : SourceFile
+                The file (its size gives the estimate).
+            tokens : tuple[Token, ...]
+                Its tokens.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        cost: int = len(source.raw) * TOKEN_BYTES_PER_SOURCE_BYTE
+        self.take(path)
+        if cost > self.limit:
+            return
+        self._entries[path] = (cost, tokens)
+        self.size += cost
+        while self.size > self.limit:
+            _, (dropped, _) = self._entries.popitem(last=False)
+            self.size -= dropped
+
+    def take(self, path: str) -> tuple[Token, ...] | None:
+        """
+            Remove and give the tokens of a file.
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+
+            Returns
+            ----------
+            tuple[Token, ...] | None
+                The tokens, or None when they are not kept.
+        """
+        entry: tuple[int, tuple[Token, ...]] | None = self._entries.pop(path, None)
+        if entry is None:
+            return None
+        self.size -= entry[0]
+        return entry[1]
+
+
 class LazyUnits(Mapping[str, CUnit]):
     """
         Analysis of the C/H files of a project, built on first access and kept until `release` (plan 09, section 8;
@@ -92,7 +189,7 @@ class LazyUnits(Mapping[str, CUnit]):
             Paths parsed at least once: built now or released.
     """
 
-    def __init__(self, sources: Mapping[str, SourceFile], type_names: frozenset[str]) -> None:
+    def __init__(self, sources: Mapping[str, SourceFile], type_names: frozenset[str], keep: bool = True, tokens: TokenCache | None = None) -> None:
         """
             Prepare the lazy mapping.
 
@@ -102,6 +199,11 @@ class LazyUnits(Mapping[str, CUnit]):
                 The C/H files with content, by relative path, sorted by path.
             type_names : frozenset[str]
                 Typedef names of the whole project.
+            keep : bool
+                Whether a unit built on access is kept until `release`; False keeps only the `CONTEXT_UNITS_KEPT` most
+                recent ones (plan 38, MEM-01: the units of a check are built for its checks and released after them).
+            tokens : TokenCache | None
+                Tokens kept by the lex pass of the context, used instead of lexing a file again.
 
             Returns
             ----------
@@ -112,6 +214,8 @@ class LazyUnits(Mapping[str, CUnit]):
         self._type_names: frozenset[str] = type_names
         self._units: dict[str, CUnit] = {}
         self._released: set[str] = set()
+        self._keep: bool = keep
+        self._tokens: TokenCache | None = tokens
 
     def __getitem__(self, path: str) -> CUnit:
         """
@@ -134,9 +238,13 @@ class LazyUnits(Mapping[str, CUnit]):
         """
         unit: CUnit | None = self._units.get(path)
         if unit is None:
-            unit = build_unit(self._sources[path], self._type_names)
+            source: SourceFile = self._sources[path]
+            unit = build_unit(source, self._type_names, self._tokens.take(path) if self._tokens is not None else None)
             self._units[path] = unit
             self._released.discard(path)
+            if not self._keep:
+                while len(self._units) > CONTEXT_UNITS_KEPT:
+                    self.release(next(iter(self._units)))
         return unit
 
     def __iter__(self) -> Iterator[str]:
@@ -299,6 +407,9 @@ class ProjectContext:
             (the fix verification) gives it the same kind and language.
         checked : tuple[str, ...] | None
             Languages checked (`[jccs] languages`), kept for the same reason (None: every language).
+        lexical_names : Mapping[str, frozenset[str]]
+            Lexical typedef names of each C/H file (`lexical_typedef_names`), from the lex pass of the context or the
+            cache, so that the cache stores them without the units (plan 38, MEM-01).
     """
 
     root: str
@@ -319,6 +430,7 @@ class ProjectContext:
     project_files: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     file_kinds: tuple[tuple[str, str], ...] = ()
     checked: tuple[str, ...] | None = None
+    lexical_names: Mapping[str, frozenset[str]] = field(default_factory=lambda: MappingProxyType({}))
     _memo: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def file(self, path: str) -> SourceFile:
@@ -509,7 +621,7 @@ class ProjectContext:
             same answer.
 
             A project whose memo holds KEPT_UNITS_MEMO_KEY (the fix engine, plan 30) keeps the units of the most recent
-            released paths, up to its cap, and drops the oldest one instead.
+            released paths, up to its cap in estimated bytes (plan 38, MEM-05), and drops the oldest ones instead.
 
             Parameters
             ----------
@@ -524,12 +636,33 @@ class ProjectContext:
         kept: Any = self._memo.get(KEPT_UNITS_MEMO_KEY)
         if kept is not None:
             cap, order = kept
-            order[path] = None
+            source: SourceFile | None = self.files.get(path)
+            order[path] = len(source.raw) * UNIT_BYTES_PER_SOURCE_BYTE if source is not None else 0
             order.move_to_end(path)
-            if len(order) <= cap:
-                return
-            path = next(iter(order))
-            del order[path]
+            dropped: list[str] = []
+            while len(order) > 1 and sum(order.values()) > cap:
+                oldest: str = next(iter(order))
+                del order[oldest]
+                dropped.append(oldest)
+            for item in dropped:
+                self._drop(item)
+            return
+        self._drop(path)
+
+    def _drop(self, path: str) -> None:
+        """
+            Drop the C unit or the language unit of a file (`release`).
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
         if path in self.units:
             self.units.release(path)
             return
@@ -869,6 +1002,9 @@ def build_project_context(
         progress: Callable[[str, int, int], None] | None = None,
         known_files: Mapping[str, SourceFile] | None = None,
         stop: Callable[[], bool] | None = None,
+        keep_units: bool = True,
+        targets: Iterable[str] = (),
+        parse_context: bool = True,
 ) -> ProjectContext:
     """
         Load a whole project: decode every file, collect the typedef names of the whole project (lexing only),
@@ -912,6 +1048,18 @@ def build_project_context(
         stop : Callable[[], bool] | None
             Asked before each C/H file to lex or parse (`RunBudget.expired` of `check --timeout`): once it answers True,
             the files left are neither lexed nor parsed, and have no facts; the run then checks none of them.
+        keep_units : bool
+            Whether the units parsed for the facts are kept (the fix engine and the tests); False keeps only the facts
+            and the typedef names of every file, and the tokens of the most recent ones in a `TokenCache` (plan 38,
+            MEM-01): a check builds each unit again when its checks run, and releases it after them.
+        targets : Iterable[str]
+            With `keep_units` False, the files the run checks: the units of the first of them, in path order (the order
+            of the checks), are kept up to `CONTEXT_UNIT_KEEP_BYTES` estimated bytes, so that a project that fits is
+            parsed once; the other files keep only their bytes (lazy `SourceFile`, plan 38 MEM-03).
+        parse_context : bool
+            Whether the C/H files outside `targets` are parsed for their facts; False when no rule of C reads the facts of
+            other files (no rule at the project layer, plan 38 MEM-02): they are lexed for their typedef names only, and
+            have no facts. Ignored without `targets`.
 
         Returns
         ----------
@@ -922,6 +1070,7 @@ def build_project_context(
     from sources.languages.registry import VANILLA_LANGUAGES
 
     registry: Any = languages if languages is not None else VANILLA_LANGUAGES
+    checked_targets: frozenset[str] = frozenset(targets)
     entries: tuple[tuple[str, str], ...] = tuple(file_kinds)
     checked_languages: tuple[str, ...] | None = tuple(checked) if checked is not None else None
     known_facts: Mapping[str, FileFacts] = facts or {}
@@ -940,33 +1089,51 @@ def build_project_context(
         reason: str | None = (skipped or {}).get(path)
         raw: bytes = b"" if reason else contents[path]
         kind: str = assign_kind(path, raw[:256], registry=registry.kinds, languages=checked_languages, files=entries)
-        files[path] = build_source_file(path, raw, skipped=reason, kind=kind, language=registry.kinds.language_of(kind))
+        # A file the run does not check keeps only its bytes (plan 38, MEM-03): its text is decoded when a rule reads it.
+        files[path] = build_source_file(path, raw, skipped=reason, kind=kind, language=registry.kinds.language_of(kind),
+                                        lazy=not keep_units and path not in checked_targets)
     c_files: dict[str, SourceFile] = {path: source for path, source in files.items() if source.is_c_like}
-    tokens: dict[str, tuple[Token, ...]] = {}
+    tokens: TokenCache = TokenCache() if not keep_units else TokenCache(limit=sum(len(source.raw) for source in c_files.values()) * TOKEN_BYTES_PER_SOURCE_BYTE)
     type_names: set[str] = set(extra_type_names)
     to_lex: int = sum(1 for path in c_files if path not in known_names)
+    lexed: int = 0
+    file_names: dict[str, frozenset[str]] = {}
     for path, source in c_files.items():
         names: frozenset[str] | None = known_names.get(path)
         if names is None:
             if stop is not None and stop():
                 break
-            tokens[path] = lex_unit(source)
-            names = lexical_typedef_names(source, tokens[path])
+            if TYPEDEF_KEYWORD not in source.raw:
+                # No `typedef` token can come from a file without the word (plan 38, MEM-01): its names are known
+                # without lexing it, and the parse pass lexes it once.
+                names = frozenset()
+            else:
+                lexed_tokens: tuple[Token, ...] = lex_unit(source)
+                names = lexical_typedef_names(source, lexed_tokens)
+                tokens.put(path, source, lexed_tokens)
+            lexed += 1
             if progress is not None:
-                progress(PROGRESS_READING, len(tokens), to_lex)
+                progress(PROGRESS_READING, lexed, to_lex)
+        file_names[path] = names
         type_names.update(names)
     frozen_names: frozenset[str] = frozenset(type_names)
-    units: LazyUnits = LazyUnits(MappingProxyType(c_files), frozen_names)
+    units: LazyUnits = LazyUnits(MappingProxyType(c_files), frozen_names, keep=keep_units, tokens=tokens if not keep_units else None)
+    kept_bytes: int = 0
     every_facts: dict[str, FileFacts] = {}
-    to_parse: int = sum(1 for path in c_files if path not in known_facts)
+    to_parse: int = sum(1 for path in c_files if path not in known_facts and (parse_context or not checked_targets or path in checked_targets))
     parsed: int = 0
     for path, source in c_files.items():
         given: FileFacts | None = known_facts.get(path)
+        if given is None and not parse_context and checked_targets and path not in checked_targets:
+            continue
         if given is None:
             if stop is not None and stop():
                 break
-            unit: CUnit = build_unit(source, frozen_names, tokens.get(path))
-            units.store(unit)
+            unit: CUnit = build_unit(source, frozen_names, tokens.take(path))
+            estimate: int = len(source.raw) * UNIT_BYTES_PER_SOURCE_BYTE
+            if keep_units or (path in checked_targets and kept_bytes + estimate <= CONTEXT_UNIT_KEEP_BYTES):
+                units.store(unit)
+                kept_bytes += estimate
             given = extract_facts(unit)
             parsed += 1
             if progress is not None:
@@ -992,4 +1159,5 @@ def build_project_context(
         project_files=MappingProxyType(dict(project_files or {})),
         file_kinds=entries,
         checked=checked_languages,
+        lexical_names=MappingProxyType(file_names),
     )

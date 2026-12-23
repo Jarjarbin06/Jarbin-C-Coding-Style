@@ -812,7 +812,7 @@ class RunPanel(JccsModal):
         self.query_one("#run-run", Button).disabled = bool(self.errors)
         root: Any = self.jccs.session.root
         line: str = self.draft.command_line(None, self.jccs.session.config_file, session_rulesets=self.jccs.session.rulesets,
-                                            no_suppressions=self.jccs.session.no_suppressions) if root is not None else ""
+                                            no_suppressions=self.jccs.session.no_suppressions, max_memory=self.jccs.session.max_memory) if root is not None else ""
         self.query_one("#run-command", Static).update(Text(line + "   y copy", style="bold"))
 
     def _update_preview(self, config: ConfigValues) -> None:
@@ -1870,7 +1870,7 @@ class RunPanel(JccsModal):
                 Nothing.
         """
         self.jccs.copy(self.draft.command_line(None, self.jccs.session.config_file, session_rulesets=self.jccs.session.rulesets,
-                                               no_suppressions=self.jccs.session.no_suppressions), "the command line")
+                                               no_suppressions=self.jccs.session.no_suppressions, max_memory=self.jccs.session.max_memory), "the command line")
 
     def _reset_field(self, name: str) -> None:
         """

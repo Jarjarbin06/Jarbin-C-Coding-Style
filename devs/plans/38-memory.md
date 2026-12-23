@@ -62,6 +62,10 @@ entries bring `parser.c --fix` to 402 MB.
     tokens of the most recent files and avoids most of it.
   - `JT_facts_lazy_units` keeps its meaning (units are built lazily) and gains: no unit of a context file is alive
     after the context is built.
+  - As built: the units of the checked files are kept from the parse pass up to `CONTEXT_UNIT_KEEP_BYTES` (256 MiB,
+    in path order, the order of the checks), so that a project that fits is parsed once; beyond it they are parsed
+    again for their checks (redis `src -p 1`: 41 s to about 60 s, 1.7 GB to about 640 MB). A file without the word
+    `typedef` is not lexed for its typedef names (it can declare none).
 - MEM-02, no parse without project rules: when the plan of a language has no rule at the project layer
   (`plan.language_layer(language) < Layer.PROJECT`), its context files are lexed for their names and not parsed.
 - MEM-03, lazy source files: for a file that is not a target, `SourceFile` keeps its raw bytes and their hash;
@@ -92,10 +96,11 @@ and the SARIF digests of the corpus and of the bench stay byte-identical.
 
 ## 6. Addons (MEM-06)
 
-- MEM-06: the contexts the addons build follow MEM-01: `ContextView.index` builds the units of a language lazily,
-  for the files a rule asks for, never for every file of the language; the `lru_cache` of parsed modules of
-  jccs-python (256 units) is bounded in bytes. No change of `jccs_api`: `Token` and the unit types stay what the
-  addons see (plan 19). Released with jccs-python, jccs-cpp and jccs-typescript patch versions.
+- MEM-06: the contexts the addons build follow MEM-01: `ContextView.link_index` keeps the units it builds for the
+  facts of a language up to `CONTEXT_UNIT_KEEP_BYTES`, and drops the others once their facts are taken. As built: the
+  cache of parsed modules of jccs-python that this section named no longer exists (its only `lru_cache` holds 4
+  module indexes), so no addon code changes and no addon release is needed. `jccs_api` gains revision 4 for the lazy
+  source files of MEM-03 (`SourceFile.lazy`, `build_source_file(lazy=)`); `Token` and the unit types are unchanged.
 
 ## 7. Budget (MEM-07, MEM-08)
 
@@ -110,22 +115,25 @@ and the SARIF digests of the corpus and of the bench stay byte-identical.
     live workers, sampled every `MEMORY_SAMPLE_SECONDS` (0.1) by a watchdog thread of the parent; RSS would count
     the copy-on-write pages of the workers twice. Where `/proc` is not readable, `resource.getrusage` peaks are the
     fallback and the budget is applied to the estimates only.
-  - Estimate: each file costs `bytes per source byte` of its language times its size, plus a base per process
-    (`MEMORY_COST_PER_BYTE`: C 100, other languages measured by the bench and recorded per addon; `MEMORY_BASE`
-    per process). The estimates come from `engine/forecast.py`, which already sizes the run.
+  - Estimate: each file costs `FILE_PEAK_BYTES_PER_SOURCE_BYTE` (220, measured: a C file of 1.6 MB peaks at 440 MB
+    against a 96 MB base) times its size, plus a base per process (`MEMORY_BASE_BYTES` 96 MiB, `WORKER_BASE_BYTES`
+    64 MiB), the same for every language (`engine/memory.py:file_estimate`).
   - Admission: a file, or a batch of the pool, starts only when `current + estimate <= budget`; otherwise it waits
     for a worker to finish. The worker count is `min(cpus, -p, (budget - parent) // (worker base + largest file
     estimate))`, at least 1; `engine/pool.py:make_batches` bounds the weight of a batch.
-  - Refusal: a file whose estimate alone exceeds `budget - base` ends the run with exit 4: `jccs: error: <path>
-    needs about <n> MB, more than [jccs] max_memory = <budget>` (hint: raise `max_memory`, exclude the file, or
-    lower `max_file_size`).
+  - Refusal: a file of a checked language (checked, or read for its facts) whose estimate alone exceeds
+    `budget - base` ends the run with exit 4: `jccs: error: <path> needs about <n> MB, more than [jccs] max_memory =
+    <budget>` (hint: raise `max_memory`, exclude the file, or lower `max_file_size`).
   - Safety net: at 95 % of the budget, the watchdog stops the run cleanly (the workers end their batch with an
     error result, the parent raises an environment error). The run always exits 4, whatever the findings of the
     files already checked; the message gives the measured peak and the budget. No report file is written (a partial
     report could be read as a complete one), the cache keeps the files already checked, and `--fix` writes no file.
     The fix engine applies the same check before each proof and shrinks its caches first.
 - Without `max_memory`, the admission still uses the estimates to choose the worker count of `-p auto` so that the
-  1 GB goal holds (an internal default budget of 1 GB for that choice only; no refusal, no watchdog stop).
+  1 GB goal holds (an internal default budget of 1 GB for that choice only; no refusal, no watchdog stop); an
+  explicit `-p <n>` starts the workers asked.
+- As built, the size parser is `sources/utils/sizes.py` (shared by the flag converter, the configuration and the
+  engine), and an invalid global `max_memory` is ignored like any invalid global configuration.
 
 ## 8. Bench and gates (MEM-09)
 
@@ -180,6 +188,10 @@ INVARIANT: with `max_memory` set, a run either stays under it or ends with exit 
 it is never killed for memory.
 LIMIT:     the budget measures Linux `Pss`; elsewhere it relies on the estimates and the `ru_maxrss` peaks.
 LIMIT:     a single file larger than the budget allows cannot be checked; it must be excluded or the budget raised.
+LIMIT:     as built, two bench targets of section 8 are not reached and the bench records the measured budgets: the
+           large project with its JSON report peaks at about 530 MiB (target 500: the 256 MiB of units a check keeps,
+           MEM-01), and one file of 1 MB at about 200 MiB (target 150: its unit and tokens alone). `-p auto` stays
+           under 1 GB (670 MiB) and the fix of one large file at 49 MiB.
 
 ## 13. Open questions
 

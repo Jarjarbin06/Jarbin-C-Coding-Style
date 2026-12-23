@@ -27,6 +27,7 @@ in the order of `jccs watch --help`.
 - [`--strict`](#--strict)
 - [`--include`](#--include)
 - [`--parallel`](#--parallel)
+- [`--max-memory`](#--max-memory)
 - [`--cache`](#--cache)
 - [`--no-cache`](#--no-cache)
 - [`--show-suppressed`](#--show-suppressed)
@@ -290,6 +291,21 @@ Example:
 
 ```bash
 jccs watch -p 1
+```
+
+## `--max-memory`
+
+| Syntax                | Default | Since |
+|-----------------------|---------|-------|
+| `--max-memory <size>` | -       | 3.9.2 |
+
+Stop the check with exit 4 before it uses more memory than this size (768M, 1G; at least 256M); wins over [jccs]
+max_memory; none lifts it.
+
+Example:
+
+```bash
+jccs watch --max-memory 1G
 ```
 
 ## `--cache`

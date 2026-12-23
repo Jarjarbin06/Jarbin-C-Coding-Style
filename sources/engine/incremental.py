@@ -434,8 +434,9 @@ def _type_hash(names: Iterable[str]) -> str:
 def remember_project(project: ProjectContext, store: CacheStore) -> CachedProject:
     """
         Store the lexical typedef names and the facts of a project built without the cache (every C/H unit
-        built once): a cold run, or the analysis after `--fix`. A file whose unit the run dropped
-        (`LazyUnits.released`, plan 26 section 6) is lexed again for its names, never parsed.
+        built once): a cold run, or the analysis after `--fix`. The names come from `ProjectContext.lexical_names`
+        (the lex pass of the context, plan 38 MEM-01); a file without them takes them from its unit, or, when the run
+        dropped it (`LazyUnits.released`, plan 26 section 6), is lexed again for its names, never parsed.
 
         Parameters
         ----------
@@ -454,7 +455,9 @@ def remember_project(project: ProjectContext, store: CacheStore) -> CachedProjec
     built: frozenset[str] = frozenset(project.units.built)
     released: frozenset[str] = project.units.released
     for path, facts in project.facts.items():
-        if path in built:
+        if path in project.lexical_names:
+            store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(project.lexical_names[path])})
+        elif path in built:
             unit: CUnit = project.units[path]
             store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(lexical_typedef_names(unit.source, unit.tokens))})
         elif path in released:
@@ -467,7 +470,8 @@ def remember_project(project: ProjectContext, store: CacheStore) -> CachedProjec
 def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[str, str], store: CacheStore, languages: Any = None,
                  checked: Iterable[str] | None = None, file_kinds: Iterable[tuple[str, str]] = (),
                  addon_settings: Mapping[str, Mapping[str, Any]] | None = None, project_files: Mapping[str, str] | None = None,
-                 progress: StepCallback | None = None, stop: Callable[[], bool] | None = None) -> CachedProject:
+                 progress: StepCallback | None = None, stop: Callable[[], bool] | None = None, keep_units: bool = True,
+                 targets: Iterable[str] = (), parse_context: bool = True) -> CachedProject:
     """
         Build the project context with the cached lexical typedef names (key `lex:<content>`) and facts (key
         `facts:<content>:<types>`): files with cached facts are not parsed now (only if a check needs their unit).
@@ -500,6 +504,12 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
         stop : Callable[[], bool] | None
             Asked before each file to lex or parse (`check --timeout`); once True, the files left are not lexed nor
             parsed (`build_project_context`).
+        keep_units : bool
+            Whether the units parsed for the facts are kept (`build_project_context`; plan 38, MEM-01).
+        targets : Iterable[str]
+            Files the run checks, whose units may be kept (`build_project_context`).
+        parse_context : bool
+            Whether the other C/H files are parsed for their facts (`build_project_context`; plan 38, MEM-02).
 
         Returns
         ----------
@@ -507,7 +517,8 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
             The context and the hashes of the keys.
     """
     context: dict[str, Any] = {"languages": languages, "checked": checked, "file_kinds": tuple(file_kinds), "addon_settings": addon_settings,
-                               "project_files": project_files, "progress": progress, "stop": stop}
+                               "project_files": project_files, "progress": progress, "stop": stop, "keep_units": keep_units,
+                               "targets": tuple(targets), "parse_context": parse_context}
     indexed: list[str] = [path for path in contents if path not in skipped]
     c_like: list[str] = [path for path in sorted(indexed) if VANILLA_KIND_REGISTRY.language_of(detect_file_kind(path)) == "c" and b"\0" not in contents[path]]
     total: int = len(indexed) + 2 * len(c_like)

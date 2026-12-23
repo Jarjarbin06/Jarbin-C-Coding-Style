@@ -35,6 +35,8 @@ class UiOptions:
             `--ruleset` values (already validated): every check of the session runs with them (plan 22, SET-13).
         no_suppressions : bool
             `--no-suppressions`: every check of the session honours no inline directive (plan 25, section 7.4).
+        max_memory : str | None
+            `--max-memory` as written: the memory budget of every check of the session (plan 38, MEM-07), or None.
         startup_doctor : bool
             Whether the start-up `doctor --offline` runs once per session (UIS-02); tests turn it off unless they
             test it.
@@ -57,6 +59,7 @@ class UiOptions:
     pin_warning: str | None = None
     rulesets: tuple[str, ...] = ()
     no_suppressions: bool = False
+    max_memory: str | None = None
     startup_doctor: bool = True
     prefetch_tabs: bool = True
     pool_warning: str | None = None

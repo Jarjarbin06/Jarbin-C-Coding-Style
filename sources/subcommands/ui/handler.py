@@ -371,6 +371,7 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
         pin_warning=pin_warning,
         rulesets=rulesets,
         no_suppressions=bool(flags["no_suppressions"].value),
+        max_memory=str(flags["max_memory"].value) if flags["max_memory"].is_called else None,
     )
     if arguments.value("no_addons"):
         from types import MappingProxyType

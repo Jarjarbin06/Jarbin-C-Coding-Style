@@ -3,7 +3,7 @@
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/20-language-frontends.md, devs/plans/30-fix-speed.md, devs/plans/36-speed-and-review.md,
-         devs/plans/37-hardening.md
+         devs/plans/37-hardening.md, devs/plans/38-memory.md
 Checked: 2026-12-23
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
@@ -29,17 +29,17 @@ keys files with `dependency_digest`), `sources/rules/primitives/` (reads it), `s
 
 ## 2. Files
 
-| File            | Holds                                                                                        |
-|-----------------|----------------------------------------------------------------------------------------------|
-| `source.py`     | `SourceFile`, `Line`, `build_source_file`, `detect_file_kind`, visual column helpers         |
-| `tokens.py`     | `Token`, `KEYWORDS`, `TRIVIA_KINDS`                                                          |
-| `lexer.py`      | `Lexer`, `tokenize`: lossless C tokeniser with directive and `#define` tracking              |
-| `directives.py` | `Directive`, `MacroDefinition`, `Include` and their `collect_*` functions                    |
-| `syntax.py`     | `Node`: generic syntax tree node with kind, token span, children and named fields            |
-| `parser.py`     | `Parser`, `parse_tokens`, `collect_typedef_names`, `is_type_name`                            |
-| `unit.py`       | `CUnit` and its fact records (`FunctionInfo`, `VariableInfo`, ...), `lex_unit`, `build_unit` |
-| `facts.py`      | `FileFacts` and its records, `FACTS_FORMAT`, `extract_facts`, `lexical_typedef_names`        |
-| `project.py`    | `ProjectContext`, `LazyUnits`, `Located`, `build_project_context`, `DIGEST_VERSION`          |
+| File            | Holds                                                                                             |
+|-----------------|---------------------------------------------------------------------------------------------------|
+| `source.py`     | `SourceFile` (eager or lazy), `Line`, `build_source_file`, `detect_file_kind`, column helpers     |
+| `tokens.py`     | `Token`, `KEYWORDS`, `TRIVIA_KINDS`                                                               |
+| `lexer.py`      | `Lexer`, `tokenize`: lossless C tokeniser with directive and `#define` tracking                   |
+| `directives.py` | `Directive`, `MacroDefinition`, `Include` and their `collect_*` functions                         |
+| `syntax.py`     | `Node`: generic syntax tree node with kind, token span, children and named fields                 |
+| `parser.py`     | `Parser`, `parse_tokens`, `collect_typedef_names`, `is_type_name`                                 |
+| `unit.py`       | `CUnit` and its fact records (`FunctionInfo`, `VariableInfo`, ...), `lex_unit`, `build_unit`      |
+| `facts.py`      | `FileFacts` and its records, `FACTS_FORMAT`, `extract_facts`, `lexical_typedef_names`             |
+| `project.py`    | `ProjectContext`, `LazyUnits`, `TokenCache`, `Located`, `build_project_context`, `DIGEST_VERSION` |
 
 ## 3. Data flow
 
@@ -47,16 +47,18 @@ keys files with `dependency_digest`), `sources/rules/primitives/` (reads it), `s
 {path: bytes}, optional facts and lexical_names by path
   -> project.py:build_project_context
        -> languages/kinds.py:assign_kind       kind of each file ([files] entries, claims of the checked languages)
-       -> source.py:build_source_file          SourceFile (decoded text, lines, kind, language)
-       -> facts.py:lexical_typedef_names       per C/H file without given names:
+       -> source.py:build_source_file          SourceFile (decoded text, lines, kind, language);
+                                               lazy (bytes only) for a non-target when keep_units is False
+       -> facts.py:lexical_typedef_names       per C/H file without given names and with the word `typedef`:
             unit.py:lex_unit -> lexer.py:tokenize, parser.py:collect_typedef_names
-       union of the names                      ProjectContext.type_names
+          -> project.py:TokenCache.put         tokens kept within CONTEXT_TOKEN_CACHE_BYTES
+       union of the names                      ProjectContext.type_names; names by file: lexical_names
        -> unit.py:build_unit                   per C/H file without given facts:
             directives.py:collect_directives / collect_macros / collect_includes
             parser.py:parse_tokens             TRANSLATION_UNIT tree + ERROR nodes
             unit.py:_index_tree                nodes by kind, function / control / condition spans
             unit.py:_extract_facts             functions, prototypes, variables, typedefs, calls, references
-          -> project.py:LazyUnits.store        unit kept
+          -> project.py:LazyUnits.store        unit kept (keep_units, or a target within CONTEXT_UNIT_KEEP_BYTES)
           -> facts.py:extract_facts            FileFacts
   -> ProjectContext                            files, lazy units, facts, indexes built from the facts
 ```
@@ -80,6 +82,7 @@ neither lexed nor parsed and get no facts.
 | Invalid UTF-8          | Decoded with `surrogateescape`, `decode_error` set     |
 | NUL byte               | `binary` set, `text` empty                             |
 | `skipped` reason given | Content not decoded (oversize files from the scanner)  |
+| `lazy=True`            | Bytes only; text and lines decoded on use              |
 
 - File kind and language: `build_project_context` passes the kind from `sources/languages/kinds.py:assign_kind` and
   its language (`KindRegistry.language_of`) to `build_source_file`. Called without them, `build_source_file` uses
@@ -91,6 +94,12 @@ neither lexed nor parsed and get no facts.
   break has no extra empty line.
 - Offsets are character offsets in `text`. `SourceFile.position` maps an offset to (line, column);
   `SourceFile.char_offset_of_byte` maps raw byte offsets to characters (byte-level regex checks).
+- Lazy files (3.9.2, plan 38 MEM-03, `build_source_file(lazy=True)`): the file keeps `raw` and the flags
+  (`has_bom`, `decode_error`, `binary`); `text`, `lines` and the line starts are properties that decode the bytes on
+  use. The derived values go to the module cache `source.py:_DERIVED`, keyed by `id(raw)` with the bytes kept for an
+  identity check, bounded by `DERIVED_SOURCE_BYTES` (32 MiB) at `DERIVED_BYTES_PER_SOURCE_BYTE` (12) per byte, oldest
+  dropped first; a file above the bound is decoded on each use. `SourceFile.lazy` tells them apart (`jccs_api`
+  revision 4). `SourceFile` stays frozen: the eager values are the private fields `_text`, `_lines`, `_line_starts`.
 - `source.py:visual_width` and `source.py:visual_overflow_index` count columns with tab stops (rule `C-F3`).
 
 ## 5. Tokens and lexer
@@ -245,6 +254,9 @@ the frontend configured with the `[addon:<name>]` values of its addon (`addon_se
 files its language declares (`project_files`, given by `build_project_context(project_files=)`); `languages.md` §4.6
 and §4.7.
 
+`ProjectContext.lexical_names` (3.9.2) maps each C/H file to its `lexical_typedef_names`, from the lex pass or the
+given `lexical_names`, so that `engine/incremental.py:remember_project` stores them without a unit.
+
 ### 9.1 Facts
 
 `facts.py:FileFacts` is what the cross-file indexes and the `Layer.PROJECT` primitives need from one C/H file:
@@ -274,9 +286,30 @@ keep the others alive. A later `unit(path)` or `language_unit(path)` builds the 
 typedef names, so callers never see the drop; a unit built again stays until the next `release` of its path.
 
 A project whose memo holds `KEPT_UNITS_MEMO_KEY` (`sources/constants.py`, value `(cap, OrderedDict)`) keeps the units
-of the `cap` most recent released paths and drops the oldest one instead (plan 30). The fix engine sets it on every
-project it builds (`engine.py:_kept`, `FIX_KEPT_UNITS` = 512): its proofs, renames and counters of project scope read
-the units of a pass again after their checks ran, and a C++ unit was analysed about 15 times per file without it.
+of the most recent released paths while their estimated size (`UNIT_BYTES_PER_SOURCE_BYTE` times the size of each
+file) stays within `cap` bytes, and drops the oldest ones (at least one is kept) through `ProjectContext._drop` (plan
+30; in bytes since plan 38, MEM-05). The fix engine sets it on every project it builds (`engine.py:_kept`,
+`FIX_UNIT_CACHE_BYTES` = 128 MiB): its proofs, renames and counters of project scope read the units of a pass again
+after their checks ran, and a C++ unit was analysed about 15 times per file without it.
+
+Memory of a check (3.9.2, plan 38 MEM-01 to MEM-03). The engine calls `build_project_context(keep_units=False,
+targets=..., parse_context=...)` (`engine.md` §3.8); the fix engine and the tests keep the default `keep_units=True`.
+
+| Item                          | `keep_units=True`           | `keep_units=False`                                                                                  |
+|-------------------------------|-----------------------------|-----------------------------------------------------------------------------------------------------|
+| `SourceFile` of a non-target  | Eager                       | Lazy (bytes only)                                                                                   |
+| Tokens of the lex pass        | All kept for the parse pass | `TokenCache` within `CONTEXT_TOKEN_CACHE_BYTES` (64 MiB)                                            |
+| Unit parsed for its facts     | Stored                      | Stored for the targets, in path order, up to `CONTEXT_UNIT_KEEP_BYTES` (256 MiB); dropped otherwise |
+| Unit built later by `units[]` | Kept until `release`        | Kept, but only the `CONTEXT_UNITS_KEPT` (4) most recent ones                                        |
+| Non-target C/H file           | Parsed for its facts        | Parsed only with `parse_context`; else lexed for names, no facts                                    |
+
+- `TokenCache` estimates the tokens of a file at `TOKEN_BYTES_PER_SOURCE_BYTE` (46) per byte; `put` drops the oldest
+  entries past its `limit`, never keeps a file larger than the limit, and `take` removes the entry it returns, so
+  tokens are used once: by the parse pass, or by `LazyUnits.__getitem__` for a unit the parse pass did not keep.
+- A C/H file whose bytes do not hold `typedef` (`TYPEDEF_KEYWORD`) declares no typedef name: it is not lexed in the
+  name pass, and the parse pass lexes it once.
+- A project that fits in `CONTEXT_UNIT_KEEP_BYTES` is parsed once; on a larger one, the units of the later targets are
+  parsed again when their checks run (redis `src -p 1`: about 41 s to 60 s, 1.7 GB to about 640 MB).
 
 | `LazyUnits` member | Content                                                                         |
 |--------------------|---------------------------------------------------------------------------------|
@@ -289,18 +322,22 @@ never dropped, so `analysis_failure` gives the same answer before and after `rel
 
 `build_project_context` parameters:
 
-| Parameter          | Role                                                                                       |
-|--------------------|--------------------------------------------------------------------------------------------|
-| `contents`         | Content of every loaded file, by path                                                      |
-| `root`             | Display name of the project root                                                           |
-| `skipped`          | Files listed without content, with the reason                                              |
-| `facts`            | Known `FileFacts` by path; MUST come from the same content and the same project type names |
-| `lexical_names`    | Known `lexical_typedef_names` by path (same content); other files are lexed                |
-| `extra_type_names` | Typedef names declared outside `contents` (re-analysis of one file by the fix engine)      |
-| `languages`        | `LanguageRegistry` of the run; None: `sources/languages/registry.py:VANILLA_LANGUAGES`     |
-| `checked`          | Languages checked; files of the others are `other` (None: every language of the registry)  |
-| `file_kinds`       | `[files]` entries as (glob, value), applied before the claims of the languages             |
-| `known_files`      | Loaded `SourceFile`s by path, reused as they are (same content and detection; fix engine)  |
+| Parameter          | Role                                                                                          |
+|--------------------|-----------------------------------------------------------------------------------------------|
+| `contents`         | Content of every loaded file, by path                                                         |
+| `root`             | Display name of the project root                                                              |
+| `skipped`          | Files listed without content, with the reason                                                 |
+| `facts`            | Known `FileFacts` by path; MUST come from the same content and the same project type names    |
+| `lexical_names`    | Known `lexical_typedef_names` by path (same content); other files are lexed                   |
+| `extra_type_names` | Typedef names declared outside `contents` (re-analysis of one file by the fix engine)         |
+| `languages`        | `LanguageRegistry` of the run; None: `sources/languages/registry.py:VANILLA_LANGUAGES`        |
+| `checked`          | Languages checked; files of the others are `other` (None: every language of the registry)     |
+| `file_kinds`       | `[files]` entries as (glob, value), applied before the claims of the languages                |
+| `known_files`      | Loaded `SourceFile`s by path, reused as they are (same content and detection; fix engine)     |
+| `stop`             | Asked before each C/H file to lex or parse (time budget, memory checkpoint)                   |
+| `keep_units`       | True: keep every unit parsed for facts; False: the memory rules above (3.9.2)                 |
+| `targets`          | Files the run checks: eager sources, units kept within the byte cap                           |
+| `parse_context`    | False: non-target C/H files are lexed for names only, without facts (ignored without targets) |
 
 ### 9.3 Dependency digest
 
@@ -348,11 +385,20 @@ it only moves code (`JT_facts_dependency_digest`).
 INVARIANT: `release(path)` never changes what a later query returns: the unit is built again, equal, on the next
 `unit(path)` or `language_unit(path)`, and `analysis_failure(path)` is kept (`JT_project_release_c_unit`,
 `JT_project_release_language_unit`, `JT_project_release_keeps_failure`).
-INVARIANT: with `KEPT_UNITS_MEMO_KEY`, at most `cap` released units stay built, the most recent ones
-(`JT_project_release_kept_units`).
+INVARIANT: with `KEPT_UNITS_MEMO_KEY`, the released units that stay built are the most recent ones within `cap`
+estimated bytes (`JT_project_release_kept_units`).
+INVARIANT: a lazy `SourceFile` gives the same `text`, `lines` and positions as an eager one of the same bytes
+(`source.py:SourceFile._derived` decodes with `_decode`, the code of `build_source_file`).
+INVARIANT: `keep_units`, `targets` and `parse_context` change no diagnostic, cache key or report: the JSON and SARIF
+digests of the bench and the corpus are unchanged (`scripts/bench.py`, `scripts/corpus.py`).
+LIMIT:     with `parse_context` False, the non-target C/H files have no `FileFacts`: only correct because no rule of
+the project layer runs then.
+LIMIT:     the byte estimates (`TOKEN_BYTES_PER_SOURCE_BYTE`, `UNIT_BYTES_PER_SOURCE_BYTE`,
+`DERIVED_BYTES_PER_SOURCE_BYTE`) were measured on C (redis `ziplist.c`); other content can cost more.
 LIMIT:     a unit read after its `release` costs a second parse; the cross-file index of a language
-(`ContextView.index`) builds the units of every file of the language at once, so they stay until their own file is
-done.
+(`ContextView.index`) builds the units of every file of the language at once, and keeps them until their own file is
+done up to `CONTEXT_UNIT_KEEP_BYTES` estimated bytes; past it, each unit built for the index is released at once
+(`languages.md` §4.5).
 LIMIT:     a model derived from a unit and kept outside its `memo` keeps that unit alive after `release`: the
 `lru_cache` of `jccs_python/primitives/code.py:_parsed` (256 entries) and the `generic:nodes_by_kind` slot of
 `_memo` (one C tree).
@@ -367,7 +413,7 @@ name in a declarator is taken for a convention macro, and a lowercase export mac
 then a declarator (`Parser._export_macro`).
 LIMIT:     a statement macro is recognised only when its body starts with `{` or a statement keyword; `FOREACH(x) f(x);`
 still needs a `;` after the call.
-LIMIT:     `analysis_cache` holds 8 entries by count, not by size; plan 38 bounds it in bytes.
+LIMIT:     `analysis_cache` holds 8 entries by count, not by size (plan 38 bounds the fix caches, not this one).
 LIMIT:     only files of language `c` get a `CUnit`; `unit(path)` returns None for the others, and
 `language_unit(path)` gives a Makefile its `TextUnit` (`languages.md` §4).
 LIMIT:     the C indexes (`function_definitions` and the others) stay fields of `ProjectContext`; `project.index("c")`

@@ -9,14 +9,14 @@ from sources.errors.usage import UsageError
 from sources.outputs.checkstyle.renderer import render_checkstyle
 from sources.outputs.codeclimate.renderer import render_codeclimate
 from sources.outputs.github.renderer import render_github
-from sources.outputs.html.renderer import render_html
+from sources.outputs.html.renderer import render_html, write_html
 from sources.outputs.review.renderer import render_review
-from sources.outputs.json.renderer import render_json
-from sources.outputs.jsonl.renderer import render_jsonl
+from sources.outputs.json.renderer import render_json, write_json
+from sources.outputs.jsonl.renderer import render_jsonl, write_jsonl
 from sources.outputs.junit.renderer import render_junit
 from sources.outputs.markdown.renderer import render_markdown
 from sources.outputs.report import ReportView
-from sources.outputs.sarif.renderer import render_sarif
+from sources.outputs.sarif.renderer import render_sarif, write_sarif
 from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
 
@@ -101,6 +101,43 @@ RENDERERS: dict[ReportFormat, Callable[[ReportView, RenderOptions], str]] = {
     ReportFormat.MARKDOWN: lambda view, options: render_markdown(view, summary_only=options.summary_only),
     ReportFormat.REVIEW: lambda view, options: render_review(view, summary_only=options.summary_only),
 }
+
+
+# Formats written piece by piece, one diagnostic at a time (plan 38, MEM-04); the others are rendered as one string.
+STREAMERS: dict[ReportFormat, Callable[[ReportView, Callable[[str], None], RenderOptions], None]] = {
+    ReportFormat.JSON: lambda view, write, options: write_json(view, write, include_timing=options.include_timing, summary_only=options.summary_only),
+    ReportFormat.SARIF: lambda view, write, options: write_sarif(view, write, summary_only=options.summary_only),
+    ReportFormat.JSONL: lambda view, write, options: write_jsonl(view, write, include_timing=options.include_timing, summary_only=options.summary_only),
+    ReportFormat.HTML: lambda view, write, options: write_html(view, write, include_timing=options.include_timing, summary_only=options.summary_only),
+}
+
+
+def stream_report(view: ReportView, report_format: ReportFormat, options: RenderOptions, write: Callable[[str], None]) -> None:
+    """
+        Write a report in a machine format: piece by piece for the formats of `STREAMERS` (plan 38, MEM-04), as one
+        string for the others. The text is the one of `render_report`.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        report_format : ReportFormat
+            The format.
+        options : RenderOptions
+            Shared options.
+        write : Callable[[str], None]
+            Called with each piece of the text.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    streamer = STREAMERS.get(report_format)
+    if streamer is not None:
+        streamer(view, write, options)
+        return
+    write(render_report(view, report_format, options))
 
 
 def render_report(view: ReportView, report_format: ReportFormat, options: RenderOptions) -> str:

@@ -1,5 +1,6 @@
 import json
 from collections import Counter
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
@@ -7,6 +8,7 @@ from sources.diagnostics.model import Diagnostic
 from sources.engine.outcome import limits_payload
 from sources.enums import ExitCode
 from sources.outputs.report import ReportView
+from sources.outputs.stream import STREAM_MARKER, collect, stream_document
 
 
 # Version of the JSON report contract (plan 08, OUT-08); 2 since JCCS 3.0.0: qualified rule IDs, `run.rulesets`
@@ -134,7 +136,34 @@ def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -
         str
             The JSON document, with a final newline.
     """
-    return json.dumps(json_document(view, include_timing=include_timing, summary_only=summary_only), indent=2, ensure_ascii=False) + "\n"
+    return collect(lambda write: write_json(view, write, include_timing=include_timing, summary_only=summary_only))
+
+
+def write_json(view: ReportView, write: Callable[[str], None], *, include_timing: bool, summary_only: bool) -> None:
+    """
+        Write the JSON report piece by piece, one diagnostic at a time (plan 38, MEM-04): the same bytes as
+        `render_json`, without the whole document in memory.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        write : Callable[[str], None]
+            Called with each piece of the text.
+        include_timing : bool
+            Whether `run.timing` is written.
+        summary_only : bool
+            Whether the `diagnostics` array is left empty.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    document: dict[str, Any] = json_document(view, include_timing=include_timing, summary_only=summary_only, streamed=True)
+    items: Iterable[dict[str, Any]] = () if summary_only else (diagnostic_object(view, item) for item in shown_diagnostics(view))
+    stream_document(document, items, write)
+    write("\n")
 
 
 def json_data(data: Any) -> dict[str, Any]:
@@ -154,7 +183,7 @@ def json_data(data: Any) -> dict[str, Any]:
     return {str(key): value if isinstance(value, (int, float, str, bool, type(None))) else str(value) for key, value in data.items()}
 
 
-def json_document(view: ReportView, *, include_timing: bool, summary_only: bool) -> dict[str, Any]:
+def json_document(view: ReportView, *, include_timing: bool, summary_only: bool, streamed: bool = False) -> dict[str, Any]:
     """
         JSON report as a Python object (also embedded in the HTML report).
 
@@ -166,6 +195,8 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             Whether `run.timing` is written.
         summary_only : bool
             Whether the `diagnostics` array is left empty.
+        streamed : bool
+            Whether `diagnostics` holds `STREAM_MARKER`, the array being written by `write_json` (plan 38, MEM-04).
 
         Returns
         ----------
@@ -224,7 +255,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             "by_rule": dict(sorted(by_rule.items())),
             "suppressed": view.suppression_counts(),
         },
-        "diagnostics": [] if summary_only else [diagnostic_object(view, item) for item in shown_diagnostics(view)],
+        "diagnostics": STREAM_MARKER if streamed else [] if summary_only else [diagnostic_object(view, item) for item in shown_diagnostics(view)],
         "fixes": [] if summary_only else [
             {"path": record.path, "rule": record.rule_id, "check": record.check_id, "code": record.code, "kind": record.kind, "line": record.line,
              "applicability": record.applicability}

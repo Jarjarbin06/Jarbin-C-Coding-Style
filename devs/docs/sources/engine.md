@@ -5,7 +5,8 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+         devs/plans/32-team-adoption.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md,
+         devs/plans/38-memory.md
 Checked: 2026-12-23
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
@@ -28,7 +29,7 @@ of the worker results) import `sources/cache/`. See section 7 for the current ex
 
 | File             | Holds                                                                                                                                                                                                                                                                                                               |
 |------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `BaselineSummary`, `ChangedLinesSummary`, `check_project` (the public entry point), `prepare_run`, `PreparedRun`, `project_context`, `run_spec`, `rebuild_run`, `run_digest`, `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
+| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `BaselineSummary`, `ChangedLinesSummary`, `check_project` (the public entry point), `prepare_run`, `PreparedRun`, `project_context`, `run_memory_budget`, `run_spec`, `rebuild_run`, `run_digest`, `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
 | `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`                                                                                                                                                                               |
 | `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                                                                                                                                                              |
 | `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`, `CheckSelection`                                                                                                                                                                                                        |
@@ -39,6 +40,7 @@ of the worker results) import `sources/cache/`. See section 7 for the current ex
 | `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1)                                                          |
 | `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                                                                                                                                                   |
 | `budget.py`      | `RunBudget` (`expired`, `leave`, `reason`, `diagnostics`): the time budget of `check --timeout` (section 3.5.2)                                                                                                                                                                                                     |
+| `memory.py`      | `read_pss`, `run_memory`, `admit_workers`, `refuse_large_files`, `file_estimate`, `MemoryGuard`, `memory_guard`, `checkpoint`, `current_guard`: the memory budget (section 3.5.3)                                                                                                                                   |
 
 ## 3. Data flow
 
@@ -79,16 +81,28 @@ engine.scanner.read_project_files(root, registry.project_files(checked))  (addon
 engine.incremental.open_cache(addons=) -> CacheStore or None     (run_fingerprint)
   |
   v
-engine.incremental.load_project (with a store)                                 [analyze]
-  or analysis.project.build_project_context -> ProjectContext (every file)
-     languages=AddonSet.languages, checked=CheckedLanguages.checked, file_kinds=[files],
-     addon_settings=[addon:*] values, project_files=texts read above
-  |
-  v
-engine.api._analysed_files: targets, include globs, restrict_to -> analysed paths
+engine.api.run_memory_budget -> budget or None; engine.memory.refuse_large_files      (section 3.5.3)
   |
   v
 engine.pool.resolve_workers(parallel, estimate_run(forecast).seconds, checked files) -> workers
+  -> engine.memory.admit_workers(workers, budget or DEFAULT_MEMORY_GOAL, run_memory(), largest file)
+  |
+  v
+engine.api._analysed_files over every file -> targets
+  |
+  v
+engine.memory.memory_guard(budget)  (watchdog until the end of the rules phase)
+  |
+  v
+engine.incremental.load_project (with a store)                                 [analyze]
+  or analysis.project.build_project_context -> ProjectContext (every file)
+     languages=AddonSet.languages, checked=CheckedLanguages.checked, file_kinds=[files],
+     addon_settings=[addon:*] values, project_files=texts read above,
+     keep_units=False, targets=targets, parse_context=C has a rule at the project layer,
+     stop=api._stopper(budget): memory checkpoint, then RunBudget.expired
+  |
+  v
+engine.api._analysed_files: targets, include globs, restrict_to -> analysed paths
   |
   v
 engine.incremental.run_with_cache (with a store)                               [rules]
@@ -347,7 +361,7 @@ spanning check reads paths, so `kept` is empty. What reads the analysis after th
 | `analysis_error_of` (`jccs/analysis-error`)               | `unit_failures` and the None units, never dropped                  |
 | `finish_diagnostics` (fingerprints)                       | `SourceFile.lines`                                                 |
 | `incremental.py:store_results`                            | Diagnostics and file hashes                                        |
-| `incremental.py:remember_project` (after `--fix`)         | C units still built; a released file is lexed again for its names  |
+| `incremental.py:remember_project` (after `--fix`)         | `ProjectContext.lexical_names`, else the unit, else a new lex      |
 | `fixers/engine.py:collect_fixes` (`--fix`)                | `ProjectContext.unit(path)`: a dropped C unit is parsed again      |
 
 `jccs/syntax-error` regions are read inside `check_file`, before the drop. Peak RSS on `.bench/corpus-full` (1642
@@ -517,6 +531,47 @@ directives are not read. `RunBudget.cut` makes `describe_outcome(timeout=RunBudg
 compares `time.monotonic()` with it before each file (plan 37, HARDEN-42). The files served by the cache are never
 left: they cost nothing. The pool cancels every pending batch
 before it waits for the running ones: waiting first would let the executor start the pending ones meanwhile.
+
+### 3.5.3 Memory budget
+
+`[jccs] max_memory`, the global `[jccs] max_memory` and `--max-memory` (3.9.2, plan 38 MEM-07, MEM-08) give the
+budget of a run in bytes: `api.py:run_memory_budget` returns `CheckOptions.max_memory` parsed when given (`none` gives
+None), else `ProjectConfig.max_memory`, else `GlobalConfig.max_memory` (`configs/project.py:memory_budget`). The
+global file is read only when neither of the others sets a value; an invalid global value raises
+`ProjectConfigError` (exit `3`) there, although the other readers of the global file only warn.
+
+The measure is `memory.py:run_memory`: the `Pss` of `/proc/<pid>/smaps_rollup` (`read_pss`) of the process plus that
+of every live `multiprocessing` child; Pss splits the shared copy-on-write pages between the processes, so the sum
+does not count them twice. Without `/proc`, it is the `ru_maxrss` peak of the process alone. The estimate of a file
+is `file_estimate(size)`: `FILE_PEAK_BYTES_PER_SOURCE_BYTE` (220) per byte, the measured peak of the analysis of a C
+file (unit, tokens and temporary objects), whatever the language.
+
+| Step                                     | Code                                       | Without budget                           |
+|------------------------------------------|--------------------------------------------|------------------------------------------|
+| Refusal of a file larger than the budget | `refuse_large_files(sizes, budget)`        | Not done                                 |
+| Worker count                             | `admit_workers(workers, budget, now, max)` | `-p auto` only, `DEFAULT_MEMORY_GOAL`    |
+| Watchdog                                 | `memory_guard(budget)`, `MemoryGuard`      | None: `checkpoint` does nothing          |
+| Stop                                     | `checkpoint()` raises `MemoryLimitError`   | Never                                    |
+
+- Refusal: before the worker count, `check_project` gives `refuse_large_files` every file of a checked language
+  (`_language_files` of the loaded files), targets or files read for their facts only; a file whose estimate is above `budget - MEMORY_BASE_BYTES` (96 MiB) raises
+  `MemoryLimitError` (exit `4`): `<path> needs about <n> MB, more than [jccs] max_memory = <b> MB.`
+- Worker count: when `resolve_workers` gives more than 1, `admit_workers` keeps at most
+  `(budget - run_memory()) // (WORKER_BASE_BYTES + file_estimate(largest))` workers, at least 1. Without budget the
+  same rule runs with `DEFAULT_MEMORY_GOAL`, for `-p <n>` as for `-p auto`.
+- Watchdog: `memory_guard(budget)` starts a `MemoryGuard` daemon thread (`jccs-memory`) that samples
+  `run_memory` every `MEMORY_SAMPLE_SECONDS` (0.1) and keeps `peak`; at `MEMORY_STOP_RATIO` (0.95) of the budget it
+  sets `stopped`. The guard is a module variable (`_GUARD`), restored when the block ends, so `checkpoint()` needs no
+  argument.
+- Checkpoints: `api._stopper` (before each C/H file the project context lexes or parses), `runner.execute_plan`
+  (before each file of the serial loop and each spanning check), `pool.run_pool` (after each batch, and before each
+  batch checked in the parent), `fixers/engine.py:_try` (before each fix proof), and once after the rules phase.
+  `MemoryGuard.check` raises `MemoryLimitError` (exit `4`):
+  `The check stopped at <peak> MB, near its budget [jccs] max_memory = <b> MB.` The handler writes no report and no
+  history; `--fix` writes no file.
+
+The workers do not run the guard: their memory is in the parent's sum, and the parent stops the run at its next
+checkpoint after a batch. A run stopped this way never ends with a partial report.
 
 ### 3.6 Outcome
 
@@ -689,6 +744,12 @@ the project and result of the last fix pass, which are built without the cache. 
 it reopens the store, stores the lexical names and facts (`remember_project`) and the diagnostics (`store_results`,
 fresh checks left out, nothing when a check crashed). The fix verification never reads the cache.
 
+Since 3.9.2 (plan 38, MEM-01), `remember_project` takes the names of a file from `ProjectContext.lexical_names` (the
+lex pass of the context) first, then from its built unit, then lexes a released file again. `load_project` passes
+`keep_units`, `targets` and `parse_context` to `build_project_context` (`analysis.md` §9.2): `project_context` gives
+`keep_units=False`, the targets of the run, and `parse_context` True only when the C plan has a rule at the project
+layer (`ActivePlan.language_layer(C_LANGUAGE) >= Layer.PROJECT`, MEM-02).
+
 ### 3.9 Inline suppression (plan 25)
 
 - `api.py:prepare_run` attaches `ActivePlan.suppressions` (`sources/diagnostics/suppression.py:build_context`): the
@@ -739,10 +800,21 @@ Rules and primitives are added in `sources/rules/` without touching the engine (
 | `1`  | `describe_outcome`: a check crashed, or a frontend raised on a file                  |
 | `3`  | `ProjectConfigError` from config loading or `build_plan`                             |
 | `4`  | `ProjectEnvironmentError`: missing start directory, unreadable project, outside root |
+| `4`  | `MemoryLimitError`: a file larger than the memory budget, or the watchdog stop       |
 | `5`  | `describe_outcome`: the `--timeout` budget cut the run (section 3.5.2)               |
 | `84` | `describe_outcome`: counted diagnostics above `max_errors`, or a `[limits]` exceeded |
 
 ## 7. Invariants and limits
+
+INVARIANT: `checkpoint` raises `MemoryLimitError` inside `memory_guard` once the guard measured `MEMORY_STOP_RATIO`
+of the budget, and never without a guard (`JT_ENGINE_JCCS_Memory:JT_memory_guard_stop`).
+INVARIANT: a budget smaller than the estimate of one file ends `jccs check` with exit `4` and the path
+(`JT_ENGINE_JCCS_Memory:JT_memory_command_line`).
+LIMIT:     the guard is asked between files only: one large file can take the run past the budget before the next
+           checkpoint (measured: a 1.6 MB C file under `--max-memory 256M` stops at 440 MB).
+LIMIT:     `refuse_large_files` uses the estimate of a C file for every language.
+LIMIT:     without `/proc` (`read_pss` None) the measure is the `ru_maxrss` peak of the parent: it never goes down,
+           and the workers are not counted.
 
 INVARIANT: a rule of a language outside `CheckedLanguages.checked` is never bound (`plan.py:build_plan`,
 `JT_ENGINE_JCCS_AddonPlan:JT_addon_plan_languages`).

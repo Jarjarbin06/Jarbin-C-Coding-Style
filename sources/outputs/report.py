@@ -2,7 +2,7 @@ import os
 import stat
 import tempfile
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -539,10 +539,7 @@ def new_file_mode() -> int:
 
 def write_atomically(path: Path, content: str) -> None:
     """
-        Write a text file atomically (temporary file in the same directory, then replace), creating the parent
-        directories (plan 08, section 9). The file keeps the mode of the file it replaces, or gets the mode of a normal
-        new file (plan 37, HARDEN-30). A destination that is not a regular file (`/dev/stdout`, `/dev/full`, a FIFO)
-        is written in place, so that its own error is reported (plan 37, HARDEN-34).
+        Write a text file atomically (`write_atomically_stream` with one piece).
 
         Parameters
         ----------
@@ -561,17 +558,45 @@ def write_atomically(path: Path, content: str) -> None:
         ProjectEnvironmentError
             The file cannot be written.
     """
+    write_atomically_stream(path, lambda write: write(content))
+
+
+def write_atomically_stream(path: Path, writer: Callable[[Callable[[str], None]], None]) -> None:
+    """
+        Write a text file atomically (temporary file in the same directory, then replace), creating the parent
+        directories (plan 08, section 9), with its text given piece by piece (plan 38, MEM-04: a streamed report). The
+        file keeps the mode of the file it replaces, or gets the mode of a normal new file (plan 37, HARDEN-30). A
+        destination that is not a regular file (`/dev/stdout`, `/dev/full`, a FIFO) is written in place, so that its
+        own error is reported (plan 37, HARDEN-34).
+
+        Parameters
+        ----------
+        path : Path
+            Destination.
+        writer : Callable[[Callable[[str], None]], None]
+            Called with the function that writes each piece.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            The file cannot be written.
+    """
     try:
         if path.exists() and not path.is_file():
             with path.open("w", encoding="utf-8") as stream:
-                stream.write(content)
+                writer(stream.write)
             return
         path.parent.mkdir(parents=True, exist_ok=True)
         mode: int = stat.S_IMODE(path.stat().st_mode) if path.is_file() else new_file_mode()
         descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write(content)
+                writer(stream.write)
             os.chmod(temporary, mode)
             os.replace(temporary, path)
         except BaseException:
