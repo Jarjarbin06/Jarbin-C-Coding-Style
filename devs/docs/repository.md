@@ -210,7 +210,7 @@ User guide: `docs/integrations/ci-github.md`.
 | Step                          | Does                                                                                                                                                         |
 |-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Set up Python                 | `actions/setup-python@v5`, Python 3.12                                                                                                                       |
-| Install jccs                  | `pipx install jarbin-c-coding-style[==<version>]`, then `jccs info --check-env`                                                                              |
+| Install jccs                  | `pipx install jarbin-c-coding-style[==<version>]`, `pipx inject` of the `addons` input then `jccs addons`, then `jccs info --check-env`                      |
 | Run jccs check                | Builds the argument list from the inputs, runs `jccs check --ci --format github --report json:jccs.json`, stores the exit code in `GITHUB_ENV` and exits `0` |
 | Upload reports                | `actions/upload-artifact@v4`, `jccs.json` and `jccs.sarif`, always                                                                                           |
 | Upload SARIF to code scanning | `github/codeql-action/upload-sarif@v3`, when `sarif` is true and the run is not a fork pull request                                                          |
@@ -227,6 +227,9 @@ User guide: `docs/integrations/ci-github.md`.
   `Post review suggestions` runs `python "$GITHUB_ACTION_PATH/sources/integrations/review/post.py" github` with the
   `token` input (default `github.token`) as `GITHUB_TOKEN`; `jccs-review.json` joins the uploaded reports
   (`JT_APPLICATION_JCCS_Review:JT_review_action_input`).
+- `addons` (default empty, plan 37, 3.9.1): the space-separated packages (`jccs-python==1.5.1 jccs-cpp`) reach the
+  install step as `JCCS_ADDONS`, are split with `read -r -a` and given to `pipx inject jarbin-c-coding-style`, then
+  `jccs addons` lists them in the log (`JT_APPLICATION_JCCS_Hardening:JT_hardening_action_addons`).
 - The step outputs `findings` and `exit_code` come from `$GITHUB_OUTPUT`, written by `jccs check --ci` itself
   (`sources/integrations/ci/github.py:write_github_files`).
 - The exit code is kept until the last step, so the reports are uploaded even when the check fails.

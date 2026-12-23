@@ -34,6 +34,8 @@ Addon API: 1.3
 ### Added
 
 - `[jccs] rename_public`: let `--unsafe-fixes` rename the public names of the project (off by default).
+- GitHub Action input `addons`: addon packages injected next to **JCCS** with `pipx inject`
+  (`addons: jccs-python==1.5.1 jccs-cpp`), so that a project that enables addons can use the action.
 
 ### Fixed
 

@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -628,6 +629,55 @@ def JT_hardening_c_public_renames() -> None:
             texts: list[str] = [(root / name).read_text(encoding="utf-8") for name in files]
             Assertion(all(expected + "(" in text for text in texts) and (expected == "computeSum" or not any("computeSum" in text for text in texts)),
                       f"rename_public={public}: {texts}")
+
+
+def _action_install(version: str, addons: str) -> list[str]:
+    """
+        Run the install step of the GitHub Action with `pipx` and `jccs` replaced by shell functions that print their
+        arguments.
+
+        Parameters
+        ----------
+        version : str
+            Input `version`.
+        addons : str
+            Input `addons`.
+
+        Returns
+        ----------
+        list[str]
+            The calls, one per line (`pipx ...`, `jccs ...`).
+    """
+    lines: list[str] = (Path(__file__).resolve().parents[3] / "action.yml").read_text(encoding="utf-8").splitlines()
+    step: int = next(index for index, line in enumerate(lines) if line.strip() == "- name: Install jccs")
+    start: int = next(index for index in range(step, len(lines)) if lines[index].strip() == "run: |") + 1
+    indent: str = lines[start][:len(lines[start]) - len(lines[start].lstrip())]
+    body: list[str] = []
+    for line in lines[start:]:
+        if line.strip() and not line.startswith(indent):
+            break
+        body.append(line[len(indent):])
+    # Shell functions stand for the commands: no executable file to write and run at once (`Text file busy`).
+    fakes: str = 'pipx() { echo pipx "$@"; }\njccs() { echo jccs "$@"; }\n'
+    env: dict[str, str] = {"PATH": os.environ.get("PATH", ""), "JCCS_VERSION": version, "JCCS_ADDONS": addons}
+    result: subprocess.CompletedProcess[str] = subprocess.run(["bash", "-c", fakes + "\n".join(body)], env=env, capture_output=True, text=True, check=False)
+    return result.stdout.splitlines()
+
+
+def JT_hardening_action_addons() -> None:
+    """
+        GitHub Action input `addons` (3.9.1): the packages it names are injected next to jccs with `pipx inject`, then
+        listed by `jccs addons`; without it, nothing is injected.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(_action_install("3.9.1", ""), ["pipx install jarbin-c-coding-style==3.9.1", "jccs info --check-env"], "no addon")
+    Assertion.eq(_action_install("", "jccs-python==1.5.1 jccs-cpp"), [
+        "pipx install jarbin-c-coding-style", "pipx inject jarbin-c-coding-style jccs-python==1.5.1 jccs-cpp", "jccs addons", "jccs info --check-env",
+    ], "two addons")
 
 
 # ---------------------------------------------------------------------------
