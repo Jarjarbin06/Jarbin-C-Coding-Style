@@ -8,10 +8,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from sources.constants import SEVERITY_RANK
 from sources.enums import FixApplicability
 from sources.errors.environment import ProjectEnvironmentError
 from sources.fixers.conflicts import apply_edits
-from sources.fixers.session import FileFixes, FixDecision, FixDecisions, FixItemState, FixSession
+from sources.fixers.engine import FixOptions, collect_fixes
+from sources.fixers.model import Fix
 from sources.integrations.git.repository import repository_root
 
 
@@ -134,16 +136,21 @@ def fix_suggestions(report: Any, *, changes: Any = None) -> tuple[ReviewSuggesti
     shown: Mapping[str, Any] = {item.fingerprint: item for item in report.result.diagnostics if item.fix is not FixApplicability.NONE}
     if not shown:
         return ()
-    paths: list[str] = sorted({item.location.path for item in shown.values()})
-    session: FixSession = FixSession.from_report(report, targets=paths, unsafe=True)
-    results: dict[str, FileFixes] = session.compute(paths, FixDecisions(default=FixDecision.SKIPPED, unsafe=True))
+    lines: dict[str, frozenset[int] | None] | None = None
+    if changes is not None:
+        lines = {path: None for path in changes.new_files}
+        lines.update({path: numbers for path, numbers in changes.changed.items() if path not in changes.new_files})
+    options: FixOptions = FixOptions(applicability=frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}), changed_lines=lines)
+    by_path: dict[str, list[Fix]] = {}
+    for fix in collect_fixes(report.plan, report.project, shown.values(), options):
+        by_path.setdefault(fix.path, []).append(fix)
     found: list[ReviewSuggestion] = []
-    for path, fixes in results.items():
+    for path, fixes in sorted(by_path.items()):
         text: str = report.project.files[path].text
         allowed: frozenset[int] | None = None
         if changes is not None and path not in changes.new_files:
             allowed = frozenset(changes.changed.get(path, ()))
-        found.extend(_file_suggestions(path, text, fixes.items, shown, allowed))
+        found.extend(_file_suggestions(path, text, fixes, shown, allowed))
     return tuple(sorted(found, key=lambda item: (item.path, item.start_line, item.end_line, item.rule)))
 
 
@@ -168,7 +175,7 @@ def _work_tree_prefix(root: Path) -> str:
     return "" if relative in ("", ".") else relative + "/"
 
 
-def _file_suggestions(path: str, text: str, items: Iterable[Any], shown: Mapping[str, Any], allowed: frozenset[int] | None) -> list[ReviewSuggestion]:
+def _file_suggestions(path: str, text: str, items: Iterable[Fix], shown: Mapping[str, Any], allowed: frozenset[int] | None) -> list[ReviewSuggestion]:
     """
         Suggestions of the fix items of one file.
 
@@ -178,8 +185,9 @@ def _file_suggestions(path: str, text: str, items: Iterable[Any], shown: Mapping
             The file.
         text : str
             Its text, as analysed.
-        items : Iterable[FixItem]
-            Its fix items (every one skipped: each was proved alone).
+        items : Iterable[Fix]
+            Its fixes from `collect_fixes` (the proofs its fixers require); overlapping fixes are combined
+            (`_overlapping`), not proved again together.
         shown : Mapping[str, Diagnostic]
             Shown findings with a fix, by fingerprint.
         allowed : frozenset[int] | None
@@ -192,10 +200,10 @@ def _file_suggestions(path: str, text: str, items: Iterable[Any], shown: Mapping
     """
     found: list[ReviewSuggestion] = []
     used: set[str] = set()
-    for item in items:
-        fix: Any = item.fix
+    candidates: list[tuple[Any, int, int, int, int]] = []
+    for fix in items:
         diagnostic: Any = fix.diagnostic
-        if item.state is FixItemState.REJECTED or item.pass_number != 1 or fix.extra_edits or not fix.edits:
+        if fix.extra_edits or not fix.edits:
             continue
         if diagnostic.fingerprint not in shown or diagnostic.fingerprint in used:
             continue
@@ -204,13 +212,51 @@ def _file_suggestions(path: str, text: str, items: Iterable[Any], shown: Mapping
         first, last, begin, finish = line_span(text, start, end)
         if allowed is not None and any(number not in allowed for number in range(first, last + 1)):
             continue
-        fixed: str = apply_edits(text, sorted(fix.edits, key=lambda edit: edit.start))
+        used.add(diagnostic.fingerprint)
+        candidates.append((fix, first, last, begin, finish))
+    for group in _overlapping(candidates):
+        edits: list[Any] = sorted((edit for fix, _, _, _, _ in group for edit in fix.edits), key=lambda edit: (edit.start, edit.end))
+        if any(later.start < earlier.end for earlier, later in zip(edits, edits[1:])):
+            group = [min(group, key=lambda entry: (-SEVERITY_RANK[entry[0].diagnostic.severity], entry[1], entry[0].diagnostic.code))]
+            edits = sorted(group[0][0].edits, key=lambda edit: edit.start)
+        first: int = min(entry[1] for entry in group)
+        last: int = max(entry[2] for entry in group)
+        begin: int = min(entry[3] for entry in group)
+        finish: int = max(entry[4] for entry in group)
+        fixed: str = apply_edits(text, edits)
         replacement: str = fixed[begin:len(fixed) - (len(text) - finish)]
         if replacement == text[begin:finish]:
             continue
-        used.add(diagnostic.fingerprint)
+        lead: Any = min(group, key=lambda entry: (-SEVERITY_RANK[entry[0].diagnostic.severity], entry[1], entry[0].diagnostic.code))[0]
+        diagnostic = lead.diagnostic
         found.append(ReviewSuggestion(
-            path, first, last, diagnostic.rule_id, diagnostic.code, diagnostic.severity.value, diagnostic.message,
-            fix.applicability.value, fix.description, replacement, diagnostic.fingerprint,
+            path, first, last, diagnostic.rule_id, diagnostic.code, diagnostic.severity.value,
+            diagnostic.message if len(group) == 1 else f"{diagnostic.message} (and {len(group) - 1} more fix(es) on these lines)",
+            lead.applicability.value if len(group) == 1 else max((entry[0].applicability.value for entry in group), key=lambda value: value == "unsafe"),
+            "; ".join(dict.fromkeys(entry[0].description for entry in group)), replacement, diagnostic.fingerprint,
         ))
     return found
+
+
+def _overlapping(candidates: list[tuple[Any, int, int, int, int]]) -> list[list[tuple[Any, int, int, int, int]]]:
+    """
+        Candidates grouped by overlapping line ranges, so that one range of lines gets one suggestion (plan 37,
+        HARDEN-17).
+
+        Parameters
+        ----------
+        candidates : list[tuple[Fix, int, int, int, int]]
+            (fix, first line, last line, start offset, end offset) of each candidate.
+
+        Returns
+        ----------
+        list[list[tuple[Fix, int, int, int, int]]]
+            The groups, by first line.
+    """
+    groups: list[list[tuple[Any, int, int, int, int]]] = []
+    for entry in sorted(candidates, key=lambda item: (item[1], item[2])):
+        if groups and entry[1] <= max(item[2] for item in groups[-1]):
+            groups[-1].append(entry)
+        else:
+            groups.append([entry])
+    return groups

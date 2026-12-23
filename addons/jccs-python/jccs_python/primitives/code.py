@@ -2132,8 +2132,8 @@ class Comparisons(_CodePrimitive):
             Iterator[Finding]
                 The findings, on the operator.
         """
-        for _node, left, operator, right in self._pairs(code):
-            if operator not in ("Eq", "NotEq"):
+        for node, left, operator, right in self._pairs(code):
+            if operator not in ("Eq", "NotEq") or sum(1 for item in (node.left, *node.comparators) if _is_slice(item)) > 1:
                 continue
             if any(isinstance(side, ast.Call) and dotted(side.func) == "type" and len(side.args) == 1 for side in (left, right)):
                 yield finding(path, self._operator(code, left, operator), data={"detail": "type comparison with " + COMPARE_TEXTS[operator],
@@ -2211,7 +2211,8 @@ class Comparisons(_CodePrimitive):
     def _slice_prefix(self, code: Code, path: str, parameters: Mapping[str, Any], context: Mapping[str, Any]) -> Iterator[Finding]:
         """
             `s[:3] == 'abc'`, `s[-3:] != suffix[...]`: prefix or suffix tests by slicing, compared to a string literal or
-            sliced by the `len()` of the other operand.
+            sliced by the `len()` of the other operand. A comparison chain that compares two slices (`s[:1] == s[-1:] ==
+            '"'`, a quoted string) is not a prefix test and is left alone (plan 37, HARDEN-24).
 
             Parameters
             ----------
@@ -2229,8 +2230,8 @@ class Comparisons(_CodePrimitive):
             Iterator[Finding]
                 The findings, on the sliced operand.
         """
-        for _node, left, operator, right in self._pairs(code):
-            if operator not in ("Eq", "NotEq"):
+        for node, left, operator, right in self._pairs(code):
+            if operator not in ("Eq", "NotEq") or sum(1 for item in (node.left, *node.comparators) if _is_slice(item)) > 1:
                 continue
             for sliced, other in ((left, right), (right, left)):
                 kind: str | None = self._prefix_kind(code, sliced, other)
@@ -2273,6 +2274,23 @@ class Comparisons(_CodePrimitive):
                     is_len_call(operand) and code.segment(operand.args[0]) == code.segment(other))
                 return "suffix" if sized else None
         return None
+
+
+def _is_slice(node: ast.AST) -> bool:
+    """
+        Whether an expression is a slice of a value (`s[:3]`, `s[-1:]`).
+
+        Parameters
+        ----------
+        node : ast.AST
+            The expression.
+
+        Returns
+        ----------
+        bool
+            True for a subscript by a slice.
+    """
+    return isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice)
 
 
 # ---------------------------------------------------------------------------

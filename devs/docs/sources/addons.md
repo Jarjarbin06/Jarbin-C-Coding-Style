@@ -2,8 +2,9 @@
 
 Code:    sources/addons/, sources/subcommands/addons/, sources/errors/addons.py, sources/services.py
 Plans:   devs/plans/18-addon-system.md, devs/plans/19-public-api.md, devs/plans/20-language-frontends.md,
-         devs/plans/21-extension-registries.md, devs/plans/22-rulesets.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-17
+         devs/plans/21-extension-registries.md, devs/plans/22-rulesets.md, devs/plans/05-configuration-system.md,
+         devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 The addon loader: discovery of the installed and path addons, validation of their manifests, the `AddonSet` that
 extends the registries of a run, the two-phase loading of a project, and `jccs addons`.
@@ -152,8 +153,12 @@ set of a run without addons. Other members: `names`, `packages` (`jccs` then the
 - `disabled_reason` names the cause for messages: `--no-addons`, `JCCS_DISABLE_ADDONS`, or
   `[addons] disable of the global config`.
 - `checked_languages(config, addons, reason)` keeps the languages of `[jccs] languages` (or every vanilla and loaded
-  language) that a loaded package provides; the others are `skipped` (the warning of `check`). None left raises
-  `ProjectEnvironmentError` (exit `4`, ADD-23) with a hint that depends on the reason.
+  language) that a loaded package provides; the others are `skipped` (the warning of `check`). Without
+  `[jccs] languages` and with addons disabled (`reason` given), the names of `AddonSet.skipped` that are official
+  addon languages (`sources/constants.py:OFFICIAL_ADDON_LANGUAGES`: `python`, `cpp`, `typescript`) are skipped too,
+  so the text and JSON reports name them; `sources/engine/api.py:_unchecked_files` counts their files by the suffixes
+  of that mapping. None left raises `ProjectEnvironmentError` (exit `4`, ADD-23) with a hint that depends on the
+  reason.
 
 ### 3.5 Inspection
 
@@ -250,6 +255,10 @@ LIMIT:     with addons disabled, a `[rulesets]` entry that selects an addon rule
 LIMIT:     `jccs rule --validate <path>` reads the rule file without the project's addons: an addon language or
 primitive is unknown there.
 LIMIT:     an unknown qualified primitive (`fake:nope`) lists only the vanilla primitives in its hint.
+LIMIT:     with addons disabled, only the official addons are listed as skipped languages: the language of a third-party
+addon is unknown without importing it (`project.py:checked_languages`, `OFFICIAL_ADDON_LANGUAGES`).
+INVARIANT: an unknown language in `--ruleset` or `[rulesets]` gets the hint that an addon language needs its addon in
+`[addons] enable` (`sources/rules/rulesets.py:parse_ruleset_values`).
 INVARIANT: every example of the sample addon passes with its registries (`JT_ADDONS_JCCS_Fixtures:JT_sample_examples`).
 LIMIT:     `run_addon_example` duplicates `engine/examples.py:run_example` with the addon registries; the two must
 change together.

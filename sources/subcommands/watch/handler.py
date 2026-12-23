@@ -13,6 +13,7 @@ from sources.configs.project import (
     load_global_config,
     load_project_config,
     load_project_config_file,
+    require_root_directory,
     resolve_config_argument,
 )
 from sources.constants import (
@@ -30,7 +31,6 @@ from sources.engine.api import CheckOptions
 from sources.enums import ExitCode, GroupBy, NotifyOn, OutputFormat, SeverityLevel
 from sources.errors.base import JccsError, error_message
 from sources.errors.control import WatchStopped
-from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import ConflictingFlagsError, UsageError
 from sources.insights.store import global_directory
 from sources.integrations.notify.notifier import Notifier, select_backend
@@ -502,8 +502,7 @@ def build_session(arguments: ParsedArguments, services: Services) -> tuple[Watch
     flags: CommandArguments = arguments.command
     _reject(flags)
     start: Path = services.cwd / Path(flags["root"].value)
-    if not start.is_dir():
-        raise ProjectEnvironmentError(f"Root directory '{start}' does not exist.")
+    require_root_directory(start)
     project, global_config = _configs(start, flags, services)
     settings: WatchSettings = watch_settings(flags, project.watch, global_config.watch)
     output_format: OutputFormat = OutputFormat(flags["format"].value)

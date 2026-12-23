@@ -24,6 +24,10 @@ PYPROJECT_FILE: str = "pyproject.toml"
 # Module file of a package (stem of `__init__.py`).
 PACKAGE_STEM: str = "__init__"
 
+# Key of `FixContext.parameters` the core sets from `[jccs] rename_public` (plan 37, HARDEN-02): whether an unsafe
+# rename may change a public name of a package.
+RENAME_PUBLIC_PARAMETER: str = "rename_public"
+
 # ---------------------------------------------------------------------------
 # Native suppression forms (plan 25, section 6.3; plan 23, section 4.7)
 # ---------------------------------------------------------------------------

@@ -93,6 +93,26 @@ def JT_block_comments() -> None:
     Assertion.eq(positions(scan(TsCommentForm(), pragmas, check="block_comments")), [], "tool pragmas reported")
 
 
+
+def JT_directive_comments() -> None:
+    """
+        Directive comments are not prose (plan 37, HARDEN-16): a `jccs:` directive, the form the core reports malformed
+        (`jccs ignore[...]`) and the ESLint forms are left alone by the block form (TSGOOGLE-J3), box (J4) and indentation
+        (J2) checks; a word that only starts with `jccs` is a comment like any other.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = ("function f(): void {\n  /* jccs ignore[TSGOOGLE-K20] -- legacy */\n  g();\n    // jccs: ignore[TSGOOGLE-K20] -- legacy\n  g();\n"
+                 "      // eslint-disable-next-line eqeqeq\n  g();\n  /* jccsx is not one */\n  g();\n}\n")
+    Assertion.eq(positions(scan(TsCommentForm(), text, check="block_comments")), [(8, 3)], "block form")
+    Assertion.eq(positions(scan(TsCommentForm(), text, check="indent")), [], "indentation")
+    boxed: str = "// jccs: ignore[TSGOOGLE-J4] -- ==========\nlet a;\n"
+    Assertion.eq(positions(scan(TsCommentForm(), boxed, check="boxes")), [], "boxes")
+
+
 def JT_boxes() -> None:
     """
         Lines drawn with characters are boxes; short separators and text are not.

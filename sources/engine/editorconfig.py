@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from sources.configs.editorconfig import EditorconfigReader
-from sources.constants import EDITORCONFIG_FILE_NAME
+from sources.constants import EDITORCONFIG_FILE_NAME, EDITORCONFIG_OFF
 from sources.rules.definition import EditorconfigBinding
 
 
@@ -64,7 +64,8 @@ def _accepted(binding: EditorconfigBinding, kind: str, choices: tuple[str, ...],
     return None if value in choices else f"not one of {', '.join(choices)}"
 
 
-def editorconfig_arguments(plan: Any, root: Path, paths: Iterable[str], language_of: Any, fixed: Mapping[str, frozenset[str]]) -> tuple[dict[str, dict[str, str]], list[str]]:
+def editorconfig_arguments(plan: Any, root: Path, paths: Iterable[str], language_of: Any, fixed: Mapping[str, frozenset[str]],
+                           suffix_of: Any = None) -> tuple[dict[str, dict[str, str]], list[str]]:
     """
         Raw argument values `.editorconfig` gives to the rules of a plan, and the notices of the values it cannot
         give (see the module description).
@@ -81,6 +82,9 @@ def editorconfig_arguments(plan: Any, root: Path, paths: Iterable[str], language
             Language of a file ("" for a file of no checked language).
         fixed : Mapping[str, frozenset[str]]
             Arguments set by `[rule:<id>]` or `--override`, by rule ID (`plan.fixed_arguments`): never changed.
+        suffix_of : Callable[[str], str] | None
+            Usual suffix of a language (`.py`): a file of that language without extension (a script recognised by its
+            shebang) reads the sections of `<path><suffix>` (plan 37, HARDEN-21). None: the path as it is.
 
         Returns
         ----------
@@ -109,9 +113,12 @@ def editorconfig_arguments(plan: Any, root: Path, paths: Iterable[str], language
             found: dict[str, list[str]] = {}
             for path in languages.get(definition.language, ()):
                 if path not in properties:
-                    properties[path] = reader.properties(path)
+                    looked: str = path
+                    if suffix_of is not None and "." not in path.rsplit("/", 1)[-1]:
+                        looked = path + suffix_of(definition.language)
+                    properties[path] = reader.properties(looked)
                 value: str | None = properties[path].get(binding.property)
-                if value is not None:
+                if value is not None and value != EDITORCONFIG_OFF:
                     found.setdefault(value, []).append(path)
             if not found:
                 continue

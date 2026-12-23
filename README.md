@@ -1,10 +1,10 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-3.9.0-1f6feb)
+![Version](https://img.shields.io/badge/version-3.9.1-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
-![WakAPI](https://wakapi.dev/api/badge/Jarjarbin06/interval:last_30_days/project:Jarbin-C-Coding-Style)
+![WakAPI](https://wakapi.dev/api/badge/Jarjarbin06/interval:month/project:Jarbin-C-Coding-Style)
 
 **JCCS** checks that C sources follow the **Epitech C Coding Style**, and since 3.0.0 the **Linux** kernel coding
 style or the **GNU Coding Standards**, or your own rules, explains every finding, and fixes the safe cases for you.

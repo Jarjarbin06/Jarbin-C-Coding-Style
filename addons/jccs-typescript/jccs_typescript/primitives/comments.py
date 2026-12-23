@@ -540,7 +540,8 @@ class TsCommentForm(UnitPrimitive):
         `#fileoverview-jsdoc`): `/* */` comments on their own lines or at the end of a code line (`trailing_block`),
         boxes drawn with characters, comments indented
         unlike the code they precede, JSDoc not in the multi-line form, wrapped tag text not indented by `wrap_indent`,
-        wrapped `@fileoverview` text indented.
+        wrapped `@fileoverview` text indented. Tool pragmas and JCCS directives (`PRAGMA_PATTERN`) are left alone (plan
+        37, HARDEN-16).
         (UnitPrimitive)
 
         Attributes
@@ -602,9 +603,12 @@ class TsCommentForm(UnitPrimitive):
             kind: str = token.kind
             if kind != "comment" and kind != "jsdoc":
                 continue
+            if kind == "comment" and PRAGMA_PATTERN.match(token.text):
+                # A tool pragma or a directive is not prose (plan 37, HARDEN-16), and keeps its block form: ESLint reads
+                # `eslint-disable` and `eslint-enable` in `/* */` only.
+                continue
             if check == "block_comments":
-                # A tool pragma keeps its block form: ESLint reads `eslint-disable` and `eslint-enable` in `/* */` only.
-                if kind == "comment" and token.block and not PRAGMA_PATTERN.match(token.text) and (own_line(tokens, token) or trailing_block(tokens, token)):
+                if kind == "comment" and token.block and (own_line(tokens, token) or trailing_block(tokens, token)):
                     yield token_report(path, token, token.text[:2], expected="written with // line comments, not /* */")
             elif check == "boxes":
                 if self._box(token):

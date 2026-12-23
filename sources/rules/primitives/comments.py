@@ -8,6 +8,7 @@ from sources.analysis.directives import Directive
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.diagnostics.directives import is_directive_comment
 from sources.constants import COMMENT_DELIMITERS, CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS, DEFINED_PATTERN, LAYOUT_TOKEN_KINDS
 from sources.enums import ArgumentType, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
@@ -74,6 +75,8 @@ class TokenRegex(Primitive):
         for unit in run.units():
             for token in unit.tokens:
                 if token.kind not in kinds or not run.token_selected(unit, token, frozenset()):
+                    continue
+                if token.kind is TokenKind.COMMENT and is_directive_comment(token.text):
                     continue
                 for match in pattern.finditer(token.text):
                     before: str = token.text[:match.start()]
@@ -495,7 +498,7 @@ class SentenceStart(Primitive):
         for unit in run.units():
             names: frozenset[str] = frozenset(token.text for token in unit.tokens if token.kind in (TokenKind.IDENTIFIER, TokenKind.KEYWORD))
             for comment in unit.comments:
-                if comment.in_directive:
+                if comment.in_directive or is_directive_comment(comment.text):
                     continue
                 for match in SENTENCE_START_PATTERN.finditer(comment.text):
                     word: str = match.group(1)

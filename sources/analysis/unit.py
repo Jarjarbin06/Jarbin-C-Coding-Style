@@ -1,6 +1,9 @@
 from bisect import bisect_right
-from collections.abc import Iterable
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import Any
 
 from sources.analysis.directives import Directive, Include, MacroDefinition, collect_directives, collect_includes, collect_macros
 from sources.analysis.lexer import tokenize
@@ -8,6 +11,7 @@ from sources.analysis.parser import parse_tokens
 from sources.analysis.source import SourceFile
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
+from sources.constants import ANALYSIS_CACHE_ENTRIES
 from sources.enums import CodeContext, NodeKind, TokenKind
 
 
@@ -377,6 +381,41 @@ class CUnit:
     _condition_spans: list[tuple[int, int]] = field(default_factory=list, repr=False)
     _function_starts: list[int] = field(default_factory=list, repr=False)
     _line_tokens: dict[int, list[Token]] = field(default_factory=dict, repr=False)
+    _merged_spans: dict[str, tuple[list[int], list[int]]] = field(default_factory=dict, repr=False)
+
+    def _inside(self, name: str, spans: list[tuple[int, int]], offset: int) -> bool:
+        """
+            Whether an offset lies in one of some spans, in O(log n): the spans are merged into sorted disjoint
+            intervals once, on the first question (they are complete once the unit is built; plan 37, HARDEN-46,
+            the linear walk per token made the rules quadratic on large files).
+
+            Parameters
+            ----------
+            name : str
+                Name of the span list (cache key).
+            spans : list[tuple[int, int]]
+                The spans, as (start, end) offsets, end excluded.
+            offset : int
+                0-based character offset.
+
+            Returns
+            ----------
+            bool
+                True inside a span.
+        """
+        merged: tuple[list[int], list[int]] | None = self._merged_spans.get(name)
+        if merged is None:
+            starts: list[int] = []
+            ends: list[int] = []
+            for start, end in sorted(span for span in spans if span[0] < span[1]):
+                if starts and start <= ends[-1]:
+                    ends[-1] = max(ends[-1], end)
+                else:
+                    starts.append(start)
+                    ends.append(end)
+            merged = self._merged_spans[name] = (starts, ends)
+        position: int = bisect_right(merged[0], offset) - 1
+        return position >= 0 and offset < merged[1][position]
 
     @property
     def path(self) -> str:
@@ -455,7 +494,9 @@ class CUnit:
             bool
                 True inside an ERROR node.
         """
-        return any(error.contains_offset(offset) for error in self.errors)
+        if not self.errors:
+            return False
+        return self._inside("errors", [(error.start_offset, error.end_offset) for error in self.errors] if "errors" not in self._merged_spans else [], offset)
 
     def function_at(self, offset: int) -> FunctionInfo | None:
         """
@@ -517,17 +558,17 @@ class CUnit:
                 The contexts.
         """
         contexts: set[CodeContext] = set()
-        if any(start <= offset < end for start, end in self._body_spans):
+        if self._inside("body", self._body_spans, offset):
             contexts.add(CodeContext.FUNCTION_BODY)
-        elif any(start <= offset < end for start, end in self._header_spans):
+        elif self._inside("header", self._header_spans, offset):
             contexts.add(CodeContext.FUNCTION_HEADER)
         else:
             contexts.add(CodeContext.FILE_SCOPE)
-        if any(start <= offset < end for start, end in self._control_spans):
+        if self._inside("control", self._control_spans, offset):
             contexts.add(CodeContext.CONTROL_HEADER)
-        if any(start <= offset < end for start, end in self._for_spans):
+        if self._inside("for", self._for_spans, offset):
             contexts.add(CodeContext.FOR_HEADER)
-        if any(start <= offset < end for start, end in self._condition_spans):
+        if self._inside("condition", self._condition_spans, offset):
             contexts.add(CodeContext.CONDITION)
         return frozenset(contexts)
 
@@ -646,9 +687,76 @@ def _extract_facts(unit: CUnit) -> None:
     unit.references = tuple(references)
 
 
+# Recent tokens and units by content, while `analysis_cache` is on (the fix engine): a fix proof and the scoped
+# comparison of the same text then share one analysis (plan 37, HARDEN-44); None when off (checks keep no copy).
+_ANALYSIS_CACHE: OrderedDict[tuple[Any, ...], Any] | None = None
+
+# Entries `analysis_cache` keeps while it is on.
+_ANALYSIS_CACHE_SIZE: int = ANALYSIS_CACHE_ENTRIES
+
+
+@contextmanager
+def analysis_cache(size: int = ANALYSIS_CACHE_ENTRIES) -> Iterator[None]:
+    """
+        Keep the last tokens and units built from a content for the duration of the block, so that analysing the
+        same text again reuses them (the fix engine analyses each proven text twice; plan 37, HARDEN-44). Nested
+        blocks share the outer cache.
+
+        Parameters
+        ----------
+        size : int
+            Entries kept (tokens and units count one each).
+
+        Returns
+        ----------
+        Iterator[None]
+            The block.
+    """
+    global _ANALYSIS_CACHE, _ANALYSIS_CACHE_SIZE
+    if _ANALYSIS_CACHE is not None:
+        yield
+        return
+    _ANALYSIS_CACHE, _ANALYSIS_CACHE_SIZE = OrderedDict(), size
+    try:
+        yield
+    finally:
+        _ANALYSIS_CACHE = None
+
+
+def _cached(key: tuple[Any, ...], build: Callable[[], Any]) -> Any:
+    """
+        Value of the analysis cache for a key, built and stored when missing; built only, without cache.
+
+        Parameters
+        ----------
+        key : tuple[Any, ...]
+            The key (kind, path, content, ...).
+        build : Callable[[], Any]
+            Builds the value.
+
+        Returns
+        ----------
+        Any
+            The value.
+    """
+    cache: OrderedDict[tuple[Any, ...], Any] | None = _ANALYSIS_CACHE
+    if cache is None:
+        return build()
+    found: Any = cache.get(key)
+    if found is not None:
+        cache.move_to_end(key)
+        return found
+    value: Any = build()
+    cache[key] = value
+    while len(cache) > _ANALYSIS_CACHE_SIZE:
+        cache.popitem(last=False)
+    return value
+
+
 def lex_unit(source: SourceFile) -> tuple[Token, ...]:
     """
-        Tokenize a C or H file (first step of building a unit, used to collect project typedef names).
+        Tokenize a C or H file (first step of building a unit, used to collect project typedef names); shared
+        through `analysis_cache` when it is on.
 
         Parameters
         ----------
@@ -660,7 +768,7 @@ def lex_unit(source: SourceFile) -> tuple[Token, ...]:
         tuple[Token, ...]
             Its tokens.
     """
-    return tokenize(source.text)
+    return _cached(("lex", source.path, source.raw), lambda: tokenize(source.text))
 
 
 def build_unit(source: SourceFile, type_names: Iterable[str] = (), tokens: tuple[Token, ...] | None = None) -> CUnit:
@@ -675,6 +783,28 @@ def build_unit(source: SourceFile, type_names: Iterable[str] = (), tokens: tuple
             Typedef names known in the project.
         tokens : tuple[Token, ...] | None
             Tokens already produced by `lex_unit`, to avoid lexing twice.
+
+        Returns
+        ----------
+        CUnit
+            The analysed unit, shared through `analysis_cache` when it is on.
+    """
+    names: frozenset[str] = frozenset(type_names)
+    return _cached(("unit", source.path, source.raw, names), lambda: _build_unit(source, names, tokens))
+
+
+def _build_unit(source: SourceFile, type_names: frozenset[str], tokens: tuple[Token, ...] | None) -> CUnit:
+    """
+        `build_unit` without the analysis cache.
+
+        Parameters
+        ----------
+        source : SourceFile
+            The file.
+        type_names : frozenset[str]
+            Typedef names known in the project.
+        tokens : tuple[Token, ...] | None
+            Tokens already produced by `lex_unit`.
 
         Returns
         ----------

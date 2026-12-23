@@ -7,7 +7,7 @@ from sources.configs.project import ProjectConfig
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import run_plan
 from sources.enums import FixApplicability
-from sources.fixers.engine import FixOptions, FixOutcome, _rule_counts, _single_file, fix_project
+from sources.fixers.engine import FixOptions, FixOutcome, _rule_counts, _single_file, collect_fixes, fix_file, fix_project
 from sources.fixers.scope import Overlay
 from sources.rules.catalog import RuleCatalog
 from tests.JT.helpers import suite_exit_code
@@ -183,6 +183,58 @@ def JT_one_file_counts_kept() -> None:
     other: ActivePlan = build_plan(RuleCatalog.load(), ProjectConfig())
     again = _rule_counts(other, first, "src/file_0.c")
     Assertion(again is not counts and again.findings == counts.findings, "another plan shares the counts")
+
+
+def JT_suspect_fix_rejected_at_once() -> None:
+    """
+        Plan 37 HARDEN-44: a fix that puts a new finding of another rule on its own line (`if(` made `if (` on a line
+        of 80 columns) is rejected with the rule and the line, and the other fixes of the batch are applied, in three
+        tries (the batch, the batch without the suspect, the final check with every rule) instead of a bisection.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.fixers.engine as engine
+
+    line: str = "    if(x == 1234567 && x != 7654321 && x != 1111111 && x != 2222222 && x != 333)\n"
+    source: str = FILE_HEADER.format(what="blame") + "\nint f(int x)\n{\n" + line + "        return 1;\n    if(x)\n        return 2;\n    return 0;\n}\n"
+    Assertion.eq(len(line) - 1, 80, "the line is at the column limit")
+    project = build_project_context({"a.c": source.encode()})
+    fixes = collect_fixes(PLAN, project, run_plan(PLAN, project, ["a.c"]).diagnostics)
+    tries: list[int] = []
+    original = engine._try
+
+    def counted(*arguments, **keywords):
+        """
+            `_try`, counted.
+
+            Parameters
+            ----------
+            *arguments : Any
+                Its arguments.
+            **keywords : Any
+                Its keyword arguments.
+
+            Returns
+            ----------
+            Any
+                What `_try` returns.
+        """
+        tries.append(1)
+        return original(*arguments, **keywords)
+
+    engine._try = counted
+    try:
+        content, applied, rejected = fix_file(PLAN, project, "a.c", fixes)
+    finally:
+        engine._try = original
+    Assertion(b"    if(x == 1234567" in content and b"    if (x)\n" in content, f"content: {content!r}")
+    Assertion.eq([fix.diagnostic.location.line for fix in applied], [12], "applied fixes")
+    Assertion.eq([(item.fix.diagnostic.location.line, item.reason) for item in rejected],
+                 [(10, "rule jccs:epitech/functions/number_of_columns gets a new finding on line 10")], "blamed fix")
+    Assertion(len(tries) <= 3, f"tries: {len(tries)}")
 
 
 def JT_overlay_mapping() -> None:

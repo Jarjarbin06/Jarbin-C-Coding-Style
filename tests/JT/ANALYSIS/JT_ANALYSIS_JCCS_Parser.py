@@ -293,6 +293,49 @@ def JT_parser_error_recovery_top_level() -> None:
     Assertion.eq(tree.children[1].name, "ok", "the valid function was lost")
 
 
+def JT_parser_project_macros() -> None:
+    """
+        Macros common in real projects parse without error regions (plan 37, HARDEN-25): a macro giving the return
+        type, `extern "C"` blocks, export and calling-convention macros, casts to unknown type names, pointer type
+        arguments, macros between strings and statement macros with a body; an invalid item still gives an error.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: str = (
+        'extern "C" {\n'
+        "CJSON_PUBLIC(const char *) cJSON_Version(void);\n"
+        "}\n"
+        "typedef struct hooks { void *(CJSON_CDECL *allocate)(size_t size); } hooks;\n"
+        "static void * CJSON_CDECL internal_malloc(size_t size) { return malloc(size); }\n"
+        "LUA_API const char *lua_typename(lua_State *L, int t);\n"
+        "LUAI_DDEF const lu_byte modes[2] = {0, 1};\n"
+        "l_sinline OpCode binopr2op(BinOpr opr) { return (OpCode)opr; }\n"
+        "int f(int k)\n"
+        "{\n"
+        "    double d = (lua_Number)k + ~(Instruction)0;\n"
+        "    GCObject *o = cast(GCObject *, p);\n"
+        '    printf("%" PRId64 "\\n", LUA_GNAME ".");\n'
+        "    cJSON_ArrayForEach(item, array)\n"
+        "    {\n"
+        "        count++;\n"
+        "    }\n"
+        "    return 0;\n"
+        "}\n"
+    )
+    tree, errors = _parse(source)
+    Assertion.eq(len(errors), 0, "real-project macros gave error regions")
+    names: list[str | None] = [node.name for node in _kinds(tree, NodeKind.FUNCTION_DEFINITION)]
+    Assertion.eq(names, ["internal_malloc", "binopr2op", "f"], "invalid function names")
+    loops: list[Node] = [node for node in _kinds(tree, NodeKind.EXPRESSION_STATEMENT) if node.fields.get("macro_loop")]
+    Assertion.eq(len(loops), 1, "the statement macro lost its body")
+    Assertion.eq(len(_kinds(tree, NodeKind.CAST_EXPRESSION)), 3, "casts to unknown type names were missed")
+    _, refused = _parse("int g(void) { x = ; }\n")
+    Assertion.eq(len(refused), 1, "an invalid item was accepted")
+
+
 def JT_parser_empty_file() -> None:
     """
         An empty file (or one with only directives and comments) gives an empty translation unit.

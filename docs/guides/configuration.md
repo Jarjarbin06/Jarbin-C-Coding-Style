@@ -60,8 +60,8 @@ another one with `--preset <name>`: the built-in `linux` or `gnu` (each selects 
 preset is a set of values and comments, built-in or written by your team, for any key of the file. The file is then
 edited like any other. See [Set up a project](init.md#use-a-preset).
 
-Files written since 3.9.0 say `version = 6` in `[jccs]` (`5` since 3.8.0, `4` since 3.5.0, `3` since 3.0.0). A
-file of **JCCS** 2.x (`version = 1` or `2`) stops every command with exit code `3`: update it as
+Files written since 3.9.1 say `version = 7` in `[jccs]` (`6` since 3.9.0, `5` since 3.8.0, `4` since 3.5.0, `3`
+since 3.0.0). A file of **JCCS** 2.x (`version = 1` or `2`) stops every command with exit code `3`: update it as
 [Migrate to JCCS 3](migrating-to-3.md) shows.
 
 **JCCS** looks for the project root from the working directory upwards: the first directory that holds `.JCCS/` or
@@ -248,7 +248,7 @@ max_line_length = 100
 ```
 
 ```text
-Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0
+Files analysed: 2 (1 other file in the context)  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0
 Result: PASSED (0 finding(s) >= minor within max_errors 0)
 ```
 
@@ -269,6 +269,9 @@ src/a.c:3:74: minor [CLINUX-F1:columns] line is 97 columns long (max 80)
   files give different values to files of one language, the ruleset value stays, with a warning.
 - **Search:** each file reads the `.editorconfig` files from its folder up to the project root; `root = true` stops
   the search, and nearer files win.
+- **`off`:** a property set to `off` counts as not set, so the ruleset value applies (since 3.9.1).
+- **Scripts:** a file without extension that a language claims by its shebang reads the sections of that language,
+  such as `[*.py]` for a Python script (since 3.9.1).
 - **Turn it off:** set `editorconfig = false` in `[jccs]`.
 
 ```ini

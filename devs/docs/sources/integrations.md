@@ -4,8 +4,8 @@ Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md,
-         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md
-Checked: 2026-12-22
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
@@ -17,8 +17,9 @@ Adapters to the world outside the project: the git executable, the CI environmen
 
 - It MUST NOT depend on `engine` (plan 01). Today it imports only `sources/errors/environment.py`,
   `sources/utils/git.py` (git runner), `sources/constants.py` (shared constants: program name and version, git
-  timeout, symbol sets, release names, notification limits), `sources/enums.py` (`shell/`, `notify/`) and its own
-  modules.
+  timeout, symbol sets, release names, notification limits, `SEVERITY_RANK`), `sources/enums.py` (`shell/`,
+  `notify/`, `review/`) and its own modules, except `review/suggest.py`, which imports `sources/fixers/engine.py`
+  (`FixOptions`, `collect_fixes`), `sources/fixers/model.py` and `sources/fixers/conflicts.py`.
 - `sources/constants.py` imports `shell/symbols.py`: `symbols.py` MUST NOT import `sources/constants.py`.
 - It never reads `os.environ` implicitly when an environment mapping is passed: callers pass
   `sources/services.py:Services.env`.
@@ -45,7 +46,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 
 | File                   | Holds                                                                                                                                |
 |------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`                                                                          |
+| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`, `staged_contents` (plan 37, HARDEN-11)                                  |
 | `git/repository.py`    | `ChangedLines`, `HUNK_HEADER`, `parse_unified_zero`, `changed_lines` (plan 32, TEAM-02)                                              |
 | `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
 | `review/suggest.py`    | `ReviewSuggestion`, `review_suggestions`, `fix_suggestions`, `line_span` (plan 36, POLISH-06, POLISH-11)                             |
@@ -96,6 +97,11 @@ with `-` is never read as an option. An unknown ref in a shallow clone gets the 
 The engine receives the result as `sources/engine/api.py:CheckOptions.restrict_to`: the whole project stays loaded,
 only these files are analysed.
 
+`staged_contents(directory, environment)` (plan 37, HARDEN-11) gives, for `:staged`, the index version of each file
+of the same `git diff --cached --name-only -z --diff-filter=ACMR --ignore-submodules` list (`git show :<path>`), by
+absolute path. `subcommands/check/handler.py:read_options` passes it as `CheckOptions.contents`, so the engine checks
+what the commit holds, not the work tree (`engine.md` §3.1).
+
 ### 3.3 Changed lines
 
 `changed_lines(directory, ref, environment)` returns a `ChangedLines` (`root`: the work tree root, `lines`: the
@@ -135,13 +141,23 @@ The `github` report format (annotations) is serialisation and lives in `sources/
 ### 4.1 Review suggestions (plan 36, POLISH-06)
 
 `review/suggest.py:fix_suggestions(report, changes=...)` takes a report after `--changed-lines`
-(`ChangedLinesSummary.changed` and `new_files` hold the changed lines; `changes=None` would allow every line, which
-nothing calls: proving every fix of a project alone takes minutes). It opens a `fixers/session.py:FixSession`
-over the files of the shown findings that have a fix, with the unsafe fixes, and computes it with every decision
-`skipped`: each pass-1 item is then a fix proved alone, as `--fix` would apply it. An item gives a suggestion when it
-is not `rejected`, edits only its own file (`Fix.extra_edits` empty), belongs to a shown finding (by fingerprint), and
-every line its edits touch (`line_span`) is a changed line (any line of a new file). The replacement is the text of
-those whole lines after the fix alone (`fixers/conflicts.py:apply_edits`). Its paths are project paths, as SARIF
+(`ChangedLinesSummary.changed` and `new_files` hold the changed lines; `changes=None` allows every line). The check
+handler passes it the report after `hide_below`, so only the findings `--min-severity` shows get a suggestion (plan
+37, HARDEN-17). It calls `fixers/engine.py:collect_fixes` on the shown findings that have a fix, with the safe and
+unsafe applicabilities and `FixOptions.changed_lines` built from `changes` (`None` for a new file: every line), so
+the fixer is asked only for findings on a changed line and a fix whose edits leave the changed lines or touch another
+file is dropped. A fixer that declares a proof gives its fix only when the proof holds on the fix alone (`fixers.md`);
+no fix pass and no re-check of the file run. A fix gives a candidate when it edits only its own file
+(`Fix.extra_edits` empty), belongs to a shown finding (by fingerprint, once each), and every line its edits touch
+(`line_span`) is a changed line (any line of a new file).
+
+`_overlapping` groups the candidates whose line ranges overlap; each group gives one suggestion (HARDEN-17). The edits
+of the group are applied together (`fixers/conflicts.py:apply_edits`); when two of them overlap, only the fix of the
+lead finding is applied. The lead finding is the most severe, then the first line, then the code: the suggestion
+takes its rule, code, severity and fingerprint, its message followed by `(and N more fix(es) on these lines)` for a
+group, the descriptions joined by `; `, and `unsafe` when any fix of the group is unsafe. The replacement is the text
+of the whole lines of the group after the edits; a group whose text does not change gives none. Its paths are project
+paths, as SARIF
 `fixes` need them (POLISH-11, `devs/docs/sources/outputs.md` §6.4). `review_suggestions(report, suggestions)` gives
 them the folder of the project inside its git work tree (`_work_tree_prefix`), the path a review comment names,
 computing them first when `suggestions` is None.
@@ -158,6 +174,10 @@ reason and exits `0`; a missing event or variable exits `2`.
 
 LIMIT:     GitHub and GitLab suggest on lines of the diff only, so a fix that edits a line outside the change is
            never suggested, even when the finding is on a changed line.
+LIMIT:     a suggestion is not verified like a `--fix` pass: the rules are not run again on the result, so a suggestion
+           MAY leave the finding or raise another one (`review/suggest.py:fix_suggestions`).
+LIMIT:     when the edits of one line range overlap, the other fixes of the range are dropped from the suggestion
+           (`review/suggest.py:_file_suggestions`).
 
 ## 5. update
 

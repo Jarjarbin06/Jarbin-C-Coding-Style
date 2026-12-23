@@ -12,8 +12,8 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_cpp.constants import (ASSIGNMENT_OPERATORS, COMMENT_TARGETS, CV_QUALIFIERS, INCLUDE_DIRECTIVES, LANGUAGE, LAYOUT_KINDS,
-                                LOOP_AND_IF_KINDS, NOT_SYNTAX_KINDS, POINTER_OPERATORS, TARGET_LABELS)
+from jccs_cpp.constants import (ASSIGNMENT_OPERATORS, COMMENT_TARGETS, CV_QUALIFIERS, DIRECTIVE_COMMENT_PATTERN, INCLUDE_DIRECTIVES, LANGUAGE,
+                                LAYOUT_KINDS, LOOP_AND_IF_KINDS, NOT_SYNTAX_KINDS, POINTER_OPERATORS, TARGET_LABELS)
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.settings import standard_of
@@ -2518,10 +2518,32 @@ def _inline_comment(unit: CppUnit, token: CppToken) -> bool:
     return index < len(unit.tokens) and unit.tokens[index].kind not in ("newline", "comment") and unit.tokens[index].line == token.end_line
 
 
+# Compiled DIRECTIVE_COMMENT_PATTERN.
+DIRECTIVE_COMMENT: re.Pattern[str] = re.compile(DIRECTIVE_COMMENT_PATTERN)
+
+
+def directive_comment(token: CppToken) -> bool:
+    """
+        Whether a comment is a directive (a JCCS directive or a clang-tidy NOLINT form), which the comment rules leave
+        alone (plan 37, HARDEN-16).
+
+        Parameters
+        ----------
+        token : CppToken
+            The comment.
+
+        Returns
+        ----------
+        bool
+            True for a directive.
+    """
+    return DIRECTIVE_COMMENT.search(token.text) is not None
+
+
 def counted_comments(unit: CppUnit) -> list[tuple[CppToken, str]]:
     """
         Comments `cpp:comment_style` counts, with their style (`line` or `block`): every comment but the inline block
-        comments followed by code on their line.
+        comments followed by code on their line and the directive comments (`directive_comment`).
 
         Parameters
         ----------
@@ -2534,7 +2556,7 @@ def counted_comments(unit: CppUnit) -> list[tuple[CppToken, str]]:
             (comment, style), in source order.
     """
     return [(token, "line" if token.text.startswith("//") else "block") for token in unit.tokens
-            if token.kind == "comment" and not (token.text.startswith("/*") and _inline_comment(unit, token))]
+            if token.kind == "comment" and not (token.text.startswith("/*") and _inline_comment(unit, token)) and not directive_comment(token)]
 
 
 def comment_style_of(unit: CppUnit, style: str = "consistent") -> str:
@@ -2566,7 +2588,8 @@ def comment_style_of(unit: CppUnit, style: str = "consistent") -> str:
 class CommentStyle(Primitive):
     """
         One comment style per file: `//` or `/* */` (`consistent`: the style most comments of the file use; inline
-        block comments followed by code on their line are not counted) (`CPPGOOGLE-D1`).
+        block comments followed by code on their line and directive comments are not counted nor reported)
+        (`CPPGOOGLE-D1`).
         (Primitive)
 
         Attributes
@@ -2617,7 +2640,8 @@ class CommentStyle(Primitive):
 class CommentRegex(Primitive):
     """
         A pattern searched in the comments: forbidden in every comment, or required in one comment (`anchor = any`)
-        or in the comments that open the file (`anchor = file_start`) (`CPPGOOGLE-D2`).
+        or in the comments that open the file (`anchor = file_start`) (`CPPGOOGLE-D2`). Directive comments are not
+        searched (plan 37, HARDEN-16).
         (Primitive)
 
         Attributes
@@ -2681,7 +2705,7 @@ class CommentRegex(Primitive):
         parameters: dict[str, Any] = merged(self.parameters, run.parameters)
         pattern: re.Pattern[str] = re.compile(str(parameters["pattern"]))
         for path, unit in cpp_units(run):
-            comments: list[CppToken] = [token for token in unit.tokens if token.kind == "comment"]
+            comments: list[CppToken] = [token for token in unit.tokens if token.kind == "comment" and not directive_comment(token)]
             if parameters["anchor"] == "file_start":
                 opening: list[CppToken] = []
                 for token in unit.tokens:

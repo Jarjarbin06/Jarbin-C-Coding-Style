@@ -80,7 +80,8 @@ Expected findings: line 2 (`attached`).
 
 Comments on their own lines are indented at the same level as the code around them.
 
-A comment indented like its code reads as part of it; a misplaced one seems to belong elsewhere.
+A comment indented like its code reads as part of it; a misplaced one seems to belong elsewhere. Tool pragmas
+(eslint-disable, tslint:disable) and jccs: directives are not notes and are left alone.
 
 | Property      | Value                                                           |
 |---------------|-----------------------------------------------------------------|
@@ -124,7 +125,8 @@ Expected findings: line 2 (`indent`).
 
 A comment on its own lines is written with // lines, never with a /* */ block.
 
-One comment style for implementation notes keeps them apart from JSDoc, which uses /** */.
+One comment style for implementation notes keeps them apart from JSDoc, which uses /** */. Tool pragmas (eslint-disable,
+tslint:disable) and jccs: directives are not notes and are left alone.
 
 | Property      | Value                                                           |
 |---------------|-----------------------------------------------------------------|

@@ -40,15 +40,18 @@ with a baseline, report only the lines a change touches, and gate your CI on new
    The check output is printed as usual, the exit code is `0`, and standard error says:
 
    ```text
-   jccs: baseline written to .JCCS/baseline.json: 4 finding(s)
+   jccs: baseline written to .JCCS/baseline.json: 4 finding(s); 6 fatal, review or unsuppressible item(s) not written
    ```
+
+   The line gives the findings written, then the results left out of the file (see **Not listed** below). With
+   `--min-severity`, it also counts the findings written although hidden: `4 finding(s) (4 below --min-severity major)`.
 
 2. Commit the file. It lists one finding per line, sorted by path then rule, so its diff stays readable:
 
    ```json
    {
      "schema_version": 1,
-     "jccs_version": "3.9.0",
+     "jccs_version": "3.9.1",
      "created": "2026-12-22T08:41:26Z",
      "findings": [
        {"fingerprint": "72e5a96d833aecf59317325816281214", "rule": "jccs:epitech/layout_inside_a_function_scope/blank_lines", "path": "src/main.c"},
@@ -83,7 +86,9 @@ with a baseline, report only the lines a change touches, and gate your CI on new
 - **Hidden:** a known finding is not shown, not counted by `fail_on`, `max_errors` or the limits, and not in the
   reports. The exit code judges the new findings only.
 - **Matching:** each finding has a fingerprint built from its rule, its path and the text of its line, so it survives
-  line shifts. An entry hides one finding: when the file lists a finding twice, a third identical one is new.
+  line shifts. A file-level finding (line 1, column 1, about the whole file, such as a missing header) uses its rule
+  and its path only, so a comment added at the top of the file keeps it known (since 3.9.1). An entry hides one
+  finding: when the file lists a finding twice, a third identical one is new.
 - **Fixed:** the entries that match no finding. In a partial run (paths, `--changed-only`, `--only`, `--include`),
   only the entries of the analysed files and of the rules that ran count.
 - **Not listed:** review items, suppressed findings, `fatal` findings, internal `jccs/*` diagnostics and the rules that
@@ -157,8 +162,10 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Spans:** a finding counts when any line from its start to its end changed. A function that grows too long by one
   new line is reported.
 - **Files:** only the changed files are analysed, as with `--changed-only <git-ref>`, which it implies.
-- **`:staged`:** `--changed-lines :staged` compares the index with `HEAD`, for a pre-commit hook. The line then says
+- **`:staged`:** `--changed-lines :staged` compares the index with `HEAD`, for a pre-commit hook, and checks the
+  content of the index, not the work tree (since 3.9.1): unstaged edits do not change the result. The line then says
   `staged` instead of `since <ref>`.
+- **Fixes:** with [`--fix`](fixing.md), only the fixes inside the changed lines are applied (since 3.9.1).
 
 After `git add src/main.c`, `jccs check --changed-lines :staged` gives:
 
@@ -202,7 +209,7 @@ fails on new findings only. To also judge a pull request on its own lines, add `
         - uses: actions/checkout@v4
           with:
             fetch-depth: 0
-        - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+        - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
           with:
             changed-lines: auto
   ```

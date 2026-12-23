@@ -5,7 +5,7 @@ from typing import Any
 from sources.addons.addon_set import EMPTY_ADDONS, AddonSet
 from sources.addons.loader import load_addons, run_disabled
 from sources.addons.versions import Requirement, parse_requirement
-from sources.constants import DISABLE_ADDONS_VARIABLE, GLOBAL_CONFIG_FILE_NAME, VANILLA_LANGUAGES
+from sources.constants import DISABLE_ADDONS_VARIABLE, GLOBAL_CONFIG_FILE_NAME, OFFICIAL_ADDON_LANGUAGES, VANILLA_LANGUAGES
 from sources.errors.base import JccsError
 from sources.errors.environment import ProjectEnvironmentError
 
@@ -180,7 +180,9 @@ def _enable_hint(reason: str) -> str:
 
 def checked_languages(config: Any, addons: AddonSet, reason: str = "") -> CheckedLanguages:
     """
-        Languages a run checks: `[jccs] languages`, or every loaded language (plan 18, section 7.2; ADD-23).
+        Languages a run checks: `[jccs] languages`, or every loaded language (plan 18, section 7.2; ADD-23). Without
+        `[jccs] languages`, the languages of the official addons the project enables while addons are disabled are
+        skipped languages too, so that reports name them (plan 37, HARDEN-15).
 
         Parameters
         ----------
@@ -205,6 +207,8 @@ def checked_languages(config: Any, addons: AddonSet, reason: str = "") -> Checke
     wanted: tuple[str, ...] = config.languages or available
     checked: tuple[str, ...] = tuple(language for language in wanted if language in available)
     skipped: tuple[str, ...] = tuple(language for language in wanted if language not in available)
+    if not config.languages and reason:
+        skipped += tuple(name for name in addons.skipped if name in OFFICIAL_ADDON_LANGUAGES and name not in skipped)
     if not checked:
         names: str = ", ".join(skipped)
         because: str = f" (addons are disabled: {reason})" if reason else ""

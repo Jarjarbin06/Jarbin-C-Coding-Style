@@ -316,7 +316,8 @@ Expected findings: line 1 (`identity`).
 
 ''.startswith() and ''.endswith() are used instead of string slicing to check for prefixes or suffixes.
 
-The methods are cleaner and less error prone than slicing with a length that must match the prefix.
+The methods are cleaner and less error prone than slicing with a length that must match the prefix. Two slices compared
+with each other (value[:1] == value[-1:]) are not a prefix test and are not reported.
 
 | Property      | Value                                |
 |---------------|--------------------------------------|

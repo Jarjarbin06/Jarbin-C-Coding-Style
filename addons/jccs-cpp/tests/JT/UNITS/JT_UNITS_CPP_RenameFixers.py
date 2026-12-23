@@ -364,14 +364,14 @@ def _unchanged(files: Mapping[str, str], only: tuple[str, ...], label: str) -> N
 
 # A header, its source file and a user of it, with names of the core naming rules in the wrong style.
 PROJECT: Mapping[str, str] = MappingProxyType({
-    "include/queue.h": ("#ifndef QUEUE_H\n#define QUEUE_H\n\n#define max_items 16\n\nnamespace jobQueue {\n\nconstexpr int maxJobs = 8;\n\n"
+    "include/queue.h": ("#ifndef QUEUE_H\n#define QUEUE_H\n\n#define max_items 16\n\nnamespace taskQueue {\n\nconstexpr int maxJobs = 8;\n\n"
                         "enum class Mode { Fast, Slow };\n\nclass job_queue {\npublic:\n    int pushJob(int job_id);\n    int jobCount;\n};\n\n"
                         "int clampSize(int requested);\n\n}\n\n#endif\n"),
-    "src/queue.cpp": ("#include \"queue.h\"\n\nnamespace jobQueue {\n\n// Add `jobCount` jobs.\nint job_queue::pushJob(int job_id)\n{\n"
+    "src/queue.cpp": ("#include \"queue.h\"\n\nnamespace taskQueue {\n\n// Add `jobCount` jobs.\nint job_queue::pushJob(int job_id)\n{\n"
                       "    jobCount = jobCount + job_id;\n    return jobCount > maxJobs ? max_items : jobCount;\n}\n\n"
                       "int clampSize(int requested)\n{\n    return requested;\n}\n\n}\n"),
-    "src/main.cpp": ("#include \"queue.h\"\n\nint main()\n{\n    jobQueue::job_queue queue;\n    jobQueue::Mode mode = jobQueue::Mode::Fast;\n\n"
-                     "    queue.pushJob(jobQueue::clampSize(3));\n    return mode == jobQueue::Mode::Slow ? 0 : queue.jobCount;\n}\n"),
+    "src/main.cpp": ("#include \"queue.h\"\n\nint main()\n{\n    taskQueue::job_queue queue;\n    taskQueue::Mode mode = taskQueue::Mode::Fast;\n\n"
+                     "    queue.pushJob(taskQueue::clampSize(3));\n    return mode == taskQueue::Mode::Slow ? 0 : queue.jobCount;\n}\n"),
 })
 
 
@@ -379,7 +379,8 @@ def JT_rename_project() -> None:
     """
         C-40: a type, a function, a method, a data member, an enumerator, a namespace, a constant and a macro of a header
         are renamed in every file of the project that names them, as one multi-file fix each, comment mentions
-        included; a second run changes nothing (idempotence).
+        included; a second run changes nothing (idempotence). A namespace and a class whose names share a collision key
+        (`jobQueue`, `job_queue`) both keep their names (plan 37, HARDEN-01).
 
         Returns
         ----------
@@ -387,15 +388,19 @@ def JT_rename_project() -> None:
             Nothing.
     """
     texts, applied = _run_until_stable(PROJECT, ("CPPCORE-NL10", "CPPCORE-NL9", "CPPCORE-NL17B", "CPPCORE-ENUM5"))
-    Assertion.eq(texts["include/queue.h"], ("#ifndef QUEUE_H\n#define QUEUE_H\n\n#define MAX_ITEMS 16\n\nnamespace job_queue {\n\n"
+    Assertion.eq(texts["include/queue.h"], ("#ifndef QUEUE_H\n#define QUEUE_H\n\n#define MAX_ITEMS 16\n\nnamespace task_queue {\n\n"
                                             "constexpr int max_jobs = 8;\n\nenum class Mode { fast, slow };\n\nclass Job_queue {\npublic:\n"
                                             "    int push_job(int job_id);\n    int job_count;\n};\n\nint clamp_size(int requested);\n\n}\n\n#endif\n"), "header")
-    Assertion.eq(texts["src/queue.cpp"], ("#include \"queue.h\"\n\nnamespace job_queue {\n\n// Add `job_count` jobs.\nint Job_queue::push_job(int job_id)\n{\n"
+    Assertion.eq(texts["src/queue.cpp"], ("#include \"queue.h\"\n\nnamespace task_queue {\n\n// Add `job_count` jobs.\nint Job_queue::push_job(int job_id)\n{\n"
                                           "    job_count = job_count + job_id;\n    return job_count > max_jobs ? MAX_ITEMS : job_count;\n}\n\n"
                                           "int clamp_size(int requested)\n{\n    return requested;\n}\n\n}\n"), "source")
-    Assertion.eq(texts["src/main.cpp"], ("#include \"queue.h\"\n\nint main()\n{\n    job_queue::Job_queue queue;\n    job_queue::Mode mode = job_queue::Mode::fast;\n\n"
-                                         "    queue.push_job(job_queue::clamp_size(3));\n    return mode == job_queue::Mode::slow ? 0 : queue.job_count;\n}\n"), "user")
+    Assertion.eq(texts["src/main.cpp"], ("#include \"queue.h\"\n\nint main()\n{\n    task_queue::Job_queue queue;\n    task_queue::Mode mode = task_queue::Mode::fast;\n\n"
+                                         "    queue.push_job(task_queue::clamp_size(3));\n    return mode == task_queue::Mode::slow ? 0 : queue.job_count;\n}\n"), "user")
     Assertion.eq(applied, 0, "idempotent")
+    clash: dict[str, str] = {path: text.replace("taskQueue", "jobQueue") for path, text in PROJECT.items()}
+    texts, _ = _run_until_stable(clash, ("CPPCORE-NL10", "CPPCORE-NL9", "CPPCORE-NL17B", "CPPCORE-ENUM5"))
+    Assertion(all("jobQueue" in text for text in texts.values()) and "class job_queue" in texts["include/queue.h"],
+              "namespace jobQueue and class job_queue share a collision key: both kept (HARDEN-01)")
 
 
 def JT_rename_project_refused() -> None:
@@ -512,6 +517,54 @@ def JT_rename_project_proof() -> None:
     Assertion(not fixer.proof(context("b.cpp", view), other.replace("clamp_size(2)", "clampSize(2)")), "one reference left")
     Assertion.eq(fixer.propose(context("a.h", _view(files, unknown="b.cpp"))), (), "unknown spellings")
     Assertion.eq(fixer.propose(context("a.h", _view(files, used_by_c=True))), (), "used by a C file")
+
+
+def JT_rename_collision_key() -> None:
+    """
+        A rename is refused when another name of the file, or for a project rename a name a project file references,
+        shares the collision key of the new name (plan 37, HARDEN-01): `fooBar` and `FooBar` never both become
+        `foo_bar`, whatever the scope; a name of another key is still renamed.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    both: str = "int f(int fooBar, int FooBar)\n{\n    return fooBar - FooBar;\n}\n"
+    _check(both, 1, 11, both, "parameters of one function")
+    _check(both, 1, 23, both, "the other parameter")
+    nested: str = "static int countAll = 1;\n\nint f()\n{\n    int count_all = 2;\n    return countAll + count_all;\n}\n"
+    _check(nested, 1, 12, nested, "file name and a local of the same key")
+    _check("int f(int fooBar, int other)\n{\n    return fooBar - other;\n}\n", 1, 11,
+           "int f(int foo_bar, int other)\n{\n    return foo_bar - other;\n}\n", "no other name of the key")
+    files: dict[str, str] = {"a.h": "int clampSize(int value);\n", "a.cpp": "#include \"a.h\"\n\nint clampSize(int value)\n{\n    return value;\n}\n",
+                             "b.cpp": "#include \"a.h\"\n\nint ClampSize = 2;\n\nint g()\n{\n    return clampSize(ClampSize);\n}\n"}
+    _unchanged(files, ("CPPCORE-NL10",), "project name of the same key")
+    result: Any = run_fix({"a.cpp": both}, "[rulesets]\ncpp = core\n", (ADDON,), ("cpp",), only=("CPPCORE-NL10",), unsafe=True)
+    Assertion.eq((len(result.applied), result.files["a.cpp"]), (0, both), "run: nothing applied")
+
+
+def JT_rename_public_name() -> None:
+    """
+        A non-static name of a header that a file outside the project's C++ files uses is not renamed (plan 37,
+        HARDEN-02, the rule of plan 28 kept), whatever `rename_public` says; the same name used inside the project only
+        is renamed in every file.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {"include/api.h": "int clampSize(int value);\n",
+                             "src/api.cpp": "#include \"api.h\"\n\nint clampSize(int value)\n{\n    return value;\n}\n"}
+    diagnostic: Any = SimpleNamespace(location=SimpleNamespace(path="include/api.h", line=1, column=5), data=MappingProxyType({}))
+    fixer: Any = next(item for item in FIXERS if item.kind == "rename")
+    for public in (False, True):
+        parameters: Mapping[str, Any] = MappingProxyType({**SNAKE, "rename_public": public})
+        outside: FixContext = FixContext(source(files["include/api.h"], "include/api.h"), None, diagnostic, parameters, project=_view(files, used_by_c=True))
+        Assertion.eq(fixer.propose(outside), (), f"used outside the project, rename_public={public}")
+    inside: FixContext = FixContext(source(files["include/api.h"], "include/api.h"), None, diagnostic, SNAKE, project=_view(files))
+    Assertion.eq(sorted({edit.path for edit in fixer.propose(inside)}), ["", "src/api.cpp"], "used inside the project only")
 
 
 # ---------------------------------------------------------------------------

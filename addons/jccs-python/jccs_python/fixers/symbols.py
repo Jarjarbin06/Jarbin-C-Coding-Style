@@ -19,8 +19,10 @@
     reached through another first-party import it cannot follow, a string holding the name or the dotted module (an
     `importlib` or `getattr` use, a string annotation), dynamic name access, a Python file that does not parse or is
     not analysed and mentions the name, a project file (`pyproject.toml`, `setup.cfg`) naming it (an entry point), a
-    module declared third party, and any collision with the new name. Users outside the project are not seen (open
-    question 3 of plan 28).
+    module declared third party, and any collision with the new name, a name of a touched file that shares its
+    collision key included (`fooBar` and `FooBar`, plan 37 HARDEN-01). Users outside the project are not seen (open
+    question 3 of plan 28). A public name of a package is only renamed with `[jccs] rename_public` (plan 37, HARDEN-02,
+    checked by `jccs_python.fixers.rename.RenameFixer`).
 
     Every file is proven by the alpha proof of its own part (`project_alpha_proof`): its new tree, with the new name
     mapped back, is its old tree, and each renamed binding is now bound under the new name only, used as often.
@@ -40,7 +42,8 @@ from jccs_python.fixers.code import char_offset, node_span, parent_map
 from jccs_python.fixers.project import fix_hints
 from jccs_python.fixers.proofs import parse
 from jccs_python.fixers.rename import (Scope, Scopes, _affected, _dump, _dynamic, _escapes, _function_of, _identifiers,
-                                       _local_offsets, _map_back, _module_private, _reference_count, _type_var_strings, _usable, resolve, scopes_of)
+                                       _local_offsets, _map_back, _module_private, _reference_count, _type_var_strings, _usable, key_collision, resolve,
+                                       scopes_of)
 from jccs_python.frontend import ImportFacts, PythonFrontend, SymbolIndex, relative_package
 from jccs_python.primitives.layout import FileLayout
 
@@ -684,7 +687,8 @@ def _file_part(model: _Model, old: str, new: str, exporters: frozenset[str], exp
         if constant.value != old or start not in rewritten:
             return None
     offsets.update(strings)
-    if offsets and (new in _identifiers(model.layout, 0, len(model.layout.text)) or new in scopes.strings):
+    names: set[str] = _identifiers(model.layout, 0, len(model.layout.text))
+    if offsets and (new in names or new in scopes.strings or key_collision(names, old, new) is not None):
         return None
     return FileRename(model.path, tuple(sorted(offsets)), tuple(sorted(binding_scopes)), bool(strings))
 
@@ -1228,7 +1232,8 @@ def plan_argument_rename(context: FixContext, path: str, layout: FileLayout, tre
         if keywords is None:
             return None
         if keywords:
-            if new in _identifiers(model.layout, 0, len(model.layout.text)):
+            names: set[str] = _identifiers(model.layout, 0, len(model.layout.text))
+            if new in names or key_collision(names, old, new) is not None:
                 return None
             parts.append(FileRename(other, tuple(sorted(keywords))))
     if _unknown_users(context, index, old, exporters, {path, *touched}):

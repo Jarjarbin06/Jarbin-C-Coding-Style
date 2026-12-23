@@ -12,8 +12,33 @@ from sources.errors.environment import ProjectEnvironmentError
 # Base name of JCCS log files.
 LOG_NAME: str = "jccs"
 
+# Suffix of the JSON run log: one JSON object per line (JSON Lines; plan 37, HARDEN-29).
+JSON_LOG_SUFFIX: str = ".jsonl"
+
+# Hint of a log that cannot be created or written (plan 37, HARDEN-33).
+LOG_HINT: str = "Use --no-log, or make '{directory}' a writable directory."
+
 # Log levels accepted by RunLog.log, by name.
 LOG_LEVELS: dict[str, LogLevel] = {level.value: level for level in LogLevel}
+
+
+def _cause(error: Exception) -> str:
+    """
+        The cause of a failed log operation, without the path the message already gives.
+
+        Parameters
+        ----------
+        error : Exception
+            The error.
+
+        Returns
+        ----------
+        str
+            `No space left on device`, `Permission denied`, or the text of the error.
+    """
+    if isinstance(error, OSError) and error.strerror:
+        return error.strerror
+    return str(error)
 
 
 class RunLog:
@@ -63,12 +88,12 @@ class RunLog:
             directory.mkdir(parents=True, exist_ok=True)
             if json_format:
                 stamp: str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S-%f")
-                self.path = directory / f"{LOG_NAME}_{stamp}.json"
+                self.path = directory / f"{LOG_NAME}_{stamp}{JSON_LOG_SUFFIX}"
             else:
                 self._toolkit_log = Log(directory, LOG_NAME, type=LogType.JAR_LOG, run_id=run_id)
                 self.path = self._toolkit_log.path
         except (OSError, JException) as error:
-            raise ProjectEnvironmentError(f"Cannot create the log in '{directory}': {error}") from None
+            raise ProjectEnvironmentError(f"Cannot create the log in '{directory}': {_cause(error)}", LOG_HINT.format(directory=directory)) from None
 
     @property
     def enabled(self) -> bool:
@@ -100,6 +125,7 @@ class RunLog:
             None
                 Nothing.
         """
+        message = message.encode("utf-8", "backslashreplace").decode("utf-8")
         if self._toolkit_log is not None:
             self._toolkit_log.log(LOG_LEVELS.get(level, LogLevel.INFO), message, scope=scope)
         elif self.json_format and self.path is not None:
@@ -135,7 +161,8 @@ class RunLog:
             elif self.json_format and self.path is not None:
                 self.path.write_text("".join(json.dumps(entry) + "\n" for entry in self._json_entries), encoding="utf-8")
         except (OSError, JException) as error:
-            raise ProjectEnvironmentError(f"Cannot write the log '{self.path}': {error}") from None
+            raise ProjectEnvironmentError(f"Cannot write the log '{self.path}': {_cause(error)}",
+                                          LOG_HINT.format(directory=self.path.parent if self.path is not None else "")) from None
 
     def read(self) -> str:
         """

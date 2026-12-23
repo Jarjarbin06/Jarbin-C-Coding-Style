@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sources.constants import BASELINE_SCHEMA_VERSION, INTERNAL_CODE_PREFIX, PROGRAM_VERSION
+from sources.constants import BASELINE_MAX_BYTES, BASELINE_SCHEMA_VERSION, INTERNAL_CODE_PREFIX, PROGRAM_VERSION
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import BaselineSummary, CheckReport
 from sources.engine.outcome import describe_outcome
@@ -135,11 +135,16 @@ def read_baseline(path: Path, shown: str) -> tuple[tuple[str, str, str], ...]:
         Raises
         ----------
         ConfigError
-            The file is missing, unreadable, or not a baseline file of a known schema (exit code 3).
+            The file is missing, unreadable, larger than `BASELINE_MAX_BYTES` (plan 37, HARDEN-47), or not a baseline
+            file of a known schema (exit code 3).
     """
     hint: str = "Write it with: jccs check --baseline-write <path>"
     try:
-        document: Any = json.loads(path.read_text(encoding="utf-8"))
+        with open(path, "rb") as handle:
+            raw: bytes = handle.read(BASELINE_MAX_BYTES + 1)
+        if len(raw) > BASELINE_MAX_BYTES:
+            raise ConfigError(f"baseline file '{shown}' is larger than {BASELINE_MAX_BYTES} bytes.", hint)
+        document: Any = json.loads(raw.decode("utf-8"))
     except FileNotFoundError as error:
         raise ConfigError(f"baseline file '{shown}' does not exist.", hint) from error
     except (OSError, UnicodeDecodeError) as error:

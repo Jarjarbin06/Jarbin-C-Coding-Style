@@ -390,6 +390,8 @@ def JT_code_comparisons_values() -> None:
     Assertion.eq(_lines("comparisons", text, aspect="type_equality"), [1], "type")
     Assertion.eq([item[1:3] for item in _run("comparisons", text, aspect="len_truth")], [(3, 4), (3, 19), (3, 29), (3, 48), (8, 22)], "len")
     Assertion.eq([item[1:3] for item in _run("comparisons", text, aspect="slice_prefix")], [(9, 4), (9, 22)], "slices")
+    quoted: str = "if item[:1] == item[-1:] == '\"':\n    pass\nif item[-1:] == item[:1]:\n    pass\nif s[:1] == '\"' == t:\n    pass\n"
+    Assertion.eq([item[1:3] for item in _run("comparisons", quoted, aspect="slice_prefix")], [(5, 4)], "two slices compared: not a prefix test (HARDEN-24)")
 
 
 def JT_code_constructs_exceptions() -> None:

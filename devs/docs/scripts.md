@@ -2,11 +2,12 @@
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
          sources/docs/, scripts/bench_check.py, scripts/bench_fix.py, scripts/bench.py, scripts/fuzz_fixers.py,
-         tests/JT/FIXERS/fuzz_checks.py, scripts/build_archive.py, scripts/corpus.py, tests/corpus/, scripts/release.py
+         tests/JT/FIXERS/fuzz_checks.py, scripts/build_archive.py, scripts/corpus.py, tests/corpus/, scripts/field.py,
+         scripts/release.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
          devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md,
-         devs/plans/33-portable-archive.md, devs/plans/36-speed-and-review.md
-Checked: 2026-12-22
+         devs/plans/33-portable-archive.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
 
@@ -28,6 +29,7 @@ Maintenance scripts run by maintainers or by the release procedure, never by `jc
 | `fuzz_fixers.py`      | Fuzzes the fixers on mutated rule examples; saves the failing cases        |
 | `build_archive.py`    | Builds and tests the portable archive `jccs-<version>-linux-x86_64.tar.gz` |
 | `corpus.py`           | Checks the pinned real-world corpus against `tests/corpus/baseline.json`   |
+| `field.py`            | Fixes the corpus projects and checks compile, assembly, lines and memory   |
 | `release.py`          | Writes or checks the version of a release (three places, CHANGELOG)        |
 
 ## 2. write_build_info.py
@@ -370,11 +372,59 @@ First baseline (2026-12-22, about 33 s with the clones): lua 5.5.1, cJSON 1.7.19
 (`Lib/json`, `Lib/email`, `Lib/collections`), fmt 12.2.1 (`include`, `src`), ky 2.3.0 (`source`), 95 000 lines in
 all.
 
-LIMIT:     the parsers report `jccs/syntax-error` on valid code of the corpus (54 in lua, 36 in cJSON, 14 in fmt, 1 in
-           the CPython subset; lua had 59 before POLISH-08): the baseline records them so that only new ones fail.
-           Most come from `extern "C"` blocks under `#ifdef __cplusplus` and from macros that expand to a return type.
+LIMIT:     the parsers report `jccs/syntax-error` on valid code of the corpus: the baseline of 2026-12-22 records them
+           (54 in lua, 36 in cJSON, 14 in fmt, 1 in the CPython subset) so that only new ones fail. The C parser of
+           3.9.1 reads `extern "C"` blocks and the macros of these projects (`devs/docs/sources/analysis.md`), so a run
+           reports fewer; fewer never fails, and `make corpus-update` records the new counts.
 
-## 11. release.py
+## 11. field.py
+
+The field gate of plan 37 (HARDEN-49): what the corpus does not check. It fixes copies of the corpus projects with
+the current `bin/jccs` and checks that the result still builds.
+
+```bash
+make field                                      # every project of tests/corpus/projects.toml
+.venv/bin/python scripts/field.py --only lua kilo --max-memory 1024
+```
+
+| Option              | Default                     | Meaning                                              |
+|---------------------|-----------------------------|------------------------------------------------------|
+| `--only <name> ...` | all                         | Projects to check (an unknown name stops the script) |
+| `--clones <dir>`    | `$TMPDIR/jccs-corpus`       | Folder of the clones, shared with `corpus.py`        |
+| `--max-memory <n>`  | 2048 (`DEFAULT_MEMORY_MIB`) | Peak memory of one check, in MiB                     |
+
+It imports `Project`, `read_projects`, `checkout`, `PROJECTS_PATH` and `CLONE_FOLDER` from `corpus.py`, so the
+projects, the pinned commits and the clones are those of `make corpus`. Every `jccs` run uses `QUIET`
+(`--no-history`, `--no-log`, `--no-cache`, `--no-color`, `--super-silent`) and `RUN_TIMEOUT` (1800 s). For each
+project, in a temporary folder `jccs-field-*`:
+
+| Check           | Function        | Passes when                                                                          |
+|-----------------|-----------------|--------------------------------------------------------------------------------------|
+| `memory`        | `memory`        | A cold `check -p 1` on a copy exits `0` or `84` with a peak at most the limit        |
+| `compile`       | `fix_safety`    | After `check --fix` on a copy, every file that compiled before still compiles        |
+| `assembly`      | `fix_safety`    | For `ASSEMBLY_PROJECTS` (`kilo`, `lua`), each C file keeps its `gcc -S -O1 -g0` text |
+| `changed-lines` | `changed_lines` | `check --fix --changed-lines HEAD` edits only lines near the inserted one            |
+
+- `compiling` runs the command of `COMPILERS` for the language on each file of `SOURCE_SUFFIXES`, with `-I` for
+  every header folder and its parents inside the project (`includes_of`, so that `#include "fmt/core.h"` finds
+  `include/`): `gcc -fsyntax-only`, `g++ -std=c++20 -fsyntax-only`, `python -m py_compile`.
+  Files that do not compile before the fixes are left out; a language without a compiler on `PATH` checks nothing.
+  LIMIT: TypeScript has no compiler entry (`tsc` is not called), so `ky` only gets the `memory` check.
+- `changed_lines` commits a copy in a scratch git repository, inserts one blank line in the middle of its first
+  source file, runs the fix, then fails when `git diff` names another file or when a line diff (`difflib`) of that
+  file changed a line farther than `CHANGED_LINES_MARGIN` (3) from the inserted one.
+- `run_jccs` with a limit wraps the run in GNU time (`TIME_COMMAND`, peak in KiB after `PEAK_MARKER`) and, when
+  `systemd-run` exists, in `systemd-run --user --scope -p MemoryMax=<n>M -p MemorySwapMax=0`, so a run past the limit
+  is killed. Without GNU time the peak is `getrusage(RUSAGE_CHILDREN).ru_maxrss`.
+
+Each check prints `PASS` or `FAIL <project> <check>: <detail>`; the exit code is `0` when every check passed, else
+`1`. The run is by hand, outside the sandbox, after `make corpus` (release row J7d of `devs/RELEASING.md`), never in
+`make tests`.
+
+LIMIT:     the `memory` check runs `jccs check` in the shared clone, not in a copy.
+LIMIT:     without GNU time, the peak of `memory` is the largest child process of the script so far, not of that run.
+
+## 12. release.py
 
 Rows J1 and J3 of the release procedure (plan 36, POLISH-15): the version in its three places and the CHANGELOG
 heading. Nothing is committed, tagged, built nor published; the other rows stay in `devs/RELEASING.md` and the
@@ -396,7 +446,7 @@ make release-check [RELEASE=3.9.0]                     # scripts/release.py chec
 places in disagreement, no or an empty `## [Unreleased]` section, or a section of that version already there. Exit
 `0` done or consistent, `1` refused or inconsistent, `2` usage (`argparse`).
 
-## 12. Adding a script
+## 13. Adding a script
 
 1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
 2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
@@ -404,7 +454,7 @@ places in disagreement, no or an empty `## [Unreleased]` section, or a section o
 4. Add a row to the table of section 1 and a section to this page.
 5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
 
-## 13. Invariants and limits
+## 14. Invariants and limits
 
 INVARIANT: a benchmark workload fails on a changed digest whatever its time (`bench.py:compare`).
 INVARIANT: `release.py prepare` writes every file or none, and the checkout agrees with itself

@@ -502,7 +502,9 @@ def render_text(view: ReportView, options: TextOptions) -> str:
         summary: str = ", ".join(f"{count} {name}" for name, count in totals.items())
         counted_note: str = f" ({report.hidden_counted} counted)" if report.hidden_counted else ""
         hidden: str = f"  |  Hidden: {report.hidden} below {report.min_severity.value}{counted_note}" if report.hidden else ""
-        lines.append(f"Files analysed: {len(report.result.files_analyzed)}  |  Findings: {len(view.findings)} ({summary})  |  To review: {len(view.review_items)}{hidden}")
+        other: int = report.other_files_analysed
+        context: str = f" ({other} other file{'s' if other != 1 else ''} in the context)" if other else ""
+        lines.append(f"Files analysed: {len(report.result.files_analyzed) - other}{context}  |  Findings: {len(view.findings)} ({summary})  |  To review: {len(view.review_items)}{hidden}")
         suppression: str | None = suppression_line(view)
         if suppression is not None:
             lines.append(suppression)

@@ -259,7 +259,7 @@ def JT_ruleset_values_errors() -> None:
     cases: list[tuple[str, tuple[str, str]]] = [
         ("nope", ("Unknown ruleset 'nope'.", "Known rulesets: epitech, gnu, linux, make.")),
         ("c=nope", ("Unknown ruleset 'c=nope'.", "Known rulesets of c: epitech, gnu, linux.")),
-        ("perl=linux", ("Unknown language 'perl' in ruleset 'perl=linux'.", "Expected one of: c, make.")),
+        ("perl=linux", ("Unknown language 'perl' in ruleset 'perl=linux'.", "Expected one of: c, make. An addon language needs its addon in [addons] enable.")),
         ("other:linux", ("Unknown ruleset 'other:linux'.", "Known rulesets: epitech, gnu, linux, make.")),
         ("make=epitech", ("Unknown ruleset 'make=epitech'.", "Known rulesets of make: make.")),
         ("c=make", ("Unknown ruleset 'c=make'.", "Known rulesets of c: epitech, gnu, linux.")),

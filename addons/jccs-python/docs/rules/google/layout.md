@@ -395,7 +395,8 @@ Expected findings: line 6 (`missing`).
 
 Top-level definitions, function or class, are separated by two blank lines.
 
-Google 3.5: two blank lines make the top-level definitions of a module stand out.
+Google 3.5: two blank lines make the top-level definitions of a module stand out. Consecutive @overload stubs whose body
+is ... form one group and need no blank line between them.
 
 | Property      | Value                                  |
 |---------------|----------------------------------------|
@@ -439,7 +440,8 @@ Expected findings: line 3 (`before`).
 
 Method definitions, and the class docstring and the first method, are separated by one blank line.
 
-Google 3.5: one blank line separates the methods of a class.
+Google 3.5: one blank line separates the methods of a class. Consecutive @overload stubs whose body is ... form one
+group and need no blank line between them.
 
 | Property      | Value                                |
 |---------------|--------------------------------------|

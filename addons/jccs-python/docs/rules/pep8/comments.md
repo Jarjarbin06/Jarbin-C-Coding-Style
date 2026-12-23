@@ -181,7 +181,8 @@ Expected findings: line 1 (`hashes`).
 Comments are complete sentences whose first word is capitalized, unless it is an identifier that begins with a lower
 case letter.
 
-PEP 8: comments should be complete sentences; a capitalized first word shows where the sentence starts.
+PEP 8: comments should be complete sentences; a capitalized first word shows where the sentence starts. Tool pragmas
+(noqa, type: ignore, pylint) and jccs: directives are not sentences and are not read.
 
 | Property      | Value                            |
 |---------------|----------------------------------|

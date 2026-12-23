@@ -272,8 +272,8 @@ An addon can also bring rulesets, for its languages or for the vanilla ones. `jc
 with their package:
 
 ```text
-RULESET       LANGUAGE  PREFIX  RULES  STATE
-fake:fakeset  make      FK-         1  -
+RULESET       LANGUAGE  PREFIX   RULES  STATE
+fake:fakeset  make      FK-          1  -
               Fake Makefile rules: Makefile rules of the fake addon.
 ...
 ```

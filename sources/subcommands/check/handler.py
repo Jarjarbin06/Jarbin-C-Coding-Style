@@ -4,14 +4,18 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config
+from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config, require_root_directory
 from sources.constants import (
+    FILELIST_MAX_BYTES,
+    FILELIST_MAX_PATHS,
     GLOBAL_CONFIG_FILE_NAME,
     GLOBAL_DIRECTORY_VARIABLE,
     HTML_HISTORY_RUNS,
+    INTERNAL_CODE_PREFIX,
     LATEST_JOURNAL,
     LEVEL_EXTREME_SILENT,
     LEVEL_NORMAL,
@@ -23,11 +27,15 @@ from sources.constants import (
     PROGRESS_REPORT_UNIT,
     PROGRESS_RUN_UNIT,
     PROJECT_DIRECTORY_NAME,
+    SEVERITY_RANK,
+    STAGED_REF,
+    STDIN_CHUNK_BYTES,
+    STDIN_MAX_BYTES,
     STDOUT_PATH,
     UNAVAILABLE_FLAGS,
 )
-from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
-from sources.engine.forecast import RunForecast, estimate_run, long_run_warning
+from sources.engine.api import CheckOptions, CheckReport, check_project, effective_min_severity, hide_below
+from sources.engine.forecast import RunForecast, estimate_fix, estimate_run, long_run_warning
 from sources.engine.progress import CheckProgress
 from sources.enums import ExitCode, GroupBy, OutputFormat, ReportFormat, RunScope, RunState, SeverityLevel
 from sources.errors.base import JccsError
@@ -38,7 +46,7 @@ from sources.fixers.journal import RollbackResult, rollback
 from sources.insights.recorder import RunStatus, build_run, selection_signature, state_of, write_status
 from sources.insights.score import Score, score_files
 from sources.insights.snapshot import Snapshot, build_snapshot, read_snapshot, write_snapshot
-from sources.insights.store import HistoryStore, global_directory, project_id
+from sources.insights.store import NO_GLOBAL_DIRECTORY, HistoryStore, global_directory, project_id
 from sources.integrations.ci.github import in_github_actions
 from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
 from sources.outputs.report import ReportView, write_atomically
@@ -353,24 +361,46 @@ def check_text_layout(flags: CommandArguments, output_format: OutputFormat, repo
             raise UsageError(f"{flags[name].token} only changes the text format.", "Use -f text, or add --report text:PATH.")
 
 
-def _read_stdin_bytes(services: Services) -> bytes:
+def _read_stdin_bytes(services: Services, limit: int, what: str) -> bytes:
     """
-        Everything on standard input, as bytes (binary stream when there is one, so encodings are kept).
+        Standard input, as bytes (binary stream when there is one, so encodings are kept), read in chunks and
+        refused past a size limit, so that an endless input (`/dev/zero`) never fills the memory (plan 37,
+        HARDEN-47).
 
         Parameters
         ----------
         services : Services
             Process seams.
+        limit : int
+            Largest number of bytes accepted.
+        what : str
+            What is read, for the messages (`--stdin`, `--stdin-filelist`).
 
         Returns
         ----------
         bytes
             The content.
+
+        Raises
+        ----------
+        UsageError
+            Standard input is closed, or holds more than `limit` bytes.
     """
+    if services.stdin is None:
+        raise UsageError(f"{what} reads standard input, which is closed.", "Give the input on standard input, or leave the flag out.")
     stream: Any = getattr(services.stdin, "buffer", None)
-    if stream is not None:
-        return stream.read()
-    return services.stdin.read().encode("utf-8", "surrogateescape")
+    chunks: list[bytes] = []
+    size: int = 0
+    while size <= limit:
+        chunk: Any = stream.read(STDIN_CHUNK_BYTES) if stream is not None else services.stdin.read(STDIN_CHUNK_BYTES)
+        if not chunk:
+            break
+        data: bytes = chunk if isinstance(chunk, bytes) else chunk.encode("utf-8", "surrogateescape")
+        chunks.append(data)
+        size += len(data)
+    if size > limit:
+        raise UsageError(f"{what}: standard input holds more than {limit} bytes.", "Give a smaller input, or check the files by path.")
+    return b"".join(chunks)
 
 
 def _stdin_filelist(services: Services, *, nul: bool) -> list[Path]:
@@ -390,8 +420,12 @@ def _stdin_filelist(services: Services, *, nul: bool) -> list[Path]:
         list[Path]
             The paths, in input order, without duplicates.
     """
-    text: str = _read_stdin_bytes(services).decode("utf-8", "surrogateescape")
+    text: str = _read_stdin_bytes(services, FILELIST_MAX_BYTES, "--stdin-filelist").decode("utf-8", "surrogateescape")
+    if not nul and "\0" in text:
+        raise UsageError("--stdin-filelist: the list holds NUL bytes.", "Add --null to read NUL-separated paths (git ls-files -z, find -print0).")
     entries: list[str] = text.split("\0") if nul else text.splitlines()
+    if len(entries) > FILELIST_MAX_PATHS:
+        raise UsageError(f"--stdin-filelist: more than {FILELIST_MAX_PATHS} paths.", "Check the project by folder instead.")
     paths: list[Path] = []
     for entry in entries:
         cleaned: str = entry if nul else entry.strip()
@@ -434,18 +468,21 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         if not targets:
             raise UsageError("--stdin-filelist read no path.", "Pipe the files to check, e.g. git diff --name-only | jccs check --stdin-filelist")
     restrict_to: tuple[Path, ...] | None = None
+    index: dict[Path, bytes] = {}
     changed: str = "changed_lines" if flags["changed_lines"].is_called else "changed_only"
     if flags[changed].is_called:
-        from sources.integrations.git.repository import changed_files
+        from sources.integrations.git.repository import changed_files, staged_contents
 
         restrict_to = tuple(changed_files(services.cwd / Path(flags["root"].value), str(flags[changed].value), services.env or None))
+        if str(flags[changed].value) == STAGED_REF:
+            index = staged_contents(services.cwd / Path(flags["root"].value), services.env or None)
     buffer: tuple[Path, bytes] | None = None
     if flags["stdin"].is_called:
         if arguments.operands:
             raise UsageError("--stdin analyses one buffer; it cannot be combined with paths.", "Name the buffer with --stdin-filename only.")
         if flags["fix"].is_called and not flags["diff"].is_called:
             raise UsageError("--fix cannot rewrite a buffer read from stdin.", "Use --fix --diff to get the changes as a diff.")
-        buffer = (services.cwd / Path(flags["stdin_filename"].value), _read_stdin_bytes(services))
+        buffer = (services.cwd / Path(flags["stdin_filename"].value), _read_stdin_bytes(services, STDIN_MAX_BYTES, "--stdin"))
     use_cache: bool | None = None
     cache_directory: Path | None = None
     if flags["no_cache"].is_called:
@@ -459,6 +496,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         targets=tuple(targets),
         restrict_to=restrict_to,
         buffer=buffer,
+        contents=MappingProxyType(index),
         only=tuple(only),
         argument_overrides=overrides,
         config_file=services.cwd / Path(config) if config is not None else None,
@@ -882,7 +920,8 @@ def _warn_long_run(forecast: RunForecast, settings: CheckSettings, services: Ser
                    notice: Callable[[str], None] | None) -> None:
     """
         Before the analysis: warn when the run is estimated to last at least `LONG_RUN_SECONDS` (stderr unless
-        --silent or quieter, the run log, and `notice` for `jccs ui`).
+        --silent or quieter, the run log, and `notice` for `jccs ui`); a `--fix` run adds the cost of its fix passes
+        (`estimate_fix`, plan 37 HARDEN-45).
 
         Parameters
         ----------
@@ -902,7 +941,8 @@ def _warn_long_run(forecast: RunForecast, settings: CheckSettings, services: Ser
         None
             Nothing.
     """
-    text: str | None = long_run_warning(forecast, estimate_run(forecast, _last_run(forecast.root, services)))
+    last_run: tuple[int, int] | None = _last_run(forecast.root, services)
+    text: str | None = long_run_warning(forecast, estimate_fix(forecast, last_run) if settings.fix else estimate_run(forecast, last_run))
     if text is None:
         return
     log.log("WARNING", text, scope="engine")
@@ -986,7 +1026,7 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
         section 7.4) or --stdin, only for outcome 0 or 84, only when both the project and the global config allow it,
         never when the project enables addons that are disabled (`--no-addons`, JCCS_DISABLE_ADDONS: the run is not
         comparable, plan 18, section 6.1; ADD-16). Without a global directory (no HOME, no JCCS_GLOBAL_DIR) history is
-        off. Problems are warnings: the exit code never changes.
+        off, with one warning that says why (plan 37, HARDEN-36). Problems are warnings: the exit code never changes.
 
         Parameters
         ----------
@@ -1019,9 +1059,10 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
     try:
         directory: Path | None = global_directory(services.env)
     except HistoryStoreError as error:
-        _warn(f"history not recorded: {_error_text(error)}", settings, services, log)
+        _warn(f"history not recorded: {_error_text(error)}" + (f" {error.hint}" if error.hint else ""), settings, services, log)
         return
     if directory is None:
+        _warn(f"history not recorded: {NO_GLOBAL_DIRECTORY}", settings, services, log)
         return
     try:
         global_config: GlobalConfig = load_global_config(directory / GLOBAL_CONFIG_FILE_NAME)
@@ -1043,7 +1084,7 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
         finally:
             store.close()
     except HistoryStoreError as error:
-        _warn(f"history not recorded: {_error_text(error)}", settings, services, log)
+        _warn(f"history not recorded: {_error_text(error)}" + (f" {error.hint}" if error.hint else ""), settings, services, log)
         return
     if run.scope != RunScope.FULL.value:
         return
@@ -1195,7 +1236,7 @@ def changed_lines_report(report: CheckReport, settings: CheckSettings, services:
     return apply_changed_lines(report, changed_lines(report.root, settings.changed_lines, services.env or None), settings.changed_lines)
 
 
-def write_baseline_file(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> ExitCode:
+def write_baseline_file(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog, requested: SeverityLevel = SeverityLevel.MINOR) -> ExitCode:
     """
         `--baseline-write`: write every finding of the run to the baseline file and exit 0; a run that crashed or that
         its time budget cut writes nothing and keeps its exit code (its findings are incomplete).
@@ -1210,21 +1251,29 @@ def write_baseline_file(report: CheckReport, settings: CheckSettings, services: 
             Process seams.
         log : RunLog
             The run log.
+        requested : SeverityLevel
+            Value of `--min-severity`: the message counts the findings written below it (plan 37, HARDEN-18).
 
         Returns
         ----------
         ExitCode
             OK when written, else the exit code of the run.
     """
-    from sources.insights.baseline import write_baseline
+    from sources.insights.baseline import hideable, write_baseline
 
     if report.exit_code in (ExitCode.INTERNAL, ExitCode.TIMEOUT):
         services.stderr.write(f"jccs: baseline not written: {report.outcome.reason}\n")
         return report.exit_code
     count: int = write_baseline(services.cwd / Path(settings.baseline_write or ""), report)
-    _trace(services, settings, log, "INFO", f"baseline written to {settings.baseline_write} ({count} finding(s))")
+    minimum: SeverityLevel = effective_min_severity(requested, report.fail_on)
+    below: int = sum(1 for item in report.result.diagnostics if hideable(report, item) and SEVERITY_RANK[item.severity] < SEVERITY_RANK[minimum])
+    kept: int = sum(1 for item in report.result.diagnostics if not hideable(report, item) and not item.rule_id.startswith(INTERNAL_CODE_PREFIX))
+    detail: str = f" ({below} below --min-severity {minimum.value})" if below else ""
+    if kept:
+        detail += f"; {kept} fatal, review or unsuppressible item(s) not written"
+    _trace(services, settings, log, "INFO", f"baseline written to {settings.baseline_write} ({count} finding(s){detail})")
     if settings.level < LEVEL_EXTREME_SILENT:
-        services.stderr.write(f"jccs: baseline written to {settings.baseline_write}: {count} finding(s)\n")
+        services.stderr.write(f"jccs: baseline written to {settings.baseline_write}: {count} finding(s){detail}\n")
     return ExitCode.OK
 
 
@@ -1294,8 +1343,7 @@ def run_check(arguments: ParsedArguments, services: Services,
     started: float = time.time()
     settings: CheckSettings = read_settings(arguments, services)
     start: Path = services.cwd / Path(arguments.command["root"].value)
-    if not start.is_dir():
-        raise ProjectEnvironmentError(f"Root directory '{start}' does not exist.")
+    require_root_directory(start)
     options: CheckOptions = read_options(arguments, services)
     if settings.interactive and not (services.is_tty(services.stdin) and services.is_tty(services.stdout)):
         raise UsageError("--interactive needs a terminal.", "Run it in a terminal, or use --fix without -i.")
@@ -1348,7 +1396,8 @@ def run_check(arguments: ParsedArguments, services: Services,
     if report.changed_lines is not None and not settings.fix and formats & {ReportFormat.SARIF, ReportFormat.REVIEW}:
         from sources.integrations.review.suggest import fix_suggestions, review_suggestions
 
-        suggestions: tuple[Any, ...] = fix_suggestions(report, changes=report.changed_lines)
+        shown: CheckReport = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))
+        suggestions: tuple[Any, ...] = fix_suggestions(shown, changes=report.changed_lines)
         report = replace(report, suggestions=suggestions, review=review_suggestions(report, suggestions) if ReportFormat.REVIEW in formats else None)
     write_run_status(report.root, options, settings, report)
     analysed: CheckReport = report
@@ -1379,7 +1428,7 @@ def run_check(arguments: ParsedArguments, services: Services,
         line.clear()
     exit_code: ExitCode = report.exit_code
     if settings.baseline_write is not None:
-        exit_code = write_baseline_file(recorded, settings, services, log)
+        exit_code = write_baseline_file(recorded, settings, services, log, SeverityLevel(arguments.command["min_severity"].value))
     if settings.exit_zero and exit_code is ExitCode.FINDINGS:
         exit_code = ExitCode.OK
     if write_failed and exit_code is not ExitCode.INTERNAL:
@@ -1464,9 +1513,14 @@ def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, l
         services.stderr.write("jccs: notice: --fix rewrites files in a CI run; the exit code reflects the remaining findings\n")
     ask = make_asker(services, Style(services.color_enabled(services.stderr, disabled=settings.no_color))) if settings.interactive else None
     shown: ProgressLine | None = line if ask is None else None
+    allowed: dict[str, frozenset[int] | None] | None = None
+    if settings.changed_lines is not None:
+        changes: Any = changed_lines_report(report, settings, services).changed_lines
+        allowed = {path: None for path in changes.new_files}
+        allowed.update({path: lines for path, lines in changes.changed.items() if path not in changes.new_files})
     try:
         run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask,
-                               unsafe=settings.unsafe_fixes, progress=shown.update if shown is not None else None)
+                               unsafe=settings.unsafe_fixes, progress=shown.update if shown is not None else None, changed_lines=allowed)
     finally:
         if shown is not None:
             shown.clear()

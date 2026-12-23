@@ -60,7 +60,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--extreme-silent`](cli/check.md#--extreme-silent) | - | off | No output at all |
 | [`-V`, `--verbose`](cli/check.md#--verbose) | - | off | Debug-level execution output |
 | [`--super-verbose`](cli/check.md#--super-verbose) | - | off | Full execution trace with timings |
-| [`-j`, `--json-log`](cli/check.md#--json-log) | - | off | Write the run log in JSON instead of JAR-LOG |
+| [`-j`, `--json-log`](cli/check.md#--json-log) | - | off | Write the run log as JSON Lines (jccs_<time>.jsonl) instead of JAR-LOG |
 | [`--no-log`](cli/check.md#--no-log) | - | off | Disable log file creation |
 | [`--show-log`](cli/check.md#--show-log) | - | off | Print the generated log at termination |
 | [`-c`, `--config`](cli/check.md#--config) | `<path>` | auto | Use a specific .ini rule config file/dir instead of defaults |

@@ -143,6 +143,19 @@ TODO_PATTERN: re.Pattern[str] = re.compile(r"(?i)todo\b")
 PRAGMA_PATTERN: re.Pattern[str] = re.compile(r"(?i)(noqa|type:|pylint|pragma|fmt:|isort:|mypy:|pyright:|ruff:|flake8|nosec|-\*-|vim?:|coding[:=]|todo\b|"
                                              r"fixme\b|xxx\b|!)")
 
+# A JCCS directive comment body (`jccs: ignore[...]`, `jccs ignore[...]`), as the core claims it: exempt from the comment
+# rules like the pragmas of the tools (plan 37, HARDEN-16).
+DIRECTIVE_PATTERN: re.Pattern[str] = re.compile(r"jccs(?=[ \t]*:|[ \t]+[A-Za-z][A-Za-z-]*\[)", re.IGNORECASE)
+
+# A decorator that marks an overload signature: `@overload`, `@typing.overload`, `@t.overload`.
+OVERLOAD_PATTERN: re.Pattern[str] = re.compile(r"@[ \t]*(?:[A-Za-z_]\w*[ \t]*\.[ \t]*)*overload\b")
+
+# A definition whose body is `...` on the same line (`def f(x: int) -> int: ...`).
+STUB_BODY_PATTERN: re.Pattern[str] = re.compile(r":[ \t]*\.\.\.$")
+
+# Text of the logical line of a `...` body written on its own line.
+ELLIPSIS_BODY: str = "..."
+
 # First word of a comment.
 FIRST_WORD_PATTERN: re.Pattern[str] = re.compile(r"\S+")
 
@@ -2856,7 +2869,7 @@ def _build_blank_findings(layout: FileLayout, count: int, maximum: int, nested_m
             elif blank_lines > maximum or (level and blank_lines > nested_maximum):
                 findings.append(BlankFinding("consecutive", line, number, blank_lines, nested_maximum if level else maximum))
             elif TOP_LEVEL_PATTERN.match(text):
-                if not (_is_one_liner(layout, line) and blank_before == 0):
+                if not (blank_before == 0 and (_is_one_liner(layout, line) or _between_overloads(lines, number))):
                     if level:
                         if not (blank_before == count or previous_indent < level or DOCSTRING_PATTERN.match(previous_logical)):
                             if not _nested_definition(layout, line):
@@ -2876,6 +2889,99 @@ def _build_blank_findings(layout: FileLayout, count: int, maximum: int, nested_m
         if line.newline:
             blank_before = 0
     return findings
+
+
+def _overload_stub(lines: tuple[LogicalLine, ...], start: int) -> int | None:
+    """
+        End of an `@overload` stub that starts at a logical line: its decorators (one of them `@overload`), then a
+        definition whose body is `...`, on its line or on the next one.
+
+        Parameters
+        ----------
+        lines : tuple[LogicalLine, ...]
+            Logical lines of the file.
+        start : int
+            Index of the first decorator.
+
+        Returns
+        ----------
+        int | None
+            Index of the last logical line of the stub, or None when the lines there are not an overload stub.
+    """
+    index: int = start
+    overload: bool = False
+    while index < len(lines) and lines[index].text.startswith("@"):
+        overload = overload or OVERLOAD_PATTERN.match(lines[index].text) is not None
+        index += 1
+    if not overload or index >= len(lines) or not DEF_PATTERN.match(lines[index].text):
+        return None
+    definition: LogicalLine = lines[index]
+    if STUB_BODY_PATTERN.search(definition.text):
+        return index
+    following: int = _next_statement(lines, index + 1)
+    if not definition.text.endswith(":") or following >= len(lines) or lines[following].text != ELLIPSIS_BODY \
+            or lines[following].indent_level <= definition.indent_level:
+        return None
+    after: int = _next_statement(lines, following + 1)
+    return following if after >= len(lines) or lines[after].indent_level <= definition.indent_level else None
+
+
+def _next_statement(lines: tuple[LogicalLine, ...], index: int) -> int:
+    """
+        Index of the first logical line from an index that is a statement (not a comment line).
+
+        Parameters
+        ----------
+        lines : tuple[LogicalLine, ...]
+            Logical lines of the file.
+        index : int
+            First index read.
+
+        Returns
+        ----------
+        int
+            The index, or the number of lines when none is left.
+    """
+    while index < len(lines) and not lines[index].text:
+        index += 1
+    return index
+
+
+def _between_overloads(lines: tuple[LogicalLine, ...], number: int) -> bool:
+    """
+        Whether a definition is an `@overload` stub that follows another one at the same level (plan 37, HARDEN-24):
+        typing stubs of one function are grouped without blank lines between them.
+
+        Parameters
+        ----------
+        lines : tuple[LogicalLine, ...]
+            Logical lines of the file.
+        number : int
+            Index of the first line (decorator) of the definition.
+
+        Returns
+        ----------
+        bool
+            True when the definition and the one before it are both overload stubs.
+    """
+    if _overload_stub(lines, number) is None:
+        return False
+    previous: int = number - 1
+    while previous >= 0 and not lines[previous].text:
+        previous -= 1
+    if previous < 0:
+        return False
+    if lines[previous].text == ELLIPSIS_BODY:
+        previous -= 1
+        while previous >= 0 and not lines[previous].text:
+            previous -= 1
+    if previous < 0 or not DEF_PATTERN.match(lines[previous].text) or lines[previous].indent_level != lines[number].indent_level:
+        return False
+    start: int = previous
+    while start > 0 and lines[start - 1].text.startswith("@") and lines[start - 1].indent_level == lines[number].indent_level:
+        start -= 1
+    end: int | None = _overload_stub(lines, start)
+    return end is not None and end < number
 
 
 def _nested_definition(layout: FileLayout, line: LogicalLine) -> bool:
@@ -3149,8 +3255,8 @@ def collapse_hashes_edit(token: PythonToken) -> tuple[Edit, ...]:
 def _sentence_comments(layout: FileLayout) -> list[Issue]:
     """
         Comments that do not start like a sentence: a lower-case plain word that is not an identifier of the file
-        (PEP 8, Comments). The first comment of a block and inline comments are read; pragmas and tool directives are
-        skipped.
+        (PEP 8, Comments). The first comment of a block and inline comments are read; pragmas, tool directives and
+        JCCS directives are skipped (plan 37, HARDEN-16).
 
         Parameters
         ----------
@@ -3170,11 +3276,12 @@ def _sentence_comments(layout: FileLayout) -> list[Issue]:
             continue
         own_line: bool = not layout.line_text(token.line)[:token.column - 1].strip()
         continues_block: bool = own_line and previous_comment_row == token.line - 1
+        body: str = token.text.lstrip("#").strip()
+        directive: bool = bool(PRAGMA_PATTERN.match(body) or DIRECTIVE_PATTERN.match(body))
         previous_comment_row = token.line if own_line else -1
         if continues_block or (token.line == 1 and token.text.startswith("#!")):
             continue
-        body: str = token.text.lstrip("#").strip()
-        if not body or PRAGMA_PATTERN.match(body) or token.text.startswith("#:"):
+        if not body or directive or token.text.startswith("#:"):
             continue
         word_match: re.Match[str] | None = FIRST_WORD_PATTERN.match(body)
         if word_match is None:

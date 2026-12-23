@@ -46,6 +46,7 @@ group_by = rule
 languages = c, make
 baseline = .JCCS/baseline.json
 editorconfig = false
+rename_public = true
 
 [paths]
 rules_dir = custom
@@ -188,7 +189,7 @@ def JT_preset_sets_any_key() -> None:
         Assertion.eq(config.fail_on, SeverityLevel.MAJOR, "fail_on")
         Assertion.eq((config.max_errors, config.strict_heuristics, config.cache, config.history, config.explain), (4, True, False, False, True), "booleans and ints")
         Assertion.eq((str(config.cache_dir), config.include, config.exclude, config.use_gitignore, config.max_file_size), ("build/jccs-cache", ("src/**",), ("vendor/**",), False, 2048), "paths")
-        Assertion.eq((config.group_by, config.baseline, config.editorconfig), ("rule", ".JCCS/baseline.json", False), "group_by, baseline and editorconfig")
+        Assertion.eq((config.group_by, config.baseline, config.editorconfig, config.rename_public), ("rule", ".JCCS/baseline.json", False, True), "group_by, baseline, editorconfig and rename_public")
         Assertion.eq((config.languages, config.addons), (("c", "make"), ()), "languages and addons")
         Assertion.eq(config.files, (("*.inl", "c:header"),), "files section")
         Assertion.eq((config.rules_dir, config.enable, config.disable, config.history_limit), ("custom", ("*",), ("C-A1", "C-A2"), 50), "other sections")

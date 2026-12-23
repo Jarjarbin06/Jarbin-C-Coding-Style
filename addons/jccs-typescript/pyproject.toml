@@ -1,6 +1,6 @@
 [project]
 name = "jccs-typescript"
-version = "1.1.1"
+version = "1.1.2"
 description = "Official TypeScript addon of JCCS: Google TypeScript Style Guide and TypeScript team guidance checks, with a pure-Python TypeScript frontend."
 readme = "README.md"
 requires-python = ">=3.12"

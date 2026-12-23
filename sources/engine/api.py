@@ -24,7 +24,9 @@ from sources.constants import (
     CACHE_FILE_NAME,
     CONFIGURING_STEPS,
     DEBUG_CACHE_VARIABLE,
+    FIX_REJECTED_CODE,
     INTERNAL_CODE_PREFIX,
+    OFFICIAL_ADDON_LANGUAGES,
     OTHER_KIND,
     PROGRAM_NAME,
     PROGRESS_CHECKING,
@@ -44,7 +46,7 @@ from sources.engine.progress import CheckProgress, StepCallback
 from sources.engine.editorconfig import editorconfig_arguments
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
-from sources.engine.plan import ActivePlan, build_plan, fixed_arguments, with_ruleset_flags
+from sources.engine.plan import ActivePlan, build_plan, fixed_arguments, limits_for_rulesets, with_ruleset_flags
 from sources.engine.pool import RunSpec, pool_start, resolve_workers
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files, read_project_files
@@ -55,10 +57,6 @@ from sources.errors.environment import ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_any_glob
 
-
-# Usual file suffixes of well-known addon languages, to count their files when their addon is disabled (the claims of
-# an addon are unknown without importing it).
-ADDON_LANGUAGE_SUFFIXES: Mapping[str, tuple[str, ...]] = MappingProxyType({"python": (".py", ".pyi"), "cpp": (".cpp", ".hpp", ".cc", ".hh", ".cxx")})
 
 @dataclass(frozen=True, slots=True)
 class CheckOptions:
@@ -93,6 +91,9 @@ class CheckOptions:
         buffer : tuple[Path, bytes] | None
             A file whose content comes from the caller instead of the disk (unsaved editor buffer); it is the only
             file analysed.
+        contents : Mapping[Path, bytes]
+            Files whose content comes from the caller instead of the disk, analysed like the others (the index
+            versions of `:staged`, plan 37 HARDEN-11).
         use_cache : bool | None
             Whether the result cache is used: None lets the config decide (`[jccs] cache`), False turns it off
             (`--no-cache`, or `--ci` without `--cache`), True turns it on (`--cache`) (plan 09, section 6).
@@ -137,6 +138,7 @@ class CheckOptions:
     create_project_directory: bool = True
     restrict_to: tuple[Path, ...] | None = None
     buffer: tuple[Path, bytes] | None = None
+    contents: Mapping[Path, bytes] = field(default_factory=lambda: MappingProxyType({}))
     use_cache: bool | None = None
     cache_directory: Path | None = None
     rulesets: tuple[str, ...] = ()
@@ -384,6 +386,20 @@ class CheckReport:
         """
         return self.outcome.exit_code
 
+    @property
+    def other_files_analysed(self) -> int:
+        """
+            Analysed files that no language checks (kind `other`: docs, scripts, files of unchecked languages), which
+            only get the repository checks; the summary counts them apart (plan 37, HARDEN-31).
+
+            Returns
+            ----------
+            int
+                Their number.
+        """
+        files: Mapping[str, Any] = self.project.files
+        return sum(1 for path in self.result.files_analyzed if (source := files.get(path)) is not None and source.kind == OTHER_KIND)
+
 
 def effective_min_severity(requested: SeverityLevel, fail_on: SeverityLevel) -> SeverityLevel:
     """
@@ -408,7 +424,8 @@ def effective_min_severity(requested: SeverityLevel, fail_on: SeverityLevel) -> 
 def hide_below(report: CheckReport, requested: SeverityLevel) -> CheckReport:
     """
         Report without the diagnostics below the lowest severity shown (`--min-severity`), for the output and the
-        reports, including those that count toward failure. Internal `jccs/` diagnostics are always kept. The outcome
+        reports, including those that count toward failure. Internal `jccs/` diagnostics are always kept, except
+        `jccs/fix-rejected`, which follows the filter like any info item (plan 37, HARDEN-05). The outcome
         (verdict, exit code, failure counts) comes from the full report and never changes.
 
         Parameters
@@ -427,7 +444,7 @@ def hide_below(report: CheckReport, requested: SeverityLevel) -> CheckReport:
     kept: tuple[Diagnostic, ...] = tuple(
         item for item in report.result.diagnostics
         if SEVERITY_RANK[item.severity] >= SEVERITY_RANK[minimum]
-        or item.rule_id.startswith(INTERNAL_CODE_PREFIX)
+        or (item.rule_id.startswith(INTERNAL_CODE_PREFIX) and item.rule_id != FIX_REJECTED_CODE)
     )
     hidden: int = len(report.result.diagnostics) - len(kept)
     shown: set[int] = {id(item) for item in kept}
@@ -456,13 +473,23 @@ def _relative_targets(root: Path, targets: Iterable[Path]) -> list[str]:
         Raises
         ----------
         ProjectEnvironmentError
-            A target does not exist or is outside the project.
+            A target does not exist, is outside the project, is not a regular file or directory, or cannot be read
+            (plan 37, HARDEN-12).
     """
     relative: list[str] = []
     for target in targets:
-        resolved: Path = target.resolve()
-        if not resolved.exists():
-            raise ProjectEnvironmentError(f"'{target}' does not exist.")
+        shown: str = str(target).encode("utf-8", "backslashreplace").decode("utf-8")
+        try:
+            resolved: Path = target.resolve()
+            present: bool = resolved.exists()
+        except OSError:
+            present = False
+        if not present:
+            raise ProjectEnvironmentError(f"'{shown}' does not exist.")
+        if not resolved.is_dir() and not resolved.is_file():
+            raise ProjectEnvironmentError(f"'{shown}' is not a regular file (a pipe, a socket or a device).", "Name the files to check.")
+        if resolved.is_file() and not os.access(resolved, os.R_OK):
+            raise ProjectEnvironmentError(f"'{shown}' cannot be read: permission denied.", "Fix its permissions, or leave it out.")
         try:
             part: str = resolved.relative_to(root).as_posix()
         except ValueError:
@@ -707,7 +734,7 @@ def _forecast(root: Path, files: list[str], contents: Mapping[str, bytes], store
     """
     known: set[str] = store.known_paths() if store is not None else set()
     new_bytes: int = sum(len(contents.get(path, b"")) for path in files if path not in known)
-    return RunForecast(root, len(files), new_bytes, sum(1 for path in files if path in known))
+    return RunForecast(root, len(files), new_bytes, sum(1 for path in files if path in known), sum(len(contents.get(path, b"")) for path in files))
 
 
 def analysis_settings(config: ProjectConfig, languages: Iterable[str] | None = None) -> str:
@@ -790,7 +817,7 @@ def remember_run(report: CheckReport, project: ProjectContext, result: RunResult
 def _unchecked_files(paths: Iterable[str], languages: CheckedLanguages) -> dict[str, int]:
     """
         Number of files of each language skipped because its addon is disabled, matched by the usual suffixes of
-        the language (`.<language>`, and ADDON_LANGUAGE_SUFFIXES): the addon is not loaded, so its claims are unknown.
+        the language (`.<language>`, and OFFICIAL_ADDON_LANGUAGES): the addon is not loaded, so its claims are unknown.
 
         Parameters
         ----------
@@ -807,7 +834,7 @@ def _unchecked_files(paths: Iterable[str], languages: CheckedLanguages) -> dict[
     files: tuple[str, ...] = tuple(paths)
     counts: dict[str, int] = {}
     for language in languages.skipped:
-        suffixes: tuple[str, ...] = (f".{language}", *ADDON_LANGUAGE_SUFFIXES.get(language, ()))
+        suffixes: tuple[str, ...] = (f".{language}", *OFFICIAL_ADDON_LANGUAGES.get(language, ()))
         count: int = sum(1 for path in files if path.endswith(suffixes))
         if count:
             counts[language] = count
@@ -966,7 +993,12 @@ def _with_editorconfig(plan: ActivePlan, catalog: RuleCatalog, config: ProjectCo
         kind: str = assign_kind(path, contents.get(path, b"")[:256], registry=kinds, languages=checked, files=entries)
         return "" if kind == OTHER_KIND else str(kinds.language_of(kind))
 
-    values, notices = editorconfig_arguments(plan, root, contents, language_of, fixed_arguments(catalog, config, settings.argument_overrides))
+    def suffix_of(language: str) -> str:
+        first: str | None = kinds.first_kind(language)
+        spec: Any = kinds.kinds.get(first) if first is not None else None
+        return next((claim.pattern[1:] for claim in (spec.claims if spec is not None else ()) if claim.pattern.startswith("*.")), "")
+
+    values, notices = editorconfig_arguments(plan, root, contents, language_of, fixed_arguments(catalog, config, settings.argument_overrides), suffix_of)
     if not values and not notices:
         return plan
     rebuilt: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides, primitives=addons.primitives,
@@ -1030,9 +1062,10 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
     catalog: RuleCatalog = RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix, addons=addons)
     if step is not None:
         step(PROGRESS_CONFIGURING, 2, CONFIGURING_STEPS, unit=PROGRESS_STEP_UNIT)
-    config = with_ruleset_flags(config, catalog, settings.rulesets)
+    limits_note: str | None
+    config, limits_note = limits_for_rulesets(config, with_ruleset_flags(config, catalog, settings.rulesets), catalog)
     plan: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides, primitives=addons.primitives,
-                                  languages=languages.checked)
+                                  languages=languages.checked, notices=(limits_note,) if limits_note is not None else ())
     if not plan.rules and not plan.dormant:
         raise ProjectConfigError("No active rule.", "Check the [rules] selection of the config and --only.", path=config.source)
     plan = replace(plan, suppressions=build_context(catalog, plan, config, honoured=not settings.no_suppressions,
@@ -1048,6 +1081,10 @@ def prepare_run(start: Path, settings: CheckOptions, watch: _Stopwatch | None = 
     loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size, progress=step)
     contents: dict[str, bytes] = dict(loaded.contents)
     buffered: str | None = None
+    for given, content in settings.contents.items():
+        relative: str = _relative_file(root, given)
+        if relative in contents or relative in loaded.skipped:
+            contents[relative] = content
     if settings.buffer is not None:
         buffered = _relative_file(root, settings.buffer[0])
         contents[buffered] = settings.buffer[1]

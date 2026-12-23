@@ -103,11 +103,29 @@ last `Collecting fixes` is the one that finds nothing left to fix:
 Fixing (pass 2) 12/40 files (30%)
 ```
 
+Since 3.9.1, the warning printed before a long run counts the cost of fixing too, which follows the size of every file
+to analyse:
+
+```text
+jccs: warning: 80 files to analyse: this check and its fixes may take about 14 s (estimated from the file sizes and the cost of fixing)
+```
+
+See [Check may take a while](../troubleshooting.md#check-may-take-a-while).
+
 To fix part of the project, name the files or folders, or select rules with `--only`. Put the paths first, because
 `--only` reads every value that follows it:
 
 ```bash
 jccs check src/main.c --fix --only C-G7
+```
+
+Since 3.9.1, `--fix --changed-lines <git-ref>` fixes only the lines a branch adds or changes: a fix is applied when
+its finding is on such a line and all its edits stay in them, in that file. The run makes one pass, since the line
+numbers belong to the text before the fixes; run it again for fixes that the first pass exposes. Findings of the
+other lines are left as they are, with no `jccs/fix-rejected`:
+
+```bash
+jccs check --fix --changed-lines origin/main
 ```
 
 ## Confirm each fix
@@ -473,7 +491,10 @@ that turns its argument into a string, or built with `##`. A name other files ca
 variable needs exactly one definition in the project, so a library function that the project only declares stays.
 A name that **JCCS** cannot follow everywhere stays too: a name that a Makefile or a C++ file mentions, or that a
 source file under the project root uses although the check does not read it (excluded, ignored by git or skipped).
-The new name must not exist yet, in the file or in the project. With the `epitech` ruleset, a name of one file:
+The new name must not exist yet, in the file or in the project. Since 3.9.1, a name is not renamed either when another
+name of the file, a macro or a type name differs from the new name only by case or underscores (`has_e` and `has_E`
+would both become `HAS_E`), and a public name stays unless `rename_public = true` is set in
+[`[jccs]`](../reference/configuration-file.md#jccs). With the `epitech` ruleset, a name of one file:
 
 ```bash
 jccs check --fix --unsafe-fixes --diff
@@ -670,7 +691,10 @@ without `--unsafe-fixes`, names, include guards, missing comments and the Epitec
 ## Limits
 
 - **Rejected fixes:** **JCCS** checks every fix before writing it. A fix that would change the code or break the
-  parse is dropped and reported as an `info` diagnostic `jccs/fix-rejected`, which never fails the run.
+  parse is dropped and reported as an `info` diagnostic `jccs/fix-rejected`, which never fails the run. Since 3.9.1,
+  a finding whose fixer found no edit it could prove gets one too (`no safe edit could be proved here`), and these
+  items follow [`--min-severity`](../reference/cli/check.md#--min-severity) like other `info` items: add
+  `--min-severity info` to see them.
 - **Passes:** one fix can expose another, so **JCCS** fixes in several passes up to a fixed limit. The `--verbose`
   output says when the limit was reached; run `jccs check --fix` again.
 - **Templates:** a documentation template is not inserted when other code shares the line of the item, when the

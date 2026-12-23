@@ -110,16 +110,18 @@ detection of every check.
 |----------------------------|----------|------------------------------------------------------------------------|-----------------|
 | `jccs/internal-error`      | `fatal`  | A check crashed                                                        | Exit code `1`   |
 | `jccs/analysis-error`      | `fatal`  | A language frontend crashed on the file                                | Exit code `1`   |
-| `jccs/encoding`            | `minor`  | The file is not valid UTF-8                                            | Yes             |
+| `jccs/encoding`            | `minor`  | The file is not valid UTF-8, or is UTF-16 or UTF-32 text (not checked) | Yes             |
 | `jccs/syntax-error`        | `info`   | Regions the parser could not read                                      | At `info` only  |
-| `jccs/file-skipped`        | `info`   | File too large or unreadable, not analysed                             | Never           |
+| `jccs/file-skipped`        | `info`   | File too large or unreadable, not analysed (`minor` when binary)       | Never           |
 | `jccs/timeout`             | `info`   | Not analysed: the run reached its `--timeout` budget (since 3.6.0)     | Exit code `5`   |
-| `jccs/fix-rejected`        | `info`   | A fix failed its verification and was dropped                          | Never           |
+| `jccs/fix-rejected`        | `info`   | A fix was dropped, or no safe edit could be proved for the finding     | Never           |
 | `jccs/invalid-suppression` | `minor`  | A suppression directive that does not parse or cannot apply            | Yes             |
 | `jccs/unused-suppression`  | `info`   | A directive selector that suppresses nothing (`[suppressions] unused`) | At its severity |
 | `jccs/ignored-suppression` | `info`   | A directive the project does not honour                                | Never           |
 
-Internal items are shown at every `--min-severity`. With `max_file_size = 10` in `.JCCS/jccs.ini`, for example, every
+Internal items are shown at every `--min-severity`, except `jccs/fix-rejected`, which follows it like other `info`
+items since 3.9.1. A source file with binary content (NUL bytes) gets a `minor` `jccs/file-skipped`, so it shows
+by default, and still never counts (since 3.9.1). With `max_file_size = 10` in `.JCCS/jccs.ini`, for example, every
 file of [First check](../getting-started/first-check.md) is skipped:
 
 ```text

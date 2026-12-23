@@ -2,6 +2,7 @@ import multiprocessing
 import os
 import signal
 import sys
+import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
@@ -65,6 +66,9 @@ class BatchResult:
         directives : tuple[tuple[str, Any], ...]
             Per path that may hold one: its inline directives, read while its analysis was in memory
             (`FileLoop.directives`, plan 36 POLISH-02).
+        left : tuple[str, ...]
+            Paths of the batch the worker did not check because the deadline of `check --timeout` passed (plan 37,
+            HARDEN-42).
     """
 
     files: tuple[tuple[str, tuple[tuple[int, Any], ...]], ...]
@@ -74,6 +78,7 @@ class BatchResult:
     crashes: tuple[tuple[int, str], ...]
     paths: tuple[str, ...]
     directives: tuple[tuple[str, Any], ...] = ()
+    left: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -576,7 +581,11 @@ def _check_batch(loop: FileLoop, paths: tuple[str, ...], crashes_seen: dict[int,
     files: list[tuple[str, tuple[tuple[int, Any], ...]]] = []
     ran: set[int] = set()
     crashes: dict[int, str] = {}
-    for path in paths:
+    left: tuple[str, ...] = ()
+    for position, path in enumerate(paths):
+        if loop.deadline is not None and time.monotonic() >= loop.deadline:
+            left = paths[position:]
+            break
         source: SourceFile = project.files[path]
         items, ran_here, crashed_here = check_file(loop, source, failures, lambda index, path=path: index in crashes_seen and crashes_seen[index] < path, None)
         files.append((path, tuple((NO_CHECK if index is None else index, _pack(item)) for index, item in items)))
@@ -594,7 +603,7 @@ def _check_batch(loop: FileLoop, paths: tuple[str, ...], crashes_seen: dict[int,
     found: tuple[tuple[str, Any], ...] = ()
     if loop.directives:
         found = tuple((path, directives) for path in paths if (directives := remember_directives(project, path)) is not None)
-    return BatchResult(tuple(files), tuple(failures), tuple(errors), tuple(sorted(ran)), tuple(crashes.items()), paths, found)
+    return BatchResult(tuple(files), tuple(failures), tuple(errors), tuple(sorted(ran)), tuple(crashes.items()), paths, found, left)
 
 
 def _run_batch(paths: tuple[str, ...]) -> BatchResult:
@@ -908,6 +917,7 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
     broken: BaseException | None = None
     executor: ProcessPoolExecutor
     futures: dict[Future[BatchResult], tuple[str, ...]] = {}
+    loop.deadline = budget.deadline if budget is not None else None
     if rebuild is None:
         _STATE = loop
     try:
@@ -942,6 +952,8 @@ def run_pool(loop: FileLoop, sources: Sequence[SourceFile], workers: int, on_fil
                         on_file(futures[future])
                     return
                 results.append(result)
+                if result.left and budget is not None:
+                    budget.leave(result.left)
                 if on_file is not None:
                     on_file(result.paths)
 

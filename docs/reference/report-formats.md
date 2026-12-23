@@ -118,7 +118,7 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 | Hidden groups    | With `--top <n>`: `... <k> more <groups> hidden (--top <n>)`                |
 | Suppressed part  | With `--show-suppressed`: `Suppressed findings (<n>):` and one line each    |
 | Findings by rule | Code, count and title of each rule with findings, most findings first       |
-| Totals line      | Files analysed, findings per severity, review items, hidden diagnostics     |
+| Totals line      | Files analysed (other files apart), findings, review items, hidden ones     |
 | Suppressed line  | `Suppressed: <n> inline (...)`, only when the run has suppressions (3.5.0)  |
 | Fixed line       | After `--fix`: `Fixed: <n> fix(es) in <m> file(s)`                          |
 | New line         | With `--since-last`: `New: <n>  Fixed: <m>`                                 |
@@ -455,7 +455,7 @@ the run honours:
 
 | Field                                            | Type    | Content                                                         |
 |--------------------------------------------------|---------|-----------------------------------------------------------------|
-| `files.scanned`                                  | integer | Files analysed                                                  |
+| `files.scanned`                                  | integer | Files analysed, other files of the context included             |
 | `files.skipped`                                  | integer | Analysed files not loaded (over `max_file_size`)                |
 | `files.failed`                                   | integer | Reserved; always `0`                                            |
 | `files.cache_hits`                               | integer | Analysed files read from the result cache; since 2.1.0          |
@@ -554,7 +554,7 @@ Hidden findings are in none of the other counts, and not in `diagnostics`.
 | `review`      | boolean         | `true` for a review item                                                            |
 | `message`     | string          | Message, without the leading code                                                   |
 | `path`        | string          | File, relative to the root                                                          |
-| `language`    | string          | Rule language, with addons only; since 3.0.0                                        |
+| `language`    | string          | Rule language, with addons only; `""` for kind `other` files; since 3.0.0           |
 | `line`        | integer         | Start line                                                                          |
 | `column`      | integer         | Start column                                                                        |
 | `end_line`    | integer or null | End line, when known                                                                |
@@ -564,6 +564,11 @@ Hidden findings are in none of the other counts, and not in `diagnostics`.
 | `suppressed`  | object or null  | The directive that suppresses the diagnostic, else `null`; since 3.5.0, see below   |
 | `fix`         | object or null  | `applicability` (`safe`, `unsafe`) and `kind` of the fixer; `null` when not fixable |
 | `explanation` | object          | With `--explain` only: `rationale`, `advice` and `doc`; since 2.2.0                 |
+
+Since 3.9.1, a diagnostic on a file that no language checks (a `README.md`, a text file) has an empty `language`, not
+the language of its rule. A file-level diagnostic (line `1`, column `1`, no end, about the whole file) has a
+`fingerprint` built from its rule and its path only, so text added at the top of the file keeps it; other
+fingerprints also use the text of the line. Baselines, `--since-last` and the history match by fingerprint.
 
 `explanation` is present only with [`--explain`](cli/check.md#--explain) or `explain = true`; without them the key is
 left out. The three keys are always present. `rationale` is the full rationale of the rule (string), `advice` how to
@@ -1262,7 +1267,15 @@ For a file whose new line 10 is `    int value = 1+2;`, the file is:
 | `suggestions[].replacement`    | New text of the lines, without the last line break; empty deletes them               |
 | `suggestions[].fingerprint`    | Fingerprint of the finding                                                           |
 
-- Every fix is proved alone, as `--fix` would apply it; a fix that also edits another file gives no suggestion.
+- A fix that also edits another file gives no suggestion.
+- Since 3.9.1, only the findings the run shows get suggestions: [`--min-severity`](cli/check.md#--min-severity)
+  hides the others. The fixes of one line range give one combined suggestion, the first finding's, whose `message`
+  ends with `(and <n> more fix(es) on these lines)`. With `int value = add(1,2)+3;` on line 10:
+
+  ```json
+  "message": "C-L3: no space before a comma and one space after it (and 1 more fix(es) on these lines)",
+  "replacement": "    int value = add(1, 2) + 3;",
+  ```
 - `--report review:` without `--changed-lines` is a usage error (exit code `2`), and so is `--fix` with it.
 - With `--summary-only`, `suggestions` is empty.
 
@@ -1384,10 +1397,14 @@ With `jccs --no-addons check --ci --format json`, the same project gives:
     "c",
     "make"
   ],
-  "skipped": [],
+  "skipped": [
+    "python"
+  ],
   "reason": "--no-addons"
 },
 ```
+
+Since 3.9.1, `skipped` lists the languages of the disabled official addons that the project enables, here `python`.
 
 ## Suppressions in reports
 

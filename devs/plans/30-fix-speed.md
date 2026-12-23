@@ -3,7 +3,7 @@
 Code:    sources/fixers/engine.py, sources/fixers/scope.py, sources/fixers/conflicts.py, sources/fixers/verify.py,
          sources/fixers/tokens.py, sources/fixers/interactive.py, sources/fixers/session.py, sources/engine/pool.py,
          sources/analysis/project.py, sources/subcommands/check/fixing.py, scripts/
-Plans:   07-automatic-fixing.md, 09-performance.md, 26-check-speed.md, 28-fix-coverage.md
+Plans:   07-automatic-fixing.md, 09-performance.md, 26-check-speed.md, 28-fix-coverage.md, 39-incremental-fix.md
 Checked: 2026-12-21
 Status:  done
 Version: 3.7.0

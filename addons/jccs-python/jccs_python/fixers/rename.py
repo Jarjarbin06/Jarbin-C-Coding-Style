@@ -6,7 +6,10 @@
 
     `plan_rename` plans a rename in one file: the edits that rename one binding and every occurrence that refers to it,
     or None when it must refuse (dynamic name access, `global` or `nonlocal` of a local, a bare `import`, a collision
-    with a name of the region, a keyword or a builtin, a name another module can see). A public module-level name is
+    with a name of the region, a keyword or a builtin, a name another module can see). The fixers also refuse a new
+    name whose collision key (`collision_key`: lower case, no underscores) another name of the file shares (plan 37,
+    HARDEN-01), and a public name of a package (`public_name`) or a keyword parameter of its public functions and
+    methods (`public_parameter`) unless `[jccs] rename_public` is on (HARDEN-02). A public module-level name is
     renamed across the project by `jccs_python.fixers.symbols` (plan 28, P-47), as one multi-file fix. The fixers
     `rename_local` and `rename_symbol` prove each edit, file by file, with the alpha proof (`alpha_proof`): the new
     tree, with the new name mapped back to the old one, is the old tree, and the old name is no longer bound where it
@@ -15,13 +18,15 @@
 import ast
 import builtins
 import keyword
-from collections.abc import Iterator, Mapping
+import posixpath
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.naming import convert_case
-from jccs_python.constants import BINDING_ROLES, DUNDER_PATTERN, LANGUAGE, TYPE_VAR_PATTERN
+from jccs_python.constants import BINDING_ROLES, DUNDER_PATTERN, LANGUAGE, PACKAGE_STEM, RENAME_PUBLIC_PARAMETER, TYPE_VAR_PATTERN
 from jccs_python.fixers.code import char_offset, node_span, text_layout
 from jccs_python.fixers.layout import file_layout
 from jccs_python.fixers.proofs import parse
@@ -39,7 +44,11 @@ __all__ = [
     "Scope",
     "Scopes",
     "alpha_proof",
+    "collision_key",
+    "key_collision",
     "plan_rename",
+    "public_name",
+    "public_parameter",
     "resolve",
     "scopes_of",
 ]
@@ -703,6 +712,191 @@ def _usable(new: str, old: str) -> bool:
     """
     return (new != old and new.isidentifier() and not keyword.iskeyword(new) and not keyword.issoftkeyword(new) and new not in BUILTIN_NAMES
             and DUNDER_PATTERN.fullmatch(new) is None)
+
+
+def collision_key(name: str) -> str:
+    """
+        Key two names share when a case conversion can give them the same new name: the name in lower case, without
+        underscores (`fooBar`, `FooBar` and `foo_bar` share `foobar`; plan 37, HARDEN-01).
+
+        Parameters
+        ----------
+        name : str
+            The name.
+
+        Returns
+        ----------
+        str
+            The key.
+    """
+    return name.lower().replace("_", "")
+
+
+def key_collision(names: Iterable[str], old: str, new: str) -> str | None:
+    """
+        A name other than the renamed one that shares the collision key of the new name (plan 37, HARDEN-01): renamed
+        in the same pass, it could get the same new name (`fooBar` and `FooBar` both becoming `foo_bar`).
+
+        Parameters
+        ----------
+        names : Iterable[str]
+            Names in scope (the identifiers of a file; keywords are left out).
+        old : str
+            The renamed name.
+        new : str
+            Its new form.
+
+        Returns
+        ----------
+        str | None
+            The colliding name, or None.
+    """
+    key: str = collision_key(new)
+    return next((name for name in sorted(set(names)) if name != old and not keyword.iskeyword(name) and collision_key(name) == key), None)
+
+
+def _in_package(context: FixContext, path: str) -> bool:
+    """
+        Whether a module is part of a package: an `__init__.py` (or `.pyi`) sits beside it, in the project or on disk.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context (its project view and root).
+        path : str
+            The module.
+
+        Returns
+        ----------
+        bool
+            True inside a package.
+    """
+    folder: str = posixpath.dirname(path.replace("\\", "/"))
+    wanted: tuple[str, ...] = tuple(posixpath.join(folder, PACKAGE_STEM + suffix) for suffix in (".py", ".pyi"))
+    project: Any = getattr(context, "project", None)
+    if project is not None and getattr(project, "available", False):
+        if any(item.path in wanted for item in project.files(LANGUAGE)):
+            return True
+    root: Path = Path(str(getattr(context, "root", "") or "."))
+    return any((root / item).is_file() for item in wanted)
+
+
+def public_name(context: FixContext, path: str, tree: ast.Module, scopes: "Scopes", offset: int) -> bool:
+    """
+        Whether the name bound at an offset is a public name of a package (plan 37, HARDEN-02): a module-level binding
+        (class, function, constant, global) without a leading underscore or listed in `__all__`, in a module that has an
+        `__init__.py` beside it. An unsafe rename leaves it alone unless `[jccs] rename_public` is on.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+        path : str
+            The module.
+        tree : ast.Module
+            Its tree.
+        scopes : Scopes
+            Its scopes.
+        offset : int
+            Offset of the name (the diagnostic).
+
+        Returns
+        ----------
+        bool
+            True for a public name of a package.
+    """
+    occurrence: Occurrence | None = next((item for item in scopes.module.occurrences if item.offset == offset and item.role in BINDING_ROLES), None)
+    if occurrence is None or DUNDER_PATTERN.fullmatch(occurrence.name) is not None:
+        return False
+    listed: bool = occurrence.name in _listed_names(tree)
+    return (listed or not occurrence.name.startswith("_")) and _in_package(context, path)
+
+
+def public_parameter(context: FixContext, path: str, tree: ast.Module, scopes: "Scopes", offset: int) -> bool:
+    """
+        Whether the name bound at an offset is a parameter callers may pass by keyword to a public function or method of
+        a package (plan 37, HARDEN-02): a parameter, not positional-only, not `*args` or `**kwargs`, of a public
+        module-level function (`public_name`), or of a public method (no leading underscore, or a dunder such as
+        `__init__`) of a public module-level class, the first parameter of a method (`self`, `cls`) excepted.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+        path : str
+            The module.
+        tree : ast.Module
+            Its tree.
+        scopes : Scopes
+            Its scopes.
+        offset : int
+            Offset of the name (the diagnostic).
+
+        Returns
+        ----------
+        bool
+            True for a keyword parameter of the public interface of a package.
+    """
+    scope: Scope | None = next((item for item in scopes.all for occurrence in item.occurrences if occurrence.offset == offset and occurrence.role == "arg"),
+                               None)
+    function: Any = scope.node if scope is not None and isinstance(scope.node, ast.FunctionDef | ast.AsyncFunctionDef) else None
+    if scope is None or function is None or scope.parent is None:
+        return False
+    name: str = next(item.name for item in scope.occurrences if item.offset == offset)
+    arguments: ast.arguments = function.args
+    if name not in {item.arg for item in (*arguments.args, *arguments.kwonlyargs)}:
+        return False
+    owner: Scope = scope.parent
+    if owner is scopes.module:
+        return _public_module_name(tree, function.name) and _in_package(context, path)
+    if owner.kind != "class" or owner.parent is not scopes.module or not isinstance(owner.node, ast.ClassDef):
+        return False
+    method_public: bool = not function.name.startswith("_") or DUNDER_PATTERN.fullmatch(function.name) is not None
+    static: bool = any(isinstance(item, ast.Name) and item.id == "staticmethod" for item in function.decorator_list)
+    first: bool = not static and bool(arguments.posonlyargs or arguments.args) and (arguments.posonlyargs or arguments.args)[0].arg == name
+    return method_public and not first and _public_module_name(tree, owner.node.name) and _in_package(context, path)
+
+
+def _public_module_name(tree: ast.Module, name: str) -> bool:
+    """
+        Whether a module-level name is public: listed in `__all__`, or without a leading underscore.
+
+        Parameters
+        ----------
+        tree : ast.Module
+            The module.
+        name : str
+            The name.
+
+        Returns
+        ----------
+        bool
+            True when public.
+    """
+    return name in _listed_names(tree) or not name.startswith("_")
+
+
+def _listed_names(tree: ast.Module) -> set[str]:
+    """
+        Names of the module-level `__all__` assignments of a module (literal strings of lists and tuples, `+=` too).
+
+        Parameters
+        ----------
+        tree : ast.Module
+            The module.
+
+        Returns
+        ----------
+        set[str]
+            The names.
+    """
+    names: set[str] = set()
+    for statement in tree.body:
+        targets: list[Any] = statement.targets if isinstance(statement, ast.Assign) else [getattr(statement, "target", None)]
+        value: Any = getattr(statement, "value", None)
+        if any(isinstance(target, ast.Name) and target.id == "__all__" for target in targets) and isinstance(value, ast.List | ast.Tuple):
+            names.update(item.value for item in value.elts if isinstance(item, ast.Constant) and isinstance(item.value, str))
+    return names
 
 
 def _module_private(tree: ast.Module, name: str) -> bool:
@@ -1387,7 +1581,10 @@ class RenameFixer(Fixer):
         Rename the name of a naming diagnostic in its file (plan 28, PY3), or a public module-level name in the
         project (P-47): the case of the check's style, `self` or `cls` for the first parameter of a method, the
         `Error` suffix of an exception, one underscore for a mangled name. Every edit is proven by the alpha proof.
-        Renames are unsafe: a name used outside the project, or by reflection with a computed name, is not seen.
+        Refused: a new name whose collision key another name of the file shares (plan 37, HARDEN-01), and a public
+        name of a package (`public_name`) or a keyword parameter of its public functions and methods
+        (`public_parameter`) unless the `rename_public` parameter is true (HARDEN-02). Renames are unsafe:
+        a name used outside the project, or by reflection with a computed name, is not seen.
         (Fixer)
 
         Attributes
@@ -1431,6 +1628,12 @@ class RenameFixer(Fixer):
         data: Mapping[str, Any] = getattr(context.diagnostic, "data", None) or {}
         new, first, strings = target_name(token.text, context.parameters, data)
         if new is None:
+            return None
+        if not context.parameters.get(RENAME_PUBLIC_PARAMETER):
+            scopes: Scopes = scopes_of(layout, tree)
+            if public_name(context, path, tree, scopes, offset) or public_parameter(context, path, tree, scopes, offset):
+                return None
+        if key_collision((item.text for item in layout.tokens if item.kind == "identifier"), token.text, new) is not None:
             return None
         plan: RenamePlan | None = plan_rename(layout, tree, offset, new, first=first, strings=strings) if path == context.source.path else None
         if plan is not None:

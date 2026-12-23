@@ -301,6 +301,31 @@ class _Layout:
     line_count: int
 
 
+def is_directive_comment(text: str) -> bool:
+    """
+        Whether a comment token is a JCCS directive (`/* jccs: ignore[C-L3] -- reason */`, `// jccs: ...`, `# jccs:`):
+        its body, without the comment delimiters, starts with what `DIRECTIVE_CLAIM` claims. The comment rules leave
+        such comments alone (plan 37, HARDEN-16).
+
+        Parameters
+        ----------
+        text : str
+            Text of the comment token, delimiters included.
+
+        Returns
+        ----------
+        bool
+            True for a directive.
+    """
+    body: str = text.strip()
+    for opening in ("/*", "//", "#"):
+        if body.startswith(opening):
+            body = body[len(opening):]
+            break
+    body = body.lstrip("*! \t")
+    return DIRECTIVE_CLAIM.match(body) is not None
+
+
 def has_candidate(text: str, markers: Iterable[str] = ()) -> bool:
     """
         Pre-scan of a file's text (plan 25, section 5.3): whether it may hold a JCCS directive or a native form.

@@ -1,5 +1,7 @@
+import bisect
 import dataclasses
 import inspect
+import re
 import multiprocessing
 import signal
 import threading
@@ -14,6 +16,7 @@ from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile
+from sources.analysis.unit import analysis_cache
 from sources.diagnostics.model import Diagnostic
 from sources.cache.store import CacheStore
 from sources.engine.incremental import CachedProject, load_project, remember_project, run_with_cache, store_results
@@ -32,7 +35,7 @@ from sources.fixers.verify import encode_text, fixable_file
 from sources.diagnostics.directives import Directive, has_candidate
 from sources.diagnostics.fingerprint import strip_directive_comments
 from sources.diagnostics.suppression import file_directives
-from sources.constants import FALLBACK_PROOF, KEPT_UNITS_MEMO_KEY, PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PASS, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
+from sources.constants import FALLBACK_PROOF, KEPT_UNITS_MEMO_KEY, PROGRESS_CHECKING, PROGRESS_COLLECTING, PROGRESS_FIX_GROUP, PROGRESS_FIXING, PROGRESS_PASS, RENAME_PUBLIC_PARAMETER, SUPPRESSION_HYGIENE_CODES, UNUSED_SUPPRESSION_FIXER, WHITESPACE_PROOF
 from sources.languages.frontend import Health, Verifier
 
 
@@ -66,6 +69,13 @@ SINGLE_FILES_KEPT: int = 64
 
 # Key of the memo of a one-file project that keeps the counts of `_rule_counts` by plan (plan 30, FIXSPEED-04).
 COUNTS_MEMO_KEY: str = "fix:counts"
+
+# Words of the reason of a fix refused for a new finding on its own line (`_suspects`): only such refusals are
+# remembered between passes (`_refusal_key`).
+LOCAL_REFUSAL_MARKER: str = " gets a new finding on line "
+
+# A line break, to number the lines of a fixed file (`_suspects`).
+LINE_BREAK_PATTERN: re.Pattern[str] = re.compile("\n")
 
 # One-file projects kept by `_single_file`: key -> (language registry, `[addon:*]` values and project files, project).
 _SINGLE_FILES: "OrderedDict[tuple[Any, ...], tuple[tuple[Any, ...], ProjectContext]]" = OrderedDict()
@@ -102,12 +112,17 @@ class FixOptions:
             Worker processes that fix the files of a pass (plan 30, FIXSPEED-06): 1 for serial in this process, None
             for auto (the usable CPUs, serial for a small pass), N for N workers (`pool.resolve_workers`); the pool
             starts only by `fork` from the main thread, so `jccs ui` fixes serially.
+        changed_lines : Mapping[str, frozenset[int] | None] | None
+            `--fix --changed-lines` (plan 37, HARDEN-03): the lines a fix may edit, by file (None: every line of a new
+            file; a file left out gets no fix), or None for no limit. Only the fixes of diagnostics on those lines
+            whose edits all stay in them, in their own file, are applied.
     """
 
     applicability: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE})
     max_passes: int = MAX_PASSES
     max_multi_file_passes: int = MAX_MULTI_FILE_PASSES
     parallel: int | None = 1
+    changed_lines: Mapping[str, frozenset[int] | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -458,6 +473,48 @@ def _diagnostic_key(diagnostic: Diagnostic, kind: str) -> tuple[str, str, str, s
     return diagnostic.location.path, diagnostic.rule_id, diagnostic.check_id or "", kind, diagnostic.message
 
 
+def diagnostic_lines(diagnostic: Diagnostic) -> range:
+    """
+        Lines a diagnostic spans.
+
+        Parameters
+        ----------
+        diagnostic : Diagnostic
+            The diagnostic.
+
+        Returns
+        ----------
+        range
+            From its line to its end line (its line alone without one).
+    """
+    location = diagnostic.location
+    return range(location.line, max(location.end_line or location.line, location.line) + 1)
+
+
+def edit_lines(text: str, edits: Iterable[Edit]) -> frozenset[int]:
+    """
+        Lines of a text that some edits touch (an insertion touches the line it is in).
+
+        Parameters
+        ----------
+        text : str
+            The text before the edits.
+        edits : Iterable[Edit]
+            The edits.
+
+        Returns
+        ----------
+        frozenset[int]
+            The 1-based line numbers.
+    """
+    lines: set[int] = set()
+    for item in edits:
+        first: int = text.count("\n", 0, item.start) + 1
+        last: int = text.count("\n", 0, max(item.end - 1, item.start)) + 1
+        lines.update(range(first, last + 1))
+    return frozenset(lines)
+
+
 def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Diagnostic], options: FixOptions, deferred: dict[Fix, _Deferred] | None,
              eager: frozenset[tuple[str, str, str, str, str]], on_file: Callable[[int, int], None] | None = None) -> list[Fix]:
     """
@@ -510,7 +567,7 @@ def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Di
             done.add(candidates[position - 1][2].path)
             on_file(len(done), total)
         bound: BoundCheck | None = bounds.get((diagnostic.rule_id, diagnostic.check_id or ""))
-        parameters: Mapping[str, Any] = bound.parameters if bound is not None else MappingProxyType({})
+        parameters: Mapping[str, Any] = MappingProxyType({**(bound.parameters if bound is not None else {}), RENAME_PUBLIC_PARAMETER: plan.rename_public})
         context: FixContext = _context(project, diagnostic, source.path, styles, parameters)
 
         def other(path: str, diagnostic: Diagnostic = diagnostic, parameters: Mapping[str, Any] = parameters) -> FixContext:
@@ -519,7 +576,16 @@ def _collect(plan: ActivePlan, project: ProjectContext, diagnostics: Iterable[Di
         later: bool = deferred is not None and fixer.kind in BATCH_PROOF_KINDS and _diagnostic_key(diagnostic, fixer.kind) not in eager
         applicability: FixApplicability = diagnostic.fix
         fallback: bool = False
+        allowed: frozenset[int] | None = frozenset()
+        if options.changed_lines is not None:
+            if source.path not in options.changed_lines:
+                continue
+            allowed = options.changed_lines[source.path]
+            if allowed is not None and not any(line in allowed for line in diagnostic_lines(diagnostic)):
+                continue
         edits, extra = split_edits(source.path, fixer.propose(context))
+        if options.changed_lines is not None and (extra or (allowed is not None and not edit_lines(source.text, edits) <= allowed)):
+            continue
         if extra and (not edits or not _editable(project, source.path, extra)):
             edits, extra = (), ()
         held: bool = later and bool(extra) and _needs_proof(fixer, applicability)
@@ -1034,7 +1100,7 @@ def _safe_part(project: ProjectContext, before: ProjectContext, path: str, kept:
 
 
 def _try(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path: str, fixes: list[Fix], baseline: _Counts,
-         counter: ScopedCounter, options: FixOptions) -> tuple[bytes, Resolution, str | None, frozenset[str]]:
+         counter: ScopedCounter, options: FixOptions) -> tuple[bytes, Resolution, str | None, frozenset[str], _Counts | None]:
     """
         Apply a set of fixes to one file and verify the result. In a batch that holds unsafe fixes, its safe fixes
         are first verified alone with `Verifier.same_program` (`_safe_part`), then the whole batch with `_health`;
@@ -1062,9 +1128,9 @@ def _try(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path
 
         Returns
         ----------
-        tuple[bytes, Resolution, str | None, frozenset[str]]
-            New content, conflict resolution, why the result is rejected (None when it is accepted), and the rules
-            that got more findings.
+        tuple[bytes, Resolution, str | None, frozenset[str], _Counts | None]
+            New content, conflict resolution, why the result is rejected (None when it is accepted), the rules that got
+            more findings, and the counts of the result (None when it was rejected before they were counted).
     """
     source = project.files[path]
     resolution: Resolution = resolve_conflicts(fixes)
@@ -1072,14 +1138,141 @@ def _try(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path
     safe: bool = all(fix.applicability is FixApplicability.SAFE for fix in resolution.kept)
     problem: str | None = None if safe else _safe_part(project, before, path, resolution.kept)
     if problem is not None:
-        return content, resolution, problem, frozenset()
+        return content, resolution, problem, frozenset(), None
     after: ProjectContext = _single_file(project, path, content)
     problem = _health(before, after, path, resolution.kept) or _directives_kept(before, after, path, resolution.kept)
     if problem is not None:
-        return content, resolution, problem, frozenset()
+        return content, resolution, problem, frozenset(), None
     base, counts = _with_scope(plan, counter, content, baseline, _rule_counts(_local_plan(plan, counter), after, path))
     problem, grown = _regression(plan, base, counts, (fix.rule_id for fix in resolution.kept), options)
-    return content, resolution, problem, grown
+    return content, resolution, problem, grown, counts
+
+
+def _line_starts(text: str) -> list[int]:
+    """
+        Offsets of the line breaks of a text, for `_line_of`.
+
+        Parameters
+        ----------
+        text : str
+            The text.
+
+        Returns
+        ----------
+        list[int]
+            Offset of each `\\n`, in order.
+    """
+    return [match.start() for match in LINE_BREAK_PATTERN.finditer(text)]
+
+
+def _line_of(breaks: list[int], offset: int) -> int:
+    """
+        1-based line of an offset.
+
+        Parameters
+        ----------
+        breaks : list[int]
+            Offsets of the line breaks (`_line_starts`).
+        offset : int
+            The offset.
+
+        Returns
+        ----------
+        int
+            The line.
+    """
+    return bisect.bisect_left(breaks, offset) + 1
+
+
+def _suspects(text: str, path: str, resolution: Resolution, baseline: _Counts, after: _Counts, grown: frozenset[str]) -> list[tuple[str, list[Fix], bool]]:
+    """
+        The fixes of a rejected batch that may cause the new findings of the grown rules (plan 37, HARDEN-44), grouped
+        by finding: the fixes whose edits touch the line of a new one-line finding of the batch, or the fixes inside
+        the lines of a longer one, where the lines they replaced had no finding of that rule before. A line ending fix that pushes its line past
+        the column limit is the only fix of its group; the fixes that make a function too long share the group of
+        that function. A fix may be in several groups.
+
+        Parameters
+        ----------
+        text : str
+            Original text of the file.
+        path : str
+            The file.
+        resolution : Resolution
+            Conflict resolution of the batch (its kept fixes and applied edits).
+        baseline : _Counts
+            Diagnostics before fixing.
+        after : _Counts
+            Diagnostics of the batch.
+        grown : frozenset[str]
+            Rules that got new findings no fix of the run clears (`_regression`).
+
+        Returns
+        ----------
+        list[tuple[str, list[Fix], bool]]
+            Each group with the reason that names its first finding, and whether its fixes are on that line (True) or
+            inside its lines (False), in the order of the file.
+    """
+    if not grown:
+        return []
+    old_cover: dict[str, set[int]] = {rule_id: set() for rule_id in grown}
+    for item in baseline.diagnostics:
+        if item.rule_id in grown and not item.review and item.location.path == path:
+            old_cover[item.rule_id].update(range(item.location.line, (item.location.end_line or item.location.line) + 1))
+    fixed_text: str = apply_edits(text, resolution.edits)
+    old_texts: list[str] = text.splitlines()
+    new_texts: list[str] = fixed_text.splitlines()
+    # A finding of the batch is new unless the original had one of the same rule on a line of the same text (the
+    # lines a fix moved keep their findings: a removed blank line shifts the lines after it).
+    known: Counter[tuple[str, str]] = Counter(
+        (item.rule_id, old_texts[item.location.line - 1] if 0 < item.location.line <= len(old_texts) else "")
+        for item in baseline.diagnostics if item.rule_id in grown and not item.review and item.location.path == path
+    )
+    findings: list[tuple[str, int, int]] = []
+    for rule_id, line, end_line in sorted({
+        (item.rule_id, item.location.line, item.location.end_line or item.location.line)
+        for item in after.diagnostics if item.rule_id in grown and not item.review and item.location.path == path
+    }, key=lambda finding: (finding[1], finding[0])):
+        key: tuple[str, str] = (rule_id, new_texts[line - 1] if 0 < line <= len(new_texts) else "")
+        if known[key] > 0:
+            known[key] -= 1
+        else:
+            findings.append((rule_id, line, end_line))
+    old_breaks: list[int] = _line_starts(text)
+    new_breaks: list[int] = _line_starts(fixed_text)
+    shift: dict[Edit, int] = {}
+    delta: int = 0
+    for edit in resolution.edits:
+        shift.setdefault(edit, delta)
+        delta += len(edit.replacement) - (edit.end - edit.start)
+    on_line: dict[tuple[str, int, int], list[Fix]] = {}
+    in_span: dict[tuple[str, int, int], list[Fix]] = {}
+    for fix in resolution.kept:
+        for edit in fix.edits:
+            if edit not in shift:
+                continue
+            start: int = edit.start + shift[edit]
+            first: int = _line_of(new_breaks, start)
+            last: int = _line_of(new_breaks, max(start, start + len(edit.replacement) - 1))
+            old_span: range = range(_line_of(old_breaks, edit.start), _line_of(old_breaks, max(edit.start, edit.end - 1)) + 1)
+            for finding in findings:
+                rule_id, line, end_line = finding
+                if line > last:
+                    break
+                if end_line < first or any(number in old_cover[rule_id] for number in old_span):
+                    continue
+                for table in ((on_line, in_span) if first <= line else (in_span,)):
+                    members: list[Fix] = table.setdefault(finding, [])
+                    if fix not in members:
+                        members.append(fix)
+    groups: list[tuple[str, list[Fix], bool]] = []
+    for finding in findings:
+        # The fixes on the line of a one-line finding (a line past the column limit), or every fix inside a longer
+        # one (a function past its line budget). A finding the joined lines of a macro carry starts on its line too.
+        members = (on_line.get(finding) if finding[1] == finding[2] else None) or in_span.get(finding) or []
+        if members:
+            groups.append((f"rule {finding[0]} gets a new finding on line {finding[1]}", members, finding[1] == finding[2]))
+    return groups
 
 
 def _one_by_one(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path: str, fixes: Iterable[Fix], baseline: _Counts,
@@ -1125,7 +1318,7 @@ def _one_by_one(plan: ActivePlan, project: ProjectContext, before: ProjectContex
 
 
 def _split(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path: str, group: list[Fix], baseline: _Counts, counter: ScopedCounter,
-           accepted: list[Fix], rejected: list[RejectedFix], options: FixOptions) -> bytes | None:
+           accepted: list[Fix], rejected: list[RejectedFix], options: FixOptions, alone: bool = True) -> bytes | None:
     """
         One step of `_one_by_one`: keep a group of fixes when it passes with the accepted fixes, else split it.
 
@@ -1151,6 +1344,9 @@ def _split(plan: ActivePlan, project: ProjectContext, before: ProjectContext, pa
             Fixes rejected so far (extended in place).
         options : FixOptions
             Applicability levels of the run.
+        alone : bool
+            Whether a single fix that fails is tried alone before it is rejected (False for the suspects of
+            `_suspects`, whose group shows they fail on their own lines).
 
         Returns
         ----------
@@ -1159,26 +1355,82 @@ def _split(plan: ActivePlan, project: ProjectContext, before: ProjectContext, pa
     """
     if not group:
         return None
-    candidate, combined, reason, _ = _try(plan, project, before, path, accepted + group, baseline, counter, options)
+    candidate, combined, reason, _, _ = _try(plan, project, before, path, accepted + group, baseline, counter, options)
     if reason is None and len(combined.kept) == len(accepted) + len(group):
         accepted.extend(group)
         return candidate
     if len(group) == 1:
-        if accepted:
+        if accepted and alone:
             reason = _try(plan, project, before, path, group, baseline, counter, options)[2]
         if reason is not None:
             rejected.append(RejectedFix(group[0], reason))
         return None
     middle: int = len(group) // 2
-    first: bytes | None = _split(plan, project, before, path, group[:middle], baseline, counter, accepted, rejected, options)
-    second: bytes | None = _split(plan, project, before, path, group[middle:], baseline, counter, accepted, rejected, options)
+    first: bytes | None = _split(plan, project, before, path, group[:middle], baseline, counter, accepted, rejected, options, alone)
+    second: bytes | None = _split(plan, project, before, path, group[middle:], baseline, counter, accepted, rejected, options, alone)
     return second or first
+
+
+def _one_each(plan: ActivePlan, project: ProjectContext, before: ProjectContext, path: str, group: list[Fix], reason: str, baseline: _Counts,
+              counter: ScopedCounter, accepted: list[Fix], rejected: list[RejectedFix], options: FixOptions) -> bytes | None:
+    """
+        Try a group of suspects of `_suspects` on the same line on top of the accepted fixes (plan 37, HARDEN-44):
+        the whole group first, then each fix in turn. The fixes of such a group edit the line of the new finding, so
+        most of them fail (each of the line ending fixes that join a macro into one line too long): one try per fix
+        costs less than halves.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The plan whose rules are counted.
+        project : ProjectContext
+            The whole project (original content).
+        before : ProjectContext
+            One-file project of the original content.
+        path : str
+            The file.
+        group : list[Fix]
+            The suspects.
+        reason : str
+            Why the group is suspected: the reason of the fixes of the group that fail.
+        baseline : _Counts
+            Diagnostics per rule before fixing.
+        counter : ScopedCounter
+            Counter of the rules of project scope of the file.
+        accepted : list[Fix]
+            Fixes kept so far (extended in place).
+        rejected : list[RejectedFix]
+            Fixes rejected so far (extended in place).
+        options : FixOptions
+            Applicability levels of the run.
+
+        Returns
+        ----------
+        bytes | None
+            Content with every accepted fix, or None when no fix of the group was accepted.
+    """
+    content: bytes | None = None
+    for members in ([group] if len(group) > 1 else []) + [[fix] for fix in group]:
+        if all(fix in accepted for fix in members):
+            continue
+        candidate, combined, problem, _, _ = _try(plan, project, before, path, accepted + members, baseline, counter, options)
+        if problem is None and len(combined.kept) == len(accepted) + len(members):
+            accepted.extend(members)
+            content = candidate
+            if len(members) > 1:
+                return content
+        elif len(members) == 1 and problem is not None:
+            rejected.append(RejectedFix(members[0], reason))
+    return content
 
 
 def fix_file(plan: ActivePlan, project: ProjectContext, path: str, fixes: list[Fix], options: FixOptions = FixOptions()) -> tuple[bytes, tuple[Fix, ...], tuple[RejectedFix, ...]]:
     """
         Apply the fixes of one file with verification (plan 07, pipeline steps 4-6): all together first; when
-        the result is rejected, by halves down to single fixes (`_one_by_one`). Every rule of the plan is counted on the file before and
+        the result is rejected because rules got new findings, the fixes that may cause them (`_suspects`, plan 37
+        HARDEN-44) are set aside and the others tried again: when they pass, a suspect alone in its group is rejected
+        and each larger group is tried by halves on top of them; otherwise, the whole batch goes by halves down to
+        single fixes (`_one_by_one`). Every rule of the plan is counted on the file before and
         after the batch (plan 28, C3); to keep the cost of the one-by-one step low, it counts only the fixed rules and
         the rules that got more findings, then the fixes it kept are checked against every rule once more, and the
         step is repeated with the rules that grew until the check passes. The rules of project scope are counted on
@@ -1206,20 +1458,53 @@ def fix_file(plan: ActivePlan, project: ProjectContext, path: str, fixes: list[F
     before: ProjectContext = _single_file(project, path, source.raw)
     counter: ScopedCounter = ScopedCounter(plan, project, path)
     baseline: _Counts = _rule_counts(_local_plan(plan, counter), before, path)
-    content, resolution, problem, grown = _try(plan, project, before, path, fixes, baseline, counter, options)
+    content, resolution, problem, grown, counts = _try(plan, project, before, path, fixes, baseline, counter, options)
     if problem is None:
         return content, resolution.kept, ()
-    watched: set[str] = {fix.rule_id for fix in resolution.kept} | grown
+    blamed: list[RejectedFix] = []
+    candidates: tuple[Fix, ...] = resolution.kept
+    grown_first: frozenset[str] = grown
+    groups: list[tuple[str, list[Fix], bool]] = _suspects(source.text, path, resolution, baseline, counts, grown) if counts is not None else []
+    if groups:
+        suspects: set[Fix] = {fix for _, members, _ in groups for fix in members}
+        rest: list[Fix] = [fix for fix in resolution.kept if fix not in suspects]
+        candidate, retried, problem, grown, _ = _try(plan, project, before, path, rest, baseline, counter, options)
+        if problem is None and len(retried.kept) == len(rest):
+            passed: list[Fix] = list(rest)
+            refused: list[RejectedFix] = []
+            content = candidate if rest else source.raw
+            watched_plan: ActivePlan = restricted_plan(plan, {fix.rule_id for fix in resolution.kept} | grown_first)
+            decided: set[Fix] = set()
+            for reason, members, same_line in groups:
+                left: list[Fix] = [fix for fix in members if fix not in decided]
+                decided.update(left)
+                if len(left) == 1:
+                    # The only fix left that edits the lines of the new finding: the others of its group were kept or
+                    # refused, and the kept fixes passed without this finding, so this fix is its cause.
+                    refused.append(RejectedFix(left[0], reason))
+                elif left and same_line:
+                    content = _one_each(watched_plan, project, before, path, left, reason, baseline, counter, passed, refused, options) or content
+                elif left:
+                    # The fixes inside a function past its budget: few of them are the cause, halves find them.
+                    content = _split(watched_plan, project, before, path, left, baseline, counter, passed, refused, options, alone=False) or content
+            # The groups were tried with the fixed and grown rules only: the result is checked once with every rule.
+            if not passed:
+                return source.raw, (), tuple(refused)
+            if _try(plan, project, before, path, passed, baseline, counter, options)[2] is None:
+                return content, tuple(passed), tuple(refused)
+        blamed = [RejectedFix(members[0], reason) for reason, members, _ in groups if len(members) == 1]
+        candidates = tuple(fix for fix in resolution.kept if fix not in {item.fix for item in blamed})
+    watched: set[str] = {fix.rule_id for fix in candidates} | grown
     while True:
-        content, accepted, rejected = _one_by_one(restricted_plan(plan, watched), project, before, path, resolution.kept, baseline, counter, options)
+        content, accepted, rejected = _one_by_one(restricted_plan(plan, watched), project, before, path, candidates, baseline, counter, options)
         if not accepted:
-            return source.raw, (), tuple(rejected)
-        _, _, problem, grown = _try(plan, project, before, path, accepted, baseline, counter, options)
+            return source.raw, (), (*blamed, *rejected)
+        _, _, problem, grown, _ = _try(plan, project, before, path, accepted, baseline, counter, options)
         if problem is None:
-            return content, tuple(accepted), tuple(rejected)
+            return content, tuple(accepted), (*blamed, *rejected)
         if grown <= watched:
-            content, accepted, rejected = _one_by_one(plan, project, before, path, resolution.kept, baseline, counter, options)
-            return content, tuple(accepted), tuple(rejected)
+            content, accepted, rejected = _one_by_one(plan, project, before, path, candidates, baseline, counter, options)
+            return content, tuple(accepted), (*blamed, *rejected)
         watched |= grown
 
 
@@ -1414,6 +1699,33 @@ def _fix_worker(path: str) -> tuple[str, bytes, tuple[int, ...], tuple[tuple[int
     position: dict[int, int] = {id(fix): index for index, fix in enumerate(fixes)}
     content, applied, rejected = fix_file(plan, project, path, fixes, options)
     return path, content, tuple(position[id(fix)] for fix in applied), tuple((position[id(item.fix)], item.reason) for item in rejected)
+
+
+def _refusal_key(project: ProjectContext, fix: Fix) -> tuple[Any, ...]:
+    """
+        What makes a rejected fix the same in a later pass (plan 37, HARDEN-44): its rule, check and kind, and each
+        edit as the text of the lines it starts on, the text it replaces and its replacement. Offsets are left out, as
+        the fixes of a pass move the lines below them; a change of an edited line gives another key.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project of the pass (the text of the fix).
+        fix : Fix
+            The fix.
+
+        Returns
+        ----------
+        tuple[Any, ...]
+            The key.
+    """
+    text: str = project.files[fix.path].text if fix.path in project.files else ""
+    edits: list[tuple[str, str, str]] = []
+    for edit in fix.edits:
+        start: int = text.rfind("\n", 0, edit.start) + 1
+        end: int = text.find("\n", edit.end)
+        edits.append((text[start:end if end >= 0 else len(text)], text[edit.start:edit.end], edit.replacement))
+    return (fix.path, fix.rule_id, fix.check_id, fix.kind, tuple(edits))
 
 
 def _fix_files(plan: ActivePlan, project: ProjectContext, by_path: Mapping[str, list[Fix]], options: FixOptions,
@@ -1726,6 +2038,30 @@ def fix_project(
         FixOutcome
             New contents, per-file results and the diagnostics that remain.
     """
+    with analysis_cache():
+        return _fix_project(plan, contents, targets=targets, skipped=skipped, root=root, options=options, analysis=analysis, start=start, progress=progress)
+
+
+def _fix_project(
+        plan: ActivePlan,
+        contents: Mapping[str, bytes],
+        *,
+        targets: Iterable[str] | None = None,
+        skipped: Mapping[str, str] | None = None,
+        root: str = ".",
+        options: FixOptions = FixOptions(),
+        analysis: Mapping[str, Any] | None = None,
+        start: tuple[ProjectContext, RunResult] | None = None,
+        progress: Callable[[CheckProgress], None] | None = None,
+) -> FixOutcome:
+    """
+        `fix_project` without the analysis cache (same parameters).
+
+        Returns
+        ----------
+        FixOutcome
+            See `fix_project`.
+    """
     current: dict[str, bytes] = dict(contents)
     paths: list[str] | None = sorted(set(targets)) if targets is not None else None
     states: dict[str, _FileState] = {}
@@ -1741,6 +2077,10 @@ def fix_project(
     runs: _Passes = _Passes(root, skipped, context, paths)
     runs.remember(plan, project, result)
     refused: set[Fix] = set()
+    # Single-file fixes rejected by an earlier pass for a new finding on their own line (`_suspects`), by
+    # `_refusal_key`: the same edit of the same lines is not tried again (plan 37, HARDEN-44); it is already in the
+    # rejected fixes of its file. Other refusals may depend on the rest of the file and are tried again.
+    refusals_seen: set[tuple[Any, ...]] = set()
     eager: set[tuple[str, str, str, str, str]] = set()
     multi_applied: bool = False
     while passes < options.max_passes or (multi_applied and passes < options.max_multi_file_passes):
@@ -1755,7 +2095,7 @@ def fix_project(
         passes += 1
         by_path: dict[str, list[Fix]] = {}
         for fix in fixes:
-            if not fix.multi_file:
+            if not fix.multi_file and _refusal_key(project, fix) not in refusals_seen:
                 by_path.setdefault(fix.path, []).append(fix)
         touched: set[str] = set()
         multi_applied = False
@@ -1771,6 +2111,7 @@ def fix_project(
             state: _FileState = states.setdefault(path, _FileState(current[path]))
             state.applied.extend(applied)
             state.rejected.extend(rejected)
+            refusals_seen.update(_refusal_key(project, item.fix) for item in rejected if LOCAL_REFUSAL_MARKER in item.reason)
             if content != current[path]:
                 current[path] = content
                 touched.add(path)

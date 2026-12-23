@@ -6,6 +6,7 @@ from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, FunctionInfo
 from sources.constants import ASM_INSTRUCTION_END, ASM_KEYWORDS, BEFORE_COMMENT, LINE_END, LINE_START, SIMPLE_STATEMENT_KINDS
+from sources.diagnostics.directives import is_directive_comment
 from sources.enums import ArgumentType, Layer, NodeKind, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
@@ -399,7 +400,7 @@ class BlockComment(Primitive):
         parts: frozenset[str] = frozenset(run.parameters["parts"])
         for unit in run.units():
             for token in unit.tokens:
-                if not token.is_block_comment or token.line == token.end_line or not token.terminated:
+                if not token.is_block_comment or token.line == token.end_line or not token.terminated or is_directive_comment(token.text):
                     continue
                 problem: tuple[int, str] | None = self._problem(token.text, parts)
                 if problem is not None:

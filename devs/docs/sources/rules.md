@@ -4,8 +4,8 @@ Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md,
          devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md, devs/plans/21-extension-registries.md,
          devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md,
-         devs/plans/25-inline-suppression.md
-Checked: 2026-12-22
+         devs/plans/25-inline-suppression.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
 run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
@@ -21,7 +21,7 @@ Dependencies today:
 | Allowed by plan 01         | Used                                                                                          |
 |----------------------------|-----------------------------------------------------------------------------------------------|
 | `analysis` (types)         | primitives read `ProjectContext`, `CUnit`, `Token`, `Node`                                    |
-| `diagnostics`              | not imported: primitives return `Finding`, the engine builds diagnostics                      |
+| `diagnostics`              | `directives.py:is_directive_comment` only (§5.1); primitives return `Finding`, no diagnostic  |
 | `enums`, `errors`, `utils` | `sources/enums.py`, `sources/errors/config.py`, `usage.py`, `sources/utils/globs.py`          |
 | `constants`                | `sources/constants.py` (`BUILTIN_RULES_DIRECTORY`, `RESERVED_KINDS`, `RULE_KEY_SCHEMAS`, ...) |
 | -                          | `sources/registries/registry.py` (`Registry`), `BUILTIN_PACKAGE`, `sources/languages/`        |
@@ -237,7 +237,8 @@ language)`), and its `origin` from its package (REG-07): `builtin` for `jccs`, `
 `RulesetSelection` (`sets`: qualified set per language; `non_default`: the entries that are not the language default)
 is the set of each language for one run, built by `RulesetRegistry.selection(chosen)` from the defaults and the
 chosen sets. `parse_ruleset_values` reads `<set>`, `<language>=<set>` and qualified names (`--ruleset`, `[rulesets]`)
-and returns the problems as (message, hint).
+and returns the problems as (message, hint). The hint of an unknown language lists the known languages and adds
+`An addon language needs its addon in [addons] enable.` (plan 37, HARDEN-23).
 
 ### 4.5 Catalog
 
@@ -406,6 +407,12 @@ helpers of `sources/rules/primitives/generic.py` (§5.4), and the gap and line h
 `previous_code`).
 
 ### 5.1 Catalogue
+
+A comment that holds a JCCS directive (`sources/diagnostics/directives.py:is_directive_comment`, `diagnostics.md` §5)
+is not prose: `token_regex`, `sentence_start`, `block_comment` and `token_forbid` (C tokens and tokens of another
+language whose kind is a comment kind of its vocabulary) skip it (plan 37, HARDEN-16;
+`JT_hardening_directive_comments`). This keeps C-F8 and the comment and character rules of `linux` and `gnu` off the
+directive lines.
 
 | `kind`              | Layer      | Checks                                                      | Main parameters                     | File             |
 |---------------------|------------|-------------------------------------------------------------|-------------------------------------|------------------|

@@ -15,7 +15,8 @@ from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
 
 
-# C file whose `1+2` (C-L3) is suppressed by a trailing JCCS directive with a reason; C-F8 still reports the comment.
+# C file whose `1+2` (C-L3) is suppressed by a trailing JCCS directive with a reason; the directive is no comment for
+# C-F8 (plan 37, HARDEN-16), and C-L6 (no blank line after the declarations) still fails the run.
 SUPPRESSED_SOURCE: str = (
     "/*\n** EPITECH PROJECT, 2026\n** demo\n** File description:\n** demo\n*/\n\n"
     "int main(void)\n{\n    int value = 1+2; // jccs: ignore[C-L3] -- aligned\n    return value;\n}\n"
@@ -81,8 +82,8 @@ def JT_suppressions_text() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(directory, {"main.c": SUPPRESSED_SOURCE})
         code, out, _ = run_main(CHECK, root)
-        Assertion.eq(code, 84, "C-F8 still fails the run")
-        Assertion("[C-L3" not in out and "[C-F8] comment inside a function" in out, f"suppressed finding shown: {out}")
+        Assertion.eq(code, 84, "C-L6 still fails the run")
+        Assertion("[C-L3" not in out and "[C-F8" not in out and "[C-L6:after_declarations]" in out, f"suppressed finding shown: {out}")
         Assertion("Suppressed: 1 inline\n" in out and "Suppressed findings" not in out, f"summary line: {out}")
         code, out, _ = run_main([*CHECK, "--show-suppressed"], root)
         Assertion.eq(code, 84, "--show-suppressed changes the exit code")
@@ -192,7 +193,7 @@ def JT_suppressions_junit() -> None:
         skipped: list[ElementTree.Element] = [case for case in suites.iter("testcase") if case.find("skipped") is not None]
         Assertion.eq([case.get("name") for case in skipped], [f"{SUPPRESSED_CODE} 10:18"], "skipped cases")
         Assertion.eq(skipped[0].find("skipped").get("message"), "suppressed (jccs line): aligned", "skipped message")
-        Assertion.eq((suites.get("skipped"), suites.find("testsuite").get("skipped"), suites.get("failures")), ("1", "1", "2"), "totals")
+        Assertion.eq((suites.get("skipped"), suites.find("testsuite").get("skipped"), suites.get("failures")), ("1", "1", "1"), "totals")
 
 
 def JT_suppressions_github_html() -> None:
@@ -243,7 +244,7 @@ def JT_suppressions_policy_forbid() -> None:
         Assertion.eq((document["summary"]["suppressed"]["total"], document["summary"]["suppressed"]["ignored"]), (0, 1), "forbid counts")
         ignored: list[dict[str, Any]] = [item for item in document["diagnostics"] if item["rule"] == "jccs/ignored-suppression"]
         Assertion(len(ignored) == 1 and ignored[0]["line"] == 10, f"ignored diagnostic: {ignored}")
-        Assertion.eq(document["summary"]["counted"], 3, "counted findings")
+        Assertion.eq(document["summary"]["counted"], 2, "counted findings (C-L3 and C-L6; the directive is no C-F8 comment)")
 
 
 # ---------------------------------------------------------------------------

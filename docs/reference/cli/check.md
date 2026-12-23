@@ -241,7 +241,7 @@ jccs check --super-verbose
 |------------------|---------|-------|
 | `-j, --json-log` | off     | 2.0.0 |
 
-Write the run log in JSON instead of JAR-LOG. Cannot be combined with [`--no-log`](#--no-log).
+Write the run log as JSON Lines (jccs_<time>.jsonl) instead of JAR-LOG. Cannot be combined with [`--no-log`](#--no-log).
 
 Example:
 

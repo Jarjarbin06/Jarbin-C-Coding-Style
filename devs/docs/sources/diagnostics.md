@@ -2,8 +2,8 @@
 
 Code:    sources/diagnostics/
 Plans:   devs/plans/06-diagnostic-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md,
-         devs/plans/36-speed-and-review.md
-Checked: 2026-12-22
+         devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 The diagnostic model shared by the engine, the fixers and every output format, the fingerprints that identify a
 finding across edits, and the inline suppression directives (plan 25).
@@ -28,8 +28,8 @@ Consumers: `sources/engine/runner.py` (creates diagnostics, assigns fingerprints
 | File             | Holds                                                                                                                   |
 |------------------|-------------------------------------------------------------------------------------------------------------------------|
 | `model.py`       | `Location`, `Diagnostic`, `Suppression`                                                                                 |
-| `fingerprint.py` | `normalize_line_text`, `strip_directive_comments`, `compute_fingerprint`, `assign_fingerprints`                         |
-| `directives.py`  | `read_directives`, `read_native_comment`, `has_candidate`, `Directive`, `Selector`, `DirectiveProblem`, `DirectiveFile` |
+| `fingerprint.py` | `normalize_line_text`, `strip_directive_comments`, `compute_fingerprint`, `assign_fingerprints`, `file_level`           |
+| `directives.py`  | `read_directives`, `read_native_comment`, `has_candidate`, `is_directive_comment`, `Directive`, `Selector`, ...         |
 | `suppression.py` | `build_context`, `SuppressionContext`, `file_directives`, `apply_suppressions`, the unused-directive edits              |
 
 ## 3. Model
@@ -88,6 +88,10 @@ occurrence index, separated by NUL, with SHA-256 truncated to 32 hexadecimal cha
 - `strip_directive_comments` removes the comments that hold a `jccs:` directive from the line before it is
   normalised (plan 25, SUP-18), so adding a trailing directive keeps the fingerprint. Native comments (`# noqa`) are
   not removed.
+- A file-level diagnostic (`file_level`: line 1, column 1, no `end_line` nor `end_column`; `C-O3`, `C-G1`, file counts
+  and names) hashes the constant `FILE_LEVEL_TEXT` (`<file>`) instead of the text of line 1 (plan 37, HARDEN-19), so
+  it is matched by rule and file (and occurrence) in baselines, `--since` and the history: a comment added at the top
+  of the file keeps its fingerprint (`JT_hardening_file_level_fingerprints`).
 
 `fingerprint.py:assign_fingerprints` takes the diagnostics in their final sorted order and a `line_text(path, line)`
 callback, and returns copies with `fingerprint` set, in one pass: each copy is built once, and each (path, line) text
@@ -96,6 +100,10 @@ is read and normalised once. The copies come from `Diagnostic.with_fingerprint`,
 escaping walk of the data cost about 4 s on 134 000 findings (plan 36, POLISH-02).
 
 ## 5. Inline suppression
+
+`directives.py:is_directive_comment(text)` tells whether a comment token holds a JCCS directive: its body, without
+`/*`, `//` or `#` and the leading `*`, `!` and blanks, matches `DIRECTIVE_CLAIM` (plan 37, HARDEN-16). The comment
+rules skip such comments (`rules.md` §5); native forms (`NOLINT`, `noqa`) are not directive comments for this test.
 
 Directives are applied once per run, in `engine/runner.py:finish_diagnostics`, when the plan carries a
 `SuppressionContext` (`ActivePlan.suppressions`, built by `engine/api.py:prepare_run` with `build_context`). A plan
@@ -159,6 +167,8 @@ INVARIANT: fingerprints are assigned after sorting; the occurrence index depends
 (`sources/engine/runner.py:run_plan`).
 INVARIANT: `fingerprint` does not take part in `Diagnostic` equality, so de-duplication ignores it.
 LIMIT:     the fingerprint changes when the offending line text changes, even by a fix of another rule on that line.
+LIMIT:     a finding of line 1 that is not about the whole file but has no span (a check anchored at 1:1) is matched by
+           rule and file too (`fingerprint.py:file_level`).
 LIMIT:     `Diagnostic` has no `related` spans.
 INVARIANT: text in a string or code token is never read as a directive
 (`tests/JT/ANALYSIS/JT_ANALYSIS_JCCS_Directives.py`).

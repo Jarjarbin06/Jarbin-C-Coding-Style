@@ -5,8 +5,9 @@ Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md,
-         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/36-speed-and-review.md
-Checked: 2026-12-22
+         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/36-speed-and-review.md,
+         devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
@@ -200,6 +201,10 @@ in `edit_config_file`).
 
 ### 6.1 Root and directory
 
+- `sources/configs/project.py:require_root_directory` checks a `-r` / `--root` value before the search (`check` in
+  `subcommands/check/handler.py`, `watch` in `subcommands/watch/handler.py`): a file raises `UsageError` (exit `2`)
+  `'<path>' is a file, not a directory: give its folder with -r, or the file as a path.`, a missing path
+  `ProjectEnvironmentError` (exit `4`) `Root directory '<path>' does not exist.` (plan 37, HARDEN-32).
 - `sources/configs/project.py:find_project_root`: the nearest ancestor (or the start) holding `.JCCS/` or `.git`;
   otherwise the start directory itself. The search stops at the git root, so a `.JCCS/` above it is never used
   (plan 05, section 5).
@@ -220,33 +225,35 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
 `sources/constants.py` (section PROJECT AND GLOBAL CONFIGURATION):
 
-| Section             | Keys                                                                                                                                                                                                                                                            |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by`, `languages` (section 6.13), `baseline` (section 6.15) |
-| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                                                                                       |
-| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors), `custom_prefix` (schema 3, `DEFAULT_CUSTOM_PREFIX`, `PRJ-`)                                                                                                                                                      |
-| `[rulesets]`        | `RULESETS_KEYS`: one key per language of `VANILLA_LANGUAGES` (`c`, `make`), plus any addon language (section 6.13), the set name, bare or qualified (schema 3)                                                                                                  |
-| `[addons]`          | `ADDONS_KEYS`: `enable` (section 6.13)                                                                                                                                                                                                                          |
-| `[addon:<name>]`    | Keys of the manifest `config` of the addon (section 6.13)                                                                                                                                                                                                       |
-| `[files]`           | `FILES_SECTION`: `<glob> = <language>`, `<language>:<kind>` or `FILES_NONE` (section 6.13)                                                                                                                                                                      |
-| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                                                                                         |
-| `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                                                                                                |
-| `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                                                                                   |
-| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                                                                                          |
-| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                                                                                         |
+| Section             | Keys                                                                                                                                                                                                                                                                                                                           |
+|---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by`, `languages` (section 6.13), `baseline` (section 6.15), `editorconfig` (section 6.17), `rename_public` (section 6.18) |
+| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                                                                                                                                                      |
+| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors), `custom_prefix` (schema 3, `DEFAULT_CUSTOM_PREFIX`, `PRJ-`)                                                                                                                                                                                                                     |
+| `[rulesets]`        | `RULESETS_KEYS`: one key per language of `VANILLA_LANGUAGES` (`c`, `make`), plus any addon language (section 6.13), the set name, bare or qualified (schema 3)                                                                                                                                                                 |
+| `[addons]`          | `ADDONS_KEYS`: `enable` (section 6.13)                                                                                                                                                                                                                                                                                         |
+| `[addon:<name>]`    | Keys of the manifest `config` of the addon (section 6.13)                                                                                                                                                                                                                                                                      |
+| `[files]`           | `FILES_SECTION`: `<glob> = <language>`, `<language>:<kind>` or `FILES_NONE` (section 6.13)                                                                                                                                                                                                                                     |
+| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                                                                                                                                                        |
+| `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                                                                                                                                                               |
+| `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                                                                                                                                                  |
+| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                                                                                                                                                         |
+| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                                                                                                                                                        |
 
 - Unknown sections and keys raise `ProjectConfigError` with a suggestion (`_ConfigReader.check_keys`).
 - Typed keys are coerced by their `ArgumentSpec` (`_ConfigReader.typed`); an empty value means "not set".
 - Rule arguments in `[rule:<id>]` are kept as raw strings in `RuleSettings.arguments`; they are validated against the
   rule's `ArgumentSpec` later, by `sources/engine/plan.py:_effective_arguments`.
 - `min_jccs_version` is compared with `PROGRAM_VERSION` (`sources/utils/versions.py:check_constraint`); an older JCCS
-  raises `ProjectConfigError`.
+  raises `ProjectConfigError`. A value that is not a version raises `ProjectConfigError` that quotes it as written:
+  `Invalid min_jccs_version '<value>': expected a version such as 3.9 or 3.9.1.` (plan 37, HARDEN-39); a preset gives
+  the same text as a `PresetError` (`preset.py:load_preset_file`).
 - A value that its `ArgumentSpec` refuses raises `ProjectConfigError` with `path:line:` before the message:
   `_ConfigReader.line_of(section, key)` scans the file again for the last definition of the key in the section
   (`configparser` keeps no positions). An unknown key carries its line too (`_ConfigReader.check_keys`); an unknown
   section carries the path only.
-- `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`6` since 3.9.0) and defaults to it, so every file written by
-  `render_config_template` says `version = 6`. A version below `MIN_PROJECT_CONFIG_VERSION` (`3`) is a file of JCCS
+- `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`7` since 3.9.1) and defaults to it, so every file written by
+  `render_config_template` says `version = 7`. A version below `MIN_PROJECT_CONFIG_VERSION` (`3`) is a file of JCCS
   2.x: `_build_config` refuses it before any other check, `configuration schema <n> is from JCCS 2.x; JCCS 3.0.0 and
   later need schema 3.`, with the hint `MIGRATION_GUIDE` (plan 22, SET-11). JCCS never rewrites such a file.
 - `CONFIG_SECTION_SCHEMAS` maps a section to the first schema that accepts it (`limits` -> `2`, `watch` -> `2`,
@@ -256,7 +263,12 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
   `ProjectConfig.custom_prefix`; both are validated against the catalog when the plan is built
   (`sources/rules/rulesets.py`, `devs/docs/sources/rules.md`). Selectors of `[rules]`, `[override:<glob>]` and the
   names of `[rule:<id>]` sections are resolved there too: a 2.x ID raises `BareRuleIdError` (exit `3`).
-- Errors: invalid content exits `3` (`ProjectConfigError`); an unreadable file exits `4` (`ProjectEnvironmentError`).
+- Errors: invalid content exits `3` (`ProjectConfigError`). Before the toolkit opens the file, `_open_config` reads
+  one byte of it: an `OSError` raises `ProjectConfigError` `Cannot read the file: <strerror>.` (exit `3`, hint `Fix its
+  permissions, or remove it.`); a `UnicodeDecodeError` of the toolkit raises `ProjectConfigError` `The file is not
+  UTF-8 text (byte 0x<hh> at offset <n>).` (exit `3`). `load_project_config` raises `ProjectConfigError` (exit `3`)
+  when `.JCCS/jccs.ini` exists (`os.path.lexists`) but is not a regular file: a directory, a device or a broken link
+  (plan 37, HARDEN-08). Other read errors of the toolkit exit `4` (`ProjectEnvironmentError`).
 
 ### 6.3 Explicit config
 
@@ -398,6 +410,9 @@ code.
 | `[override:<glob>]`  | Commented example        | Preset sections appended after the example                                                                                                         |
 | `[addons] enable`    | Empty                    | The preset entries, then every name of `Preset.addons` they do not name, on one line (`_enable_entry`)                                             |
 | `[addon:<name>]`     | Comment line only        | Per addon of `Preset.addon_settings`: the preset section, else a commented block (`# [addon:<name>]`, description, key = default) (`_addon_lines`) |
+
+A preset that sets `[jccs] languages` (`_preset_languages`: the names split on commas and spaces) gets the commented
+`[rule:<id>]` blocks of the rules of those languages only (plan 37, HARDEN-40); a preset without it gets every block.
 
 Built-in presets, in `sources/configs/presets/` (`BUILTIN_PRESETS_DIRECTORY`):
 
@@ -590,6 +605,19 @@ other sections.
 LIMIT:     the properties are read per run, not per file: an argument takes one value for every file of the rule's
            language (`devs/docs/sources/engine.md`, editorconfig arguments).
 
+### 6.18 Rename public key (plan 37)
+
+| Key                    | Type   | Field                         | Default |
+|------------------------|--------|-------------------------------|---------|
+| `[jccs] rename_public` | `BOOL` | `ProjectConfig.rename_public` | `false` |
+
+- `PROJECT_CONFIG_VERSION` is `7` for this key (3.9.1, HARDEN-02); like `baseline`, it is not gated by a schema, so
+  files of schema `3` to `6` still load.
+- `sources/engine/plan.py:build_plan` copies it to `ActivePlan.rename_public`; the fix engine gives it to every fixer
+  as the parameter `RENAME_PUBLIC_PARAMETER` (`rename_public`), and the rename fixers (C `RenameIdentifier` and those
+  of the addons) let `--unsafe-fixes` rename public names only when it is true (`devs/docs/sources/fixers.md`).
+- `render_config_template` writes `rename_public =` with the description of its `ArgumentSpec`.
+
 ## 7. Extension points
 
 | To add                   | Where                                                                                                                             |
@@ -647,7 +675,7 @@ INVARIANT: a `jccs.ini` of schema 1 or 2 is refused with exit `3` and never rewr
 INVARIANT: a preset of schema 1 is refused with exit `3` (`JT_APPLICATION_JCCS_Migration:JT_migration_presets`).
 INVARIANT: a section of `CONFIG_SECTION_SCHEMAS` is refused in a file whose `version` is lower than its schema
 (`JT_ENGINE_JCCS_Project:JT_project_config_errors`).
-LIMIT:     a file written by this version says `version = 3`; a JCCS 2.x refuses it (`version` above its maximum).
+LIMIT:     a file written by this version says `version = 7`; a JCCS 2.x refuses it (`version` above its maximum).
 LIMIT:     a preset without a `schema` key reads as schema `2` (the default of `PRESET_KEYS`), so a 2.x preset that
 never set `schema` is not refused by its schema; its 2.x rule IDs are refused instead.
 INVARIANT: `clean_generated` never removes a directory outside `.JCCS`; an outside `cache_dir` loses only its database

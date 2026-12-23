@@ -107,6 +107,26 @@ def JT_review_sarif_fixes() -> None:
         Assertion(results and not any("fixes" in result for result in results), "fixes without --changed-lines")
 
 
+def JT_review_shown_and_combined() -> None:
+    """
+        Plan 37 HARDEN-17: the review gets a suggestion for the shown findings only (`--min-severity` applies), and the
+        fixes of one line range give one suggestion with all their edits when they do not overlap.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        tree, root = _repository(directory)
+        (root / "main.c").write_text(NEW_SOURCE.replace("    int new = 3*4;\n", "    int new = 3*4+5*6; \n"), encoding="utf-8")
+        run_main(["check", *QUIET, "--changed-lines", "HEAD", "--report", "review:review.json"], root)
+        suggestions: list[dict[str, Any]] = json.loads((root / "review.json").read_text(encoding="utf-8"))["suggestions"]
+        Assertion.eq([(item["start_line"], item["replacement"]) for item in suggestions], [(11, "    int new = 3 * 4 + 5 * 6;")], f"one combined suggestion: {suggestions}")
+        run_main(["check", *QUIET, "--changed-lines", "HEAD", "--min-severity", "major", "--report", "review:review.json"], root)
+        Assertion.eq(json.loads((root / "review.json").read_text(encoding="utf-8"))["suggestions"], [], "hidden findings get no suggestion")
+
+
 def JT_review_report_refusals() -> None:
     """
         The `review:` report needs `--changed-lines` and refuses `--fix` (exit 2); `--summary-only` keeps no suggestion.

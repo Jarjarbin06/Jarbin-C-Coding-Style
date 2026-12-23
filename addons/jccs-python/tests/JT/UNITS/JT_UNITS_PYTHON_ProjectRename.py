@@ -27,10 +27,14 @@ SHAPES_FIXED: str = SHAPES.replace("computeArea", "compute_area")
 # Package of the module.
 PACKAGE: dict[str, str] = {"pkg/__init__.py": '"""Package."""\n', "pkg/shapes.py": SHAPES}
 
+# Configuration that lets the unsafe renames change the public names of a package (plan 37, HARDEN-02).
+RENAME_PUBLIC: str = "[jccs]\nrename_public = true\n"
 
-def _rename(files: Mapping[str, str], only: tuple[str, ...] = ("PYPEP8-N802",), set_name: str = "pep8", config: str = "") -> FixResult:
+
+def _rename(files: Mapping[str, str], only: tuple[str, ...] = ("PYPEP8-N802",), set_name: str = "pep8", config: str = "", public: bool = True) -> FixResult:
     """
-        `jccs check --fix --unsafe-fixes` on files held in memory, with some rules only.
+        `jccs check --fix --unsafe-fixes` on files held in memory, with some rules only; the public names of a package
+        may be renamed unless `public` is False (plan 37, HARDEN-02).
 
         Parameters
         ----------
@@ -42,13 +46,16 @@ def _rename(files: Mapping[str, str], only: tuple[str, ...] = ("PYPEP8-N802",), 
             Ruleset.
         config : str
             Configuration added to the one of the ruleset.
+        public : bool
+            Whether `[jccs] rename_public` is on.
 
         Returns
         ----------
         FixResult
             The result.
     """
-    return run_fix(dict(files), SET_CONFIGS[set_name] + config, addons=(ADDON,), languages=("python",), only=only, unsafe=True)
+    return run_fix(dict(files), SET_CONFIGS[set_name] + config + (RENAME_PUBLIC if public else ""), addons=(ADDON,), languages=("python",), only=only,
+                   unsafe=True)
 
 
 def _layout(text: str) -> Any:
@@ -254,6 +261,85 @@ def JT_project_rename_refused() -> None:
     _refused("entry point", {**PACKAGE, "pyproject.toml": '[project]\nname = "pkg"\n\n[project.scripts]\narea = "pkg.shapes:computeArea"\n'})
     _refused("third party", {**PACKAGE, "main.py": '"""Main."""\nfrom pkg import shapes\n\nprint(shapes.computeArea(1))\n'},
              "[addon:python]\nknown_third_party = pkg\n")
+
+
+def JT_project_rename_public_names() -> None:
+    """
+        A public name of a package (module-level, without a leading underscore or listed in `__all__`, beside an
+        `__init__.py`) is not renamed unless `[jccs] rename_public` is on (plan 37, HARDEN-02): the finding stays. The
+        field case of requests (`InvalidHeader` -> `InvalidHeaderError`, PYPEP8-N818) is refused by default; a module
+        outside a package and a private name are still renamed.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    for label, files in (("function of a package", PACKAGE),
+                         ("listed in __all__", {**PACKAGE, "pkg/shapes.py": SHAPES.replace('"""Shapes."""\n', '"""Shapes."""\n\n__all__ = ["computeArea"]\n')})):
+        result: FixResult = _rename(files, public=False)
+        Assertion.eq((len(result.applied), dict(result.files)), (0, dict(files)), f"{label}: kept")
+        Assertion.eq([diagnostic.code for diagnostic in result.diagnostics], ["PYPEP8-N802"], f"{label}: finding kept")
+    exceptions: dict[str, str] = {"requests/__init__.py": '"""Requests."""\n',
+                                  "requests/exceptions.py": '"""Exceptions."""\n\n\nclass InvalidHeader(ValueError):\n    """Invalid header."""\n\n\n'
+                                                            'class MissingSchema(ValueError):\n    """Missing schema."""\n'}
+    kept: FixResult = _rename(exceptions, ("PYPEP8-N818",), public=False)
+    Assertion.eq((len(kept.applied), [diagnostic.code for diagnostic in kept.diagnostics]), (0, ["PYPEP8-N818", "PYPEP8-N818"]), "requests: kept")
+    opted: FixResult = _rename(exceptions, ("PYPEP8-N818",))
+    Assertion.eq(opted.files["requests/exceptions.py"].count("Error("), 2, "requests: renamed with rename_public")
+    alone: FixResult = _rename({"shapes.py": SHAPES}, public=False)
+    Assertion.eq(alone.files["shapes.py"], SHAPES_FIXED, "module outside a package renamed")
+    private: str = '"""Shapes."""\n\n\ndef _computeArea(radius):\n    """Return the area."""\n    return 3.14 * radius ** 2\n'
+    hidden: FixResult = _rename({**PACKAGE, "pkg/shapes.py": private}, public=False)
+    Assertion.eq(hidden.files["pkg/shapes.py"], private.replace("_computeArea", "_compute_area"), "private name renamed")
+
+
+def JT_project_rename_public_parameters() -> None:
+    """
+        A parameter callers may pass by keyword to a public function or method of a package is part of its interface
+        (plan 37, HARDEN-02): not renamed unless `[jccs] rename_public` is on, like the public names. A requests-like
+        `def get(Url, **kwargs)` and a method of a public class keep their parameters by default; the parameter of a
+        private `_helper(fooBar)` and the first parameter of a method are still renamed.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    api: str = ('"""Api."""\n\n\ndef get(Url, **kwargs):\n    """Send a GET request."""\n    return _helper(Url, kwargs)\n\n\n'
+                'def _helper(fooBar, options):\n    """Help."""\n    return fooBar, options\n')
+    files: dict[str, str] = {"requests/__init__.py": '"""Requests."""\n', "requests/api.py": api}
+    kept: FixResult = _rename(files, ("PYPEP8-N803",), public=False)
+    Assertion.eq(kept.files["requests/api.py"], api.replace("fooBar", "foo_bar"), "public parameter kept, private one renamed")
+    Assertion.eq([diagnostic.code for diagnostic in kept.diagnostics], ["PYPEP8-N803"], "finding of the public parameter kept")
+    opted: FixResult = _rename(files, ("PYPEP8-N803",))
+    Assertion("def get(url, **kwargs)" in opted.files["requests/api.py"], "renamed with rename_public")
+    session: str = ('"""Sessions."""\n\n\nclass Session:\n    """A session."""\n\n    def __init__(self, Timeout):\n        """Start."""\n'
+                    '        self.timeout = Timeout\n\n    def send(self, Request):\n        """Send."""\n        return Request\n')
+    methods: FixResult = _rename({"requests/__init__.py": '"""Requests."""\n', "requests/sessions.py": session}, ("PYPEP8-N803",), public=False)
+    Assertion.eq((methods.files["requests/sessions.py"], len(methods.diagnostics)), (session, 2), "parameters of public methods kept")
+    first: str = '"""Shapes."""\n\n\nclass Shape:\n    """A shape."""\n\n    def area(this):\n        """Area."""\n        return this\n'
+    renamed: FixResult = _rename({**PACKAGE, "pkg/shapes.py": first}, ("PYPEP8-N805",), public=False)
+    Assertion.eq(renamed.files["pkg/shapes.py"], first.replace("this", "self"), "first parameter of a method renamed")
+
+
+def JT_project_rename_collision_key() -> None:
+    """
+        A rename is refused when another name of a touched file shares the collision key of the new name (plan 37,
+        HARDEN-01): `fooBar` and `FooBar` never both become `foo_bar`, in the file and in a project rename.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    both: str = '"""Both."""\n\n\ndef run(fooBar, FooBar):\n    """Run."""\n    return fooBar - FooBar\n'
+    result: FixResult = _rename({"both.py": both}, ("PYPEP8-N803",))
+    Assertion.eq((len(result.applied), result.files["both.py"]), (0, both), "parameters: refused")
+    Assertion.eq([diagnostic.code for diagnostic in result.diagnostics], ["PYPEP8-N803", "PYPEP8-N803"], "parameters: findings kept")
+    _refused("project file holds a name of the same key", {**PACKAGE, "main.py": '"""Main."""\nfrom pkg import shapes\n\nComputeArea = 1\n'
+                                                                                 'print(shapes.computeArea(ComputeArea))\n'})
+    _refused("defining file holds a name of the same key", {**PACKAGE, "pkg/shapes.py": SHAPES + "\n\nCOMPUTE_AREA = 1\n"})
 
 
 # Module of the parameter renames: a public function with a CapWords parameter (PYPEP8-N803, plan 31 FIXQ-04).

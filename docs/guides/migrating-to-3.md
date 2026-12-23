@@ -62,7 +62,7 @@ hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://githu
    version = 3
    ```
 
-   Schema 3 still loads in later versions, which write a newer schema in new files (`version = 6` since 3.9.0).
+   Schema 3 still loads in later versions, which write a newer schema in new files (`version = 7` since 3.9.1).
 
 2. Replace every 2.x rule ID: in `[rules] enable` and `disable`, in the `enable` and `disable` keys of the
    `[override:<glob>]` sections, and in the names of the `[rule:<id>]` sections. The code is the shortest form, and

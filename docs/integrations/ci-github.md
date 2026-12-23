@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.0"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.1"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -318,7 +318,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
         with:
           fail-on: minor
           sarif: true
@@ -327,6 +327,7 @@ jobs:
 | Input             | Default | Effect                                                                         |
 |-------------------|---------|--------------------------------------------------------------------------------|
 | `version`         | empty   | Version installed with **pipx**; empty installs the latest release             |
+| `addons`          | empty   | Addon packages injected with **pipx**, space-separated; since 3.9.1            |
 | `path`            | empty   | Space-separated files or directories to check; empty checks the whole project  |
 | `root`            | `.`     | `--root`                                                                       |
 | `config`          | empty   | `--config`; empty uses the project `.JCCS/jccs.ini`                            |
@@ -345,7 +346,7 @@ The action has three outputs: `findings` (the number of findings), `exit_code` (
 steps never fail on findings, and warn on a rejected project:
 
 ```yaml
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
         id: jccs
         with:
           exit-zero: true
@@ -353,6 +354,19 @@ steps never fail on findings, and warn on a rejected project:
         if: steps.jccs.outputs.limits == 'rejected'
         run: echo "::warning::The Epitech TA would reject this project."
 ```
+
+A project that enables addons in `[addons] enable` names their packages in `addons`, with a version when it pins
+one. The action injects them next to **JCCS** with `pipx inject` and lists them with `jccs addons` in the log:
+
+```yaml
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
+        with:
+          addons: jccs-python==1.5.1 jccs-cpp
+```
+
+Without `addons`, an addon that the project enables is not installed and the check stops with exit code `4`
+(see [Addon is not installed](../troubleshooting.md#addon-is-not-installed)). The `addons` input exists in the action
+of 3.9.1 and later.
 
 With `changed-only: auto` or `changed-lines: auto`, a `push` event checks the whole project. The `changed-lines`
 input exists in the action of 3.8.0 and later: write `changed-lines: auto` under `with:` to report only the changed
@@ -379,7 +393,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.1
         with:
           review: true
 ```

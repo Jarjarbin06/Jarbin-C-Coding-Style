@@ -158,10 +158,10 @@ def JT_since_last_suppressed() -> None:
         _run(["check", "-s"], root, env)
         (root / "main.c").write_text(SUPPRESSED, encoding="utf-8")
         code, out, _ = _run(["check", "--since-last"], root, env)
-        Assertion(code == ExitCode.FINDINGS and "New: 1  Fixed: 0  Suppressed: 1" in out, f"directive added: {out}")
+        Assertion(code == ExitCode.FINDINGS and "New: 0  Fixed: 0  Suppressed: 1" in out, f"directive added: {out}")
         (root / "main.c").write_text(PLAIN, encoding="utf-8")
         _, out, _ = _run(["check", "--since-last"], root, env)
-        Assertion("New: 1  Fixed: 1\n" in out and "Suppressed: " not in out.split("New:")[1], f"directive removed: {out}")
+        Assertion("New: 1  Fixed: 0\n" in out and "Suppressed: " not in out.split("New:")[1], f"directive removed: {out}")
 
 
 def JT_watch_suppressed_between_runs() -> None:
@@ -183,13 +183,13 @@ def JT_watch_suppressed_between_runs() -> None:
         Assertion(first.report is not None and first.suppressed == 0, "first run")
         (root / "main.c").write_text(SUPPRESSED, encoding="utf-8")
         second = session.run(("main.c",))
-        Assertion.eq((second.new, second.fixed, second.suppressed), (1, 0, 1), "C-F8 new, C-L3 suppressed")
-        Assertion("New: 1  Fixed: 0  Suppressed: 1\n" in out.getvalue(), f"frame line: {out.getvalue()}")
+        Assertion.eq((second.new, second.fixed, second.suppressed), (0, 0, 1), "C-L3 suppressed, the directive is no C-F8 comment")
+        Assertion("New: 0  Fixed: 0  Suppressed: 1\n" in out.getvalue(), f"frame line: {out.getvalue()}")
         (root / "main.c").write_text(PLAIN, encoding="utf-8")
         third = session.run(("main.c",))
-        Assertion.eq((third.new, third.fixed, third.suppressed), (1, 1, 0), "directive removed: new again")
+        Assertion.eq((third.new, third.fixed, third.suppressed), (1, 0, 0), "directive removed: new again")
         last: str = out.getvalue().rsplit("jccs watch", 1)[-1]
-        Assertion("New: 1  Fixed: 1\n" in last and "Suppressed: " not in last, f"frame without Suppressed: {last}")
+        Assertion("New: 1  Fixed: 0\n" in last and "Suppressed: " not in last, f"frame without Suppressed: {last}")
 
 
 def JT_explain_suppression_codes() -> None:

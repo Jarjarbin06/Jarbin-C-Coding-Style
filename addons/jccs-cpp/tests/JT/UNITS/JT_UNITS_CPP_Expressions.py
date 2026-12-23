@@ -1,5 +1,9 @@
+from typing import Any
+
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from jccs_api.testing import run_check
+from jccs_cpp.addon import ADDON
 from jccs_cpp.primitives.expressions import (Allocation, CastStyle, ConditionForm, FileSuffix, IncludeGraph, IncludeGuard, IncludeOrder, IncludePosition,
                                              IncrementForm, LoopVariable, MacroUsage, MagicNumber, NullPointer, OwnHeader, RangeFor, SwitchForm)
 
@@ -88,6 +92,32 @@ def JT_macro_usage() -> None:
     except ValueError:
         refused = True
     Assertion(refused, "unknown placeholder refused")
+
+
+
+def JT_macro_usage_one_finding() -> None:
+    """
+        One CPPCORE-ES31 finding per macro (plan 37, HARDEN-23): `skip_integers` leaves the integer values to the
+        `integer_only` check, and an object-like macro a conditional directive of its file tests (`#if X`, `#elif`,
+        `#ifdef`, `defined(X)`) is a configuration switch, not a constant (fmt chrono.h:29). Through jccs, the rule
+        gives one finding for `#define MAX_USERS 10`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {"a.cpp": "#define LIMIT 10\n#define NAME \"x\"\n#define SAFE_CAST 1\n#define LEVEL 2\n#define TRACE \"t\"\n"
+                                      "#if SAFE_CAST\n#elif LEVEL > 1\n#endif\n#if defined(TRACE)\n#endif\n"}
+    Assertion.eq([item.name for item in findings(MacroUsage(), files, forbid_function_like=False)], ["LIMIT", "NAME"], "tested macros left out")
+    Assertion.eq([item.name for item in findings(MacroUsage(), files, forbid_function_like=False, skip_integers=True)], ["NAME"], "integers skipped")
+    Assertion.eq([item.name for item in findings(MacroUsage(), files, forbid_function_like=False, integer_only=True)], ["LIMIT"], "integers only")
+    chrono: dict[str, str] = {"chrono.h": "#ifndef FMT_SAFE_DURATION_CAST\n#  define FMT_SAFE_DURATION_CAST 1\n#endif\n#if FMT_SAFE_DURATION_CAST\n#endif\n"}
+    Assertion.eq(findings(MacroUsage(), chrono, forbid_function_like=False), [], "fmt chrono.h")
+    result: Any = run_check({"a.cpp": "#define MAX_USERS 10\n#define GREETING \"hello\"\n"}, "[rulesets]\ncpp = core\n", (ADDON,), ("cpp",),
+                            only=("CPPCORE-ES31",))
+    Assertion.eq(sorted((item.location.line, item.check_id) for item in result.diagnostics), [(1, "integer_values"), (2, "object_like_values")],
+                 "one finding per macro")
 
 
 def JT_magic_number() -> None:
@@ -195,6 +225,32 @@ def JT_include_guard() -> None:
     except ValueError:
         refused = True
     Assertion(refused, "unknown placeholder refused")
+
+
+
+def JT_macro_usage_one_finding() -> None:
+    """
+        One CPPCORE-ES31 finding per macro (plan 37, HARDEN-23): `skip_integers` leaves the integer values to the
+        `integer_only` check, and an object-like macro a conditional directive of its file tests (`#if X`, `#elif`,
+        `#ifdef`, `defined(X)`) is a configuration switch, not a constant (fmt chrono.h:29). Through jccs, the rule
+        gives one finding for `#define MAX_USERS 10`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {"a.cpp": "#define LIMIT 10\n#define NAME \"x\"\n#define SAFE_CAST 1\n#define LEVEL 2\n#define TRACE \"t\"\n"
+                                      "#if SAFE_CAST\n#elif LEVEL > 1\n#endif\n#if defined(TRACE)\n#endif\n"}
+    Assertion.eq([item.name for item in findings(MacroUsage(), files, forbid_function_like=False)], ["LIMIT", "NAME"], "tested macros left out")
+    Assertion.eq([item.name for item in findings(MacroUsage(), files, forbid_function_like=False, skip_integers=True)], ["NAME"], "integers skipped")
+    Assertion.eq([item.name for item in findings(MacroUsage(), files, forbid_function_like=False, integer_only=True)], ["LIMIT"], "integers only")
+    chrono: dict[str, str] = {"chrono.h": "#ifndef FMT_SAFE_DURATION_CAST\n#  define FMT_SAFE_DURATION_CAST 1\n#endif\n#if FMT_SAFE_DURATION_CAST\n#endif\n"}
+    Assertion.eq(findings(MacroUsage(), chrono, forbid_function_like=False), [], "fmt chrono.h")
+    result: Any = run_check({"a.cpp": "#define MAX_USERS 10\n#define GREETING \"hello\"\n"}, "[rulesets]\ncpp = core\n", (ADDON,), ("cpp",),
+                            only=("CPPCORE-ES31",))
+    Assertion.eq(sorted((item.location.line, item.check_id) for item in result.diagnostics), [(1, "integer_values"), (2, "object_like_values")],
+                 "one finding per macro")
 
 
 def JT_include_position_and_order() -> None:

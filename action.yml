@@ -12,6 +12,10 @@ inputs:
     description: "jccs version to install (empty: latest release)."
     required: false
     default: ""
+  addons:
+    description: "Space-separated addon packages injected next to jccs with pipx, with an optional version (jccs-python==1.5.1 jccs-cpp); the project enables them in [addons] enable (empty: none)."
+    required: false
+    default: ""
   path:
     description: "Space-separated files or directories to check (empty: the whole project)."
     required: false
@@ -84,12 +88,18 @@ runs:
       shell: bash
       env:
         JCCS_VERSION: ${{ inputs.version }}
+        JCCS_ADDONS: ${{ inputs.addons }}
       run: |
         set -euo pipefail
         if [ -n "$JCCS_VERSION" ]; then
           pipx install "jarbin-c-coding-style==$JCCS_VERSION"
         else
           pipx install jarbin-c-coding-style
+        fi
+        if [ -n "$JCCS_ADDONS" ]; then
+          read -r -a addons <<< "$JCCS_ADDONS"
+          pipx inject jarbin-c-coding-style "${addons[@]}"
+          jccs addons
         fi
         jccs info --check-env
 

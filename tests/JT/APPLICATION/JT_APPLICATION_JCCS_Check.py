@@ -405,7 +405,7 @@ def JT_check_logs() -> None:
         run_main(["check"], root)
         Assertion(len(list((root / ".JCCS/logs").glob("*.jar-log"))) == 1, "JAR-LOG missing")
         _, _, err = run_main(["check", "--json-log", "--show-log"], root)
-        logs = list((root / ".JCCS/logs").glob("*.json"))
+        logs = list((root / ".JCCS/logs").glob("*.jsonl"))
         Assertion(len(logs) == 1 and json.loads(logs[0].read_text(encoding="utf-8").splitlines()[0])["message"] == "check started", "JSON log missing")
         Assertion("check started" in err, "--show-log ignored")
 

@@ -1,4 +1,6 @@
 import difflib
+import os
+import re
 from collections.abc import Iterable, Mapping
 from configparser import ConfigParser, Error as ConfigParserError
 from dataclasses import dataclass, field
@@ -61,7 +63,7 @@ from sources.errors.base import JccsError
 from sources.errors.config import ConfigError, ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.internal import InternalError
-from sources.errors.usage import ValueConversionError
+from sources.errors.usage import UsageError, ValueConversionError
 from sources.rules.arguments import ArgumentSpec
 from sources.utils.versions import check_constraint
 
@@ -311,6 +313,8 @@ class ProjectConfig:
             (plan 32, TEAM-01).
         editorconfig : bool
             Whether `.editorconfig` sets the rule arguments that declare a property (plan 36, POLISH-04).
+        rename_public : bool
+            Whether unsafe renames may change public names (plan 37, HARDEN-02).
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
         rules_dir : str
@@ -366,6 +370,7 @@ class ProjectConfig:
     group_by: str = "file"
     baseline: str = ""
     editorconfig: bool = True
+    rename_public: bool = False
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
@@ -409,6 +414,34 @@ class ProjectConfig:
                 `cache_dir`, resolved against the root when relative.
         """
         return root / self.cache_dir
+
+
+def require_root_directory(start: Path) -> None:
+    """
+        Refuse a `-r` / `--root` that is not a directory: a file gets its own message (plan 37, HARDEN-32).
+
+        Parameters
+        ----------
+        start : Path
+            The root given on the command line, resolved against the working directory.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        UsageError
+            The root is a file.
+        ProjectEnvironmentError
+            The root does not exist.
+    """
+    if start.is_dir():
+        return
+    if start.exists():
+        raise UsageError(f"'{start}' is a file, not a directory: give its folder with -r, or the file as a path.")
+    raise ProjectEnvironmentError(f"Root directory '{start}' does not exist.")
 
 
 def find_project_root(start: Path) -> Path:
@@ -598,6 +631,28 @@ def _addon_lines(preset: "Preset | None") -> list[str]:
     return lines
 
 
+def _preset_languages(sections: Mapping[str, "PresetSection"]) -> frozenset[str] | None:
+    """
+        Languages a preset restricts the project to (`[jccs] languages`; plan 37, HARDEN-40).
+
+        Parameters
+        ----------
+        sections : Mapping[str, PresetSection]
+            Sections of the preset.
+
+        Returns
+        ----------
+        frozenset[str] | None
+            The languages, or None when the preset does not restrict them.
+    """
+    section: PresetSection | None = sections.get("jccs")
+    entry = section.entries.get("languages") if section is not None else None
+    if entry is None:
+        return None
+    names: frozenset[str] = frozenset(item for value in entry.values for item in re.split(r"[,\s]+", value) if item)
+    return names or None
+
+
 def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = None) -> str:
     """
         Text of a new `jccs.ini`: every key with its documented default, and one commented `[rule:<id>]`
@@ -667,8 +722,12 @@ def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = 
         if name.startswith(RULE_SECTION_PREFIX):
             set_rules.add(name[len(RULE_SECTION_PREFIX):])
             lines.extend(_preset_section_lines(section_value))
+    languages: frozenset[str] | None = _preset_languages(sections)
     for rule in rules:
         if set_rules & set(getattr(rule, "selectors", (rule.id,))):
+            continue
+        if languages is not None and getattr(rule, "language", None) not in languages:
+            # A preset for other languages (`languages = python`) leaves out the blocks of rules it never runs.
             continue
         lines.append(f"# [rule:{rule.id}]")
         lines.append(f"# ({rule.code}, {rule.severity}, {rule.status}) {rule.title}")
@@ -1032,15 +1091,23 @@ def _open_config(path: Path) -> ConfigParser:
         Raises
         ----------
         ProjectConfigError
-            The file is not valid INI.
+            The file is not valid INI, or not UTF-8 (plan 37, HARDEN-08).
         ProjectEnvironmentError
             The file cannot be read.
     """
     has_extension: bool = path.suffix == ".ini"
     try:
+        with open(path if path.suffix == ".ini" or path.is_file() else path.with_suffix(".ini"), "rb") as handle:
+            handle.read(1)
+    except OSError as error:
+        raise ProjectConfigError(f"Cannot read the file: {error.strerror or error}.", "Fix its permissions, or remove it.", path=str(path)) from None
+    try:
         config: Config = Config.open(path.parent, path.stem if has_extension else path.name, has_extension=has_extension)
     except ConfigParserError as error:
         raise ProjectConfigError(f"Invalid INI syntax: {error}", path=str(path)) from None
+    except UnicodeDecodeError as error:
+        raise ProjectConfigError(f"The file is not UTF-8 text (byte 0x{error.object[error.start]:02x} at offset {error.start}).",
+                                 "Save it as UTF-8 text, or remove it and run jccs init.", path=str(path)) from None
     except (ConfigFileNotFoundJError, ConfigRuntimeJError, OSError) as error:
         raise ProjectEnvironmentError(f"Cannot read '{path}': {error}") from None
     except JException as error:
@@ -1070,8 +1137,11 @@ def load_project_config(directory: Path | None, addons: Any = None) -> ProjectCo
             The file cannot be read.
     """
     rename_legacy_config(directory)
-    if directory is None or not (directory / CONFIG_FILE_NAME).is_file():
+    if directory is None or not os.path.lexists(directory / CONFIG_FILE_NAME):
         return ProjectConfig(directory=directory, addons_bound=addons is not None)
+    if not (directory / CONFIG_FILE_NAME).is_file():
+        raise ProjectConfigError("The project configuration is not a regular file (a directory, a device or a broken link).",
+                                 "Replace it with the file jccs init writes.", path=str(directory / CONFIG_FILE_NAME))
     return load_project_config_file(directory / CONFIG_FILE_NAME, addons)
 
 
@@ -1612,8 +1682,8 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
     if min_version:
         try:
             compatible: bool = check_constraint(f">={min_version}", PROGRAM_VERSION)
-        except ValueError as error:
-            raise ProjectConfigError(f"Invalid min_jccs_version: {error}.", path=path) from None
+        except ValueError:
+            raise ProjectConfigError(f"Invalid min_jccs_version '{min_version}': expected a version such as 3.9 or 3.9.1.", path=path) from None
         if not compatible:
             raise ProjectConfigError(f"This project needs JCCS {min_version} or newer (running {PROGRAM_VERSION}).", "Update JCCS.", path=path)
     return ProjectConfig(
@@ -1636,6 +1706,7 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         group_by=values["group_by"],
         baseline=values["baseline"],
         editorconfig=values["editorconfig"],
+        rename_public=values["rename_public"],
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),

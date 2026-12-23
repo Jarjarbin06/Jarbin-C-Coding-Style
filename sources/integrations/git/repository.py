@@ -258,6 +258,33 @@ def parse_unified_zero(output: str) -> tuple[dict[str, set[int]], set[str]]:
     return lines, new_files
 
 
+def staged_contents(directory: Path, environment: Mapping[str, str] | None = None) -> dict[Path, bytes]:
+    """
+        Index version of every staged file that is added, copied, modified or renamed (`git show :<path>`), so that
+        `:staged` checks what the commit will hold, not the work tree (plan 37, HARDEN-11).
+
+        Parameters
+        ----------
+        directory : Path
+            A directory inside the work tree.
+        environment : Mapping[str, str] | None
+            Process environment.
+
+        Returns
+        ----------
+        dict[Path, bytes]
+            Content by absolute path.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            No git, or not a work tree.
+    """
+    root: Path = repository_root(directory, environment)
+    names: list[str] = _paths(run_git(root, "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "--ignore-submodules", environment=environment))
+    return {root / name: run_git(root, "show", f":{name}", environment=environment) for name in names}
+
+
 def changed_lines(directory: Path, ref: str, environment: Mapping[str, str] | None = None) -> ChangedLines:
     """
         Lines changed for `--changed-lines` (plan 32, TEAM-02), with renames followed (`-M`):

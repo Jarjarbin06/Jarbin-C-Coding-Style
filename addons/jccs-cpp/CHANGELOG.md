@@ -4,7 +4,22 @@ All notable changes to `jccs-cpp` are documented in this file. The format follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.2.3] - 2026-12-23
+
+### Fixed
+
+- `CPPCORE-ES31` reports a macro once: an integer value under `integer_values` only (it was reported by
+  `object_like_values` too), and no longer reports a macro that a conditional directive of its file tests
+  (`#define FMT_SAFE_DURATION_CAST 1` then `#if FMT_SAFE_DURATION_CAST`). `cpp:macro_usage` takes `skip_integers`.
+- `rename` is refused when another name of the file, a macro of the project or, for a project rename, a name another
+  project file uses differs from the new name only by case and underscores: `fooBar` and `FooBar` no longer both
+  become `foo_bar`.
+- `CPPGOOGLE-D1` and `CPPGOOGLE-D2` skip directive comments (`// jccs: ignore[...]`, `// NOLINT(...)`): they are
+  neither counted for the style of the file nor reported.
+- The parser reads declarations prefixed by export macros: `FMT_EXPORT template <...> class`, `FMT_EXPORT namespace`,
+  `FMT_EXPORT using`, a run of macros before a function (`FMT_NORETURN FMT_API void f();`) and, in a block, a macro
+  before a declaration (`FMT_INDETERMINATE auto buf = ...;`). On fmt, the unparsed regions go from 418 in 28 files to
+  353 in 26 files.
 
 ## [1.2.2] - 2026-12-21
 

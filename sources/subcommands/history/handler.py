@@ -15,6 +15,7 @@ from sources.constants import (
     LOCAL_TIME_FORMAT,
 )
 from sources.enums import ExitCode, HistoryMetric
+from sources.errors.environment import HistoryStoreError
 from sources.errors.usage import UsageError
 from sources.insights.history_view import (
     addons_text,
@@ -28,6 +29,8 @@ from sources.insights.history_view import (
     rulesets_text,
 )
 from sources.insights.store import (
+    NO_GLOBAL_DIRECTORY,
+    NO_GLOBAL_DIRECTORY_HINT,
     ForgottenProject,
     HistoryStore,
     ProjectEntry,
@@ -365,10 +368,13 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
         UsageError
             Invalid --since, --forget without confirmation, --forget --all with -r.
         HistoryStoreError
-            The store is unreadable, corrupt, or written by a newer JCCS.
+            The store is unreadable, corrupt, or written by a newer JCCS; or there is no global directory (no HOME, no
+            JCCS_GLOBAL_DIR; plan 37, HARDEN-36).
     """
     flags: CommandArguments = arguments.command
     directory: Path | None = global_directory(services.env)
+    if directory is None:
+        raise HistoryStoreError(f"No history: {NO_GLOBAL_DIRECTORY}.", NO_GLOBAL_DIRECTORY_HINT)
     root: Path = _project_root(flags, services)
     if flags["forget"].is_called:
         return _forget(flags, services, directory, root)

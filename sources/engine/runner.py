@@ -13,12 +13,14 @@ from sources.constants import (
     ENCODING_CODE,
     FILE_SKIPPED_CODE,
     INTERNAL_ERROR_CODE,
+    OTHER_KIND,
     PROGRESS_CHECK_UNIT,
     PROGRESS_FINDING_BATCH,
     PROGRESS_FINDING_UNIT,
     PROGRESS_FINISHING,
     PROGRESS_PROJECT_RULES,
     SYNTAX_ERROR_CODE,
+    WIDE_ENCODING_BOMS,
 )
 from sources.diagnostics.model import Diagnostic, Location
 from sources.diagnostics.fingerprint import assign_fingerprints
@@ -498,7 +500,9 @@ def _syntax_regions(project: ProjectContext, source: SourceFile) -> Sequence[Any
 
 def _file_diagnostics(project: ProjectContext, source: SourceFile, layer: Layer) -> list[Diagnostic]:
     """
-        Internal diagnostics about a file itself (skipped, invalid UTF-8, partially parsed).
+        Internal diagnostics about a file itself (skipped, invalid UTF-8, partially parsed); a source file with binary
+        content gets a minor `jccs/file-skipped`, or `jccs/encoding` when it is UTF-16 or UTF-32 text (plan 37,
+        HARDEN-12), so that it never passes silently.
 
         Parameters
         ----------
@@ -519,6 +523,14 @@ def _file_diagnostics(project: ProjectContext, source: SourceFile, layer: Layer)
         diagnostics.append(Diagnostic(FILE_SKIPPED_CODE, None, FILE_SKIPPED_CODE, SeverityLevel.INFO, f"file not analysed: {source.skipped}", Location(source.path, 1, 1)))
     if source.decode_error:
         diagnostics.append(Diagnostic(ENCODING_CODE, None, ENCODING_CODE, SeverityLevel.MINOR, "file is not valid UTF-8", Location(source.path, 1, 1)))
+    if source.binary and source.skipped is None and source.kind != OTHER_KIND:
+        encoding: str | None = next((name for bom, name in WIDE_ENCODING_BOMS if source.raw.startswith(bom)), None)
+        if encoding is not None:
+            diagnostics.append(Diagnostic(ENCODING_CODE, None, ENCODING_CODE, SeverityLevel.MINOR, f"file is {encoding} text, not UTF-8; it is not checked",
+                                          Location(source.path, 1, 1)))
+        else:
+            diagnostics.append(Diagnostic(FILE_SKIPPED_CODE, None, FILE_SKIPPED_CODE, SeverityLevel.MINOR,
+                                          "file not analysed: binary content (NUL bytes) in a source file", Location(source.path, 1, 1)))
     errors: Sequence[Any] = _syntax_regions(project, source) if layer >= Layer.SYNTAX or source.path in project.units else ()
     if errors and layer >= Layer.SYNTAX:
         first = errors[0]
@@ -604,6 +616,9 @@ class FileLoop:
             Whether each file's inline directives are read while its analysis is in memory, for the finishing of the
             run (`remember_directives`, plan 36 POLISH-02): the loop gives the file diagnostics and the plan honours
             directives.
+        deadline : float | None
+            `time.monotonic` value past which a worker checks no more file of its batch (`check --timeout`, plan 37
+            HARDEN-42), or None without a budget.
     """
 
     plan: ActivePlan
@@ -615,6 +630,7 @@ class FileLoop:
     layers: dict[str, Layer]
     kept: frozenset[str] = frozenset()
     directives: bool = False
+    deadline: float | None = None
 
 
 def check_file(loop: FileLoop, source: SourceFile, failures: dict[str, BaseException], skip: Callable[[int], bool],
@@ -848,6 +864,8 @@ def execute_plan(
     if spanning and budget is not None and budget.expired():
         spanning = []
     for position, index in enumerate(spanning, 1):
+        if budget is not None and budget.expired():
+            break
         if step is not None:
             step(PROGRESS_PROJECT_RULES, position - 1, len(spanning), unit=PROGRESS_CHECK_UNIT)
         rule, bound, files = selected[index]

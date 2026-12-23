@@ -33,7 +33,7 @@ one with `jccs update`.
 
   ```text
   source: git
-  version: 3.9.0
+  version: 3.9.1
   ...
   ```
 
@@ -93,7 +93,7 @@ one check in the background and finishes your command at once: no command waits 
   line is kept in `${XDG_STATE_HOME:-~/.local/state}/jccs/update-notice`, the notice file:
 
   ```text
-  jccs 3.9.0 is available (you have 3.8.0): run jccs update
+  jccs 3.9.1 is available (you have 3.8.0): run jccs update
   ```
 
 - **Failure:** offline, a timeout or a server error changes nothing but the time of the check. The next try is the
@@ -175,7 +175,7 @@ The block uses shell builtins only: opening a terminal runs neither **Python** n
 prints the notice file in every new interactive shell while the file exists, and nothing in scripts:
 
 ```text
-jccs 3.9.0 is available (you have 3.8.0): run jccs update
+jccs 3.9.1 is available (you have 3.8.0): run jccs update
 ```
 
 > [!NOTE]
@@ -188,7 +188,7 @@ With `[update] notice = output`, a command run in a terminal ends with one dim l
 day, while a newer release is known:
 
 ```text
-jccs: notice: jccs 3.9.0 is available (you have 3.8.0): run jccs update
+jccs: notice: jccs 3.9.1 is available (you have 3.8.0): run jccs update
 ```
 
 The line follows the same exclusions as the question, and needs standard error to be a terminal. It also shows while
@@ -262,7 +262,7 @@ hint: Add --yes to update without confirmation.
 ```
 
 When the installed version is already the latest, `jccs update` says so and changes nothing, for example
-`jccs 3.9.0 (git) is up to date.`
+`jccs 3.9.1 (git) is up to date.`
 
 Since 3.8.0, a [portable archive](../getting-started/installation.md#install-from-the-archive) install is updated
 from the GitHub release: `jccs update` downloads `jccs-<version>-linux-x86_64.tar.gz`, checks it against its

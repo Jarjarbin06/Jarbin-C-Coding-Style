@@ -514,7 +514,8 @@ def parse_ruleset_values(registry: RulesetRegistry, values: Iterable[str]) -> tu
         language, name = language.strip(), name.strip()
         known: tuple[str, ...] = tuple(dict.fromkeys((*VANILLA_LANGUAGES, *registry.languages)))
         if language and language not in known:
-            problems.append((f"Unknown language '{language}' in ruleset '{value}'.", "Expected one of: " + ", ".join(known) + "."))
+            problems.append((f"Unknown language '{language}' in ruleset '{value}'.",
+                             "Expected one of: " + ", ".join(known) + ". An addon language needs its addon in [addons] enable."))
             continue
         matches: tuple[Ruleset, ...] = registry.find(name, language or None)
         if not matches:

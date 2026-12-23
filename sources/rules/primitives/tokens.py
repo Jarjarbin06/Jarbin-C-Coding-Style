@@ -3,6 +3,7 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.constants import DEFAULT_TOKEN_EXCLUDED_CONTEXTS, TOKEN_KIND_CONTEXTS
+from sources.diagnostics.directives import is_directive_comment
 from sources.enums import ArgumentType, CodeContext, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
@@ -14,7 +15,8 @@ from sources.rules.primitives.base import CheckRun, Finding, Primitive, token_fi
 class TokenForbid(Primitive):
     """
         Forbid tokens by kind and/or exact text, in the selected contexts. Comments and strings are skipped by
-        default, unless the forbidden kinds are comments or strings themselves. It accepts every language whose
+        default, unless the forbidden kinds are comments or strings themselves; a JCCS directive comment is never
+        forbidden (plan 37, HARDEN-16). It accepts every language whose
         frontend gives tokens: on a language other than C, `kinds` names token kinds of its vocabulary or common kinds
         aliased to them, and the contexts of a token come from its kind (`comment`, `string`).
         (ABC -> Primitive)
@@ -113,6 +115,8 @@ class TokenForbid(Primitive):
                     continue
                 if values and token.text not in values:
                     continue
+                if is_directive_comment(token.text) and vocabulary.token_kinds_of("comment") and token.kind in vocabulary.token_kinds_of("comment"):
+                    continue
                 if run.selection.name_matches(token.text) and run.selection.contexts_match(generic.token_contexts(token, vocabulary), frozenset(excluded)):  # type: ignore[arg-type]
                     yield token_finding(unit.source.path, token, value=token.text)
 
@@ -147,6 +151,8 @@ class TokenForbid(Primitive):
                 if kinds and token.kind not in kinds:
                     continue
                 if values and token.text not in values:
+                    continue
+                if token.kind is TokenKind.COMMENT and is_directive_comment(token.text):
                     continue
                 if run.token_selected(unit, token, default_excluded):
                     yield token_finding(unit.path, token, value=token.text)

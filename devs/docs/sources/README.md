@@ -5,8 +5,8 @@ Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sourc
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md,
-         devs/plans/35-update-notice.md
-Checked: 2026-12-22
+         devs/plans/35-update-notice.md, devs/plans/37-hardening.md
+Checked: 2026-12-23
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -52,11 +52,19 @@ exit code. A command that raises (a `JccsError` mapped to its exit code) skips i
 | `JccsError` and subclasses                               | `report_error`: message, then one `hint:` per line                                         | `error.exit_code`            |
 | `KeyboardInterrupt`                                      | `jccs: interrupted`                                                                        | `ExitCode.INTERRUPTED` (130) |
 | `BrokenPipeError` (the reader of stdout went away)       | nothing; stdout is pointed at the null device (`_silence_closed_stdout`)                   | `ExitCode.OK` (0)            |
+| `OSError` whose `errno` is in `OUTPUT_ERRNOS`            | `jccs: error: cannot write the output: <strerror>.`; stdout is silenced                    | `ExitCode.ENVIRONMENT` (4)   |
 | `ModuleNotFoundError` of a module outside `OWN_PACKAGES` | `the Python module '<name>' is missing` and `MISSING_MODULE_HINT`, written without `Style` | `ExitCode.ENVIRONMENT` (4)   |
 | any other `Exception`                                    | `jccs: internal error: <type>: <message>` and a hint                                       | `ExitCode.INTERNAL` (1)      |
 
 With `JCCS_DEBUG` set (`sources/application.py:DEBUG_VARIABLE`), an internal error also prints its Python traceback.
-Standard streams are flushed in a `finally` block; flush errors are ignored.
+`OUTPUT_ERRNOS` (plan 37, HARDEN-10) holds `ENOSPC`, `EDQUOT`, `EIO`, `EBADF` and `EFBIG`: a full device
+(`/dev/full`), a quota, an input/output error or a closed descriptor; the handler re-raises any other `OSError`. `main`
+flushes stdout before it returns the code of `dispatch`, so a write error of the buffered output reaches this mapping.
+
+Closed standard streams (HARDEN-10): `Services.stderr` None (fd 2 closed at start) is replaced by the null device, so
+a closed stderr never changes the exit code; `Services.stdout` None ends the run before `dispatch` with
+`jccs: error: standard output is closed.` and a hint on stderr, exit `4`. The streams are flushed in a `finally`
+block: a stdout flush error silences stdout (`_silence_closed_stdout`), a stderr flush error is ignored.
 
 `report_error` splits the hint from the message (`sources/application.py:_error_parts`) because
 `sources/errors/base.py:JccsError` stores both joined by a line break.
@@ -250,7 +258,11 @@ bin/jccs or python -m sources
 ## 8. Invariants and limits
 
 INVARIANT: `sys.exit` is called only by `sources/application.py:run`.
-INVARIANT: no exception escapes `sources/application.py:main`; every path returns an `int`.
+INVARIANT: no exception escapes `sources/application.py:main` except an `OSError` outside `OUTPUT_ERRNOS`; every
+           other path returns an `int`.
+LIMIT:     an `OSError` outside `OUTPUT_ERRNOS` that reaches `main` (a `PermissionError` no package wrapped) is
+           re-raised by its handler and escapes with a traceback, instead of the internal error of 3.9.0
+           (`application.py:main`).
 INVARIANT: `_after_command` never changes the exit code of a command and runs only for `Services.user_session`
 (`JT_APPLICATION_JCCS_UpdateNotice:JT_notice_tests_never_check`).
 INVARIANT: every flag description ends with a period (`tests/JT/JT_JCCS_Constants.py:JT_tree_flags_documented`).

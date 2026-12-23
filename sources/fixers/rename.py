@@ -9,7 +9,7 @@ from sources.analysis.directives import MacroDefinition
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
-from sources.constants import C_LANGUAGE, IGNORED_DIRECTORIES, KEYWORDS, MEMBER_OPERATORS, TAG_KEYWORDS
+from sources.constants import C_LANGUAGE, IGNORED_DIRECTORIES, KEYWORDS, MEMBER_OPERATORS, RENAME_PUBLIC_PARAMETER, TAG_KEYWORDS
 from sources.diagnostics.model import Diagnostic
 from sources.enums import NodeKind, TokenKind
 from sources.fixers.base import Fixer, token_at
@@ -407,10 +407,31 @@ def mentioned_outside(context: FixContext, names: Iterable[str]) -> bool:
     return False
 
 
+def renames_public(context: FixContext) -> bool:
+    """
+        Whether the project lets `--unsafe-fixes` rename its public names (`[jccs] rename_public`, plan 37 HARDEN-02):
+        the functions and globals of a library (no `main`) that headers or other files see. The names stay within the
+        project (one definition, no `static` twin, no mention outside the C index): an outside user of the library
+        must follow the rename.
+
+        Parameters
+        ----------
+        context : FixContext
+            The fix context.
+
+        Returns
+        ----------
+        bool
+            True when public names may be renamed.
+    """
+    return bool(context.parameters.get(RENAME_PUBLIC_PARAMETER, False))
+
+
 def _linkage_allowed(context: FixContext, unit: CUnit, name: str, name_class: str) -> bool:
     """
         Whether a function or a file-scope variable may be renamed in its file: it is defined in the file, and it has
-        internal linkage (`static`) or the file is a program (it defines `main`), so that no library user can see it.
+        internal linkage (`static`) or the file is a program (it defines `main`), so that no library user can see it,
+        or the project lets its public names be renamed (`[jccs] rename_public`, plan 37 HARDEN-02).
 
         Parameters
         ----------
@@ -438,7 +459,9 @@ def _linkage_allowed(context: FixContext, unit: CUnit, name: str, name_class: st
         return False
     if any("static" in getattr(item, "storage", ()) for item in items):
         return True
-    return any(function.name == "main" and function.is_definition for function in unit.functions) and not context.project.is_used_outside(name)
+    if not (any(function.name == "main" and function.is_definition for function in unit.functions) or renames_public(context)):
+        return False
+    return not context.project.is_used_outside(name)
 
 
 def _file_scope_uses(unit: CUnit, uses: Iterable[Token], own: frozenset[int], group: str, name_class: str) -> bool:
@@ -791,7 +814,8 @@ def project_rename_targets(context: FixContext, token: Token, name_class: str) -
         declaration of the name in it belongs to the group and the class of the renamed one, every use refers to it
         (`_file_scope_uses`), and no use is a hazard (`_hazard_free`). A name that other files use, or that a header
         declares, is refused in a project that is not a program (no `main` definition: its names are the API of a
-        library that unseen files use), and, for a function or a variable, without exactly one definition in the
+        library that unseen files use) unless `[jccs] rename_public` lets the project rename its public names (plan 37,
+        HARDEN-02), and, for a function or a variable, without exactly one definition in the
         project or when declared `static` anywhere (a library symbol, or two entities); a name that the other files
         only mention in comments keeps the linkage rule of one file (`_linkage_allowed`). Also refused: `main`, a field
         declared more than once in the project, a name a file outside the C index mentions
@@ -848,7 +872,7 @@ def project_rename_targets(context: FixContext, token: Token, name_class: str) -
     if group == FIELD_GROUP and count != 1:
         return None
     if set(targets) != {own} or context.source.kind != "c":
-        if not context.project.definitions("main"):
+        if not context.project.definitions("main") and not renames_public(context):
             return None
         if name_class in LINKED_CLASSES and not _project_linkage(context, units, name):
             return None
@@ -859,12 +883,32 @@ def project_rename_targets(context: FixContext, token: Token, name_class: str) -
     return targets
 
 
-def name_collides(context: FixContext, new: str, group: str) -> bool:
+def collision_key(name: str) -> str:
+    """
+        Key two names share when a case conversion can give them the same new name: the name in lower case, without
+        underscores (`has_e`, `has_E` and `HAS_E` share `hase`; plan 37, HARDEN-01).
+
+        Parameters
+        ----------
+        name : str
+            The name.
+
+        Returns
+        ----------
+        str
+            The key.
+    """
+    return name.lower().replace("_", "")
+
+
+def name_collides(context: FixContext, new: str, group: str, old: str = "") -> bool:
     """
         Whether a new name cannot be given (plan 28, C12): a keyword, a reserved form, an identifier the file already
         holds (in code or directives), a macro or a typedef name of the project, and, for a file-scope name or a field,
         a name another project file mentions or a file outside the C index mentions (`mentioned_outside`); for a local
-        name, a function or a file-scope variable of the project (the new local would shadow it, CGNU-V5).
+        name, a function or a file-scope variable of the project (the new local would shadow it, CGNU-V5). Another
+        name of the file, or a macro or type name of the project, that shares the `collision_key` of the new name also
+        collides: renamed in the same pass it would get the same name (plan 37, HARDEN-01, `has_e` and `has_E`).
 
         Parameters
         ----------
@@ -874,6 +918,8 @@ def name_collides(context: FixContext, new: str, group: str) -> bool:
             The new name.
         group : str
             Scope group of the renamed declaration.
+        old : str
+            The name being renamed (left out of the shared-key check).
 
         Returns
         ----------
@@ -886,7 +932,13 @@ def name_collides(context: FixContext, new: str, group: str) -> bool:
     if any(token.text == new for token in unit.tokens if token.kind in (TokenKind.IDENTIFIER, TokenKind.KEYWORD)):
         return True
     type_names: object = context.project.hints().get("type_names", ())
-    if new in macro_names(context) or new in (type_names if isinstance(type_names, (frozenset, set, tuple, list)) else ()):
+    known_types: frozenset[str] = frozenset(type_names) if isinstance(type_names, (frozenset, set, tuple, list)) else frozenset()
+    macros: frozenset[str] = frozenset(macro_names(context))
+    if new in macros or new in known_types:
+        return True
+    key: str = collision_key(new)
+    file_names: set[str] = {token.text for token in unit.tokens if token.kind is TokenKind.IDENTIFIER}
+    if any(name != old and collision_key(name) == key for name in file_names | macros | known_types):
         return True
     if group in (FILE_GROUP, FIELD_GROUP):
         return mentioned_elsewhere(context, new) or mentioned_outside(context, (new,))
@@ -1046,7 +1098,7 @@ class RenameIdentifier(Fixer):
             found: dict[str, tuple[Token, ...]] | None = project_rename_targets(context, token, name_class)
             own: str = context.project.path or context.source.path
             targets = {("" if path == own else path): uses for path, uses in found.items()} if found is not None else None
-        if targets is None or not targets.get("") or name_collides(context, new, group):
+        if targets is None or not targets.get("") or name_collides(context, new, group, token.text):
             return None
         return token.text, new, targets
 

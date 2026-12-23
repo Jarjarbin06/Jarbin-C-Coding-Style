@@ -348,6 +348,27 @@ def JT_rules_through_jccs() -> None:
     Assertion.eq(_codes({"a.cc": "// TODO(me): a\n// TODO: b\n"}, google, "CPPGOOGLE-D2"), ["2:4"], "todo")
 
 
+
+def JT_directive_comments() -> None:
+    """
+        Directive comments are not prose (plan 37, HARDEN-16): a `jccs:` directive and a NOLINT form are neither counted
+        nor reported by `CPPGOOGLE-D1` (comment style) and are not searched by `CPPGOOGLE-D2` (TODO format); a plain
+        block comment still is.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    google: str = "[rulesets]\ncpp = google\n"
+    text: str = ("// One.\n// Two.\nint x;  /* jccs: ignore[CPPGOOGLE-X1] -- TODO later */\nint y;  // NOLINT(google-runtime-int) TODO fix\n"
+                 "/* NOLINTNEXTLINE(cppcoreguidelines-init-variables) */\nint z;\n/* jccs ignore[CPPGOOGLE-X1] */\n/* plain */\n")
+    Assertion.eq(_codes({"a.cc": text}, google, "CPPGOOGLE-D1"), ["8:1"], "comment style: directives skipped")
+    Assertion.eq(_codes({"a.cc": text}, google, "CPPGOOGLE-D2"), [], "TODO format: directives skipped")
+    unit: Any = analyse("/* jccs: ignore[X] */\n/* NOLINT */\n// TODO(me): x\n/* jccsx */\n", "a.cc")
+    Assertion.eq([token.line for token, _ in L.counted_comments(unit)], [3, 4], "counted comments")
+
+
 def JT_comment_regex_refusal() -> None:
     """
         `cpp:comment_regex` refuses an invalid pattern.

@@ -25,10 +25,11 @@ from typing import Any
 
 from jccs_api.analysis import build_source_file
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_typescript.constants import ALL_NAMES, ASSIGNMENT_NAME, DEFAULT_NAME, JSX_ELEMENT_KINDS, LANGUAGE, LANGUAGES, PROJECT_KINDS, VALUE
+from jccs_typescript.constants import (ALL_NAMES, ASSIGNMENT_NAME, DEFAULT_NAME, JSX_ELEMENT_KINDS, LANGUAGE, LANGUAGES, PROJECT_KINDS, RENAME_PUBLIC_PARAMETER,
+                                       VALUE)
 from jccs_typescript.facts import ModuleIndex, TsFacts, build_facts, build_index, glob_pattern
 from jccs_typescript.fixers.proofs import apply_edits, line_indent, removal_proven, span_proven
-from jccs_typescript.fixers.rename import binding_rename, file_refusal, member_token, name_refusal, proven_rename
+from jccs_typescript.fixers.rename import binding_rename, file_refusal, key_collision, member_token, name_refusal, proven_rename
 from jccs_typescript.lexer import TsToken
 from jccs_typescript.nodes import TsNode
 from jccs_typescript.primitives.modules import _binds, exported_items
@@ -37,7 +38,7 @@ from jccs_typescript.unit import TypeScriptUnit, analyse_source
 from jccs_typescript.verifier import TypeScriptVerifier
 
 
-__all__ = ["ExportAfterDestructuring", "FIXERS", "NamedExport", "RemoveExport", "index_proof", "module_index", "project_rename"]
+__all__ = ["ExportAfterDestructuring", "FIXERS", "NamedExport", "RemoveExport", "index_proof", "module_index", "project_rename", "public_binding"]
 
 
 # Import forms that load a whole module at run time or by type, whose member names a fix cannot follow.
@@ -949,7 +950,9 @@ def project_rename(context: FixContext, unit: TypeScriptUnit, model: ScopeModel,
         `export {x} from` re-exports, the `export *` chains and the `ns.x` accesses. A binding exported under another
         name only (`export {x as y}`, `export default x`) is renamed in its file alone. Proven per file by
         `bindings_proof`, then by the `ModuleIndex` re-run; refused as `export_changes` and `ProjectEdit` say, and for
-        merged declarations, decorated classes, lower-case names written as JSX tags and global names.
+        merged declarations, decorated classes, lower-case names written as JSX tags and global names, an exported
+        name (`public_binding`) unless the `rename_public` parameter is true (plan 37, HARDEN-02), and a new name whose
+        collision key another identifier of an edited file shares (HARDEN-01).
 
         Parameters
         ----------
@@ -985,6 +988,8 @@ def project_rename(context: FixContext, unit: TypeScriptUnit, model: ScopeModel,
     exported: dict[str, str] = {old: new} if facts is not None and any(item.get("name") == old and item.get("local") == old for item in facts.exports) else {}
     if binding.exported and facts is None:
         return ()
+    if public_binding(binding, facts) and not context.parameters.get(RENAME_PUBLIC_PARAMETER):
+        return ()
     proven: tuple[Edit, ...] = proven_rename(context, unit, own, {old: new})
     if not proven or not exported or index is None:
         return proven
@@ -1004,9 +1009,32 @@ def project_rename(context: FixContext, unit: TypeScriptUnit, model: ScopeModel,
         after[other] = _changed_unit(others.before[other], changes)
         if verifier.bindings_proof(others.before[other], after[other], renames, members=True) is not None:
             return ()
+    if any(key_collision(others.before[other], old, new) is not None for other in edits):
+        return ()
     if index_proof(index, after, found, others.locals, {path: {old: new}}) is not None:
         return ()
     return _with_paths(proven, edits)
+
+
+def public_binding(binding: Binding, facts: TsFacts | None) -> bool:
+    """
+        Whether a top-level binding is part of the interface of its module (plan 37, HARDEN-02): declared with `export`,
+        or named by an export of the module (`export {x}`, `export {x as y}`, `export default x`). An unsafe rename leaves
+        it alone unless `[jccs] rename_public` is on.
+
+        Parameters
+        ----------
+        binding : Binding
+            The binding.
+        facts : TsFacts | None
+            Facts of its module (its exports), or None without a project index.
+
+        Returns
+        ----------
+        bool
+            True for an exported name.
+    """
+    return binding.exported or (facts is not None and any(item.get("local") == binding.name for item in facts.exports))
 
 
 def _framework_file(path: str) -> bool:

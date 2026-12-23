@@ -183,7 +183,7 @@ def JT_runs_addon_findings() -> None:
             Nothing.
     """
     with _scenario() as (root, candidates):
-        code, out, err = _run(["check", "--no-cache"], root, candidates)
+        code, out, err = _run(["check", "--no-cache", "--no-history"], root, candidates)
         Assertion.eq((code, err), (int(ExitCode.FINDINGS), ""), "exit code and stderr")
         Assertion.eq(_findings(out), ALL_LINES, "findings")
         Assertion("  FL-L1     5  Marker" in out.splitlines(), f"by-rule summary: {out}")
@@ -225,7 +225,7 @@ def JT_runs_addon_only() -> None:
             Nothing.
     """
     with _scenario() as (root, candidates):
-        code, out, err = _run(["check", "--no-cache", "--only", "FL-L1"], root, candidates)
+        code, out, err = _run(["check", "--no-cache", "--no-history", "--only", "FL-L1"], root, candidates)
         Assertion.eq((code, err, _findings(out)), (int(ExitCode.FINDINGS), "", ADDON_LINES), "--only FL-L1")
         markers: list[str] = [line for line in ADDON_LINES if ":marker]" in line]
         Assertion.eq(_findings(_run(["check", "--no-cache", "--only", "FL-L1:marker"], root, candidates)[1]), markers, "--only FL-L1:marker")
@@ -461,7 +461,7 @@ def JT_runs_custom_rule() -> None:
         rule: Path = root / ".JCCS" / "rules" / "team" / "x.ini"
         rule.parent.mkdir(parents=True)
         rule.write_text(CUSTOM_RULE, encoding="utf-8")
-        code, out, err = _run(["check", "--no-cache", "--only", "project:team/x"], root, candidates)
+        code, out, err = _run(["check", "--no-cache", "--no-history", "--only", "project:team/x"], root, candidates)
         Assertion.eq((code, err), (int(ExitCode.FINDINGS), ""), "--only: exit code")
         Assertion.eq(_findings(out), ["scripts/Run:1:1: minor [project:team/x] custom marker", "src/a.fake:1:1: minor [project:team/x] custom marker",
                                       "tools/Launch:1:1: minor [project:team/x] custom marker"], "--only: findings")

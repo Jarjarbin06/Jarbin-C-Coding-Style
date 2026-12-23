@@ -4,7 +4,21 @@ All notable changes to `jccs-typescript` are documented in this file. The format
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.1.2] - 2026-12-23
+
+### Changed
+
+- `rename` no longer renames an exported name (`export class`, `export {x}`, `export default x`) and its importers
+  unless the project sets `rename_public = true` in `[jccs]` (JCCS 3.9.1): the finding stays.
+- The presets `typescript:google` and `typescript:core` write `languages = typescript`, like the Python and C++
+  presets: the C and Make files of a package are no longer checked.
+
+### Fixed
+
+- `rename` is refused when another name of a file it edits differs from the new name only by case and underscores:
+  `fooBar` and `FooBar` no longer both become `foo_bar`.
+- `TSGOOGLE-J2`, `J3` and `J4` leave JCCS directive comments alone, including the form JCCS reports malformed
+  (`/* jccs ignore[...] */`), like the ESLint and TSLint pragmas.
 
 ## [1.1.1] - 2026-12-17
 

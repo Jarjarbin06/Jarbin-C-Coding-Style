@@ -65,6 +65,12 @@ jccs: 8 finding(s) >= minor exceeded max_errors 0
 
 The exit code is the same as without `--output`. Missing parent directories are created.
 
+- **Mode:** a new report file gets the mode of any new file of your shell (`0666` minus the `umask`, so `0644` with
+  the usual `umask 022`), since 3.9.1; a file that is replaced keeps its mode.
+- **Devices and pipes:** a path that is not a regular file, such as a named pipe, is written in place.
+- **Errors:** a file that cannot be written stops the run with exit code `4` and its real cause:
+  `Cannot write '/dev/full': No space left on device.`
+
 ## Write several reports in one run
 
 Add `--report [FORMAT:]PATH` once per extra report file. The console report is kept:
@@ -95,6 +101,8 @@ Use the prefix for any other extension, and for the `github`, `codeclimate`, `ch
 - Every report of a run describes the same result, whatever the console level (`--super-silent` included).
 - Two reports cannot share a destination, and a report cannot overwrite `--output`: **JCCS** stops with exit code
   `2` before the analysis.
+- An unknown prefix, such as `jsno:out.json`, stops with exit code `2` (since 3.9.1). For a file whose name holds a
+  colon, give the format first: `--report json:jsno:out.json`.
 
 > [!TIP]
 > Report files inside the project are analysed by the next run and give `C-O1` review items, hidden by default.
@@ -495,7 +503,7 @@ Each `jccs check` run also writes a log of what it did (configuration, active ru
 | Flag               | Effect                                                    |
 |--------------------|-----------------------------------------------------------|
 | `--no-log`         | Write no log file                                         |
-| `--json-log`, `-j` | Write the log as JSON lines instead of the JAR-LOG format |
+| `--json-log`, `-j` | Write the log as JSON Lines (`jccs_<time>.jsonl`) instead of the JAR-LOG format |
 | `--show-log`       | Print the log on standard error at the end of the run     |
 
 ```bash

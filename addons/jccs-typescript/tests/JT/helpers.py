@@ -318,6 +318,26 @@ def preset_config(name: str) -> str:
     return text[text.index("\n[", text.index("[preset]") + 1) + 1:]
 
 
+def rename_public(config: str) -> str:
+    """
+        A configuration with `rename_public = true` in its `[jccs]` section (added when it has none): the unsafe renames
+        may change exported names (plan 37, HARDEN-02).
+
+        Parameters
+        ----------
+        config : str
+            The configuration (a preset's, as `preset_config` gives it).
+
+        Returns
+        ----------
+        str
+            The configuration with the key.
+    """
+    if "[jccs]\n" in config:
+        return config.replace("[jccs]\n", "[jccs]\nrename_public = true\n", 1)
+    return config + "\n[jccs]\nrename_public = true\n"
+
+
 def findings(result: Any) -> list[tuple[str, int, str]]:
     """
         Findings of a run that come from rules (not from JCCS itself), sorted.

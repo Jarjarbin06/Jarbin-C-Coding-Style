@@ -5,6 +5,7 @@ from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile
+from sources.analysis.unit import analysis_cache
 from sources.constants import ANSWER_ALL, ANSWER_FILE, ANSWER_NO, ANSWER_QUIT, ANSWER_YES
 from sources.engine.plan import ActivePlan
 from sources.engine.runner import RunResult, run_plan
@@ -147,6 +148,29 @@ def fix_project_interactive(
         ----------
         InteractiveOutcome
             The result.
+    """
+    with analysis_cache():
+        return _fix_project_interactive(plan, contents, ask, targets=targets, skipped=skipped, root=root, options=options, analysis=analysis)
+
+
+def _fix_project_interactive(
+        plan: ActivePlan,
+        contents: Mapping[str, bytes],
+        ask: Callable[..., str],
+        *,
+        targets: Iterable[str] | None = None,
+        skipped: Mapping[str, str] | None = None,
+        root: str = ".",
+        options: FixOptions = FixOptions(),
+        analysis: Mapping[str, Any] | None = None,
+) -> InteractiveOutcome:
+    """
+        `fix_project_interactive` without the analysis cache (same parameters).
+
+        Returns
+        ----------
+        InteractiveOutcome
+            See `fix_project_interactive`.
     """
     current: dict[str, bytes] = dict(contents)
     paths: list[str] | None = sorted(set(targets)) if targets is not None else None

@@ -767,7 +767,8 @@ class ProjectContext:
 
     def _facts_digest(self, path: str) -> str:
         """
-            Hash of all the facts of one file (memoised).
+            Hash of all the facts of one file (memoised); a file without facts (an included `.def` or `.inc` that no
+            language checks, plan 37 HARDEN-06) is hashed by its content.
 
             Parameters
             ----------
@@ -782,7 +783,12 @@ class ProjectContext:
         key: str = f"facts:{path}"
         digest: str | None = self._memo.get(key)
         if digest is None:
-            digest = hashlib.sha256(json.dumps(self.facts[path].to_dict(), sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()
+            facts: FileFacts | None = self.facts.get(path)
+            if facts is not None:
+                digest = hashlib.sha256(json.dumps(facts.to_dict(), sort_keys=True).encode("utf-8", "surrogatepass")).hexdigest()
+            else:
+                source: SourceFile | None = self.files.get(path)
+                digest = hashlib.sha256(b"content\0" + (source.raw if source is not None else b"")).hexdigest()
             self._memo[key] = digest
         return digest
 

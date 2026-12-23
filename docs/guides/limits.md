@@ -14,6 +14,7 @@ CI to flag a rejected project.
 - [Set your own limits](#set-your-own-limits)
 - [Read the verdict](#read-the-verdict)
 - [Detect the verdict in CI](#detect-the-verdict-in-ci)
+- [Run another ruleset](#run-another-ruleset)
 - [Turn the limits off](#turn-the-limits-off)
 - [See also](#see-also)
 
@@ -85,11 +86,11 @@ then has no `Limits` line.
 
 ## Set your own limits
 
-1. Open `.JCCS/jccs.ini` and check that the `version` key of `[jccs]` says `3` or more (new files say `6`):
+1. Open `.JCCS/jccs.ini` and check that the `version` key of `[jccs]` says `3` or more (new files say `7`):
 
    ```ini
    [jccs]
-   version = 6
+   version = 7
    ```
 
 2. Fill the `[limits]` section, or add it at the end of the file:
@@ -196,6 +197,23 @@ In **GitHub Actions**, `jccs check --ci` also writes:
 ```
 
 See [Run JCCS in GitHub Actions](../integrations/ci-github.md#flag-a-rejected-project).
+
+## Run another ruleset
+
+The limits judge the rulesets of `.JCCS/jccs.ini` only: the **Epitech** TA limits mean nothing for the `gnu` ruleset.
+Since 3.9.1, a run with another [`--ruleset`](../reference/cli/check.md#--ruleset) ignores them, with one warning
+on standard error:
+
+```bash
+jccs check --ruleset c=gnu
+```
+
+```text
+jccs: warning: [limits] (Epitech TA) ignored: they were written for c=epitech, make=make, this run uses c=gnu
+```
+
+The run then has no `Limits` line, no verdict in the reports and no `--ci` limits line, and only `fail_on` and
+`max_errors` decide the exit code. To judge another ruleset with limits, set it in `[rulesets]` of `.JCCS/jccs.ini`.
 
 ## Turn the limits off
 
