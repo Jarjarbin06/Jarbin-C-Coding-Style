@@ -1,4 +1,4 @@
- jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5 │ 1 job         [?]
+ jccs 0.00.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5 │ 1 job        [?]
  0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
  [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path
  group: flat  top: -  [ ] new since last

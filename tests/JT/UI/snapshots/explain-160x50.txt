@@ -1,4 +1,4 @@
- jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ jccs 0.00.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path          fix: any  search
  group: flat  top: -  [ ] new since last
@@ -39,7 +39,7 @@
                 ║   3       char const *text = "goto is fine in a string";                                                                     ║
                 ║   4                                                                                                                          ║
                 ║   5       return text[0];                                                                                                    ║
-                ║                                                                                                                    ▌         ║
+                ║                                                                                                                   ▌          ║
                 ║  Open rule editor   Disable in this project   Disable for a glob...                                                          ║
                 ║ Enter open rule editor  v examples  c copy JSON  Y copy text  y copy code  o open link  D duplicate  Escape close            ║
                 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

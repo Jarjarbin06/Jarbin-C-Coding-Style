@@ -1,4 +1,4 @@
- jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ jccs 0.00.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                [?]
  0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  Live   Live mode is off. w starts it.             │
      Start  w         Pause  p        Run now  r   │ Runs  0 runs
