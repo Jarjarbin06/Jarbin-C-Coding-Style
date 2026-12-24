@@ -4,8 +4,9 @@ Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/28-fix-coverage.md, devs/plans/25-inline-suppression.md,
-         devs/plans/30-fix-speed.md, devs/plans/37-hardening.md, devs/plans/38-memory.md
-Checked: 2026-12-23
+         devs/plans/30-fix-speed.md, devs/plans/34-format-and-lsp.md, devs/plans/37-hardening.md,
+         devs/plans/38-memory.md
+Checked: 2026-12-24
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -14,7 +15,9 @@ Automatic fixes: fix primitives, conflict resolution, verification, passes, inte
 
 `sources/fixers/` turns diagnostics into verified text edits and applies them in memory (`fix_project`). It also
 provides the I/O pieces `--fix` needs: unified diff, atomic file replacement, fix journal and rollback. Deciding when
-to write, diff or journal is done by `sources/subcommands/check/fixing.py:run_fixes`.
+to write, diff or journal is done by `sources/subcommands/check/fixing.py:run_fixes`, and for `jccs format` by
+`sources/subcommands/format/handler.py:run_format`, which runs `fix_project` on the plan reduced by `layout_set.py`
+(section 6.11).
 
 Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`, `errors`; they MUST NOT import
 `outputs` or `cli`. See section 8 for the current exceptions.
@@ -39,6 +42,7 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 | `verify.py`      | `whitespace_only`, `STREAM_PROOFS`, `stream_proof`, `comment_layout_only`, `comments_only`, `syntax_health`      |
 | `engine.py`      | `fix_project`, `fix_file`, `collect_fixes`, `FixOptions`, `FixOutcome`, `RejectedFix`, `diagnostic_lines`        |
 | `scope.py`       | `ScopedCounter`, `project_scoped`, `scoped_rule_ids`, `restricted_plan` (rules of project scope, §6.3)           |
+| `layout_set.py`  | `LAYOUT_PROOFS`, `is_layout_fixer`, `layout_fixer_names`, `layout_plan`, `layout_diagnostics` (§6.11)            |
 | `interactive.py` | `fix_project_interactive`, `InteractiveOutcome`, `fix_key`, `ANSWER_*` (`--fix --interactive`)                   |
 | `session.py`     | `FixSession`, `FixDecisions`, `FixItem`, `FileFixes`, `compute_fixes`, `accept_all`, `fix_lines`                 |
 | `diff.py`        | `unified_diff`, `project_diff`                                                                                   |
@@ -1048,6 +1052,34 @@ file and the decisions:
 - `_regression` leaves `SUPPRESSION_HYGIENE_CODES` out of the counts: the directives are verified by
   `_directives_kept`, so a fix that leaves a directive unused is not refused.
 
+### 6.11 Layout set (plan 34)
+
+`layout_set.py` decides which fixes `jccs format` applies (EDIT-02):
+
+- A layout fixer (`is_layout_fixer(fixer, vanilla)`) is a vanilla fixer (`registry.FIXERS`) whose
+  `declared_proofs()` is a subset of `LAYOUT_PROOFS` (`comment_layout_only`): no proof means the `whitespace_only`
+  invariant of the C verifier (section 6.3). Every other proof (`splice_only`, `inserted_tokens_only`,
+  `comments_only`, `same_literal_values`, ...) changes a token, a comment text or a literal, so its fixer is never a
+  layout fixer, safe or not.
+- `layout_fixer_names(addon_fixers)` returns the bare names of the vanilla layout fixers, plus the qualified names of
+  the addon fixers that pass `is_layout_fixer(fixer, False)`: none in 3.10.0. List the set with:
+
+  ```bash
+  .venv/bin/python -c "from sources.fixers.layout_set import layout_fixer_names; print(sorted(layout_fixer_names()))"
+  ```
+
+- The vanilla layout fixers declared for every language (`Fixer.languages` `("*",)`: `strip_trailing_whitespace`,
+  `ensure_final_newline`, `normalize_line_endings`, `remove_blank_line`, `remove_leading_blank_lines`,
+  `trim_trailing_blank_lines`, `round_indentation`, `indent_with_spaces`) also fix the files of addon languages when
+  a rule of the addon names them.
+- `is_layout_check(bound, names)`: the check has `fix = safe` and its `fix_kind` is a layout fixer.
+- `layout_plan(plan, names, ignored)` reduces the plan check by check (a rule may hold layout and token checks), in
+  `rules` and `dormant`, drops the `--ignore` pairs (rule ID, check ID or None) and the rules left without a check.
+  `layout_rule_ids` gives the IDs of the reduced plan, `layout_diagnostics` the diagnostics of its checks.
+- `fix_project` runs on the reduced plan with the default `FixOptions.applicability` (safe), so no `Fixer.fallback`
+  runs, and with `max_passes = FORMAT_MAX_PASSES` (10). The verification of section 6.3 still runs every rule of the
+  reduced plan on the fixed file.
+
 ## 7. Extension points
 
 | Change                  | Where                                                                                                                                                                                                                                                                           |
@@ -1196,3 +1228,10 @@ INVARIANT: `--fix` alone never applies an `unsafe` fix: `run_fixes(unsafe=False)
 `FixOptions.applicability` (`safe`); `FixRecord.applicability` counts the unsafe ones apart (`fixed_line`, JSON
 `summary.fixed_unsafe`).
 LIMIT:     the fix session of `jccs ui` applies safe fixes only (`--unsafe-fixes` is console only, ui/00 UIC-07).
+INVARIANT: a layout fixer is a vanilla fixer with no proof or `comment_layout_only` only
+           (`layout_set.py:is_layout_fixer`; `JT_FIXERS_JCCS_LayoutSet`).
+INVARIANT: `layout_plan` keeps only checks with `fix = safe` and a layout fixer, so `jccs format` never changes a
+           significant token (`JT_FIXERS_JCCS_LayoutSet`, `scripts/fuzz_fixers.py --format`).
+LIMIT:     in 3.10.0 no addon fixer is a layout fixer: an empty `proofs` in an addon means the default verifier of its
+           language, which accepts token changes (quotes, semicolons, `let` to `const`); addons name their layout
+           fixers through the service API of 3.11.0 (plan 34 §5.3).

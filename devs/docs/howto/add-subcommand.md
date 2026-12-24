@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/subcommands/, tests/JT/APPLICATION/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-10
+Checked: 2026-12-24
 
 Recipe for a new `jccs <name>` command. The CLI tree is data; the implementation is loaded only when the command runs.
 
@@ -36,7 +36,14 @@ Recipe for a new `jccs <name>` command. The CLI tree is data; the implementation
 6. Give the command and each of its flags a `sources/ui/controls.py:Control` row (a tab of `jccs ui`, or
    `CONSOLE_ONLY`); the console runs it with no change. When it writes files, add its case to
    `sources/ui/console/runner.py:classify` so that it runs in the `write` lock group (`devs/docs/sources/ui.md` §7).
-7. Report the new flags and their status to the maintainer (`devs/plans/flags-status.xit` is maintained by hand), and
+7. Run `make docs`: `scripts/generate_docs.py` refuses a command without an `EXIT_CODES` entry (meanings of its own
+   in `EXIT_MEANING_OVERRIDES`) and a flag value without a sample (`SAMPLE_VALUES`, `EXAMPLE_OVERRIDES`); its guide
+   goes in `COMMAND_GUIDES` (`devs/docs/scripts.md` §4.4). Add the row of the generated page to `docs/README.md` and
+   the command to `docs/reference/exit-codes.md`.
+8. For shell completion, a command that copies flags of `check` gets an entry in
+   `sources/cli/completion.py:SHARED_FLAG_GROUPS`, and its flags with a candidate source one in `VALUE_SOURCES`
+   (`devs/docs/sources/cli.md`).
+9. Report the new flags and their status to the maintainer (`devs/plans/flags-status.xit` is maintained by hand), and
    update `devs/plans/02-cli-specification.md`.
 
 Help, usage and shell completion come from the spec (`sources/cli/help.py`, `sources/cli/completion.py`); dispatch

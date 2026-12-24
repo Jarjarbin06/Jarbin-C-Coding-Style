@@ -58,6 +58,7 @@ PRESETS_KEYS: tuple[KeyBinding, ...] = (
 MAINTENANCE_KEYS: tuple[KeyBinding, ...] = (
     KeyBinding("project.maintenance.clean", ("c",), SCOPE_MAINTENANCE, "Clean the generated state"),
     KeyBinding("project.maintenance.write_baseline", ("B",), SCOPE_MAINTENANCE, "Write the baseline of the known findings"),
+    KeyBinding("project.maintenance.format", ("f",), SCOPE_MAINTENANCE, "Format the project (layout fixes, diff first)"),
     KeyBinding("project.maintenance.clean_all", ("C",), SCOPE_MAINTENANCE, "Back up and remove .JCCS"),
     KeyBinding("project.maintenance.restore", ("b",), SCOPE_MAINTENANCE, "Restore the latest backup"),
     KeyBinding("project.maintenance.delete_backups", ("d",), SCOPE_MAINTENANCE, "Delete the backups of the key"),

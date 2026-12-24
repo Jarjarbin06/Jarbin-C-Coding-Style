@@ -7,9 +7,9 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md, devs/plans/26-check-speed.md, devs/plans/29-doctor-coverage.md,
-         devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md, devs/plans/37-hardening.md,
-         devs/plans/38-memory.md
-Checked: 2026-12-23
+         devs/plans/32-team-adoption.md, devs/plans/34-format-and-lsp.md, devs/plans/35-update-notice.md,
+         devs/plans/37-hardening.md, devs/plans/38-memory.md
+Checked: 2026-12-24
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -161,6 +161,9 @@ One line per term used in the code, with the symbol that defines it.
 | hunk                | Unified diff of one fix alone, 3 lines of context, shown before the question                               | `sources/subcommands/check/interactive.py:fix_hunk`     |
 | multi-file fix      | Fix whose edits also change other files (`Edit.path`); verified per file, applied and rolled back whole    | `sources/fixers/model.py:Fix.extra_edits`               |
 | fix group           | Multi-file fixes of a pass linked by the files they share; verified and applied at once (plan 30)          | `sources/fixers/engine.py:_multi_groups`                |
+| layout fixer        | Vanilla fixer with no proof or `comment_layout_only` only: changes whitespace and line breaks (plan 34)    | `sources/fixers/layout_set.py:is_layout_fixer`          |
+| layout check        | Check with `fix = safe` whose fixer is a layout fixer; the only checks `jccs format` fixes                 | `sources/fixers/layout_set.py:is_layout_check`          |
+| fixpoint            | State where a fix pass changes no file; `jccs format` reaches it within 10 passes or exits `1`             | `sources/fixers/engine.py:FixOutcome.converged`         |
 | fuzz case           | A failing variant of the fuzzer saved with its files and `case.json`; replayed by `JT_FIXERS_JCCS_Fuzz`    | `tests/JT/FIXERS/fuzz_cases/`                           |
 | portable archive    | Release folder with an embedded CPython, `jccs-<version>-linux-x86_64.tar.gz`; build source `archive`      | `scripts/build_archive.py`                              |
 | bench workload      | Fixed benchmark run (check or `--fix`) compared with its median and digest in the baseline                 | `scripts/bench.py:WORKLOADS`                            |

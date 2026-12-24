@@ -2,11 +2,13 @@
     Real-world corpus gate (plan 36, POLISH-09): check pinned open-source projects with the current code and compare
     the result with `tests/corpus/baseline.json`. A crash, a new parse error, a run 1.5 times slower or a peak memory
     1.25 times higher than the baseline (each project runs in its own process, plan 38 MEM-09) fails; a changed digest
-    is listed rule by rule for review. Only digests, counts, timings and peaks are stored.
+    is listed rule by rule for review, and so is a changed digest of `jccs format --diff` (plan 34, EDIT-04). Only
+    digests, counts, timings and peaks are stored.
 
     Run by hand before each release (network needed for the first clone): `make corpus`, `make corpus-update`.
 """
 import argparse
+import hashlib
 import json
 import multiprocessing
 import resource
@@ -28,6 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench_check import diagnostics_digest  # noqa: E402
 from sources.constants import ANALYSIS_ERROR_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE  # noqa: E402
 from sources.engine.api import CheckOptions, CheckReport, check_project  # noqa: E402
+from sources.fixers.diff import project_diff  # noqa: E402
+from sources.subcommands.format.handler import FormatRun, format_report  # noqa: E402
 
 
 # Repository root.
@@ -47,6 +51,10 @@ DEFAULT_TOLERANCE: float = 1.5
 
 # Factor above the baseline peak memory that fails a project (plan 38, MEM-09).
 MEMORY_TOLERANCE: float = 1.25
+
+# Shortest format time compared with the tolerance, in seconds: a format of a fraction of a second varies more than the
+# tolerance from one run to the next (plan 34, EDIT-04).
+FORMAT_MIN_SECONDS: float = 1.0
 
 # Folder of the clones, under the temporary directory, kept between runs.
 CLONE_FOLDER: str = "jccs-corpus"
@@ -197,33 +205,10 @@ def measure(project: Project, root: Path) -> dict[str, Any]:
     }
 
 
-def _child(project: Project, root: Path, results: Any) -> None:
+def measure_format(project: Project, root: Path) -> dict[str, Any]:
     """
-        Body of the child process of one project: measure it, then send the result with the peak memory of the child.
-
-        Parameters
-        ----------
-        project : Project
-            The project.
-        root : Path
-            Its checkout.
-        results : Any
-            Queue the result is put on.
-
-        Returns
-        ----------
-        None
-            Nothing.
-    """
-    result: dict[str, Any] = measure(project, root)
-    result["peak_mb"] = max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss) // 1024
-    results.put(result)
-
-
-def measure_isolated(project: Project, root: Path) -> dict[str, Any]:
-    """
-        `measure` in a fresh child process (`spawn`), so that the peak memory recorded is the one of that project
-        (plan 38, MEM-09).
+        One `jccs format --diff` of a project (plan 34, EDIT-04): a cold check, then the layout fixes in memory,
+        nothing written.
 
         Parameters
         ----------
@@ -235,14 +220,77 @@ def measure_isolated(project: Project, root: Path) -> dict[str, Any]:
         Returns
         ----------
         dict[str, Any]
-            The result of `measure`, plus `peak_mb`.
+            `format_seconds` (the fixes, after the check), `format_digest` (of the diff), `format_files` (files it
+            changes), `format_settled` (fixpoint reached) and `format_again` (files a second format of the result
+            would change: none, the format is idempotent).
+    """
+    report: CheckReport = check_project(root, CheckOptions(use_cache=False))
+    started: float = time.perf_counter()
+    formatted: FormatRun = format_report(report, False)
+    diff: str = project_diff((file.path, file.original, file.fixed) for file in formatted.changed)
+    seconds: float = time.perf_counter() - started
+    again: FormatRun = format_report(check_project(root, CheckOptions(use_cache=False, contents={root / file.path: file.fixed for file in formatted.changed})), False)
+    return {
+        "format_seconds": round(seconds, 3),
+        "format_again": sorted(file.path for file in again.changed),
+        "format_digest": hashlib.sha256(diff.encode("utf-8", "surrogateescape")).hexdigest()[:16],
+        "format_files": len(formatted.changed),
+        "format_settled": formatted.outcome.converged,
+    }
+
+
+def _child(project: Project, root: Path, results: Any, formatting: bool) -> None:
+    """
+        Body of the child process of one project: measure it (its check, or its format), then send the result with
+        the peak memory of the child.
+
+        Parameters
+        ----------
+        project : Project
+            The project.
+        root : Path
+            Its checkout.
+        results : Any
+            Queue the result is put on.
+        formatting : bool
+            Whether the format is measured (`measure_format`) instead of the check (`measure`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    result: dict[str, Any] = measure_format(project, root) if formatting else measure(project, root)
+    peak: int = max(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss) // 1024
+    result["format_peak_mb" if formatting else "peak_mb"] = peak
+    results.put(result)
+
+
+def measure_isolated(project: Project, root: Path) -> dict[str, Any]:
+    """
+        `measure`, then `measure_format`, each in a fresh child process (`spawn`), so that each peak memory recorded is
+        the one of that run (plan 38, MEM-09).
+
+        Parameters
+        ----------
+        project : Project
+            The project.
+        root : Path
+            Its checkout.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The results of `measure` and `measure_format`, plus `peak_mb` and `format_peak_mb`.
     """
     context: Any = multiprocessing.get_context("spawn")
-    results: Any = context.Queue()
-    process: Any = context.Process(target=_child, args=(project, root, results))
-    process.start()
-    result: dict[str, Any] = results.get()
-    process.join()
+    result: dict[str, Any] = {}
+    for formatting in (False, True):
+        results: Any = context.Queue()
+        process: Any = context.Process(target=_child, args=(project, root, results, formatting))
+        process.start()
+        result.update(results.get())
+        process.join()
     return result
 
 
@@ -268,6 +316,10 @@ def compare(name: str, result: dict[str, Any], baseline: dict[str, Any] | None, 
     """
     if result["crashes"]:
         return "FAIL", [f"{name}: {result['crashes']} crash(es)"]
+    if not result.get("format_settled", True):
+        return "FAIL", [f"{name}: format did not reach its fixpoint"]
+    if result.get("format_again"):
+        return "FAIL", [f"{name}: format is not idempotent: a second format changes {', '.join(result['format_again'])}"]
     if baseline is None:
         return "NEW", [f"{name}: no baseline (run with --update)"]
     lines: list[str] = []
@@ -281,6 +333,12 @@ def compare(name: str, result: dict[str, Any], baseline: dict[str, Any] | None, 
     if baseline.get("peak_mb") is not None and result.get("peak_mb", 0) > baseline["peak_mb"] * MEMORY_TOLERANCE:
         verdict = "FAIL"
         lines.append(f"{name}: more memory, {result['peak_mb']} MiB against {baseline['peak_mb']} MiB (limit x{MEMORY_TOLERANCE:.2f})")
+    if baseline.get("format_seconds") is not None and result.get("format_seconds", 0) > max(baseline["format_seconds"], FORMAT_MIN_SECONDS) * tolerance:
+        verdict = "FAIL"
+        lines.append(f"{name}: format slower, {result['format_seconds']:.3f} s against {baseline['format_seconds']:.3f} s (limit x{tolerance:.2f})")
+    if baseline.get("format_peak_mb") is not None and result.get("format_peak_mb", 0) > baseline["format_peak_mb"] * MEMORY_TOLERANCE:
+        verdict = "FAIL"
+        lines.append(f"{name}: format uses more memory, {result['format_peak_mb']} MiB against {baseline['format_peak_mb']} MiB (limit x{MEMORY_TOLERANCE:.2f})")
     if result["digest"] != baseline["digest"]:
         if verdict == "PASS":
             verdict = "REVIEW"
@@ -290,6 +348,11 @@ def compare(name: str, result: dict[str, Any], baseline: dict[str, Any] | None, 
         for rule in sorted(set(before) | set(after)):
             if before.get(rule, 0) != after.get(rule, 0):
                 lines.append(f"    {rule}: {before.get(rule, 0)} -> {after.get(rule, 0)}")
+    if baseline.get("format_digest") is not None and result.get("format_digest") != baseline["format_digest"]:
+        if verdict == "PASS":
+            verdict = "REVIEW"
+        lines.append(f"{name}: format changed (digest {baseline['format_digest']} -> {result.get('format_digest')}, "
+                     f"{baseline.get('format_files')} -> {result.get('format_files')} files)")
     if not lines:
         lines.append(f"{name}: {result['seconds']:.3f} s against {baseline['seconds']:.3f} s, {result['diagnostics']} findings")
     return verdict, lines
@@ -362,7 +425,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         results[project.name] = measure_isolated(project, root)
         if arguments.update:
             print(f"DONE {project.name}: {results[project.name]['seconds']:.3f} s, {results[project.name]['peak_mb']} MiB, {results[project.name]['diagnostics']} findings, digest "
-                  f"{results[project.name]['digest']}", flush=True)
+                  f"{results[project.name]['digest']}; format {results[project.name]['format_seconds']:.3f} s, {results[project.name]['format_peak_mb']} MiB, "
+                  f"{results[project.name]['format_files']} file(s), digest {results[project.name]['format_digest']}", flush=True)
             continue
         verdict, lines = compare(project.name, results[project.name], baseline["projects"].get(project.name), arguments.tolerance)
         failed = failed or verdict == "FAIL"

@@ -5,8 +5,8 @@ Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sourc
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md,
-         devs/plans/35-update-notice.md, devs/plans/37-hardening.md
-Checked: 2026-12-23
+         devs/plans/34-format-and-lsp.md, devs/plans/35-update-notice.md, devs/plans/37-hardening.md
+Checked: 2026-12-24
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -105,6 +105,7 @@ shared value specs        VALUE_PATH, VALUE_CATEGORY, VALUE_RULE, VALUE_RULE_ARG
 GLOBAL_FLAGS              + GLOBAL_EXCLUSIVE_GROUPS
 CHECK_FLAGS               + CHECK_EXCLUSIVE_GROUPS   -> CHECK_COMMAND
 WATCH_FLAGS               (from WATCH_SHARED_FLAGS)  -> WATCH_COMMAND
+FORMAT_FLAGS              (from FORMAT_SHARED_FLAGS) -> FORMAT_COMMAND
 RULE_FLAGS                + RULE_EXCLUSIVE_GROUPS    -> RULE_COMMAND
 INFO_FLAGS                + INFO_EXCLUSIVE_GROUPS    -> INFO_COMMAND
 UPDATE_FLAGS              + UPDATE_EXCLUSIVE_GROUPS  -> UPDATE_COMMAND
@@ -118,7 +119,7 @@ INIT_FLAGS                                           -> INIT_COMMAND
 PROMPT_FLAGS              + PROMPT_EXCLUSIVE_GROUPS  -> PROMPT_COMMAND
 UI_FLAGS                                             -> UI_COMMAND
 ADDONS_FLAGS              + ADDONS_EXCLUSIVE_GROUPS  -> ADDONS_COMMAND
-ROOT_COMMAND              program name, GLOBAL_FLAGS, the fifteen subcommands
+ROOT_COMMAND              program name, GLOBAL_FLAGS, the sixteen subcommands
 ```
 
 Each subcommand block starts with a banner comment (`# === ... ===`), and every `FlagSpec` has a one-line comment
@@ -185,6 +186,11 @@ Constants of `jccs watch`, in its CLI block: `WATCH_SHARED_FLAGS` (check flags c
 `WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`4`),
 and the notification constants `NOTIFY_MIN_GAP` (2 s), `NOTIFY_TIMEOUT` (2 s), `NOTIFY_EXPIRE_MS` (5000) and
 `NOTIFY_MAX_FAILURES` (3). See `devs/docs/sources/watch.md` and `devs/docs/sources/integrations.md`.
+
+Constants of `jccs format` (3.10.0, plan 34), in its CLI block: `FORMAT_SHARED_FLAGS` (check flags copied into
+`FORMAT_FLAGS`), `FORMAT_FIRST_VERSION` (`3.10.0`, the `since` of every flag) and `FORMAT_STDIN_CONFLICTS` (`diff`,
+`parallel`). `FORMAT_MAX_PASSES` stays in `sources/subcommands/format/handler.py`, its only user. See
+`devs/docs/sources/subcommands.md` §19.
 
 Every constant used by two modules or more lives in `constants.py`, under the section banner of its package
 (`ANALYSIS`, `RULES AND PRIMITIVES`, `PROJECT AND GLOBAL CONFIGURATION`, `FIXERS`, `INSIGHTS`, `INTEGRATIONS`,

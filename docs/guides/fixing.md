@@ -688,6 +688,11 @@ check.
 Never fixed: file names, names used by another file, function length and parameters, the manual review items, and,
 without `--unsafe-fixes`, names, include guards, missing comments and the Epitech header. Fix them by hand.
 
+Since 3.10.0, [`jccs format`](formatting.md) applies only the layout fixes of this table, until none applies, and
+reports the files it changed rather than the findings. It never joins a line ended by a backslash: that fix removes a
+token. Use it in an editor, a hook or a pipeline step that must touch the layout only, and `jccs check --fix` to fix
+the findings of a check.
+
 ## Limits
 
 - **Rejected fixes:** **JCCS** checks every fix before writing it. A fix that would change the code or break the
@@ -750,6 +755,7 @@ without `--unsafe-fixes`, names, include guards, missing comments and the Epitec
 ## See also
 
 - [Safe fixes](../concepts/safe-fixes.md): why a safe fix never changes what the program does
+- [Formatting](formatting.md): apply the layout fixes only, and check the layout in hooks and CI
 - [First fix](../getting-started/first-fix.md): the same steps on a sample project, as a tutorial
 - [Choose a report](reports.md): reports and exit codes after fixing
 - [`jccs check`](../reference/cli/check.md#--fix): exact syntax of `--fix`, `--diff`, `--interactive`, `--no-backup`,

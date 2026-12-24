@@ -3,7 +3,7 @@
 Code:    sources/constants.py, sources/cli/, sources/subcommands/
 Plans:   01-core-architecture.md, 05-configuration-system.md, 08-output-and-reporting.md, 13-insights.md,
          18-addon-system.md, 21-extension-registries.md, flags.md
-Checked: 2026-12-17
+Checked: 2026-12-24
 Status:  partial
 Version: 2.0.0
 Prefix:  CLI-
@@ -1041,6 +1041,7 @@ outside its version range (ADD-18) and 3 when it is invalid.
 | `--log-dir`, `--log-file`                | `check` | CI artifact collection (plan 08)               | proposed                                                |
 | `config` command (`show`, `validate`)    | -       | inspecting `jccs.ini`; `init` covers creation  | proposed                                                |
 | `info --schema <name>`                   | `info`  | schemas of the 2.2.0 JSON outputs (plan 08)    | proposed                                                |
+| `format` command                         | -       | layout formatting, editors, hooks (plan 34)    | implemented (3.10.0; flags in plan 34, section 2.3)     |
 
 ## 23. Help, usage and completion
 

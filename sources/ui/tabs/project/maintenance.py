@@ -7,9 +7,11 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DataTable, Static
 
 from sources.constants import EVENT_CONFIG, NOT_SET_UP_KEY, RELOAD_PROJECT, RELOAD_REPORT
+from sources.fixers.diff import unified_diff
 from sources.ui.backend.project import BackupRow, MaintenanceState
-from sources.ui.jobs import Job, JobKind, JobSpec, JobState
+from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
 from sources.ui.modals.dialogs import InputModal, TypedConfirmModal
+from sources.ui.modals.tools import DiffPreviewModal, Hunk
 from sources.ui.shell.tab import textual_bindings
 from sources.ui.tabs.findings.model import current_model
 from sources.ui.tabs.project.common import plain
@@ -26,6 +28,9 @@ CLEAN_RELOADS: frozenset[str] = frozenset({RELOAD_PROJECT})
 
 # Reload tags of a baseline write: the next check reads the new file (plan 36, POLISH-03).
 BASELINE_RELOADS: frozenset[str] = frozenset({RELOAD_PROJECT})
+
+# Reload tags of a format: the files changed, so the report is checked again (plan 34, EDIT-05).
+FORMAT_RELOADS: frozenset[str] = frozenset({RELOAD_REPORT})
 
 
 class MaintenanceView(Vertical):
@@ -91,6 +96,9 @@ class MaintenanceView(Vertical):
             yield Button("Baseline (B)", id="maintenance-baseline", compact=True)
             yield Button("Back up and remove (C)", id="maintenance-clean-all", compact=True, variant="error")
         yield Static("", markup=False, id="maintenance-entries")
+        with Horizontal(classes="maintenance-bar"):
+            yield Static("Layout: the safe layout fixes until none applies", markup=False, id="maintenance-format-title")
+            yield Button("Format (f)", id="maintenance-format", compact=True)
         with Horizontal(classes="maintenance-bar"):
             yield Static("", markup=False, id="maintenance-backups-title")
             yield Checkbox("this project only", True, id="maintenance-only", compact=True)
@@ -288,6 +296,7 @@ class MaintenanceView(Vertical):
         event.stop()
         actions: dict[str, Any] = {
             "maintenance-clean": self.action_clean, "maintenance-clean-all": self.action_clean_all, "maintenance-baseline": self.action_write_baseline,
+            "maintenance-format": self.action_format,
             "maintenance-restore": self.action_restore, "maintenance-delete": self.action_delete_backups,
             "maintenance-delete-all": self.action_delete_all_backups,
         }
@@ -365,6 +374,42 @@ class MaintenanceView(Vertical):
             return
         self.jccs.push_screen(InputModal("Write baseline", "Baseline file, relative to the project root", ".JCCS/baseline.json",
                                          validate=lambda text: None if text.strip() else "Enter a path."), lambda value: write(value.strip() if value else None))
+
+    def action_format(self) -> None:
+        """
+            `f`: `format` of the project (plan 34, EDIT-05): the layout fixes are computed first (`format --diff`), then
+            their diff is shown; `Format` writes the files with a fix journal, and the report is checked again.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        root: Path | None = self.jccs.session.root
+        if root is None:
+            self.jccs.toast("Open a project first.", "warning")
+            return
+        backend: Any = self.jccs.backend.project
+
+        def preview(job: Job) -> None:
+            if job.state is not JobState.DONE or job.result is None or isinstance(job.result, Exception):
+                message: str = job.output.text("stderr").strip() or str(job.error or "failed")
+                self.jccs.show_error("Format failed", message.replace("jccs: error: ", ""), log=True)
+                return
+            run: Any = job.result
+            left: str = f"; {plural(run.left, 'layout finding')} left (no safe fix)" if run.left else ""
+            if not run.changed:
+                self.jccs.toast(f"nothing to format{left}")
+                return
+            hunks: list[Hunk] = [Hunk(file.path, tuple(line for line in unified_diff(file.path, file.original, file.fixed).splitlines() if not line.startswith(("--- a/", "+++ b/"))))
+                                 for file in run.changed]
+
+            def answer(accepted: Any) -> None:
+                if accepted is not None:
+                    self._job("Format", ("format",), lambda: backend.format_write(run), FORMAT_RELOADS)
+            self.jccs.push_screen(DiffPreviewModal(f"Format {plural(len(run.changed), 'file')}?{left}", hunks, confirm="Format", per_hunk=False), answer)
+        self.jccs.submit(JobSpec(JobKind.FIX, "Format (preview)", ("format", "--diff"), backend.body(lambda context: backend.format_preview(root)),
+                                 group=LockGroup.ANALYSIS, cwd=root, key=f"format-preview:{root}", on_done=preview))
 
     def action_clean(self) -> None:
         """

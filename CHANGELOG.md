@@ -3,6 +3,29 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [3.10.0] - 2026-12-24
+
+Addon API: 1.4
+
+### Added
+
+- `jccs format [PATH ...]`: applies the safe layout fixes of the active rules (whitespace, indentation, blank lines,
+  braces, one statement per line) until none applies, and writes the files with a fix journal
+  (`jccs check --rollback latest` undoes it). Token, comment-text and unsafe fixes are left to `check --fix`.
+  `--check` lists the files that would change and `--diff` prints the changes, both exit `84` when a file would
+  change; `--stdin` with `--stdin-filename` prints a formatted editor buffer; `--select` and `--ignore` choose the
+  layout rules; `-q` prints nothing but errors. A run that does not settle after 10 passes exits `1`.
+  Files of addon languages get the generic layout fixes only (trailing whitespace, blank lines, line endings,
+  indentation) until the addons name their own layout fixers.
+- pre-commit hook `jccs-format` (`jccs format --check`), and the GitHub Action input `format-check` (an error
+  annotation per file to format).
+- `jccs ui`: Project > Maintenance > Format (`f`), the diff first, then the files written with a journal.
+
+### Changed
+
+- `make fuzz` also fuzzes `jccs format` (idempotence, fixpoint, same program), the bench has two format workloads,
+  and the corpus gate records and checks the format of each project.
+
 ## [3.9.2] - 2026-12-23
 
 Addon API: 1.4

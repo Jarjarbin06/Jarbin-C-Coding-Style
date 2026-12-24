@@ -6,9 +6,9 @@ Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/gener
          scripts/release.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
          devs/plans/26-check-speed.md, devs/plans/30-fix-speed.md, devs/plans/31-fix-quality.md,
-         devs/plans/33-portable-archive.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md,
-         devs/plans/38-memory.md
-Checked: 2026-12-23
+         devs/plans/33-portable-archive.md, devs/plans/34-format-and-lsp.md, devs/plans/36-speed-and-review.md,
+         devs/plans/37-hardening.md, devs/plans/38-memory.md
+Checked: 2026-12-24
 
 Maintenance scripts run by maintainers or by the release procedure, never by `jccs` itself.
 
@@ -283,7 +283,8 @@ harness or of an earlier workload; the workload records the largest peak of its 
 workload whose peak is above `Workload.memory_mb` (a budget in MiB; no workload sets one yet) or above the baseline
 peak times `MEMORY_TOLERANCE` (1.25). A workload with `Workload.report` (a format) runs the command line
 (`sources/application.py:main`, `check --ci --no-cache --no-log -s -p <n|auto> --report <format>:<file>`) and digests
-the report file instead of the diagnostics. `Workload.parallel` 0 means `-p auto`.
+the report file instead of the diagnostics, with the root replaced by `<root>` and the `"version"` of JCCS by
+`<version>`, so that a release does not change it. `Workload.parallel` 0 means `-p auto`.
 
 | Workload                  | Project                                        | Run                         |
 |---------------------------|------------------------------------------------|-----------------------------|
@@ -292,10 +293,18 @@ the report file instead of the diagnostics. `Workload.parallel` 0 means `-p auto
 | `c-large-check-120-pauto` | Same                                           | `check_project`, `-p auto`  |
 | `c-large-fix-1`           | `generate_large`: 1 file                       | `fix_project`, safe fixes   |
 | `c-huge-check-1`          | `generate_huge`: one C file of about 1 MB      | `check_project`, one worker |
+| `c-format-400`            | `generate_project`: 400 C files                | Cold `format --diff`        |
+| `c-format-400-clean`      | Same, formatted first                          | Warm `format --check`       |
 
 `generate_large` writes `count` files of `LARGE_FILE_FUNCTIONS` (80) functions with layout findings
 (`_large_file`) and `include/large.h`; `generate_huge` writes files of 35 times as many functions and a `jccs.ini`
 (`HUGE_CONFIG`, schema 7) whose `max_file_size` (4 MiB) lets them load.
+
+Format workloads (3.10.0, plan 34 EDIT-03) set `Workload.format`. `run_format` runs `jccs format -p <n|auto>` through
+`sources/application.py:main` in the generated project: `dirty` (`c-format-400`) times a cold
+`format --diff --no-cache`; `clean` (`c-format-400-clean`) runs `format`, then `format --check` to fill the result
+cache, then times a second `format --check`, which MUST cost one warm check. The digest is the one of the output
+(the root replaced by `<root>`), and the counts are `exit_code` and `diff_lines`.
 
 ## 8. fuzz_fixers.py
 
@@ -315,6 +324,7 @@ make fuzz SEED=100 VARIANTS=12
 | `--only <rule> ...`  | all     | Rule IDs or codes                                                    |
 | `--addon <name> ...` | all     | Packages to fuzz (`jccs` for the built-in rules)                     |
 | `--scope`            | `both`  | `rule` (the rule alone), `all` (its ruleset and language) or `both`  |
+| `--format`           | off     | Format each variant (`jccs format`) instead of fixing it (3.10.0)    |
 | `--save`             | off     | Save each failing variant under `tests/JT/FIXERS/fuzz_cases/`        |
 | `--stop-after <n>`   | 0       | Stop after `n` failing variants (0: never)                           |
 
@@ -324,6 +334,12 @@ whitespace, blank lines, indentation, comment lines, brace placement for the C f
 the named proofs of the applied fixes), and no rule with more findings after the fix than before. A saved case holds
 the files of the variant and `case.json` (rule, addon, scope, mode, seed, problems); the JarTest replays every case,
 so a fixed bug stays fixed. Make `make fuzz` pass before a release; the exit code is 1 when a variant failed.
+
+`--format` (plan 34 EDIT-04) runs the mode `FORMAT_MODE` only: `check_variant` calls `check_format_variant`, which
+reduces the plan with `sources/fixers/layout_set.py:layout_plan` (a plan without a layout check passes), runs
+`fix_project` with `FORMAT_MAX_PASSES` (10, imported from `sources/subcommands/format/handler.py`), and fails on a crash,
+no fixpoint, a second format that changes a file (not idempotent) or a change the language verifier refuses
+(`_program_problems`). `make fuzz` runs the fuzzer twice with the same seed and variants: the fixes, then `--format`.
 
 ## 9. build_archive.py
 
@@ -382,14 +398,22 @@ of its `.JCCS/jccs.ini` (the ruleset of its language, its addon enabled). The fi
 `git fetch --depth 1` into `<clones>/<name>-<commit[:12]>`; later runs reuse the clone, so only the first one needs
 the network. Each project gets one cold `check_project` (no result cache), in a fresh `spawn` child process
 (`measure_isolated`, 3.9.2), which adds `peak_mb` (the `ru_maxrss` of the child, in MiB) to the result of `measure`.
+Since 3.10.0, a second child runs `measure_format` (plan 34 EDIT-04): a cold check, then
+`sources/subcommands/format/handler.py:format_report` in memory, nothing written. It adds `format_seconds` (the
+format after the check), `format_peak_mb`, `format_digest` (of the `format --diff` output), `format_files`,
+`format_settled` (fixpoint reached) and `format_again` (the files that a second format of the result changes, checked
+with `CheckOptions.contents`).
 
 The baseline (`BASELINE_VERSION` 1) keeps per project the time, the digest of the findings
 (`bench_check.diagnostics_digest`), the file and finding counts, the findings per rule, the parse errors
-(`jccs/syntax-error`, `jccs/analysis-error`) and the crashes. A crash fails; more parse errors than the baseline fail;
-a time above the baseline times the tolerance fails; a peak memory above the baseline `peak_mb` times
-`MEMORY_TOLERANCE` (1.25, plan 38 MEM-09) fails; a changed digest is `REVIEW`, printed with the rule counts that
-changed, and does not fail: the change may be the intended effect of a rule change, then `make corpus-update` records
-it. The run is by hand, before `/release` (row of the release skill and of `devs/RELEASING.md`), never in `make tests`.
+(`jccs/syntax-error`, `jccs/analysis-error`) and the crashes. A crash fails; more parse errors than the baseline fail; a
+time above the baseline times the tolerance fails; a peak memory above the baseline `peak_mb` times `MEMORY_TOLERANCE`
+(1.25, plan 38 MEM-09) fails; a format without fixpoint or not idempotent fails; a format time above the larger of the
+baseline `format_seconds` and `FORMAT_MIN_SECONDS` (1.0 s), times the tolerance, fails, and so does a `format_peak_mb`
+above the baseline times `MEMORY_TOLERANCE`; a changed digest of the findings or of the format is `REVIEW`, printed with
+the rule counts or the formatted file counts that changed, and does not fail: the change may be the intended effect of a
+rule change, then `make corpus-update` records it. The run is by hand, before `/release` (row of the release skill and
+of `devs/RELEASING.md`), never in `make tests`.
 
 First baseline (2026-12-22, about 33 s with the clones): lua 5.5.1, cJSON 1.7.19, kilo, a CPython 3.15.3 stdlib subset
 (`Lib/json`, `Lib/email`, `Lib/collections`), fmt 12.2.1 (`include`, `src`), ky 2.3.0 (`source`), 95 000 lines in
@@ -490,6 +514,7 @@ LIMIT:     the benchmark medians belong to one machine; another machine writes i
 INVARIANT: the archive is published only after its tests passed (release rows J15b and J15c).
 LIMIT:     the archive is built on Linux x86_64 only (`archive_asset_name`); macOS, Windows and musl need other builds.
 LIMIT:     the fuzzer mutates layout and comments only, never tokens on purpose: it tests the fixers, not the parsers.
+LIMIT:     the format time of `corpus.py` is compared from `FORMAT_MIN_SECONDS` (1.0 s) up: a faster format never fails.
 INVARIANT: `--source` only accepts the values of `RELEASE_SOURCES` (`pypi`, `github-release`, `archive`; `argparse` choices and
 `sources/utils/build_info.py:write_build_info`).
 INVARIANT: a checkout never uses the file: `.git` is checked first (`sources/utils/build_info.py:collect_build_info`).

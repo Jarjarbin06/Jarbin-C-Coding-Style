@@ -5,8 +5,8 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
-         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md
-Checked: 2026-12-22
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/34-format-and-lsp.md
+Checked: 2026-12-24
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
 the outside world.
@@ -18,8 +18,8 @@ the outside world.
                         |
                  cli  ->  subcommands/runner.py, registry.py
                         |
-                 subcommands/<name>/   (check, watch, rule, info, test, update, explain, stats, score, history,
-                                        doctor, init, prompt, ui)
+                 subcommands/<name>/   (check, watch, format, rule, info, test, update, explain, stats, score,
+                                        history, doctor, init, prompt, ui, addons)
                         |
                  ui  (only through subcommands/ui/handler.py:run_ui; ui/backend/ calls the packages below)
                         |
@@ -130,7 +130,7 @@ Rules followed by the code:
 - `sources/ui/` calls JCCS logic through `sources/ui/backend/` (one object per area,
   `sources/ui/backend/__init__.py:Backend`), which tests replace with fakes. The logic it shares with the commands
   lives in domain packages (UIJ-07, `devs/docs/sources/subcommands.md` §1); the backend imports the public helpers of
-  the `check`, `doctor`, `watch`, `test` and `update` handlers for the rest.
+  the `check`, `doctor`, `watch`, `test`, `update` and `format` handlers for the rest.
 - No package imports `application`, except `ui`: the console runs `sources/application.py:main` in process
   (`sources/ui/console/runner.py`) and the backend prints job errors with `report_error`.
 - A subcommand package MUST NOT import another subcommand package. Shared helpers live in a domain package:
@@ -212,7 +212,7 @@ Every place where JCCS leaves the process:
 | UI subprocesses    | `sources/ui/children.py:ChildLauncher.launch` (`jccs` child commands of `jccs ui`), `sources/ui/backend/system.py` (child on a pty), `$VISUAL`/`$EDITOR` from `sources/ui/tabs/projects/pane.py` |
 | UI live hook       | `sources/ui/backend/live.py` (`/bin/sh -c <hook>` of the live mode, killed on request)                                                                                                           |
 | Watch hook         | `sources/watch/session.py:WatchSession._hook` (`/bin/sh -c <--on-change command>`, the only shell JCCS starts, no timeout)                                                                       |
-| Source rewrites    | `sources/fixers/writer.py:replace_file` (`--fix`, `--rollback`)                                                                                                                                  |
+| Source rewrites    | `sources/fixers/writer.py:replace_file` (`--fix`, `--rollback`, `jccs format`)                                                                                                                   |
 | Report files       | `sources/outputs/report.py:write_atomically` (`--output`, `--report`; mode `0666 & ~umask`, or the mode of the replaced file)                                                                    |
 | Result cache       | `sources/cache/store.py:CacheStore` (`<cache directory>/cache.sqlite`, default `.JCCS/cache/`), opened by `sources/engine/incremental.py:open_cache`                                             |
 | Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/configs/custom_rules.py` (custom rules)           |

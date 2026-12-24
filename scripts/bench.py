@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bench_check import diagnostics_digest  # noqa: E402
 from bench_fix import GENERATED_HEADER, generate_project, run_fix  # noqa: E402
 from sources.application import main as jccs_main  # noqa: E402
+from sources.constants import PROGRAM_VERSION  # noqa: E402
 from sources.engine.api import CheckOptions, CheckReport, check_project  # noqa: E402
 from sources.services import Services  # noqa: E402
 
@@ -126,6 +127,9 @@ class Workload:
         memory_mb : int | None
             Peak memory budget of one run in MiB, the largest process (plan 38, MEM-09), or None for the baseline peak
             times `MEMORY_TOLERANCE` only.
+        format : str | None
+            `jccs format` workload (plan 34, EDIT-03): "dirty" times a cold `format --diff` of the generated project,
+            "clean" formats it first, warms the result cache, then times `format --check`; None for a check or a fix.
     """
 
     name: str
@@ -137,6 +141,7 @@ class Workload:
     warm: bool = False
     report: str | None = None
     memory_mb: int | None = None
+    format: str | None = None
 
 
 # The workloads, in run order.
@@ -162,6 +167,10 @@ WORKLOADS: tuple[Workload, ...] = (
     Workload("c-large-check-120-pauto", "large", 120, parallel=0, memory_mb=1024),
     Workload("c-large-fix-1", "large", 1, fix=True, memory_mb=500),
     Workload("c-huge-check-1", "huge", 1, memory_mb=256),
+    # `jccs format` (plan 34, EDIT-03): a project with layout findings everywhere, and the same project once formatted,
+    # which must cost one warm check of the layout rules.
+    Workload("c-format-400", "c", 400, format="dirty"),
+    Workload("c-format-400-clean", "c", 400, format="clean"),
 )
 
 # Addon that checks each language besides C (a workload whose addon is missing is skipped).
@@ -432,6 +441,8 @@ def run_once(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]
             Seconds (the fix engine only for a fix workload), the digest and the counts.
     """
     parallel: int | None = workload.parallel or None
+    if workload.format is not None:
+        return run_format(workload, root)
     if workload.fix:
         result: dict[str, Any] = run_fix(root, workload.unsafe, parallel)
         counts: dict[str, Any] = {key: result[key] for key in ("passes", "converged", "applied", "rejected", "left")}
@@ -443,8 +454,10 @@ def run_once(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]
             started: float = time.perf_counter()
             jccs_main(argv, Services(io.StringIO(), sink, sink, {}, root))
             elapsed: float = time.perf_counter() - started
-        # The report names the generated project, whose temporary path changes from one bench run to the next.
+        # The report names the generated project, whose temporary path changes from one bench run to the next, and the
+        # version of JCCS, which changes at each release (3.10.0: the 3.9.1 baseline failed on 3.9.2).
         content: bytes = target.read_bytes().replace(str(root).encode("utf-8"), b"<root>")
+        content = content.replace(f'"version": "{PROGRAM_VERSION}"'.encode("utf-8"), b'"version": "<version>"')
         return elapsed, hashlib.sha256(content).hexdigest()[:16], {"report_bytes": len(content)}
     options: CheckOptions = CheckOptions(use_cache=workload.warm, create_project_directory=False, parallel=parallel)
     if workload.warm:
@@ -456,6 +469,44 @@ def run_once(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]
     if workload.warm:
         counts["cache_hits"] = report.cache.hits
     return elapsed, diagnostics_digest(report), counts
+
+
+def run_format(workload: Workload, root: Path) -> tuple[float, str, dict[str, Any]]:
+    """
+        One run of a `format` workload through the command line (plan 34, EDIT-03): a cold `format --diff`, or, for a
+        clean project, `format` in place, a `format --check` that fills the result cache, then the timed
+        `format --check`.
+
+        Parameters
+        ----------
+        workload : Workload
+            The workload.
+        root : Path
+            The generated project.
+
+        Returns
+        ----------
+        tuple[float, str, dict[str, Any]]
+            Seconds of the timed run, the digest of its output and its exit code.
+    """
+    parallel: str = str(workload.parallel or "auto")
+
+    def run(argv: list[str]) -> tuple[int, str]:
+        output: io.StringIO = io.StringIO()
+        with open(os.devnull, "w", encoding="utf-8") as sink:
+            code: int = jccs_main(["format", "-p", parallel, *argv], Services(io.StringIO(), output, sink, {}, root))
+        return code, output.getvalue()
+    if workload.format == "clean":
+        run([])
+        run(["--check"])
+        started: float = time.perf_counter()
+        code, text = run(["--check"])
+    else:
+        started = time.perf_counter()
+        code, text = run(["--diff", "--no-cache"])
+    elapsed: float = time.perf_counter() - started
+    content: bytes = text.replace(str(root), "<root>").encode("utf-8", "surrogateescape")
+    return elapsed, hashlib.sha256(content).hexdigest()[:16], {"exit_code": code, "diff_lines": text.count("\n")}
 
 
 def peak_mb() -> int:
@@ -688,7 +739,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments: argparse.Namespace = parser.parse_args(argv)
     if arguments.list:
         for workload in WORKLOADS:
-            print(f"{workload.name}: {workload.language}, {workload.files} unit(s), {'fix' if workload.fix else 'check'}"
+            print(f"{workload.name}: {workload.language}, {workload.files} unit(s), {('format ' + workload.format) if workload.format else 'fix' if workload.fix else 'check'}"
                   f"{' --unsafe-fixes' if workload.unsafe else ''}, -p {workload.parallel}{', warm cache' if workload.warm else ''}")
         return 0
     known: dict[str, Workload] = {workload.name: workload for workload in WORKLOADS}

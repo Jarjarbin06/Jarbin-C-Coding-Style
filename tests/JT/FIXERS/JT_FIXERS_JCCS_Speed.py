@@ -26,6 +26,9 @@ FILE_HEADER: str = "/*\n** EPITECH PROJECT, 2026\n** speed\n** File description:
 # time that grows with its square about 4 (plan 30, section 2: 3.5 before plan 30).
 MAX_DOUBLING_RATIO: float = 3.0
 
+# Runs of each size of the timing test; the fastest is kept (a pause of the machine only slows some runs down).
+TIMING_RUNS: int = 3
+
 
 def _project(count: int) -> dict[str, bytes]:
     """
@@ -126,7 +129,8 @@ def JT_fix_pool_same_output() -> None:
 def JT_fix_time_grows_with_size() -> None:
     """
         `--fix --unsafe-fixes` on a project twice as large takes at most MAX_DOUBLING_RATIO times as long (plan 30,
-        FIXSPEED-01): a ratio, not an absolute time, so that the load of the machine does not decide it.
+        FIXSPEED-01): a ratio, not an absolute time, so that the load of the machine does not decide it. Each size keeps
+        the fastest of TIMING_RUNS runs, so that one pause of a busy machine (a CI runner) does not decide it either.
 
         Returns
         ----------
@@ -136,9 +140,12 @@ def JT_fix_time_grows_with_size() -> None:
     timings: list[float] = []
     for count in (20, 40):
         files: dict[str, bytes] = _project(count)
-        started: float = time.perf_counter()
-        fix_project(PLAN, files, options=UNSAFE_RUN)
-        timings.append(time.perf_counter() - started)
+        runs: list[float] = []
+        for _ in range(TIMING_RUNS):
+            started: float = time.perf_counter()
+            fix_project(PLAN, files, options=UNSAFE_RUN)
+            runs.append(time.perf_counter() - started)
+        timings.append(min(runs))
     Assertion(timings[1] <= MAX_DOUBLING_RATIO * timings[0], f"20 files: {timings[0]:.2f} s, 40 files: {timings[1]:.2f} s")
 
 

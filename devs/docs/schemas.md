@@ -11,7 +11,7 @@ Plans:   devs/plans/08-output-and-reporting.md, devs/plans/12-distribution-and-m
          devs/plans/13-insights.md, devs/plans/22-rulesets.md, devs/plans/32-team-adoption.md,
          devs/plans/35-update-notice.md, devs/plans/36-speed-and-review.md, devs/plans/37-hardening.md,
          devs/plans/38-memory.md
-Checked: 2026-12-23
+Checked: 2026-12-24
 
 Every versioned format of JCCS (JSON outputs, files it reads and writes, cache keys, the addon API), its constant, and
 its version in each published release.
@@ -33,39 +33,39 @@ in the same change.
 
 ## 2. Overview
 
-| Schema                        | Constant                                         | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 | 3.1.0 | 3.2.0 | 3.3.0 | 3.4.0 | 3.5.0 | 3.6.0 | 3.7.0 | 3.8.0 | 3.9.0 | 3.9.1 | 3.9.2 |
-|-------------------------------|--------------------------------------------------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|
-| JSON report                   | `JSON_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   |
-| `rule --list/--show --json`   | `RULE_JSON_SCHEMA_VERSION`                       | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   |
-| `rule --validate --json`      | `RULE_VALIDATE_SCHEMA_VERSION`                   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| `rule --list-rulesets --json` | `RULESETS_JSON_SCHEMA_VERSION`                   | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `info --json` / `--plain`     | `INFO_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   |
-| `explain --json`              | `EXPLAIN_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   |
-| `doctor --json`               | `DOCTOR_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   |
-| `score --json`                | `SCORE_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| `stats --json`                | `STATS_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   |
-| `history --json`              | `HISTORY_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   |
-| `watch -f json`               | `WATCH_JSON_SCHEMA_VERSION`                      | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   |
-| `addons --json`               | `ADDONS_SCHEMA_VERSION`                          | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `test --format json`          | `TEST_REPORT_VERSION`                            | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| `update --json`               | `UPDATE_REPORT_VERSION`                          | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `jccs.ini`                    | `PROJECT_CONFIG_VERSION`                         | `1`   | `1`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `5`   | `6`   | `7`   | `8`   |
-| Rule files                    | `RULE_SCHEMA_VERSION`                            | `2`   | `2`   | `3`   | `4`   | `4`   | `4`   | `4`   | `5`   | `5`   | `5`   | `5`   | `5`   | `6`   | `6`   | `6`   |
-| Presets                       | `PRESET_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   |
-| Result cache                  | `CACHE_SCHEMA_VERSION`                           | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| Cache file keys               | `FILE_KEY_VERSION`                               | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| Dependency digest             | `DIGEST_VERSION`                                 | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| History store                 | `SCHEMA_VERSION`                                 | -     | -     | `1`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   | `5`   | `5`   | `5`   |
-| History snapshots             | `SNAPSHOT_SCHEMA_VERSION`                        | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   |
-| Baseline file                 | `BASELINE_SCHEMA_VERSION`                        | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   | `1`   |
-| Fix journal manifest          | `MANIFEST_VERSION`                               | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   |
-| Update state file             | `STATE_VERSION`                                  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   |
-| Update notice block           | `BLOCK_VERSION`                                  | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   | `1`   |
-| Git hook script               | `HOOK_VERSION`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| `jccs ui` state file          | `STATE_SCHEMA`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
-| Review report                 | `REVIEW_SCHEMA_VERSION`                          | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   |
-| `jsonl` report                | `JSONL_SCHEMA_VERSION`                           | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   |
-| Addon API                     | `API_VERSION`                                    | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   |
+| Schema                        | Constant                                         | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 | 3.1.0 | 3.2.0 | 3.3.0 | 3.4.0 | 3.5.0 | 3.6.0 | 3.7.0 | 3.8.0 | 3.9.0 | 3.9.1 | 3.9.2 | 3.10.0 |
+|-------------------------------|--------------------------------------------------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|-------|--------|
+| JSON report                   | `JSON_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   | `4`    |
+| `rule --list/--show --json`   | `RULE_JSON_SCHEMA_VERSION`                       | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`    |
+| `rule --validate --json`      | `RULE_VALIDATE_SCHEMA_VERSION`                   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`    |
+| `rule --list-rulesets --json` | `RULESETS_JSON_SCHEMA_VERSION`                   | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`    |
+| `info --json` / `--plain`     | `INFO_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`    |
+| `explain --json`              | `EXPLAIN_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`    |
+| `doctor --json`               | `DOCTOR_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`    |
+| `score --json`                | `SCORE_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`    |
+| `stats --json`                | `STATS_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`    |
+| `history --json`              | `HISTORY_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`    |
+| `watch -f json`               | `WATCH_JSON_SCHEMA_VERSION`                      | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   | `4`    |
+| `addons --json`               | `ADDONS_SCHEMA_VERSION`                          | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`    |
+| `test --format json`          | `TEST_REPORT_VERSION`                            | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`    |
+| `update --json`               | `UPDATE_REPORT_VERSION`                          | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`    |
+| `jccs.ini`                    | `PROJECT_CONFIG_VERSION`                         | `1`   | `1`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `5`   | `6`   | `7`   | `8`   | `8`    |
+| Rule files                    | `RULE_SCHEMA_VERSION`                            | `2`   | `2`   | `3`   | `4`   | `4`   | `4`   | `4`   | `5`   | `5`   | `5`   | `5`   | `5`   | `6`   | `6`   | `6`   | `6`    |
+| Presets                       | `PRESET_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`    |
+| Result cache                  | `CACHE_SCHEMA_VERSION`                           | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`    |
+| Cache file keys               | `FILE_KEY_VERSION`                               | -     | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`    |
+| Dependency digest             | `DIGEST_VERSION`                                 | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`    |
+| History store                 | `SCHEMA_VERSION`                                 | -     | -     | `1`   | `3`   | `3`   | `3`   | `3`   | `3`   | `4`   | `4`   | `4`   | `4`   | `5`   | `5`   | `5`   | `5`    |
+| History snapshots             | `SNAPSHOT_SCHEMA_VERSION`                        | -     | -     | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`   | `3`    |
+| Baseline file                 | `BASELINE_SCHEMA_VERSION`                        | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`    |
+| Fix journal manifest          | `MANIFEST_VERSION`                               | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`   | `2`    |
+| Update state file             | `STATE_VERSION`                                  | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `2`   | `2`   | `2`   | `2`   | `2`    |
+| Update notice block           | `BLOCK_VERSION`                                  | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`    |
+| Git hook script               | `HOOK_VERSION`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`    |
+| `jccs ui` state file          | `STATE_SCHEMA`                                   | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`    |
+| Review report                 | `REVIEW_SCHEMA_VERSION`                          | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   | `1`    |
+| `jsonl` report                | `JSONL_SCHEMA_VERSION`                           | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | -     | `1`   | `1`   | `1`   | `1`    |
+| Addon API                     | `API_VERSION`                                    | -     | -     | -     | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`   | `1`    |
 
 ## 3. Command outputs
 

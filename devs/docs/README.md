@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-21
+Checked: 2026-12-24
 
 Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are in `devs/plans/`.
 
@@ -44,7 +44,7 @@ A schema whose format changes is bumped once per release, compared with the last
 | `sources/engine.md`       | `check_project` phases, plan, runner, process pool, time budget, scanner, incremental run with the cache, outcome, suppression, rule examples |
 | `sources/explain.md`      | Identifier resolution, explanation model, text, JSON and list outputs, documentation links                                                    |
 | `sources/errors.md`       | Exception hierarchy, messages and hints, exit codes, reporting                                                                                |
-| `sources/fixers.md`       | Fix model, fixers, conflicts, verification, passes, diff, writer, journal                                                                     |
+| `sources/fixers.md`       | Fix model, fixers, conflicts, verification, passes, layout set of `format`, diff, writer, journal                                             |
 | `sources/languages.md`    | Languages and file kinds, kind assignment, frontend interface, C and Make frontends, verifiers, registry                                      |
 | `sources/insights.md`     | Score of a run, `.JCCS/status` file, history store, recording, check snapshot, stats, score badge, data flow                                  |
 | `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers, shell prompt snippets, notifications                                   |
@@ -53,8 +53,8 @@ A schema whose format changes is bumped once per release, compared with the last
 | `sources/rules.md`        | Rule definitions, `.ini` loader, catalog, primitives catalogue, categories                                                                    |
 | `sources/selftest.md`     | Self-test shipped with the program                                                                                                            |
 | `sources/setup.md`        | `jccs doctor` checks and repairs, shared environment checks, shell file lookup, `jccs init` file operations                                   |
-| `sources/subcommands.md`  | Command registry, global actions, every subcommand from `check` to `prompt` (`watch`, `doctor`, `init`, `ui` included)                        |
-| `sources/utils.md`        | Globs, version constraints, run log, build information, JSON schema validation                                                                |
+| `sources/subcommands.md`  | Command registry, global actions, every subcommand from `check` to `addons` (`watch`, `format`, `doctor`, `init`, `ui` included)              |
+| `sources/utils.md`        | Globs, version constraints, run log, build information, JSON schema validation, bounded stdin                                                 |
 | `sources/watch.md`        | `jccs watch` session: poller, loop and debounce, runs, frames, JSON lines, hook, alternate screen                                             |
 | `sources/ui.md`           | `jccs ui`: shell, tabs, jobs and lock groups, backend seams, console, keymap and controls registries                                          |
 

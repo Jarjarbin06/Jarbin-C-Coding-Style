@@ -17,6 +17,7 @@ a job summary and downloadable reports.
 - [Use several cores](#use-several-cores)
 - [Use the JCCS action](#use-the-jccs-action)
 - [Post fix suggestions](#post-fix-suggestions)
+- [Check the formatting](#check-the-formatting)
 - [Limits](#limits)
 - [See also](#see-also)
 
@@ -53,7 +54,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.9.2"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.10.0"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -321,7 +322,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.2
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.10.0
         with:
           fail-on: minor
           sarif: true
@@ -342,6 +343,7 @@ jobs:
 | `sarif`           | `false` | `true` writes `jccs.sarif` and uploads it to code scanning, except from forks  |
 | `exit-zero`       | `false` | `true` adds `--exit-zero`: findings never fail the job                         |
 | `review`          | `false` | `true` posts fix suggestions on a pull request; since 3.9.0                    |
+| `format-check`    | `false` | `true` also runs `jccs format --check`; since 3.10.0                           |
 | `token`           | job token | Token that posts the suggestions                                             |
 
 The action has three outputs: `findings` (the number of findings), `exit_code` (the exit code of `jccs check`) and
@@ -349,7 +351,7 @@ The action has three outputs: `findings` (the number of findings), `exit_code` (
 steps never fail on findings, and warn on a rejected project:
 
 ```yaml
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.2
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.10.0
         id: jccs
         with:
           exit-zero: true
@@ -396,7 +398,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.9.2
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.10.0
         with:
           review: true
 ```
@@ -413,6 +415,30 @@ jobs:
 - **On other events:** `review` adds nothing; a `push` run checks as before.
 
 The [review report](../reference/report-formats.md#review) is uploaded with the other reports.
+
+## Check the formatting
+
+Since 3.10.0, `format-check: true` fails the job when [`jccs format`](../guides/formatting.md) would change a file.
+The action runs `jccs format --check` before the check, with the `root`, `config` and `path` inputs, and writes
+nothing:
+
+```yaml
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.10.0
+        with:
+          format-check: true
+```
+
+- **Annotations:** each file that would change gets an error annotation,
+  `jccs format would change this file: run jccs format`.
+- **Exit code:** the check still runs. When it passes, the job fails with the exit code of `jccs format --check`
+  (`84` when a file would change); when it fails, the job fails with its own code.
+- **Outputs:** `exit_code` and `findings` stay those of `jccs check`.
+
+Without the action, add a step before the check:
+
+```yaml
+      - run: jccs format --check
+```
 
 ## Limits
 

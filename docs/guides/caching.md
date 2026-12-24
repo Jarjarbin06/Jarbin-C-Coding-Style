@@ -31,15 +31,18 @@ The cache is one **SQLite** file, `.JCCS/cache/cache.sqlite`, at the project roo
 the diagnostics of the file, its inline suppression directives, and the facts other files need from it (functions,
 prototypes, typedefs, calls, includes). It stores no copy of your sources.
 
-| Run                             | Reads the cache | Writes the cache  |
-|---------------------------------|-----------------|-------------------|
-| `jccs check`                    | Yes             | Yes               |
-| `jccs check --ci`               | No              | No                |
-| `jccs check --ci --cache <dir>` | Yes             | Yes               |
-| `jccs check --no-cache`         | No              | No                |
-| `jccs check --stdin`            | Yes             | No                |
-| `jccs check --fix`              | Yes             | Yes, after fixing |
-| `jccs check --fix --diff`       | Yes             | No                |
+| Run                             | Reads the cache | Writes the cache       |
+|---------------------------------|-----------------|------------------------|
+| `jccs check`                    | Yes             | Yes                    |
+| `jccs check --ci`               | No              | No                     |
+| `jccs check --ci --cache <dir>` | Yes             | Yes                    |
+| `jccs check --no-cache`         | No              | No                     |
+| `jccs check --stdin`            | Yes             | No                     |
+| `jccs check --fix`              | Yes             | Yes, after fixing      |
+| `jccs check --fix --diff`       | Yes             | No                     |
+| `jccs format`                   | Yes             | Yes, before formatting |
+| `jccs format --check`, `--diff` | Yes             | Yes                    |
+| `jccs format --stdin`           | Yes             | No                     |
 
 - **Same results:** a run served from the cache gives the same diagnostics, fingerprints and exit code as a run
   without it. Only the time changes.
@@ -52,6 +55,9 @@ prototypes, typedefs, calls, includes). It stores no copy of your sources.
   `jccs check` is served from the cache. The fix journal is not affected. Since 3.7.0, the passes of a fix keep a
   cache of their own in memory, so each pass analyses again only the files it changed and the files that depend on
   them.
+- **Format:** since 3.10.0, `jccs format` runs the check of `jccs check`, with the same cache, then formats. The
+  cache keeps the files as they were before the format, so the next check analyses the formatted files again. On a
+  formatted project, `jccs format` costs one check served from the cache.
 
 ## See the cache at work
 

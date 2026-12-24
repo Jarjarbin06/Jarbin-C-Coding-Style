@@ -1,4 +1,4 @@
- jccs 0.0.0 │ ~/demo┃ Notifications
+ jccs 0.00.0 │ ~/dem┃ Notifications
  0 Prjs  1 Over  2 F┃
  [x]F  [x]M  [x]W  [┃
  group: flat  top: -┃

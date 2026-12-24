@@ -14,6 +14,8 @@ from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import run_plan
 from sources.enums import ExampleKind, FixApplicability
 from sources.fixers.engine import FixOptions, FixOutcome, _same_program, fix_project
+from sources.fixers.layout_set import layout_fixer_names, layout_plan
+from sources.subcommands.format.handler import FORMAT_MAX_PASSES
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
 
@@ -26,6 +28,9 @@ MUTATIONS: tuple[str, ...] = ("trailing", "blank", "indent", "comment", "brace",
 
 # Comment inserted by the "comment" mutation, by language.
 COMMENTS: Mapping[str, str] = MappingProxyType({"c": "/* fuzz */", "cpp": "// fuzz", "typescript": "// fuzz", "python": "# fuzz"})
+
+# Mode of `jccs format` (plan 34, EDIT-04): the safe layout fixes only, until none applies.
+FORMAT_MODE: str = "format"
 
 # Fix modes of a variant: the applicability levels of each.
 MODES: Mapping[str, frozenset[FixApplicability]] = MappingProxyType({
@@ -263,6 +268,8 @@ def check_variant(plan: ActivePlan, contents: Mapping[str, bytes], analysis: Map
         list[str]
             Problems found (empty when the variant passes).
     """
+    if mode == FORMAT_MODE:
+        return check_format_variant(plan, contents, analysis)
     options: FixOptions = FixOptions(applicability=MODES[mode])
     try:
         outcome: FixOutcome = fix_project(plan, dict(contents), options=options, analysis=analysis)
@@ -280,6 +287,43 @@ def check_variant(plan: ActivePlan, contents: Mapping[str, bytes], analysis: Map
         return problems
     except Exception as error:  # noqa: BLE001 - a crash of the engine or of a fixer is the finding
         return [f"crash: {type(error).__name__}: {error}"]
+
+
+def check_format_variant(plan: ActivePlan, contents: Mapping[str, bytes], analysis: Mapping[str, Any] | None) -> list[str]:
+    """
+        The checks of `jccs format` on one variant (plan 34, EDIT-04): the safe layout fixes of the plan reach a
+        fixpoint, a second format changes nothing (idempotence, so no fixable layout finding is left), and the language
+        verifier accepts the change with the proofs of the layout fixes only.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The plan (reduced to its layout checks here).
+        contents : Mapping[str, bytes]
+            The variant.
+        analysis : Mapping[str, Any] | None
+            How the files are analysed.
+
+        Returns
+        ----------
+        list[str]
+            Problems found (empty when the variant passes, or when the plan has no layout check).
+    """
+    layout: ActivePlan = layout_plan(plan, layout_fixer_names(plan.fixers))
+    if not layout.rules and not layout.dormant:
+        return []
+    options: FixOptions = FixOptions(max_passes=FORMAT_MAX_PASSES)
+    try:
+        outcome: FixOutcome = fix_project(layout, dict(contents), options=options, analysis=analysis)
+        problems: list[str] = []
+        if not outcome.converged:
+            problems.append(f"format: no fixpoint after {outcome.passes} passes")
+        again: FixOutcome = fix_project(layout, dict(outcome.contents), options=options, analysis=analysis)
+        problems.extend(f"format: not idempotent: formatting {file.path} again changes it" for file in again.files if file.changed)
+        problems.extend(f"format: {problem}" for problem in _program_problems(outcome, contents, analysis))
+        return problems
+    except Exception as error:  # noqa: BLE001 - a crash of the engine or of a fixer is the finding
+        return [f"format: crash: {type(error).__name__}: {error}"]
 
 
 def _program_problems(outcome: FixOutcome, contents: Mapping[str, bytes], analysis: Mapping[str, Any] | None) -> list[str]:

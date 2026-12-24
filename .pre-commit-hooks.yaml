@@ -9,6 +9,16 @@
   pass_filenames: true
   require_serial: true
 
+# Fails when `jccs format` would change a staged file (plan 34, EDIT-05); run `jccs format` to fix the layout.
+- id: jccs-format
+  name: jccs format --check (layout)
+  description: Check that the staged C sources and headers are formatted (safe layout fixes only).
+  entry: jccs format --check
+  language: system
+  types_or: [c, header]
+  pass_filenames: true
+  require_serial: true
+
 # Opt-in: rewrites files (whitespace-only fixes). Run it with `pre-commit run jccs-fix --hook-stage manual`.
 - id: jccs-fix
   name: jccs fix (safe fixes)

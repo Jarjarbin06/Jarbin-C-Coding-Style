@@ -137,6 +137,10 @@ def classify(argv: Sequence[str]) -> tuple[JobKind, LockGroup, frozenset[str]]:
                 return JobKind.FIX, LockGroup.FREE, frozenset()
             return JobKind.FIX, LockGroup.WRITE, frozenset({RELOAD_REPORT})
         return JobKind.CHECK, LockGroup.ANALYSIS, frozenset({RELOAD_REPORT, RELOAD_HISTORY})
+    if command == "format":
+        if _called(arguments, "check") or _called(arguments, "diff") or _called(arguments, "stdin"):
+            return JobKind.FIX, LockGroup.FREE, frozenset()
+        return JobKind.FIX, LockGroup.WRITE, frozenset({RELOAD_REPORT})
     if command == "watch":
         return JobKind.LIVE, LockGroup.FREE, frozenset()
     if command == "rule":

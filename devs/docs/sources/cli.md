@@ -3,8 +3,9 @@
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/38-memory.md
-Checked: 2026-12-23
+         devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/34-format-and-lsp.md,
+         devs/plans/38-memory.md
+Checked: 2026-12-24
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -89,9 +90,9 @@ Memory sizes (3.9.2, plan 38 MEM-07): `parse_memory_size(text)` reads `<number>[
 `MAX_MEMORY_NONE` (`none`, any case) returns None. It raises `ValueError` for a text that is not a size or a size
 below `MAX_MEMORY_FLOOR` (256 MiB). Both the converter and the configuration readers use it:
 
-- `memory_size` is the converter of `VALUE_MEMORY` (`<size>`, flag `--max-memory` of `check`, `watch` and `ui`): it
-  turns the `ValueError` into `ValueConversionError` (exit `2`) and returns the text as written, `none` included, so
-  `CheckOptions.max_memory` and `RunSettings.to_argv(max_memory=)` carry it unchanged. An empty value gives
+- `memory_size` is the converter of `VALUE_MEMORY` (`<size>`, flag `--max-memory` of `check`, `watch`, `format` and
+  `ui`): it turns the `ValueError` into `ValueConversionError` (exit `2`) and returns the text as written, `none`
+  included, so `CheckOptions.max_memory` and `RunSettings.to_argv(max_memory=)` carry it unchanged. An empty value gives
   `must be a memory size such as 768M or 1G, or none`.
 - `sources/configs/project.py:_memory_budget` turns it into `ProjectConfigError` (exit `3`, `configs.md` §6.19).
 

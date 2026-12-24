@@ -11,6 +11,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [Global flags](#global-flags)
 - [`jccs check`](#jccs-check)
 - [`jccs watch`](#jccs-watch)
+- [`jccs format`](#jccs-format)
 - [`jccs rule`](#jccs-rule)
 - [`jccs info`](#jccs-info)
 - [`jccs update`](#jccs-update)
@@ -141,6 +142,29 @@ watch`](cli/watch.md).
 | [`--notify`](cli/watch.md#--notify) | - | off | Send a desktop notification after a run (notify-send or gdbus) |
 | [`--notify-on`](cli/watch.md#--notify-on) | `<change\|new\|always>` | - | When to notify: change (counted findings changed, or an error appeared or went away), new (new counted findings) or always |
 | [`--on-change`](cli/watch.md#--on-change) | `<command>` | - | Shell command run after each check, with JCCS_EXIT, JCCS_COUNTED, JCCS_NEW and JCCS_FIXED set |
+
+## `jccs format`
+
+Apply the safe layout fixes of the active rules until none applies. Details: [`jccs format`](cli/format.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/format.md#--root) | `<path>` | `.` | Root directory to analyze |
+| [`-e`, `--exclude`](cli/format.md#--exclude) | `<path>` | none | Exclude one or more paths from scanning |
+| [`--ruleset`](cli/format.md#--ruleset) | `<[language=]set>` | none | Ruleset of a language for this run (repeatable): linux, or c=linux; wins over [rulesets] |
+| [`-c`, `--config`](cli/format.md#--config) | `<path>` | - | Use a specific .ini rule config file/dir instead of defaults |
+| [`--include`](cli/format.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
+| [`-p`, `--parallel`](cli/format.md#--parallel) | `<n>` | - | Number of worker processes that fix the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
+| [`--max-memory`](cli/format.md#--max-memory) | `<size>` | - | Stop the check with exit 4 before it uses more memory than this size (768M, 1G; at least 256M); wins over [jccs] max_memory; none lifts it |
+| [`--cache`](cli/format.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
+| [`--no-cache`](cli/format.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--stdin`](cli/format.md#--stdin) | - | off | Analyse the content read from stdin as the file named by --stdin-filename and print it formatted on stdout |
+| [`--stdin-filename`](cli/format.md#--stdin-filename) | `<path>` | - | Path the --stdin content belongs to (decides the file kind, the rules and the reported path) |
+| [`--check`](cli/format.md#--check) | - | off | Write nothing: list the files that would change, and exit 84 when one would |
+| [`--diff`](cli/format.md#--diff) | - | off | Write nothing: print the unified diff of every change, and exit 84 when a file would change |
+| [`--select`](cli/format.md#--select) | `<selector>` | none | Apply only the layout fixes of these rules or checks (selectors as for check --only); a rule without a layout fix is refused |
+| [`--ignore`](cli/format.md#--ignore) | `<selector>` | none | Leave out the layout fixes of these rules or checks (selectors as for check --only) |
+| [`-q`, `--quiet`](cli/format.md#--quiet) | - | off | Print no line per file and no summary; errors are still printed |
 
 ## `jccs rule`
 

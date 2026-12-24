@@ -117,6 +117,7 @@ COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
     "history": ("History", "../../guides/history.md", "how to follow the findings and the score over time"),
     "ui": ("Use the terminal UI", "../../guides/ui.md", "the tabs, the keys, the console, jobs and live mode"),
     "addons": ("Use addons", "../../guides/addons.md", "install, enable, configure and turn off addons"),
+    "format": ("Formatting", "../../guides/formatting.md", "when to format, the CI check, the hook and the undo"),
 }
 
 # Examples that cannot be built from the flag alone (command, flag name): full command lines.
@@ -171,6 +172,14 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("check", "stdin"): "jccs check --stdin --stdin-filename src/main.c < src/main.c",
     ("check", "stdin_filename"): "jccs check --stdin --stdin-filename src/main.c < src/main.c",
     ("check", "max_annotations"): "jccs check --format github --max-annotations 50",
+    ("format", "root"): "jccs format --root ../other-project",
+    ("format", "exclude"): "jccs format --exclude tests build",
+    ("format", "config"): "jccs format --config .JCCS/jccs.ini",
+    ("format", "cache"): "jccs format --cache .JCCS/cache",
+    ("format", "stdin"): "jccs format --stdin --stdin-filename src/main.c < src/main.c",
+    ("format", "stdin_filename"): "jccs format --stdin --stdin-filename src/main.c < src/main.c",
+    ("format", "select"): "jccs format --select C-L3 C-G7",
+    ("format", "ignore"): "jccs format --ignore C-L6",
     ("rule", "create"): "jccs rule --create functions my_rule",
     ("rule", "delete"): "jccs rule --delete project:functions/my_rule",
     ("rule", "validate"): "jccs rule --validate my_rule.ini",
@@ -257,6 +266,11 @@ EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
     ("addons", ExitCode.FINDINGS): "--test: at least one addon test failed",
     ("addons", ExitCode.USAGE): "An addon that is not installed, an addon name without --check or --test, two actions, a --filter that matches no test, or --show/--check/--test with addons disabled",
     ("addons", ExitCode.CONFIG): "--check found a broken addon, --show an invalid manifest, or the project configuration is invalid",
+    ("format", ExitCode.OK): "Formatted, or nothing to change",
+    ("format", ExitCode.FINDINGS): "--check or --diff: a file would change",
+    ("format", ExitCode.INTERNAL): "JCCS crashed, or the format did not settle after 10 passes (a bug of JCCS)",
+    ("format", ExitCode.USAGE): "Bad command line, or --select names a rule without a layout fix",
+    ("format", ExitCode.ENVIRONMENT): "Environment problem, or a file could not be written",
 }
 
 # Exit codes each command can return, in table order.
@@ -281,6 +295,8 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
     "init": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "watch": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT),
     "addons": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG),
+    "format": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT,
+               ExitCode.INTERRUPTED),
 }
 
 

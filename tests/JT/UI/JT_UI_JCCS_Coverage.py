@@ -6,10 +6,12 @@ from tests.JT.helpers import suite_exit_code
 
 
 # Flags only the console offers (ui/00 UIC-07, plan 32 for the cache key; the baseline and changed lines got controls
-# in plan 36, POLISH-03), by command path.
+# in plan 36, POLISH-03; plan 34, EDIT-05: the Maintenance action formats the whole project, the flags that narrow or
+# tune one run and the editor buffer stay in the console), by command path.
 CONSOLE_ONLY_FLAGS: dict[str, frozenset[str]] = {
     "check": frozenset({"silent", "super_silent", "extreme_silent", "ci", "exit_zero", "stdin", "stdin_filename", "timeout"}),
     "watch": frozenset({"no_clear"}),
+    "format": frozenset({"exclude", "include", "ruleset", "parallel", "cache", "no_cache", "max_memory", "select", "ignore", "quiet", "stdin", "stdin_filename"}),
     "info": frozenset({"cache_key"}),
     "init": frozenset({"install_update_notice", "remove_update_notice"}),
 }

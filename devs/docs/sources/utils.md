@@ -2,19 +2,20 @@
 
 Code:    sources/utils/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/08-output-and-reporting.md,
-         devs/plans/12-distribution-and-maintenance.md, devs/plans/37-hardening.md
-Checked: 2026-12-23
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/34-format-and-lsp.md, devs/plans/37-hardening.md
+Checked: 2026-12-24
 
 Small helpers shared by several packages: path globs, version constraints, the run log, the git runner, build
-information and JSON schema validation.
+information, JSON schema validation and the bounded read of standard input.
 
 ## 1. Responsibility
 
 `sources/utils/` holds helpers with no knowledge of rules, diagnostics or the CLI. Each module is independent.
 
 - It MUST NOT import `engine`, `rules`, `analysis`, `outputs`, `cli` or `subcommands`.
-- Today it imports `sources/constants.py` (`build_info.py`), `sources/errors/environment.py` (`logging.py`) and
-  its own `git.py` (`build_info.py`).
+- Today it imports `sources/constants.py` (`build_info.py`, `stdin.py`), `sources/errors/environment.py`
+  (`logging.py`), `sources/errors/usage.py` and `sources/services.py` (`stdin.py`), and its own `git.py`
+  (`build_info.py`).
 
 ## 2. Files
 
@@ -27,6 +28,7 @@ information and JSON schema validation.
 | `build_info.py` | `BuildInfo`, `collect_build_info`, `write_build_info`, `compiled_binary`, `INSTALL_ROOT` |
 | `schema.py`     | `schema_errors`                                                                          |
 | `sizes.py`      | `parse_memory_size`, `MEMORY_UNITS`, `MAX_MEMORY_FLOOR`, `MAX_MEMORY_NONE` (plan 38)     |
+| `stdin.py`      | `read_stdin_bytes` (plan 37, HARDEN-47; shared by `check` and `format` since 3.10.0)     |
 
 | File            | Used by                                                                                                                         |
 |-----------------|---------------------------------------------------------------------------------------------------------------------------------|
@@ -37,6 +39,7 @@ information and JSON schema validation.
 | `build_info.py` | `subcommands/info`, `subcommands/test`, `subcommands/update`, `scripts/write_build_info.py`, `ui/children.py`, `engine/pool.py` |
 | `schema.py`     | `selftest/cases.py`, `tests/` (report schema contract)                                                                          |
 | `sizes.py`      | `cli/converters.py` (`--max-memory`), `engine/memory.py`, `configs/project.py` (`[jccs] max_memory`)                            |
+| `stdin.py`      | `subcommands/check/handler.py` (`--stdin`, `--stdin-filelist`), `subcommands/format/handler.py` (`--stdin`)                     |
 
 ## 3. globs.py
 
@@ -112,21 +115,32 @@ server (plan 33, ARCH-02). It is always false in a Python install, the archive o
 `sources/outputs/json/report.schema.json`: `type`, `const`, `enum`, `required`, `properties`, `additionalProperties`
 (schema form), `items`, `minimum`. Booleans are not numbers. It returns messages with a `$.path` and never raises.
 
-## 9. Extension points
+## 9. stdin.py
+
+`read_stdin_bytes(services, limit, what)` reads `Services.stdin` as bytes (its binary `buffer` when there is one, so
+the encoding of the file is kept; a text stream is encoded with `surrogateescape`), in chunks of
+`sources/constants.py:STDIN_CHUNK_BYTES`, and stops one chunk past `limit`. A closed stdin (`Services.stdin` None) or
+more than `limit` bytes raises `UsageError` (exit `2`) whose message starts with `what` (`--stdin`,
+`--stdin-filelist`). The callers pass `STDIN_MAX_BYTES` for a buffer and `FILELIST_MAX_BYTES` for a file list. It
+moved from `subcommands/check/handler.py:_read_stdin_bytes` in 3.10.0, when `format --stdin` needed it.
+
+## 10. Extension points
 
 - A helper goes here only when two or more packages need it and it has no domain knowledge; otherwise it stays in its
   package.
 - A new JSON Schema keyword used by a shipped schema needs support in `schema.py:schema_errors`, or the contract test
   passes without checking it.
 
-## 10. Invariants and limits
+## 11. Invariants and limits
 
 INVARIANT: `collect_build_info` never uses the network and never raises (git failures fall back to the next source).
 INVARIANT: a disabled `RunLog` writes nothing on disk.
 INVARIANT: every git call of JCCS goes through `git.py:git_run`, so no `GIT_*` variable of the caller reaches git.
+INVARIANT: `read_stdin_bytes` never holds more than `limit` plus one chunk in memory (`JT_hardening_standard_input`).
 LIMIT:     `schema.py` ignores unknown keywords (`$ref`, `pattern`, `oneOf`...); schemas using them are only partly
 checked.
 LIMIT:     two version parsers exist: `versions.py` (dotted integers, constraints) and
 `sources/integrations/update/releases.py` (release versions with pre-releases).
 LIMIT:     plan 01 limits `utils` to the standard library; `build_info.py` imports `sources/constants.py` and
-`git.py`, `logging.py` imports `sources/errors/environment.py` and `jarbin_toolkit_log`.
+`git.py`, `logging.py` imports `sources/errors/environment.py` and `jarbin_toolkit_log`, `stdin.py` imports
+`sources/constants.py`, `sources/errors/usage.py` and `sources/services.py`.

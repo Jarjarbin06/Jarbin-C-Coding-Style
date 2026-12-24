@@ -7,11 +7,11 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md, devs/plans/35-update-notice.md,
-         devs/plans/37-hardening.md
-Checked: 2026-12-23
+         devs/plans/34-format-and-lsp.md, devs/plans/37-hardening.md
+Checked: 2026-12-24
 
-The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
-`info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
+The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `format`,
+`rule`, `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
 
 ## 1. Responsibility
 
@@ -46,6 +46,8 @@ streams and returns an `ExitCode`.
 | `watch/command.py`     | `WatchCommand`                                                                                                      |
 | `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler            |
 | `watch/handler.py`     | Shared with the UI: `load_watch_configs`, `merge_watch_settings`, `build_poller`, `git_state_files`                 |
+| `format/command.py`    | `FormatCommand`                                                                                                     |
+| `format/handler.py`    | `run_format`, `read_options`, `FORMAT_MAX_PASSES`; shared with the UI: `format_report`, `FormatRun`, `write_format` |
 | `rule/command.py`      | `RuleCommand`                                                                                                       |
 | `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`, `_edit_config`                                                              |
 | `rule/render.py`       | Text views of rules; re-exports the JSON views of `sources/rules/payload.py`                                        |
@@ -142,7 +144,7 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    conflict in their `FlagSpec` (`sources/constants.py:CHECK_FLAGS`), so the parser refuses both together (exit `2`).
    K19: with `--interactive`, stdin and stdout MUST both be terminals (`Services.is_tty`), else `UsageError`
    `--interactive needs a terminal.` (exit `2`). With `--since-last`, `read_reference` reads the reference snapshot now,
-   before the analysis (section 4.6). Standard input is read by `_read_stdin_bytes` in chunks of
+   before the analysis (section 4.6). Standard input is read by `sources/utils/stdin.py:read_stdin_bytes` in chunks of
    `STDIN_CHUNK_BYTES` up to a limit (`STDIN_MAX_BYTES` for `--stdin`, `FILELIST_MAX_BYTES` for `--stdin-filelist`):
    a closed stdin or a larger input is a `UsageError` (exit `2`), so `/dev/zero` never fills the memory.
    `_stdin_filelist` refuses NUL bytes without `--null` (hint: add `--null`) and more than `FILELIST_MAX_PATHS`
@@ -1110,7 +1112,81 @@ default; `ADDONS_EXCLUSIVE_GROUPS` makes `--list`, `--show`, `--check` exclusive
   `vanilla_languages`.
 - Spec: `sources/constants.py:ADDONS_FLAGS`, `ADDONS_EXCLUSIVE_GROUPS`, `ADDONS_COMMAND`; registry entry `"addons"`.
 
-## 19. Extension points
+## 19. format
+
+`format/handler.py:run_format` applies the safe layout fixes of the active rules until none applies (plan 34 §2,
+EDIT-01, EDIT-02). It adds no printer: it is the check of `check`, reduced to the layout checks, followed by the fix
+engine of `--fix` (`devs/docs/sources/fixers.md` §2, `layout_set.py`).
+
+```text
+run_format(arguments, services)
+  -> configs.project.require_root_directory(start)      -r a file: exit 2; missing: exit 4
+  -> read_options                                       CheckOptions, --select as only, buffer
+  -> engine.api.check_project(start, options)           full plan, result cache of check
+  -> format_report(report, selected, ignore)
+       -> fixers.layout_set.layout_fixer_names(report.plan.fixers)
+       -> fixers.layout_set.layout_plan(plan, names, ignored)     reduced check by check
+       -> fixers.layout_set.layout_diagnostics(plan, diagnostics)
+       -> fixers.engine.fix_project(..., start=(project, result), max_passes=10)
+       -> FormatRun(report, outcome, changed, plan, analysed, left)
+  -> --stdin           _write_stdin: buffer on stdout; --check: exit 84 when it changes
+  -> --diff, --check   fixers.diff.project_diff or `would format <path>`; exit 84 on a change
+  -> in place          _write_files -> write_format -> fixers.journal.create_journal,
+                                                       fixers.writer.replace_file
+  -> not converged     _unsettled: exit 1
+```
+
+1. `read_options` builds the `CheckOptions` of the run from the flags shared with `check`
+   (`sources/constants.py:FORMAT_SHARED_FLAGS`). `--select` becomes `CheckOptions.only`, so the check itself runs
+   only the selected rules. `--stdin` with operands raises `UsageError` (exit `2`); `--stdin` with `--diff` or `-p` is
+   refused by the parser (`FORMAT_STDIN_CONFLICTS`). A buffer always runs in one process (`parallel=1`).
+2. `check_project` is the same call as `check`, with the same cache: on a formatted project no fix pass runs, and the
+   run costs one check (plan 34 §3, EDIT-03). The cache keeps the files as read, before the format.
+3. `format_report` reduces the plan with `layout_plan` (`--ignore` resolved by `_ignored` through
+   `report.catalog.resolve`; a 2.x rule ID raises `UsageError`). With `--select`, a selected rule left without a layout
+   check raises `UsageError` (`--select: <codes> has no layout fix.`, exit `2`). The result is reduced to the layout
+   findings with `layout_diagnostics`, and `fix_project` starts from it (`start=`), with `analysis_of(report)`, so the
+   first pass analyses nothing again. `FixOptions.max_passes` is `FORMAT_MAX_PASSES` (10).
+4. `FormatRun.left` counts the layout findings of the analysed files that the last pass still reports: those that no
+   safe fix removes. The summary names them (`<n> layout finding(s) left (run jccs check)`); `format` never lists them.
+   `FormatRun.analysed` counts the checked files, without the files read for their facts only
+   (`CheckReport.other_files_analysed`), as the summary of `check` does; the summary says `<m> unchanged` from it.
+5. `write_format` returns `(journal_id, written, failed)`: it writes the journal first (`create_journal`, a failure
+   raises `ProjectEnvironmentError` and nothing is rewritten), then each changed file with
+   `replace_file(target, fixed, expected=original)`; a file outside the root or changed since it was read is reported
+   in `failed` and does not stop the others. `_write_files` prints `jccs: error: cannot rewrite <path>: <problem>` per
+   failure and returns `ENVIRONMENT` (exit `4`).
+6. Output: `formatted <path>` (in place) or `would format <path>` (`--check`) on stdout, one per changed file; the
+   summary `jccs: format: <n> file(s) formatted|would be formatted, <m> unchanged[, <k> layout finding(s) left (run
+   jccs check)]` and `jccs: format: undo with jccs check --rollback <id>` on stderr. `--quiet` drops the file lines
+   and the summary, never the errors.
+7. A run whose `FixOutcome.converged` is false writes what it has (in place), then `_unsettled` prints
+   `jccs: error: format did not settle after 10 passes; these files still change: <paths>` (the files a pass would
+   still fix, `collect_fixes` on the reduced plan, else the changed files) and a hint to report the
+   bug, and returns `INTERNAL` (exit `1`), also with `--check`, `--diff` and `--stdin`.
+
+| Code  | When                                                                                     |
+|-------|------------------------------------------------------------------------------------------|
+| `0`   | Formatted, or nothing to change                                                          |
+| `84`  | `--check` or `--diff` (or `--stdin --check`) and a file would change                     |
+| `1`   | No fixpoint after `FORMAT_MAX_PASSES` passes, or an internal error                       |
+| `2`   | Bad command line, `--stdin` with paths, `--select` of a rule without a layout fix        |
+| `3`   | Invalid configuration, unknown selector                                                  |
+| `4`   | Root missing, journal or file that cannot be written, environment of `check`             |
+| `130` | Interrupted                                                                              |
+
+- `format` writes no history, no `.JCCS/status` and no run log: it calls `check_project`, not `run_check`.
+- The baseline of `[jccs] baseline` is not applied to the layout findings: a known finding is formatted too.
+- `format_report`, `FormatRun` and `write_format` are shared with `jccs ui` (`sources/ui/backend/project.py:
+  ProjectBackend.format_preview`, `format_write`; `devs/docs/sources/ui.md`).
+- Spec: `sources/constants.py:FORMAT_FLAGS` (the `CHECK_FLAGS` named by `FORMAT_SHARED_FLAGS`, copied with
+  `dataclasses.replace` to keep only the conflicts with shared flags, add `FORMAT_STDIN_CONFLICTS` to `--stdin`, and
+  set `since` to `FORMAT_FIRST_VERSION` (3.10.0), plus `--check`, `--diff`, `--select`, `--ignore`, `-q`),
+  `FORMAT_COMMAND`; registry entry `"format"` in `registry.py:COMMANDS`.
+- Integrations: the pre-commit hook `jccs-format` and the `format-check` input of `action.yml`
+  (`devs/docs/repository.md`).
+
+## 20. Extension points
 
 | Change                    | Where                                                                                                                        |
 |---------------------------|------------------------------------------------------------------------------------------------------------------------------|
@@ -1125,7 +1201,7 @@ default; `ADDONS_EXCLUSIVE_GROUPS` makes `--list`, `--show`, `--check` exclusive
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 20. Invariants and limits
+## 21. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -1201,6 +1277,20 @@ INVARIANT: `--baseline-write` writes the findings of `recorded`, never the repor
 INVARIANT: `rule --list`, `--show`, `--search`, `--export` and `--list-rulesets` create no `.JCCS/` outside a project
 (`rule/handler.py:READ_ONLY_ACTIONS`, `JT_APPLICATION_JCCS_Hardening:JT_hardening_rule_listing`).
 INVARIANT: `--stdin` and `--stdin-filelist` read at most `STDIN_MAX_BYTES` and `FILELIST_MAX_BYTES` from standard
-input (`check/handler.py:_read_stdin_bytes`, `JT_hardening_standard_input`).
+input (`sources/utils/stdin.py:read_stdin_bytes`, `JT_hardening_standard_input`); `format --stdin` reads at most
+`STDIN_MAX_BYTES` with the same function.
 LIMIT:     `--fix --changed-lines` makes one fix pass: a fix that a first fix makes possible waits for the next run
 (`check/fixing.py:run_fixes`).
+INVARIANT: `format` applies only the fixes of the layout checks, with safe fixes only and no fallback
+           (`format/handler.py:format_report`, `fixers/layout_set.py:layout_plan`; `JT_FIXERS_JCCS_LayoutSet`).
+INVARIANT: `format` is idempotent: a second run changes nothing (`JT_APPLICATION_JCCS_Format:JT_format_idempotent`,
+           `scripts/fuzz_fixers.py --format`, the `format_again` field of `scripts/corpus.py`).
+INVARIANT: `format --check`, `--diff` and `--stdin` write no source file and no journal
+           (`JT_APPLICATION_JCCS_Format:JT_format_check_and_diff`, `JT_format_stdin`).
+LIMIT:     a run that does not settle after `FORMAT_MAX_PASSES` passes still writes its files in place, with a journal
+           (`format/handler.py:run_format`; `JT_format_not_settled`).
+LIMIT:     in 3.10.0 no fixer of an addon is a layout fixer: only the vanilla fixers declared for every language
+           (`*`) format the files of addon languages (`fixers/layout_set.py:is_layout_fixer`; plan 34 §5.3).
+LIMIT:     `format` changes only what a rule reports: two clean layouts of the same code stay different (plan 34 §13).
+LIMIT:     `format` imports `fixers/` and `engine/` directly, and `sources/ui/backend/project.py` imports
+           `format/handler.py` (`format_report`, `write_format`), like the helpers of `check`, `doctor` and `watch`.

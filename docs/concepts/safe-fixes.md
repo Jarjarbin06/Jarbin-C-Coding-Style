@@ -8,6 +8,7 @@ fix journal lets you undo a run. Read it to know what `--fix` can and cannot do 
 ## Contents
 
 - [Only whitespace and layout](#only-whitespace-and-layout)
+- [Layout fixes and jccs format](#layout-fixes-and-jccs-format)
 - [How a fix is verified](#how-a-fix-is-verified)
 - [Passes and conflicts](#passes-and-conflicts)
 - [Writing the files](#writing-the-files)
@@ -77,6 +78,25 @@ apart from its variables must keep its words, tag and declarators, and a macro i
 the same name and parameters, its body only wrapped in parentheses or in `do { ... } while (0)`. A name that other files
 of the project use is renamed in all of them at once, and only in a program: a name a library exports, or that a file
 **JCCS** does not read may use, is never renamed ([Apply unsafe fixes](../guides/fixing.md#apply-unsafe-fixes)).
+
+## Layout fixes and jccs format
+
+Among the safe fixes, the **layout fixes** change nothing but whitespace and line breaks: their result has exactly the
+same tokens, comments included. The only proof they may name is the one that re-indents the lines of a block comment.
+Joining a line ended by a backslash is safe, but it removes a token under its own proof, so it is not a layout fix.
+
+Since 3.10.0, [`jccs format`](../guides/formatting.md) applies the layout fixes only. It runs the check of the
+project, keeps the findings of the checks that a layout fix clears, and fixes them in passes until a pass changes
+nothing, the **fixpoint**. A second run then changes nothing. A run that still changes a file after 10 passes means
+that two fixes undo each other: it is a bug of **JCCS**, reported with exit code `1`.
+
+`jccs format` is not a pretty-printer. It changes only what a rule of the active ruleset reports, so two layouts that
+no rule tells apart both stay as they are.
+
+The layout fixes declared for every language also run on the files of addon languages: trailing spaces, the final
+line break, line endings, leading and trailing blank lines, tabs in indentation and its rounding. In 3.10.0, no other
+fixer of an addon is a layout fixer: the verifier of an addon language accepts token changes, such as other quotes or
+a removed semicolon, that `jccs format` must never make.
 
 ## How a fix is verified
 
@@ -167,7 +187,7 @@ The manifest of the fix of [First fix](../getting-started/first-fix.md) starts l
 ```json
 {
   "schema_version": 2,
-  "generated_by": "jccs 3.9.2",
+  "generated_by": "jccs 3.10.0",
   "created": "2026-12-22T08:35:00.494386Z",
   "files": [
     {
@@ -215,6 +235,7 @@ the same rollback twice is harmless: the second run reports the files as already
 ## See also
 
 - [Fixing](../guides/fixing.md): fix a project step by step
+- [Formatting](../guides/formatting.md): apply the layout fixes only, with `jccs format`
 - [`--fix`](../reference/cli/check.md#--fix): the flag and its companions `--diff`, `--no-backup`, `--rollback`
 - [Findings and review items](findings-and-review-items.md): what review items are, and which ones can be fixed
 - [How JCCS works](how-jccs-works.md): the analysis that every pass repeats

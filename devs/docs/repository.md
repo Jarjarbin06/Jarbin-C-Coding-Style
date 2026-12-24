@@ -4,8 +4,8 @@ Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGE
          VERSION, STATUS, BADGES, DEPENDS, resources/, .github/workflows/, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/19-public-api.md, devs/plans/18-addon-system.md, devs/plans/32-team-adoption.md,
-         devs/plans/37-hardening.md
-Checked: 2026-12-23
+         devs/plans/34-format-and-lsp.md, devs/plans/37-hardening.md
+Checked: 2026-12-24
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -96,29 +96,29 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 
 `SHELL` is `/bin/bash`; the default goal is `install`.
 
-| Target                 | Runs                                                                                                                                                    |
-|------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `install`              | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, `install-addons`, then `install-bin`                                                |
-| `update`               | `uv sync`, then `install-addons` (dependencies only; not `jccs update`)                                                                                 |
-| `install-addons`       | `uv pip install --no-deps --editable` of every `INSTALL_ADDON_DIRS` folder into `.venv` (after `uv sync`, which removes them)                           |
-| `uninstall`            | `bin/jccs init --remove-update-notice` unless `KEEP_UPDATE_NOTICE` (plan 35), `uninstall-bin`, removes `.venv/`                                         |
-| `reinstall`            | `uninstall KEEP_UPDATE_NOTICE=1` (the update notice block and choice are kept), then `install`                                                          |
-| `install-bin`          | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                                                                        |
-| `uninstall-bin`        | Removes the launcher from `PREFIX`                                                                                                                       |
-| `tests`                | `uv run python -m tests` (`devs/docs/tests.md`)                                                                                                         |
-| `tests-addons`         | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                                              |
-| `tests-doctor-install` | Warms the uv cache online, then `jccs doctor` on each install method, offline (`devs/docs/tests.md` §5.12); not run by `tests`, run by its own workflow |
-| `bench`                | `uv run python scripts/bench.py`: the benchmark workloads against `tests/bench/baseline.json` (`devs/docs/scripts.md` §7)                               |
-| `bench-update`         | `scripts/bench.py --update`: writes the baseline                                                                                                        |
-| `fuzz`                 | `scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save` (`devs/docs/scripts.md` §8); fails on a failing variant                           |
-| `corpus`               | `scripts/corpus.py` (`devs/docs/scripts.md` §10): pinned corpus of `tests/corpus/projects.toml`; fails on a crash, a new parse error, a slow project    |
-| `corpus-update`        | `scripts/corpus.py --update`: writes `tests/corpus/baseline.json`                                                                                       |
-| `field`                | `scripts/field.py` (`devs/docs/scripts.md` §11): fixes the corpus projects; fails on a broken build, a fix off the changed lines, a memory peak         |
-| `release-prepare`      | `scripts/release.py prepare $(RELEASE)` (`devs/docs/scripts.md` §12): version in its three places and the CHANGELOG heading; exit `2` without `RELEASE` |
-| `release-check`        | `scripts/release.py check $(RELEASE)`: the three version places agree (and hold `RELEASE` when given)                                                   |
-| `archive`              | `scripts/build_archive.py --python $(ARCHIVE_PYTHON) --out dist --test`: the portable archive of plan 33, tested (`devs/docs/scripts.md` §9)            |
-| `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                                                    |
-| `clean`                | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                                                         |
+| Target                 | Runs                                                                                                                                                         |
+|------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `install`              | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, `install-addons`, then `install-bin`                                                     |
+| `update`               | `uv sync`, then `install-addons` (dependencies only; not `jccs update`)                                                                                      |
+| `install-addons`       | `uv pip install --no-deps --editable` of every `INSTALL_ADDON_DIRS` folder into `.venv` (after `uv sync`, which removes them)                                |
+| `uninstall`            | `bin/jccs init --remove-update-notice` unless `KEEP_UPDATE_NOTICE` (plan 35), `uninstall-bin`, removes `.venv/`                                              |
+| `reinstall`            | `uninstall KEEP_UPDATE_NOTICE=1` (the update notice block and choice are kept), then `install`                                                               |
+| `install-bin`          | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                                                                             |
+| `uninstall-bin`        | Removes the launcher from `PREFIX`                                                                                                                           |
+| `tests`                | `uv run python -m tests` (`devs/docs/tests.md`)                                                                                                              |
+| `tests-addons`         | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)                                                                   |
+| `tests-doctor-install` | Warms the uv cache online, then `jccs doctor` on each install method, offline (`devs/docs/tests.md` §5.12); not run by `tests`, run by its own workflow      |
+| `bench`                | `uv run python scripts/bench.py`: the benchmark workloads against `tests/bench/baseline.json` (`devs/docs/scripts.md` §7)                                    |
+| `bench-update`         | `scripts/bench.py --update`: writes the baseline                                                                                                             |
+| `fuzz`                 | `scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save`, then the same with `--format` (`devs/docs/scripts.md` §8); fails on a failing variant |
+| `corpus`               | `scripts/corpus.py` (`devs/docs/scripts.md` §10): pinned corpus of `tests/corpus/projects.toml`; fails on a crash, a new parse error, a slow project         |
+| `corpus-update`        | `scripts/corpus.py --update`: writes `tests/corpus/baseline.json`                                                                                            |
+| `field`                | `scripts/field.py` (`devs/docs/scripts.md` §11): fixes the corpus projects; fails on a broken build, a fix off the changed lines, a memory peak              |
+| `release-prepare`      | `scripts/release.py prepare $(RELEASE)` (`devs/docs/scripts.md` §12): version in its three places and the CHANGELOG heading; exit `2` without `RELEASE`      |
+| `release-check`        | `scripts/release.py check $(RELEASE)`: the three version places agree (and hold `RELEASE` when given)                                                        |
+| `archive`              | `scripts/build_archive.py --python $(ARCHIVE_PYTHON) --out dist --test`: the portable archive of plan 33, tested (`devs/docs/scripts.md` §9)                 |
+| `docs`                 | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                                                                                         |
+| `clean`                | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage`                                                              |
 
 | Variable             | Default                                              | Use                                  |
 |----------------------|------------------------------------------------------|--------------------------------------|
@@ -191,30 +191,34 @@ reads them.
 Hook definitions used by other repositories through their `.pre-commit-config.yaml` (plan 10 §7). User guide:
 `docs/integrations/git-hooks.md`.
 
-| Hook         | Entry                                      | Stage  | Effect                                   |
-|--------------|--------------------------------------------|--------|------------------------------------------|
-| `jccs-check` | `jccs check --ci --no-log`                 | commit | Checks the staged `.c` and `.h` files    |
-| `jccs-fix`   | `jccs check --fix --no-backup --no-log -s` | manual | Applies the safe fixes to the same files |
+| Hook          | Entry                                      | Stage  | Effect                                              |
+|---------------|--------------------------------------------|--------|-----------------------------------------------------|
+| `jccs-check`  | `jccs check --ci --no-log`                 | commit | Checks the staged `.c` and `.h` files               |
+| `jccs-format` | `jccs format --check`                      | commit | Fails when `jccs format` would change a staged file |
+| `jccs-fix`    | `jccs check --fix --no-backup --no-log -s` | manual | Applies the safe fixes to the same files            |
 
 - `language: system`: pre-commit installs nothing and runs the `jccs` found on the `PATH`.
 - `pass_filenames: true` with `types_or: [c, header]`: the staged C files become positional paths of `jccs check`;
   the whole project stays loaded, findings are reported for those files only.
 - `require_serial: true`: one `jccs` process per hook run, so cross-file rules see all files at once.
 - `jccs-fix` is on the `manual` stage: a hook that rewrites files is never run by a plain `git commit`.
+- `jccs-format` (3.10.0, plan 34 EDIT-05) writes nothing: it runs at commit time, with the same `types_or`,
+  `pass_filenames` and `require_serial` as `jccs-check` (`JT_APPLICATION_JCCS_Format:JT_format_pre_commit_hook`).
 
 ## 9. action.yml
 
 Composite GitHub Action used by other repositories with `uses: Jarjarbin06/Jarbin-C-Coding-Style@<tag>` (plan 10 §5).
 User guide: `docs/integrations/ci-github.md`.
 
-| Step                          | Does                                                                                                                                                         |
-|-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Set up Python                 | `actions/setup-python@v5`, Python 3.12                                                                                                                       |
-| Install jccs                  | `pipx install jarbin-c-coding-style[==<version>]`, `pipx inject` of the `addons` input then `jccs addons`, then `jccs info --check-env`                      |
-| Run jccs check                | Builds the argument list from the inputs, runs `jccs check --ci --format github --report json:jccs.json`, stores the exit code in `GITHUB_ENV` and exits `0` |
-| Upload reports                | `actions/upload-artifact@v4`, `jccs.json` and `jccs.sarif`, always                                                                                           |
-| Upload SARIF to code scanning | `github/codeql-action/upload-sarif@v3`, when `sarif` is true and the run is not a fork pull request                                                          |
-| Report result                 | Exits with the stored exit code                                                                                                                              |
+| Step                          | Does                                                                                                                                                                                                               |
+|-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Set up Python                 | `actions/setup-python@v5`, Python 3.12                                                                                                                                                                             |
+| Install jccs                  | `pipx install jarbin-c-coding-style[==<version>]`, `pipx inject` of the `addons` input then `jccs addons`, then `jccs info --check-env`                                                                            |
+| Run jccs format --check       | When `format-check` is true: `jccs format --check --root <root> [--config <config>] [<path> ...]`, one `::error` annotation per `would format` line (the `root` prepended to its path), the exit code in `GITHUB_ENV` (`jccs_format_exit`), exits `0` |
+| Run jccs check                | Builds the argument list from the inputs, runs `jccs check --ci --format github --report json:jccs.json`, stores the exit code in `GITHUB_ENV` and exits `0`                                                       |
+| Upload reports                | `actions/upload-artifact@v4`, `jccs.json` and `jccs.sarif`, always                                                                                                                                                 |
+| Upload SARIF to code scanning | `github/codeql-action/upload-sarif@v3`, when `sarif` is true and the run is not a fork pull request                                                                                                                |
+| Report result                 | Exits with the stored exit code of the check; when it is `0`, with the code of the format check                                                                                                                                                                                    |
 
 - Inputs reach the scripts only through `env:` variables; no `${{ }}` expression appears inside a `run:` block, so an
   input cannot inject shell code (`JT_APPLICATION_JCCS_Integrations` checks it).
@@ -233,6 +237,11 @@ User guide: `docs/integrations/ci-github.md`.
 - The step outputs `findings` and `exit_code` come from `$GITHUB_OUTPUT`, written by `jccs check --ci` itself
   (`sources/integrations/ci/github.py:write_github_files`).
 - The exit code is kept until the last step, so the reports are uploaded even when the check fails.
+- `format-check` (default `false`, 3.10.0, plan 34 EDIT-05): the step `Run jccs format --check` runs before the check
+  with the `root`, `config` and `path` inputs (`JCCS_ROOT`, `JCCS_CONFIG`, `JCCS_PATHS`), writes its stdout to
+  `jccs-format.txt`, turns each `would format <path>` line into `::error file=<path>,title=jccs format::...`, and
+  stores `jccs_format_exit`. `Report result` exits with the code of the check, or with `jccs_format_exit` when the
+  check gave `0`; the outputs stay those of the check (`JT_APPLICATION_JCCS_Format:JT_format_action_input`).
 
 ## 10. addons/
 
