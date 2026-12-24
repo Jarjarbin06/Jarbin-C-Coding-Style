@@ -283,7 +283,7 @@
     background: $panel;
 }
 
-#tab-project #maintenance-title, #tab-project #maintenance-backups-title {
+#tab-project #maintenance-title, #tab-project #maintenance-backups-title, #tab-project #maintenance-format-title {
     width: 1fr;
     padding: 0 1;
     text-style: bold;

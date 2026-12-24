@@ -29,7 +29,6 @@ from sources.constants import (
     PROJECT_DIRECTORY_NAME,
     SEVERITY_RANK,
     STAGED_REF,
-    STDIN_CHUNK_BYTES,
     STDIN_MAX_BYTES,
     STDOUT_PATH,
     UNAVAILABLE_FLAGS,
@@ -57,6 +56,7 @@ from sources.services import Services
 from sources.subcommands.check.fixing import FixRun, dirty_files, run_fixes
 from sources.subcommands.check.interactive import make_asker
 from sources.utils.logging import RunLog
+from sources.utils.stdin import read_stdin_bytes
 
 
 # Console level selected by each silent flag.
@@ -361,48 +361,6 @@ def check_text_layout(flags: CommandArguments, output_format: OutputFormat, repo
             raise UsageError(f"{flags[name].token} only changes the text format.", "Use -f text, or add --report text:PATH.")
 
 
-def _read_stdin_bytes(services: Services, limit: int, what: str) -> bytes:
-    """
-        Standard input, as bytes (binary stream when there is one, so encodings are kept), read in chunks and
-        refused past a size limit, so that an endless input (`/dev/zero`) never fills the memory (plan 37,
-        HARDEN-47).
-
-        Parameters
-        ----------
-        services : Services
-            Process seams.
-        limit : int
-            Largest number of bytes accepted.
-        what : str
-            What is read, for the messages (`--stdin`, `--stdin-filelist`).
-
-        Returns
-        ----------
-        bytes
-            The content.
-
-        Raises
-        ----------
-        UsageError
-            Standard input is closed, or holds more than `limit` bytes.
-    """
-    if services.stdin is None:
-        raise UsageError(f"{what} reads standard input, which is closed.", "Give the input on standard input, or leave the flag out.")
-    stream: Any = getattr(services.stdin, "buffer", None)
-    chunks: list[bytes] = []
-    size: int = 0
-    while size <= limit:
-        chunk: Any = stream.read(STDIN_CHUNK_BYTES) if stream is not None else services.stdin.read(STDIN_CHUNK_BYTES)
-        if not chunk:
-            break
-        data: bytes = chunk if isinstance(chunk, bytes) else chunk.encode("utf-8", "surrogateescape")
-        chunks.append(data)
-        size += len(data)
-    if size > limit:
-        raise UsageError(f"{what}: standard input holds more than {limit} bytes.", "Give a smaller input, or check the files by path.")
-    return b"".join(chunks)
-
-
 def _stdin_filelist(services: Services, *, nul: bool) -> list[Path]:
     """
         Paths read from standard input (`--stdin-filelist`): one per line, or NUL-separated with `--null`;
@@ -420,7 +378,7 @@ def _stdin_filelist(services: Services, *, nul: bool) -> list[Path]:
         list[Path]
             The paths, in input order, without duplicates.
     """
-    text: str = _read_stdin_bytes(services, FILELIST_MAX_BYTES, "--stdin-filelist").decode("utf-8", "surrogateescape")
+    text: str = read_stdin_bytes(services, FILELIST_MAX_BYTES, "--stdin-filelist").decode("utf-8", "surrogateescape")
     if not nul and "\0" in text:
         raise UsageError("--stdin-filelist: the list holds NUL bytes.", "Add --null to read NUL-separated paths (git ls-files -z, find -print0).")
     entries: list[str] = text.split("\0") if nul else text.splitlines()
@@ -482,7 +440,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
             raise UsageError("--stdin analyses one buffer; it cannot be combined with paths.", "Name the buffer with --stdin-filename only.")
         if flags["fix"].is_called and not flags["diff"].is_called:
             raise UsageError("--fix cannot rewrite a buffer read from stdin.", "Use --fix --diff to get the changes as a diff.")
-        buffer = (services.cwd / Path(flags["stdin_filename"].value), _read_stdin_bytes(services, STDIN_MAX_BYTES, "--stdin"))
+        buffer = (services.cwd / Path(flags["stdin_filename"].value), read_stdin_bytes(services, STDIN_MAX_BYTES, "--stdin"))
     use_cache: bool | None = None
     cache_directory: Path | None = None
     if flags["no_cache"].is_called:

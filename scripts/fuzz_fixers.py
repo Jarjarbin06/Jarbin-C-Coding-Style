@@ -4,12 +4,14 @@
     then with `--unsafe-fixes`, with the plan of the rule alone and with the default rulesets of its package.
 
         python scripts/fuzz_fixers.py [--seed 1] [--variants 3] [--only RULE ...] [--addon NAME ...] [--scope rule|all|both]
-                                      [--save] [--stop-after N]
+                                      [--format] [--save] [--stop-after N]
         make fuzz
 
     A variant fails when the engine or a fixer crashes, the fixes reach no fixpoint, fixing the fixed files changes them
     again, safe fixes change the program (`Verifier.same_program`), or a rule has more findings after the fix than
-    before. With `--save`, each failing variant is written under `tests/JT/FIXERS/fuzz_cases/`, where
+    before. With `--format`, each variant is formatted instead (plan 34, EDIT-04: the safe layout fixes of the plan
+    until none applies), and fails on a crash, no fixpoint, a second format that changes it, or a change the language
+    verifier refuses. With `--save`, each failing variant is written under `tests/JT/FIXERS/fuzz_cases/`, where
     `JT_FIXERS_JCCS_Fuzz` replays it. The exit code is 1 when a variant failed.
 """
 
@@ -22,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tests.JT.FIXERS.fuzz_checks import (  # noqa: E402
-    MODES, FuzzTarget, addon_targets, builtin_targets, check_variant, examples, mutate, plan_of, save_case,
+    FORMAT_MODE, MODES, FuzzTarget, addon_targets, builtin_targets, check_variant, examples, mutate, plan_of, save_case,
 )
 
 
@@ -83,10 +85,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--only", nargs="+", default=None, metavar="RULE", help="rule IDs or codes to fuzz")
     parser.add_argument("--addon", nargs="+", default=None, metavar="NAME", help="addons to fuzz (jccs: the built-in rules)")
     parser.add_argument("--scope", choices=("rule", "all", "both"), default="both", help="plan of the rule alone, of the default rulesets, or both")
+    parser.add_argument("--format", action="store_true", help="format each variant (jccs format) instead of fixing it")
     parser.add_argument("--save", action="store_true", help="save each failing variant as a JarTest case")
     parser.add_argument("--stop-after", type=int, default=0, metavar="N", help="stop after N failing variants (0: never)")
     arguments: argparse.Namespace = parser.parse_args(argv)
     scopes: tuple[str, ...] = ("rule", "all") if arguments.scope == "both" else (arguments.scope,)
+    modes: tuple[str, ...] = (FORMAT_MODE,) if arguments.format else tuple(MODES)
     started: float = time.perf_counter()
     found: list[FuzzTarget] = targets(arguments.addon, arguments.only)
     variants: int = 0
@@ -98,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 seed: int = arguments.seed + number * 1000 + offset
                 variant: dict[str, bytes] = mutate(contents, target.rule.language, seed)
                 for scope in scopes:
-                    for mode in MODES:
+                    for mode in modes:
                         variants += 1
                         problems: list[str] = check_variant(plans[scope], variant, target.analysis, mode)
                         if not problems:

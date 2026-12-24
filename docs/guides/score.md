@@ -286,7 +286,7 @@ jccs score --json
   "run": {
     "id": 27,
     "started_at": "2026-12-22T08:38:28Z",
-    "version": "3.9.2",
+    "version": "3.10.0",
     "scope": "full",
     "selection": "b9ecb51c57430c50",
     "fail_on": "minor",

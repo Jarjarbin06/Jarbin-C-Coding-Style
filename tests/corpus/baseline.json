@@ -48,9 +48,15 @@
    "diagnostics": 17621,
    "digest": "d890e5c2f91b525a",
    "files": 229,
+   "format_again": [],
+   "format_digest": "ba2d78bd918ff5cb",
+   "format_files": 94,
+   "format_peak_mb": 322,
+   "format_seconds": 10.303,
+   "format_settled": true,
    "parse_errors": 9,
-   "peak_mb": 138,
-   "seconds": 1.416
+   "peak_mb": 141,
+   "seconds": 1.435
   },
   "cpython-stdlib": {
    "by_rule": {
@@ -120,9 +126,15 @@
    "diagnostics": 5929,
    "digest": "115de7df862a578d",
    "files": 37,
+   "format_again": [],
+   "format_digest": "e3b0c44298fc1c14",
+   "format_files": 0,
+   "format_peak_mb": 79,
+   "format_seconds": 0.005,
+   "format_settled": true,
    "parse_errors": 1,
    "peak_mb": 70,
-   "seconds": 1.358
+   "seconds": 1.312
   },
   "fmt": {
    "by_rule": {
@@ -193,9 +205,15 @@
    "diagnostics": 7015,
    "digest": "241b07dfd5f145fb",
    "files": 19,
+   "format_again": [],
+   "format_digest": "e3b0c44298fc1c14",
+   "format_files": 0,
+   "format_peak_mb": 125,
+   "format_seconds": 0.002,
+   "format_settled": true,
    "parse_errors": 14,
-   "peak_mb": 112,
-   "seconds": 2.001
+   "peak_mb": 113,
+   "seconds": 1.862
   },
   "kilo": {
    "by_rule": {
@@ -235,9 +253,15 @@
    "diagnostics": 1101,
    "digest": "e13ca59f13662ac9",
    "files": 6,
+   "format_again": [],
+   "format_digest": "86ec36acdef3b209",
+   "format_files": 1,
+   "format_peak_mb": 57,
+   "format_seconds": 0.349,
+   "format_settled": true,
    "parse_errors": 0,
-   "peak_mb": 38,
-   "seconds": 0.159
+   "peak_mb": 40,
+   "seconds": 0.155
   },
   "ky": {
    "by_rule": {
@@ -298,9 +322,15 @@
    "diagnostics": 4784,
    "digest": "fb3f982e24254aba",
    "files": 31,
+   "format_again": [],
+   "format_digest": "e3b0c44298fc1c14",
+   "format_files": 0,
+   "format_peak_mb": 63,
+   "format_seconds": 0.002,
+   "format_settled": true,
    "parse_errors": 0,
-   "peak_mb": 54,
-   "seconds": 0.581
+   "peak_mb": 56,
+   "seconds": 0.525
   },
   "lua": {
    "by_rule": {
@@ -350,9 +380,15 @@
    "diagnostics": 51138,
    "digest": "3db451f7166c52f1",
    "files": 111,
+   "format_again": [],
+   "format_digest": "61cda6a258f3511f",
+   "format_files": 68,
+   "format_peak_mb": 583,
+   "format_seconds": 78.381,
+   "format_settled": true,
    "parse_errors": 20,
-   "peak_mb": 255,
-   "seconds": 3.39
+   "peak_mb": 257,
+   "seconds": 3.217
   }
  },
  "python": "3.12.16",

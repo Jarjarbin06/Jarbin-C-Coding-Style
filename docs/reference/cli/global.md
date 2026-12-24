@@ -28,7 +28,7 @@ before any subcommand.
 ## Synopsis
 
 ```text
-jccs [FLAGS] <check|watch|rule|info|update|test|explain|stats|score|history|doctor|init|prompt|ui|addons> [...]
+jccs [FLAGS] <check|watch|format|rule|info|update|test|explain|stats|score|history|doctor|init|prompt|ui|addons> [...]
 ```
 
 ## Commands
@@ -37,6 +37,7 @@ jccs [FLAGS] <check|watch|rule|info|update|test|explain|stats|score|history|doct
 |---|---|
 | [`jccs check`](check.md) | Scan the project against rules |
 | [`jccs watch`](watch.md) | Check the project, then check it again after every file change, until q + Enter or Ctrl-C |
+| [`jccs format`](format.md) | Apply the safe layout fixes of the active rules until none applies |
 | [`jccs rule`](rule.md) | Manage and inspect rules |
 | [`jccs info`](info.md) | Program and environment info (CI-friendly) |
 | [`jccs update`](update.md) | Update **JCCS** itself |

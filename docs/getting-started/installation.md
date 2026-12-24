@@ -91,26 +91,26 @@ dependencies, the terminal UI and its own **Python**, so nothing else is needed 
 
    ```bash
    mkdir -p ~/tools && cd ~/tools
-   sha256sum -c jccs-3.9.2-linux-x86_64.tar.gz.sha256
+   sha256sum -c jccs-3.10.0-linux-x86_64.tar.gz.sha256
    ```
 
 2. Unpack it:
 
    ```bash
-   tar -xzf jccs-3.9.2-linux-x86_64.tar.gz
+   tar -xzf jccs-3.10.0-linux-x86_64.tar.gz
    ```
 
 3. Put `jccs` on your `PATH`: `install.sh` links `bin/jccs` into `~/.local/bin`, or `$XDG_BIN_HOME` when it is set
    (no root):
 
    ```bash
-   ./jccs-3.9.2-linux-x86_64/install.sh
+   ./jccs-3.10.0-linux-x86_64/install.sh
    ```
 
    The output looks like this:
 
    ```text
-   jccs: linked /home/user/.local/bin/jccs -> /home/user/tools/jccs-3.9.2-linux-x86_64/bin/jccs
+   jccs: linked /home/user/.local/bin/jccs -> /home/user/tools/jccs-3.10.0-linux-x86_64/bin/jccs
    ```
 
    When a `jccs` is already there, `install.sh` stops with exit code `1` and leaves it in place; run it again with
@@ -137,7 +137,7 @@ checkout. Keep the checkout where you clone it.
    ```bash
    mkdir -p ~/tools
    cd ~/tools
-   git clone --branch v3.9.2 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
+   git clone --branch v3.10.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
    cd Jarbin-C-Coding-Style
    ```
 
@@ -176,7 +176,7 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
    The output looks like this:
 
    ```text
-   jccs 3.9.2
+   jccs 3.10.0
    Author: NathanAMARAGGI
    ```
 

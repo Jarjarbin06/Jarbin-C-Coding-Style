@@ -5,8 +5,8 @@ Code:    sources/subcommands/format/, sources/fixers/layout_set.py, sources/subc
          .pre-commit-hooks.yaml, action.yml
 Plans:   07-automatic-fixing.md, 10-integrations.md, 18-addon-system.md, 19-public-api.md, 25-inline-suppression.md,
          28-fix-coverage.md, 30-fix-speed.md, 31-fix-quality.md, 32-team-adoption.md, 36-speed-and-review.md
-Checked: 2026-12-22
-Status:  draft
+Checked: 2026-12-24
+Status:  accepted
 Version: 3.10.0
 Prefix:  EDIT-
 
@@ -46,10 +46,13 @@ sentence of INT-04: the editor clients live in this repository (EDIT-14).
 JCCS fixes are diagnostic-driven: a fixer acts only where a rule reports a finding, and the language verifier proves
 every fix (plan 07, plan 28). `jccs format` reuses that machinery and adds no printer:
 
-1. Build the plan of the run from the project configuration, as `check` does (ruleset, `[jccs]` rules, addons).
-2. Keep only the layout rules (section 2.2): `scope.restricted_plan(plan, layout_rule_ids)`.
-3. Run `fix_project` with safe fixes only, again and again, until a pass changes no file (the fixpoint), up to
-   `FORMAT_MAX_PASSES` (10) passes. The later passes reuse the in-memory result cache (FIXSPEED-07).
+1. Check the project as `check` does (ruleset, `[jccs]` rules, addons), with the result cache of `check`: a plan
+   reduced before the check would replace the cache entry of every file (one entry per path, keyed by the plan).
+2. Reduce the plan to its layout checks, check by check, since a rule may hold layout and token checks
+   (`layout_set.layout_plan`), and the findings of the check to theirs (`layout_diagnostics`).
+3. Run `fix_project` with safe fixes only on the reduced plan, from the check (`start`), until a pass changes no file
+   (the fixpoint), up to `FORMAT_MAX_PASSES` (10) passes. The later passes reuse the in-memory result cache
+   (FIXSPEED-07); the reduced results are never stored in the result cache of the disk.
 4. Write the changed files with the journal of `--fix` (`create_journal`), so `jccs check --rollback latest` undoes a
    format.
 
@@ -69,6 +72,11 @@ A fixer is a layout fixer when its proofs change nothing but whitespace and line
 - addon fixers: `Fixer.proofs` is empty (the default verifier of the language: for Python, the same `ast.dump`
   and the same comment text once whitespace is removed) or holds only proof names that the addon marks as layout
   proofs (section 5.3).
+- As built in 3.10.0: no addon fixer is a layout fixer. An empty `proofs` in the official addons covers token changes
+  the default verifiers accept (quotes, `;`, `let` to `const`, inserted braces), so it does not mean layout. Files of
+  addon languages get the vanilla fixers declared for every language (`*`: trailing whitespace, final newline, line
+  endings, blank lines, indentation), checked by the verifier of their language. The addons name their layout
+  fixers with section 5.3, in 3.11.0.
 
 `sources/fixers/layout_set.py:layout_fixer_names(addons)` computes the set once per run from the registry;
 `layout_rule_ids(plan)` keeps the rules whose `fix.kind` is in it. A fix that changes a token (`void` in an empty
@@ -92,11 +100,16 @@ jccs format [PATH ...] [--check] [--diff] [--stdin --stdin-filename NAME] [--rul
 | `-p`, `--parallel`         | Same as for `check` (the fix pool of FIXSPEED-06)                                              |
 
 `--stdin` with `--check` exits `84` when the buffer would change and prints nothing on stdout. `--stdin` conflicts
-with `PATH`, `--diff` and `-p`. The flag specs live in `sources/constants.py`, with `since="3.10.0"`.
+with `PATH`, `--diff` and `-p`. `-q`, `--quiet` prints no line per file and no summary (errors only). `format` also
+takes the `check` flags `-r`, `-c`, `--include`, `--cache`, `--no-cache` and `--max-memory`
+(`FORMAT_SHARED_FLAGS`); `--select` is resolved as `check --only`. The flag specs live in `sources/constants.py`,
+with `since="3.10.0"`.
 
 Output: one line per changed file in place mode (`formatted src/main.c`), then a summary on stderr
-(`jccs: format: 12 files formatted, 88 unchanged, 3 layout findings left (run jccs check)`). "Left" counts the
-layout findings that no safe fix can remove; `format` never lists them (that is the job of `check`).
+(`jccs: format: 12 files formatted, 88 unchanged, 3 layout findings left (run jccs check)`), then
+`jccs: format: undo with jccs check --rollback <id>`. "Left" counts the layout findings that no safe fix can remove;
+`format` never lists them (that is the job of `check`). A file that cannot be written does not stop the others and
+makes the run exit `4`.
 
 Exit codes: `0` (done, or nothing to change), `84` (`--check` or `--diff` and a file would change), `1` (crash,
 fixpoint not reached), `2`, `3`, `4`, `130` as for `check`. `docs/reference/exit-codes.md` gets a row.
@@ -106,17 +119,22 @@ fixpoint not reached), `2`, `3`, `4`, `130` as for `check`. `docs/reference/exit
 - No new key: `format` reads the `[jccs]` keys that `check` reads (ruleset, rules, exclude, addons, baseline is
   ignored: a baseline hides findings, it does not protect layout).
 - `.pre-commit-hooks.yaml`: a new hook `jccs-format` (`jccs format --check`), beside `jccs`.
-- `action.yml`: input `format-check: true` adds a step `jccs format --check` before the check.
-- `jccs ui`: a Maintenance action "Format the project" with the diff preview of the fix session (one UI group of
-  tests, `visual-tests-targeted`).
+- `action.yml`: input `format-check: true` adds a step `jccs format --check` before the check, with the `root`,
+  `config` and `path` inputs; each file to format gets an error annotation, and the job fails with its exit code when
+  the check passed.
+- `jccs ui`: Project > Maintenance, a row with `Format (f)`: a `format --diff` job, its diff in a `DiffPreviewModal`,
+  then `format` with a journal and the report checked again (UI group `Format`, `visual-tests-targeted`). The flags
+  that narrow one run, and `--stdin`, stay in the console (UIC-07).
 - `jccs doctor`: nothing new.
 
 ## 3. Performance budget of `format` (EDIT-03)
 
-- A format of an already formatted project costs one check of the layout rules (warm cache: the cached files are
+- A format of an already formatted project costs one check (warm cache, shared with `check`: the cached files are
   not parsed) plus nothing else: no pass runs when the first check finds no fixable layout finding.
 - `make bench` gets two workloads: `c-format-400` (a generated project with layout findings everywhere) and
   `c-format-400-clean` (the same project, already formatted). Their baselines are recorded once and never relaxed.
+  As built: 3.7 s for the cold `format --diff` of 400 files, 0.21 s for the warm `format --check` of the formatted
+  project.
 
 ## 4. Idempotence and safety tests (EDIT-04, EDIT-05)
 
@@ -126,8 +144,11 @@ fixpoint not reached), `2`, `3`, `4`, `130` as for `check`. `docs/reference/exit
   - `FIXERS`: `JT_FIXERS_JCCS_LayoutSet` (which fixers are layout fixers, per language, addons included);
   - `APPLICATION`: `JT_APPLICATION_JCCS_Format` (in place, `--check`, `--diff`, `--stdin`, refusals and exit codes,
     journal and rollback, fixpoint not reached with a fake oscillating fixer);
-  - `ADDONS`: format of Python, C++ and TypeScript files through each official addon.
-- The corpus gate of plan 36 (POLISH-09) records the digest of `jccs format --diff` per project.
+  - `UI`: `JT_UI_JCCS_Format` (backend preview and write, the Maintenance action);
+  - `ADDONS`: format of Python, C++ and TypeScript files through each official addon, in 3.11.0 with section 5.3.
+- The corpus gate of plan 36 (POLISH-09) measures the format of each project in its own process: the digest of
+  `format --diff`, the files changed, its time and peak memory, the fixpoint, and idempotence (a second format of the
+  result, read through `CheckOptions.contents`, changes nothing).
 
 ## 5. Service surface of `jccs_api` (EDIT-06)
 
@@ -363,9 +384,9 @@ registry when a format or the API changes.
 |-----------|--------------------|----------------------------------------------------------------------------------------------|----------|
 | `EDIT-01` | Format model       | Layout fixes of the active ruleset to a fixpoint; no printer; journal; `--check`, `--diff`, `--stdin` | accepted |
 | `EDIT-02` | Format scope       | Layout fixers only: proofs empty or layout proofs; never token, comment text or unsafe fixes  | accepted |
-| `EDIT-03` | Format speed       | A clean project costs one layout check; two bench workloads                                  | proposed |
-| `EDIT-04` | Format tests       | Fuzzer checks idempotence, verifier and no fixable layout finding left                       | proposed |
-| `EDIT-05` | Format integrations| Pre-commit hook `jccs-format`, Action input `format-check`, UI Maintenance action            | proposed |
+| `EDIT-03` | Format speed       | A clean project costs one warm check; two bench workloads                                    | accepted |
+| `EDIT-04` | Format tests       | Fuzzer checks idempotence, verifier and no fixable layout finding left; corpus format gate    | accepted |
+| `EDIT-05` | Format integrations| Pre-commit hook `jccs-format`, Action input `format-check`, UI Maintenance action            | accepted |
 | `EDIT-06` | Service API        | `jccs_api.service` (workspace, buffers, check, fixes, format, explain, ignore); revision +1   | accepted |
 | `EDIT-07` | LSP package        | `editors/jccs-lsp/`, distribution `jccs-lsp`, imports only `jccs_api`; extra `[lsp]`; own releases | accepted |
 | `EDIT-08` | LSP backend        | Hand-written JSON-RPC over stdio, LSP 3.17; one in-process workspace per folder, no daemon    | accepted |
@@ -391,6 +412,8 @@ INVARIANT: `jccs-lsp` imports only `jccs_api` and the standard library.
 LIMIT:     `jccs format` changes only what a rule of the ruleset reports: layout that no rule constrains stays as the
            author wrote it, and two clean layouts of the same code can differ.
 LIMIT:     a layout finding whose fixer has no safe fix stays after `format` (counted, not listed).
+LIMIT:     in 3.10.0, files of addon languages get the vanilla `*` layout fixers only; the layout fixers of the addons
+           come with section 5.3 (3.11.0).
 LIMIT:     between two saves, the project-scope findings of an edited file are those of the last save.
 LIMIT:     the server runs on Linux only, like JCCS; other systems reach it through a remote editor mode.
 TODO:      range formatting, deferred until a user asks (section 14, answer 4).

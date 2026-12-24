@@ -54,6 +54,7 @@ docs/
 │   ├── custom-rules.md
 │   ├── reports.md
 │   ├── fixing.md
+│   ├── formatting.md
 │   ├── caching.md
 │   ├── reviewing.md
 │   ├── adopting.md
@@ -94,6 +95,7 @@ docs/
 │   ├── cli/                      Generated: one page per command
 │   │   ├── global.md
 │   │   ├── check.md
+│   │   ├── format.md
 │   │   ├── watch.md
 │   │   ├── rule.md
 │   │   ├── info.md

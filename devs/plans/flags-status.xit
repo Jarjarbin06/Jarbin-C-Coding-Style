@@ -70,6 +70,16 @@ jccs check
 [x] --show-suppressed - Also list the findings an inline directive (jccs: or an honoured native form) suppresses, with its reason; they never count (3.5.0)
 [x] --no-suppressions - Honour no inline suppression directive: every finding counts (audits); the run is not recorded in the history (3.5.0)
 
+jccs format
+[x] [<path> ...] - Files or directories to format (3.10.0)
+[x] --check - Write nothing; list the files that would change, exit 84 when one would (3.10.0)
+[x] --diff - Write nothing; print the unified diff of every change, exit 84 when a file would change (3.10.0)
+[x] --stdin, --stdin-filename <path> - Print the formatted buffer read on stdin (with --check: nothing, exit 84 when it would change) (3.10.0)
+[x] --select <selector> ... - Apply only the layout fixes of these rules or checks; a rule without a layout fix is refused (3.10.0)
+[x] --ignore <selector> ... - Leave out the layout fixes of these rules or checks (3.10.0)
+[x] -q, --quiet - No line per file and no summary; errors are still printed (3.10.0)
+[x] -r, -c, -e, --include, --ruleset, -p, --cache, --no-cache, --max-memory - Flags shared with check (3.10.0)
+
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
 [x] -c, --create <category> <name> - Generate a new custom rule .ini with every available customization field present

@@ -38,6 +38,7 @@ from .APPLICATION.JT_APPLICATION_JCCS_Release import JTT_JCCS_APPLICATION_Releas
 from .APPLICATION.JT_APPLICATION_JCCS_Hardening import JTT_JCCS_APPLICATION_Hardening
 from .APPLICATION.JT_APPLICATION_JCCS_ChangedLines import JTT_JCCS_APPLICATION_ChangedLines
 from .APPLICATION.JT_APPLICATION_JCCS_UpdateNotice import JTT_JCCS_APPLICATION_UpdateNotice
+from .APPLICATION.JT_APPLICATION_JCCS_Format import JTT_JCCS_APPLICATION_Format
 
 
 # ---------------------------------------------------------------------------

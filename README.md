@@ -1,10 +1,9 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-3.9.2-1f6feb)
+![Version](https://img.shields.io/badge/version-3.10.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
-![WakAPI](https://wakapi.dev/api/badge/Jarjarbin06/interval:month/project:Jarbin-C-Coding-Style)
 
 **JCCS** checks that C sources follow the **Epitech C Coding Style**, and since 3.0.0 the **Linux** kernel coding
 style or the **GNU Coding Standards**, or your own rules, explains every finding, and fixes the safe cases for you.
@@ -51,6 +50,8 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   finding and how to turn the rule off; `jccs check --explain` adds the reason under each finding.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,
   and `--rollback` undoes a run. Add `-i` to review and accept each fix one by one.
+- **A formatter.** `jccs format` applies the safe layout fixes of the active rules until none applies, with the same
+  journal and rollback; `jccs format --check` fails a commit or a pipeline when a file is not formatted.
 - **Addons for other languages.** Install a `jccs-<name>` package and enable it per project in `[addons] enable`: it
   brings its own languages, rulesets, rules and fixers. `jccs addons` lists, shows and checks the installed addons,
   and `--no-addons` turns them off for one run.
@@ -140,6 +141,8 @@ jccs: 1 file(s) would change; 2 finding(s) >= minor exceeded max_errors 0
 | `jccs check --min-severity info`                  | Also shows `info` results, most review items included   |
 | `jccs check --fix`                                | Applies the safe fixes                                  |
 | `jccs check --fix -i`                             | Shows each safe fix and asks before applying it         |
+| `jccs format`                                     | Applies the safe layout fixes until none applies        |
+| `jccs format --check`                             | Lists the files `jccs format` would change              |
 | `jccs check --group-by rule --top 5`              | Shows the five rules with the most findings             |
 | `jccs check --since-last`                         | Shows only the findings new since the last full check   |
 | `jccs check --ruleset linux`                      | Checks against the Linux kernel ruleset for this run    |

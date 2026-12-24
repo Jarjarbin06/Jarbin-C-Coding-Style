@@ -6,6 +6,7 @@
    .JCCS/cache/       48.0 KiB     result cache, rebuilt by the next check
    .JCCS/status       29 B         last result, read by the shell prompt
    kept: .gitignore, jccs.ini, rules/ (0 custom rules)
+ Layout: the safe layout fixes until none applies                                                                                                 Format (f)
  Backups  ~/.JCCS-global/backups                                                   ▐X▌ this project only     Restore (b)     Delete these (d)   Delete all (D)
  Key  Backup  Origin  Files  Size
 
@@ -44,7 +45,6 @@
 
 
 
-
  No backup yet: Back up and remove (C) makes one.
 
- c Clean the generated state  B Write the baseline of the known findings  C Back up and remove .JCCS  b Restore the latest backup  d Delete the back▏^p palette
+ c Clean the generated state  B Write the baseline of the known findings  f Format the project (layout fixes, diff first)  C Back up and remove .JCC▏^p palette

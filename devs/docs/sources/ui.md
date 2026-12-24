@@ -5,8 +5,8 @@ Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md, devs/plans/25-inline-suppression.md, devs/plans/32-team-adoption.md,
-         devs/plans/35-update-notice.md, devs/plans/38-memory.md
-Checked: 2026-12-23
+         devs/plans/34-format-and-lsp.md, devs/plans/35-update-notice.md, devs/plans/38-memory.md
+Checked: 2026-12-24
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -239,8 +239,9 @@ never call JCCS code in the UI thread for project data.
   lines (`ConsoleRefused`), and `classify` gives the kind, group and reloads from the parsed argv: `check` is
   `analysis`; `check --fix`, `check --rollback`, the global `--clean`, `--clean-all`, `--restore`, `--clean-backups`,
   `rule` with a write flag (`RULE_WRITE_FLAGS`), `init` without `--dry-run` or `--list-presets`, `history --forget`
-  and `doctor --fix` are `write` (`check --fix --diff` is `free`); `update` without `--check` or `--notes` is
-  `install`; the rest is `free`.
+  and `doctor --fix` are `write` (`check --fix --diff` is `free`); `format` (kind `fix`, reload `report`) is `write`,
+  and `free` with `--check`, `--diff` or `--stdin`; `update` without `--check` or `--notes` is `install`; the rest is
+  `free`.
 - `in_process_body` calls `sources/application.py:main(argv, context.services)`: same entry point, same error output
   as the command line (UIC-06).
   The services of a job (`jobs.py`) keep `Services.user_session` False, so an in-process command never runs
@@ -467,12 +468,37 @@ cover the `check` flags for `JT_UI_JCCS_Coverage`; `--show-suppressed` is the to
 The `baseline`, `no_baseline`, `changed_lines` and `baseline_write` rows of the control registry name these controls;
 none of the four flags is console only any more (`JT_UI_JCCS_Coverage`).
 
+### 14.1 Format (plan 34, EDIT-05)
+
+Project > Maintenance has a row `Layout: the safe layout fixes until none applies` with a `Format (f)` button
+(`maintenance-format`; key `f`, binding `project.maintenance.format` of `tabs/project/keys.py:MAINTENANCE_KEYS`).
+
+1. `tabs/project/maintenance.py:MaintenanceView.action_format` submits a `fix` job `Format (preview)`, argv
+   `format --diff`, group `analysis`, key `format-preview:<root>`, whose body is
+   `backend/project.py:ProjectBackend.format_preview(root)`: `format_report(check_project(root, CheckOptions()),
+   False)`, nothing written.
+2. `preview` (its `on_done`): a failed job shows `Format failed` with the error; a run without a changed file shows the
+   toast `nothing to format` (with `; <n> layout finding(s) left (no safe fix)` when some are left); otherwise a
+   `modals/tools.py:DiffPreviewModal` titled `Format <n> file(s)?`, one `Hunk` per file (`unified_diff` without the
+   `---`/`+++` lines), `confirm="Format"`, `per_hunk=False`.
+3. `Format` runs the write job `Format` (argv `format`) with `ProjectBackend.format_write(run)`:
+   `sources/subcommands/format/handler.py:write_format` writes the journal then the files, and returns
+   `formatted <n> file(s) (undo with check --rollback <id>)`; a file that cannot be written raises `RuntimeError`
+   (the others are written). `FORMAT_RELOADS` (`report`) checks the report again.
+
+The `format` rows of `tabs/project/controls.py:CONTROLS` map `format`, `--diff`, `--check` and `--root` to this action,
+`-c` to the configuration file picker, and the other flags (`--select`, `--ignore`, `--stdin`, `-p`...) to
+`CONSOLE_ONLY` (`JT_UI_JCCS_Coverage`).
+
 ## 15. Tests
 
 - `tests/JT/UI/` (`JT_UI` area, `devs/docs/tests.md` §5.8): Textual pilots (`helpers.py:run_pilot`) with fake
   executors, clocks, child launchers and backends; parity groups compare files and outputs with the command line;
   `Visual` compares text snapshots.
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Ui.py`: the start-up checks of `run_ui` through `main`.
+- `tests/JT/UI/JT_UI_JCCS_Format.py`: `ProjectBackend.format_preview` and `format_write` (nothing written by the
+  preview, a journal on write), and the Maintenance action (`f`, preview, Cancel writes nothing, `Format` writes
+  through the `format` job). The `project-maintenance-*` snapshots of `tests/JT/UI/snapshots/` show the Layout row.
 - `JT_UI_JCCS_System:JT_system_update_notice_banner`: the header mark and the System banner with and without a newer
   release in the update state.
 
@@ -513,7 +539,9 @@ non-number is a field error (`JT_UI_JCCS_Check:JT_run_settings_parallel_argv`, `
 LIMIT:     screens import some JCCS modules directly besides the backend: `sources.engine.api.CheckReport` (types),
 `sources.application.main` (console), `sources.cli`, `sources.outputs.terminal.layout.ascii_only`,
 `sources.setup.info.flatten`, `sources.addons.discovery.addons_disabled`, `sources.addons.install.install_command`;
-the backend imports the `check`, `doctor`, `watch`, `test`, `update` and `addons` handlers.
+the backend imports the `check`, `doctor`, `watch`, `test`, `update`, `addons` and `format` handlers.
+LIMIT:     the Maintenance format preview checks with `CheckOptions()`: the `-c` file of the session and the Run panel
+           options (rulesets, exclusions) do not apply to it (`backend/project.py:ProjectBackend.format_preview`).
 INVARIANT: every copy goes through `JccsApp.copy_to_clipboard`: the native tool of `sources/ui/clipboard.py`
            (`native_copy`, injected as `clipboard=` in tests, which record texts in `helpers.COPIED`), then OSC 52.
 LIMIT:     without a native tool, the UI cannot know whether the terminal accepted OSC 52.

@@ -10,7 +10,7 @@
 #   make tests-addons                    (official addon suites only)
 #   make tests-doctor-install            (opt-in: jccs doctor on each install method, offline)
 #   make bench / bench-update            (benchmark workloads against tests/bench/baseline.json / write it)
-#   make fuzz                            (fuzz the fixers on mutated rule examples; SEED=, VARIANTS=)
+#   make fuzz                            (fuzz the fixers and the formatter on mutated rule examples; SEED=, VARIANTS=)
 #   make archive                         (portable archive jccs-<version>-linux-x86_64.tar.gz in dist/, tested)
 # ============================================================
 
@@ -151,6 +151,7 @@ bench-update:
 fuzz:
 	@echo -e "$(YELLOW) [FUZZ] ($(SCRIPT_NAME)) Fuzzing the fixers (seed $(SEED), $(VARIANTS) variants)$(NC)"
 	@$(UV) run python scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save
+	@$(UV) run python scripts/fuzz_fixers.py --seed $(SEED) --variants $(VARIANTS) --save --format
 	@echo -e "$(GREEN) [FUZZ] ($(SCRIPT_NAME)) Every variant passed$(NC)"
 
 # Real-world corpus gate (plan 36, POLISH-09): pinned open-source projects, network needed for the first clone.

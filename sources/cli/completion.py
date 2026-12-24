@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
 from sources.constants import (
+    FORMAT_SHARED_FLAGS,
     ADDONS_HEADER,
     ALL_BACKUPS,
     BACKUP_ORIGIN_FILE_NAME,
@@ -100,7 +101,7 @@ PRESET_FLAG_KINDS: dict[str, tuple[str, ...]] = {"preset": (KIND_PRESET,)}
 
 # Flags a command reuses from another command, listed in their own group by zsh (`-- check option --`): command
 # name -> (group, names of the reused flags).
-SHARED_FLAG_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {"watch": ("check", WATCH_SHARED_FLAGS)}
+SHARED_FLAG_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {"watch": ("check", WATCH_SHARED_FLAGS), "format": ("check", FORMAT_SHARED_FLAGS)}
 
 # Group of the flags a subcommand inherits from the program (`--no-color`, `--clean`...), listed by zsh after the
 # flags of the command itself (`-- global options --`).
@@ -157,6 +158,7 @@ SOURCE_RELEASES: str = "release"
 VALUE_SOURCES: dict[str, str] = {
     "check.parallel": SOURCE_CPUS,
     "watch.parallel": SOURCE_CPUS,
+    "format.parallel": SOURCE_CPUS,
     "check.rollback": SOURCE_JOURNAL,
     "check.changed_only": SOURCE_GIT_REFS,
     "check.changed_lines": SOURCE_GIT_REFS,

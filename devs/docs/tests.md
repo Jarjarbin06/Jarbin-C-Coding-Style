@@ -5,8 +5,9 @@ Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and
          devs/plans/15-explanations.md, devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md,
          devs/plans/08-output-and-reporting.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/19-public-api.md, devs/plans/21-extension-registries.md, devs/plans/18-addon-system.md,
-         devs/plans/32-team-adoption.md, devs/plans/37-hardening.md, devs/plans/38-memory.md
-Checked: 2026-12-23
+         devs/plans/32-team-adoption.md, devs/plans/34-format-and-lsp.md, devs/plans/37-hardening.md,
+         devs/plans/38-memory.md
+Checked: 2026-12-24
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -252,18 +253,19 @@ project).
 
 ### 5.5 JT_FIXERS
 
-| Group      | Tests                                                                                                              |
-|------------|--------------------------------------------------------------------------------------------------------------------|
-| `Fixers`   | Each fixer, rejected edits, encodings, passes, idempotence, fixable review items, conflicts, mapped `.h`           |
-| `Comments` | Documentation templates (GNU, kernel-doc), refusals, re-check of `gnu` and `linux`, `--unsafe-fixes`               |
-| `Registry` | `FIXER_NAME_REGISTRY`, `FIX_KINDS` removed, qualified `fix.kind`, `fix = safe` without verifier, fixer languages   |
-| `Tokens`   | Unsafe token fixers of `sources/fixers/tokens.py`, their refusals and proofs, re-check of `linux`                  |
-| `Project`  | Project view of the fix context (`FixProject`, plan 28 C5): C answers, cache, settings, hints, engine wiring       |
-| `Case`     | Name-case converter (`sources/fixers/case.py`, `jccs_api.naming`, plan 28 C7): styles, refusals, round trips       |
-| `Rename`   | Renames (`sources/fixers/rename.py`, plan 28 V-53, V-54, C12): in-file and project renames, refusals, proofs       |
-| `Coverage` | Plan 28 M4 layout, line and comment fixes (V-07, V-08, V-10, V-49 to V-51, V-57 to V-59): good, refused, twice     |
-| `Speed`    | Speed of the fix engine (plans 30, 31 and 37): groups, pool, ratio, incremental passes, kept counts, suspect fixes |
-| `Fuzz`     | Saved cases of the fuzzer of the fixers (plan 31 FIXQ-02) and its helpers                                          |
+| Group       | Tests                                                                                                              |
+|-------------|--------------------------------------------------------------------------------------------------------------------|
+| `Fixers`    | Each fixer, rejected edits, encodings, passes, idempotence, fixable review items, conflicts, mapped `.h`           |
+| `Comments`  | Documentation templates (GNU, kernel-doc), refusals, re-check of `gnu` and `linux`, `--unsafe-fixes`               |
+| `Registry`  | `FIXER_NAME_REGISTRY`, `FIX_KINDS` removed, qualified `fix.kind`, `fix = safe` without verifier, fixer languages   |
+| `Tokens`    | Unsafe token fixers of `sources/fixers/tokens.py`, their refusals and proofs, re-check of `linux`                  |
+| `Project`   | Project view of the fix context (`FixProject`, plan 28 C5): C answers, cache, settings, hints, engine wiring       |
+| `Case`      | Name-case converter (`sources/fixers/case.py`, `jccs_api.naming`, plan 28 C7): styles, refusals, round trips       |
+| `Rename`    | Renames (`sources/fixers/rename.py`, plan 28 V-53, V-54, C12): in-file and project renames, refusals, proofs       |
+| `Coverage`  | Plan 28 M4 layout, line and comment fixes (V-07, V-08, V-10, V-49 to V-51, V-57 to V-59): good, refused, twice     |
+| `Speed`     | Speed of the fix engine (plans 30, 31 and 37): groups, pool, ratio, incremental passes, kept counts, suspect fixes |
+| `Fuzz`      | Saved cases of the fuzzer of the fixers (plan 31 FIXQ-02) and its helpers                                          |
+| `LayoutSet` | Layout fixers of `fixers/layout_set.py` (plan 34 EDIT-02): vanilla, addons, reduced plan                           |
 
 `tests/JT/FIXERS/JT_FIXERS_JCCS_Registry.py` (`JTT_JCCS_FIXERS_Registry`): `JT_fixer_names_registry`,
 `JT_fixer_kinds_constant_removed`, `JT_fixer_qualified_fix_kind`, `JT_fixer_safe_needs_verifier`,
@@ -343,7 +345,13 @@ applied, in three tries instead of a bisection).
 `devs/docs/scripts.md` §8). `JT_fuzz_saved_cases` replays every case saved under `tests/JT/FIXERS/fuzz_cases/`
 (`<rule>-<scope>-<mode>-<seed>/`, its `files/` and `case.json`) with the checks of `fuzz_checks.check_variant`;
 `JT_fuzz_mutations_are_seeded` and `JT_fuzz_case_round_trip` cover the helpers. `tests/JT/FIXERS/fuzz_checks.py`
-holds no test: the fuzzer imports it.
+holds no test: the fuzzer imports it. A case saved by `scripts/fuzz_fixers.py --format` has the mode `format`
+(`FORMAT_MODE`) and is replayed by `check_format_variant` (3.10.0); `make fuzz` runs both modes.
+
+`tests/JT/FIXERS/JT_FIXERS_JCCS_LayoutSet.py` (`JTT_JCCS_FIXERS_LayoutSet`, plan 34 EDIT-02): `JT_layout_vanilla_fixers`
+(the vanilla layout fixers, and the fixers with a token, comment or literal proof that are not),
+`JT_layout_addon_fixers` (no addon fixer is a layout fixer in 3.10.0), `JT_layout_plan_per_check` (a rule keeps only its
+layout checks), `JT_layout_plan_ignored` (`--ignore` of a rule or a check) and `JT_layout_diagnostics_filter`.
 
 `tests/JT/FIXERS/JT_FIXERS_JCCS_Case.py` (`JTT_JCCS_FIXERS_Case`): `JT_case_split_words`, `JT_case_convert_styles`,
 `JT_case_affixes`, `JT_case_refusals`, `JT_case_round_trips` (every lossless style to every other and back) and
@@ -431,6 +439,7 @@ notice is printed; a script or `-c` alone: nothing) and pass when the shell is n
 | `Review`              | Plan 36 POLISH-06, POLISH-11: `--report review:` suggestions in a scratch git repository (changed lines only, work tree paths), SARIF `fixes`, refusals (exit 2), `line_span`, the poster on fake GitHub and GitLab APIs, `action.yml` input `review`                                                                                                                                                                                                                                                |
 | `Release`             | Plan 36 POLISH-15: `scripts/release.py prepare` and `check` on scratch checkouts (three version places, CHANGELOG heading, refusals that write nothing), this checkout agrees                                                                                                                                                                                                                                                                                                                        |
 | `Hardening`           | Plan 37: include without facts, deep nesting, `jccs.ini` read errors, bounded stdin and baseline, closed and full outputs, unreadable and binary sources, `--report` prefix, disabled addon languages, directive comments, file-level fingerprints, `language` of other files, `--timeout` workers, context lookup, `--override` errors, `[limits]` under another ruleset, written file modes, summary and `-r <file>`, config and history messages, silent levels, `rule` listing, preset languages |
+| `Format`              | Plan 34: `jccs format` in place, idempotence, `--check`, `--diff`, `--stdin`, `--select`, `--ignore`, no fixpoint (exit `1`), refusals, the `format-check` step of `action.yml`, the `jccs-format` hook                                                                                                                                                                                                                                                                                              |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
 
@@ -561,6 +570,15 @@ the built-in presets (`epitech`, `gnu`, `linux`, never `strict` or `relaxed`), t
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Clean.py` (`JTT_JCCS_APPLICATION_Clean`) covers `--clean`, `--clean-all` and
 `--restore`; its `_run` makes stdin and stderr terminals when an answer is given, for the `--clean-all` question.
 
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Format.py` (`JTT_JCCS_APPLICATION_Format`, plan 34) runs `main(["format",
+...])` with in-memory streams: `JT_format_in_place` (journal and rollback), `JT_format_idempotent`,
+`JT_format_check_and_diff`, `JT_format_stdin`, `JT_format_select_and_ignore`, `JT_format_not_settled` (wraps
+`handler.fix_project` to return a non-converged outcome, then restores it: exit `1`, files written anyway) and
+`JT_format_refusals`. `JT_format_action_input` runs the `Run jccs format --check` and `Report result` steps of
+`action.yml` in `bash` with a fake `jccs` function, and `JT_format_pre_commit_hook` reads the `jccs-format` entry of
+`.pre-commit-hooks.yaml`. Its sample sources come from `JT_APPLICATION_JCCS_Check` (`HEADER`, `CLEAN_SOURCE`,
+`_project`).
+
 ### 5.8 JT_UI
 
 Aggregator `tests/JT/JT_UI.py` (`JTT_JCCS_UI`), imported last by `tests/__main__.py`. It has no import list:
@@ -589,6 +607,7 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | `Parity`        | Same files and outputs as the command line for check, fix all, rule toggle, init, export, forget, console                                                                                                                             |
 | `Addons`        | Project > Addons (list, check, test, export, enable, disable, settings, machine disable), `addons off`, addon rules, Language Select, E135 to E140, presets                                                                           |
 | `Baseline`      | Plan 36 POLISH-03: Run panel baseline, no-baseline and changed-lines fields (argv, refusals, summary, saved), `ReportModel.known` and the Known toggle, `ProjectBackend.write_baseline`                                               |
+| `Format`        | Plan 34 EDIT-05: `ProjectBackend.format_preview` and `format_write`, the Maintenance action (`f`, preview, cancel, write job)                                                                                                         |
 | `Suppressed`    | Plan 25 in the UI: `ReportModel.suppressed`, since-last `suppressed` and banner, Findings toggle `u` and `suppressed <n>` tile, `directive:` detail line, no mark on a suppressed row, `jccs ui --no-suppressions`                    |
 | `Accessibility` | Monochrome states as text, visible focus on every tab, a key for every mouse action, keyboard-only tour, ASCII symbol set (ui/11 §7.4)                                                                                                |
 | `Cases`         | Common cases of `devs/plans/ui/10-common-cases.md` (UIQ-10): start-up variants, concurrent checks and cancels, Ctrl+C, resize with a modal, crash log, JCCS 2 configuration, addon crash banner; every case ID covered                |

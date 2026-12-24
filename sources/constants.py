@@ -57,7 +57,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "3.9.2"
+PROGRAM_VERSION: str = "3.10.0"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -2721,6 +2721,85 @@ WATCH_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `format` — apply the layout fixes until none applies
+# ============================================================
+
+# `check` flags that `format` accepts with the same meaning (plan 34, section 2.3).
+FORMAT_SHARED_FLAGS: tuple[str, ...] = (
+    "root", "config", "exclude", "include", "ruleset", "parallel", "cache", "no_cache", "stdin", "stdin_filename", "max_memory",
+)
+
+# Release that added `format`: every flag of `format` is in it since that release.
+FORMAT_FIRST_VERSION: str = "3.10.0"
+
+# Flags of `check` that `format --stdin` cannot be combined with, besides the paths (plan 34, section 2.3).
+FORMAT_STDIN_CONFLICTS: tuple[str, ...] = ("diff", "parallel")
+
+# Flags of the `format` subcommand (plan 34, section 2.3).
+FORMAT_FLAGS: tuple[FlagSpec, ...] = (
+    *(replace(flag, conflicts=tuple(name for name in flag.conflicts if name in FORMAT_SHARED_FLAGS) + (FORMAT_STDIN_CONFLICTS if flag.name == "stdin" else ()),
+              since=FORMAT_FIRST_VERSION,
+              description=("Analyse the content read from stdin as the file named by --stdin-filename and print it formatted on stdout."
+                           if flag.name == "stdin" else
+                           "Number of worker processes that fix the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process."
+                           if flag.name == "parallel" else flag.description))
+      for flag in CHECK_FLAGS if flag.name in FORMAT_SHARED_FLAGS),
+    # Report only.
+    FlagSpec(
+        name="check",
+        long="--check",
+        description="Write nothing: list the files that would change, and exit 84 when one would.",
+        since=FORMAT_FIRST_VERSION,
+    ),
+    # Diff only.
+    FlagSpec(
+        name="diff",
+        long="--diff",
+        description="Write nothing: print the unified diff of every change, and exit 84 when a file would change.",
+        since=FORMAT_FIRST_VERSION,
+    ),
+    # Layout rules kept.
+    FlagSpec(
+        name="select",
+        long="--select",
+        description="Apply only the layout fixes of these rules or checks (selectors as for check --only); a rule without a layout fix is refused.",
+        values=(VALUE_SELECTOR,),
+        variadic=True,
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since=FORMAT_FIRST_VERSION,
+    ),
+    # Layout rules left out.
+    FlagSpec(
+        name="ignore",
+        long="--ignore",
+        description="Leave out the layout fixes of these rules or checks (selectors as for check --only).",
+        values=(VALUE_SELECTOR,),
+        variadic=True,
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since=FORMAT_FIRST_VERSION,
+    ),
+    # No per-file line.
+    FlagSpec(
+        name="quiet",
+        short="-q",
+        long="--quiet",
+        description="Print no line per file and no summary; errors are still printed.",
+        since=FORMAT_FIRST_VERSION,
+    ),
+)
+
+# The `format` subcommand.
+FORMAT_COMMAND: CommandSpec = CommandSpec(
+    name="format",
+    description="Apply the safe layout fixes of the active rules until none applies.",
+    flags=FORMAT_FLAGS,
+    operands=VALUE_PATH,
+)
+
+
+# ============================================================
 # `rule` — manage and inspect rules
 # ============================================================
 
@@ -3890,7 +3969,7 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND, UI_COMMAND, ADDONS_COMMAND),
+    subcommands=(CHECK_COMMAND, WATCH_COMMAND, FORMAT_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND, UI_COMMAND, ADDONS_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )
 

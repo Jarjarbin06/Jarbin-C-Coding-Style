@@ -94,7 +94,7 @@ Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 From top to bottom:
 
 ```text
- jccs 3.9.2 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
+ jccs 3.10.0 │ /tmp/demo │ run #1 │ 09:36:12 │ 0.45 s │ ✘ FAILED 6 │ Epitech TA: rejected │ 2 unread             [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System•
 ```
 
@@ -496,6 +496,12 @@ The `f` key of **Overview** writes every safe fix after the same question, with 
 opens the session instead. In **Findings**, `f` fixes the selected or marked rows. See [Fixing](fixing.md) for what a
 safe fix changes.
 
+Since 3.10.0, **Project** > **Maintenance** has a **Layout** row with a `Format (f)` button, the
+[`jccs format`](formatting.md) of the project. `f` computes the layout fixes first, as `jccs format --diff` does, and
+shows their diff in a preview titled `Format <n> files?`. `Format` writes the files with a fix journal, then the report
+is checked again. A formatted project gets the toast `nothing to format` instead. The flags of `jccs format`
+(`--select`, `--check`, `--stdin`...) are for the [command console](#the-command-console).
+
 ## Live mode
 
 <kbd>w</kbd> starts or stops live mode, as [`jccs watch`](watch.md) does: the UI checks the project again after
@@ -570,8 +576,9 @@ Its keys:
 Jobs run side by side, with these rules:
 
 - **Checks** read the files together. A new check of the project cancels the running one.
-- **Writes** (fixes, rollbacks, configuration and rule files, `init`, clean and restore) run one at a time, never
-  during a check. A write cannot be cancelled once it has started.
+- **Writes** (fixes, `format` in place, rollbacks, configuration and rule files, `init`, clean and restore) run one
+  at a time, never during a check. A write cannot be cancelled once it has started. `format --check`, `--diff` and
+  `--stdin` write nothing and run like read-only jobs.
 - **Read-only jobs** (listings, exports, doctor, self-test) run four at a time; the others wait in the queue.
 - **An update** runs alone: every new job is refused with `Update in progress: wait for it to end.`
 

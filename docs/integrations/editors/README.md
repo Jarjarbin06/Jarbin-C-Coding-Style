@@ -13,6 +13,7 @@ relies on, then points to one step-by-step page per editor.
 - [Paths and the project root](#paths-and-the-project-root)
 - [Check an unsaved buffer](#check-an-unsaved-buffer)
 - [Preview the safe fixes](#preview-the-safe-fixes)
+- [Format a buffer](#format-a-buffer)
 - [Richer integrations](#richer-integrations)
 - [Troubleshooting](#troubleshooting)
 - [See also](#see-also)
@@ -146,6 +147,18 @@ looks like this:
 
 The diff goes to standard output and the summary line to standard error. **JCCS** never writes a buffer read from
 standard input: `--fix` without `--diff` stops with exit code `2`.
+
+## Format a buffer
+
+Since 3.10.0, `jccs format --stdin` prints the buffer with the layout fixes applied, ready to replace the text of the
+editor:
+
+```bash
+jccs format --stdin --stdin-filename src/main.c < buffer.c
+```
+
+Nothing is written. With `--check`, nothing is printed and the exit code is `84` when the buffer would change. See
+[Format one buffer](../../guides/formatting.md#format-one-buffer).
 
 ## Richer integrations
 

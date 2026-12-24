@@ -11,6 +11,7 @@ hook.
 - [Install with jccs init](#install-with-jccs-init)
 - [Use pre-commit](#use-pre-commit)
 - [Use a plain git hook](#use-a-plain-git-hook)
+- [Check the layout](#check-the-layout)
 - [Check only the changed lines](#check-only-the-changed-lines)
 - [Select files in other ways](#select-files-in-other-ways)
 - [Skip or remove a hook](#skip-or-remove-a-hook)
@@ -52,12 +53,13 @@ The details, and the layouts of `.pre-commit-config.yaml` it refuses to edit, ar
 
 ## Use pre-commit
 
-The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-commit-hooks.yaml):
+The **JCCS** repository ships three hooks in [.pre-commit-hooks.yaml](../../.pre-commit-hooks.yaml):
 
-| Hook         | Runs                                       | Stage  | Effect                                   |
-|--------------|--------------------------------------------|--------|------------------------------------------|
-| `jccs-check` | `jccs check --ci --no-log`                 | commit | Checks the staged `.c` and `.h` files    |
-| `jccs-fix`   | `jccs check --fix --no-backup --no-log -s` | manual | Applies the safe fixes to the same files |
+| Hook          | Runs                                       | Stage  | Effect                                              |
+|---------------|--------------------------------------------|--------|-----------------------------------------------------|
+| `jccs-check`  | `jccs check --ci --no-log`                 | commit | Checks the staged `.c` and `.h` files               |
+| `jccs-format` | `jccs format --check`                      | commit | Fails when `jccs format` would change a staged file |
+| `jccs-fix`    | `jccs check --fix --no-backup --no-log -s` | manual | Applies the safe fixes to the same files            |
 
 1. Add the hooks to `.pre-commit-config.yaml` at the root of your project:
 
@@ -123,6 +125,27 @@ It rewrites the files and fails while findings remain. Review the changes with `
 > `jccs-fix` uses `--no-backup`: it writes no fix journal, so `jccs check --rollback` cannot undo it. Use
 > `git diff` and `git restore` to review or drop its changes.
 
+### Check the formatting
+
+Since 3.10.0, `jccs-format` stops a commit when [`jccs format`](../guides/formatting.md) would change a staged file.
+It writes nothing. Add it next to `jccs-check`, with a `rev` of 3.10.0 or later:
+
+```yaml
+    hooks:
+      - id: jccs-check
+      - id: jccs-format
+```
+
+**pre-commit** passes the staged files as paths, so the hook runs `jccs format --check src/main.c src/twice.c`. When a
+file is not formatted, it prints this and exits with code `84`:
+
+```text
+would format src/main.c
+jccs: format: 1 file would be formatted, 1 unchanged
+```
+
+Run `jccs format`, review the changes with `git diff`, stage them and commit again.
+
 ## Use a plain git hook
 
 Without **pre-commit**, write the hook yourself.
@@ -148,6 +171,20 @@ commit that stages no C file passes.
 > [!NOTE]
 > `:staged` selects the staged files but reads their content from the working tree. If you edit a file after
 > `git add`, the hook checks the edited version, not the staged one.
+
+## Check the layout
+
+To check the formatting with a plain git hook, add a line before the `exec` of the hook of
+[Use a plain git hook](#use-a-plain-git-hook):
+
+```bash
+#!/bin/sh
+jccs format --check || exit 1
+exec jccs check --changed-only :staged --ci --cache .JCCS/cache
+```
+
+`jccs format --check` checks the whole project, lists the files it would change, and writes nothing. With
+**pre-commit**, use the [`jccs-format` hook](#check-the-formatting) instead: it checks the staged files only.
 
 ## Check only the changed lines
 
@@ -230,9 +267,9 @@ No `jccs` command removes a hook: it is a file of your repository, which you edi
 
   When `jccs init --hooks git --force` replaced a hook of yours, your hook is in `pre-commit.bak` next to it: rename
   it back to `pre-commit` to restore it.
-- **pre-commit:** delete the `jccs-check` entry (and `jccs-fix`) from `.pre-commit-config.yaml`, and commit the change
-  so that everyone stops running it. `pre-commit uninstall` removes the git hook of **pre-commit** itself, with every
-  other hook of the file.
+- **pre-commit:** delete the `jccs-check` entry (and `jccs-format`, `jccs-fix`) from `.pre-commit-config.yaml`, and
+  commit the change so that everyone stops running it. `pre-commit uninstall` removes the git hook of **pre-commit**
+  itself, with every other hook of the file.
 
 The hook lives in `.git/`, so deleting a plain git hook changes your clone only. `jccs doctor` then reports no hook:
 

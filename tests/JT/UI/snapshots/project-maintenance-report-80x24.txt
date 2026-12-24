@@ -7,9 +7,9 @@
    .JCCS/cache/       48.0 KiB     result cache, rebuilt by the next check
    .JCCS/status       29 B         last result, read by the shell prompt
    kept: .gitignore, jccs.ini, rules/ (0 custom rules)
+ Layout: the safe layout fixes until none applies                 Format (f)
    ▐X▌ this project only     Restore (b)     Delete these (d)   Delete all (D)
  Key  Backup  Origin  Files  Size
-
 
 
 

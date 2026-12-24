@@ -44,6 +44,20 @@
    "peak_mb": 91,
    "rejected": 0
   },
+  "c-format-400": {
+   "diff_lines": 10811,
+   "digest": "779662f85e6359e8",
+   "exit_code": 84,
+   "median_s": 3.719,
+   "peak_mb": 127
+  },
+  "c-format-400-clean": {
+   "diff_lines": 0,
+   "digest": "e3b0c44298fc1c14",
+   "exit_code": 0,
+   "median_s": 0.207,
+   "peak_mb": 129
+  },
   "c-huge-check-1": {
    "diagnostics": 28003,
    "digest": "70f837826c1c63a2",
@@ -59,10 +73,10 @@
    "peak_mb": 533
   },
   "c-large-check-120-json": {
-   "digest": "461ef1a2083dc19a",
+   "digest": "fce59df80270061d",
    "median_s": 10.787,
    "peak_mb": 533,
-   "report_bytes": 17703236
+   "report_bytes": 17703240
   },
   "c-large-check-120-pauto": {
    "diagnostics": 96124,

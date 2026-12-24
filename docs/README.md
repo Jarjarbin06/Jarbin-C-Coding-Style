@@ -42,6 +42,7 @@ How-to guides, one task per page.
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
 | [Reports](guides/reports.md)                      | Choose formats and layouts, see what changed, run in CI     |
 | [Fixing](guides/fixing.md)                        | Fix files safely, confirm each fix, and undo a fix run      |
+| [Formatting](guides/formatting.md)                | Apply the layout fixes only, and check the layout in CI     |
 | [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Suppressions](guides/suppressing-findings.md)    | Mark one finding as intended with a comment in the code     |
@@ -95,6 +96,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [Flags](reference/flags.md)                                   | Every flag of every command (generated)             |
 | [Global flags](reference/cli/global.md)                       | Flags accepted before any subcommand (generated)    |
 | [`jccs check`](reference/cli/check.md)                        | The check command (generated)                       |
+| [`jccs format`](reference/cli/format.md)                      | The format command (generated)                      |
 | [`jccs watch`](reference/cli/watch.md)                        | The watch command (generated)                       |
 | [`jccs rule`](reference/cli/rule.md)                          | The rule command (generated)                        |
 | [`jccs info`](reference/cli/info.md)                          | The info command (generated)                        |

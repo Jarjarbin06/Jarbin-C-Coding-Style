@@ -2584,6 +2584,52 @@ class ProjectBackend:
         count: int = write_baseline(root / target, report)
         return f"baseline written to {target}: {count} finding(s)"
 
+    def format_preview(self, root: Path) -> Any:
+        """
+            `format --diff` (plan 34, EDIT-05): the layout fixes of the project computed in memory, nothing written.
+
+            Parameters
+            ----------
+            root : Path
+                Project root.
+
+            Returns
+            ----------
+            FormatRun
+                What `format` would change (`sources/subcommands/format/handler.py`).
+        """
+        from sources.engine.api import CheckOptions, check_project
+        from sources.subcommands.format.handler import format_report
+
+        return format_report(check_project(root, CheckOptions()), False)
+
+    def format_write(self, run: Any) -> str:
+        """
+            `format` once its preview is accepted: the changed files are written with a fix journal; a file edited
+            since the preview is not written.
+
+            Parameters
+            ----------
+            run : FormatRun
+                The preview (`format_preview`).
+
+            Returns
+            ----------
+            str
+                `formatted <n> file(s) (undo with check --rollback <id>)`.
+
+            Raises
+            ----------
+            RuntimeError
+                A file could not be written (the others are).
+        """
+        from sources.subcommands.format.handler import write_format
+
+        journal_id, written, failed = write_format(run)
+        if failed:
+            raise RuntimeError("; ".join(f"{path}: {problem}" for path, problem in failed))
+        return f"formatted {len(written)} file(s)" + (f" (undo with check --rollback {journal_id})" if journal_id is not None else "")
+
     def clean_all(self, root: Path) -> str:
         """
             `--clean-all` once confirmed (plan 05 section 10): `backup_project` then `remove_project_directory`; a

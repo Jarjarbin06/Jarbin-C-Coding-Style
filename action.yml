@@ -20,6 +20,10 @@ inputs:
     description: "Space-separated files or directories to check (empty: the whole project)."
     required: false
     default: ""
+  format-check:
+    description: "Also run jccs format --check before the check: each file the formatter would change gets an error annotation, and the job fails (plan 34)."
+    required: false
+    default: "false"
   root:
     description: "Project root."
     required: false
@@ -103,6 +107,36 @@ runs:
         fi
         jccs info --check-env
 
+    - name: Run jccs format --check
+      if: inputs.format-check == 'true'
+      shell: bash
+      env:
+        JCCS_PATHS: ${{ inputs.path }}
+        JCCS_ROOT: ${{ inputs.root }}
+        JCCS_CONFIG: ${{ inputs.config }}
+      run: |
+        set -uo pipefail
+        args=(format --check --root "$JCCS_ROOT")
+        [ -n "$JCCS_CONFIG" ] && args+=(--config "$JCCS_CONFIG")
+        if [ -n "$JCCS_PATHS" ]; then
+          read -r -a paths <<< "$JCCS_PATHS"
+          args+=("${paths[@]}")
+        fi
+        jccs "${args[@]}" > jccs-format.txt
+        code=$?
+        while IFS= read -r line; do
+          case "$line" in
+            "would format "*)
+              file="${line#would format }"
+              # Paths are relative to the root: annotations need them relative to the repository.
+              [ -n "$JCCS_ROOT" ] && [ "$JCCS_ROOT" != "." ] && file="${JCCS_ROOT%/}/$file"
+              echo "::error file=$file,title=jccs format::jccs format would change this file: run jccs format"
+              ;;
+          esac
+        done < jccs-format.txt
+        echo "jccs_format_exit=$code" >> "$GITHUB_ENV"
+        exit 0
+
     - name: Run jccs check
       id: check
       shell: bash
@@ -184,4 +218,8 @@ runs:
     - name: Report result
       shell: bash
       run: |
-        exit "${jccs_exit:-1}"
+        code="${jccs_exit:-1}"
+        if [ "$code" = 0 ] && [ "${jccs_format_exit:-0}" != 0 ]; then
+          code="$jccs_format_exit"
+        fi
+        exit "$code"
